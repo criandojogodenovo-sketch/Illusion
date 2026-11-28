@@ -19,7 +19,7 @@ evolução do G.One VV. Registo completo das provas em `MIGRATION.md`.
   vazio antes do push, sem force-push, repo de origem intocado
   (verificado ref-a-ref depois).
 - Verificação local da build inalterada (g++ 14.2): `test_core`
-  1255 OK / 0 falhas · `c33_virtual` 1113 checks / 0 falhas ·
+  0 falhas / exit 0 (1271 casos) · `c33_virtual` 1113 checks / 0 falhas ·
   `check_main.sh` OK · os 10 gates de documentação VERDE.
 - Verificação no CI do repo novo (dispatch no `main` b7ea826): o
   C33 virtual VERDE; o core-tests vermelho por desvio do runner —

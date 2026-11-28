@@ -35,7 +35,7 @@ o mesmo pin do `scripts/build_tests.py` da casa):
 | Verificação | Resultado |
 |---|---|
 | `python3 scripts/build_tests.py` (234 fontes) | OK — `test_core` ligado |
-| `./tests/build-obj/test_core` (a suíte do core) | **1255 OK / 0 falhas** |
+| `./tests/build-obj/test_core` (a suíte do core, 1271 casos) | **0 falhas (exit 0)** |
 | `python3 scripts/build_c33.py` + `c33_virtual` (o replay do device) | **1113 checks / 0 falhas — HARNESS VERDE** |
 | `sh scripts/check_main.sh` (paridade dos TUs device-only) | OK |
 | Os 10 gates Python (docs-lint, gmesh_docs, ui_vocab, theme_hex, hierarchy, gizmo_medidas, jni_parity, projects_ui, reload_concurrency, glyph_source) | **10/10 VERDE** |
@@ -64,7 +64,7 @@ MESMO commit `b7ea826` (main):
 | Quando | Onde | Compilador | `fase375b_quad_mask_pixel` | Suíte |
 |---|---|---|---|---|
 | 2026-10-26 | CI do repo de ORIGEM (run 40275206966) | GNU 13.3.0 | OK | 0 falhas — CI VERDE |
-| 2026-11-28 | Hospedeiro local (esta migração) | GNU 14.2.0 (-O1 e -O3) | OK | **1255/0** |
+| 2026-11-28 | Hospedeiro local (esta migração) | GNU 14.2.0 (-O1 e -O3) | OK | **0 falhas** |
 | 2026-11-28 | CI do repo NOVO (ubuntu-latest) | GNU 15.2.0 | **FALHOU** (test_fase375b_impostors.cpp:517, `memcmp` de 4 bytes) | 1 falha |
 
 O mesmo padrão no ramo `forensics-087` (fa63074): VERDE no repo de

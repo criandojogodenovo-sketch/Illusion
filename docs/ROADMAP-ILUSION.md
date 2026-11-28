@@ -83,8 +83,8 @@ atual — ficam corrigidas aqui para que o plano descreva a realidade:
 - **Java**: 6 ficheiros, 3225 linhas (VvActivity 877, ProjectManager-
   Activity 1200, VvProjects 556, UiIcons 298, ReloadGate 130,
   ProjectsFormat 164).
-- **Testes**: ~100 ficheiros em `tests/` (a suíte `test_core` — 1255
-  verificações OK no baseline local de 2026-11-28; 0 falhas), o
+- **Testes**: ~100 ficheiros em `tests/` (a suíte `test_core` — 1271
+  casos, 0 falhas / exit 0 no baseline local de 2026-11-28), o
   `c33_virtual` (1113 checks / 0 falhas), o `raster_z2` (goldens de
   píxel), `tests-java/` (2 testes JVM), e os gates Python
   (docs-lint, scope, jni_parity, ui_vocab, theme_hex, hierarchy,
