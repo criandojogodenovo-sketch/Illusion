@@ -230,6 +230,9 @@ object EditorClient {
     private var pollJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.IO)
 
+    /** o último eco do viewport (o log só na mudança — nunca por poll). */
+    private var lastEcho: ViewportEcho? = null
+
     private val thumbCache = LruCache<String, ByteArray>(48)
     private var reqCounter = 1L
 
@@ -247,7 +250,17 @@ object EditorClient {
                     if (ok) {
                         val raw = nativeBridgeSnapshot()
                         if (raw.isNotEmpty()) {
-                            _snapshot.value = decode(JSONObject(raw))
+                            val decoded = decode(JSONObject(raw))
+                            if (decoded.viewportEcho != lastEcho) {
+                                lastEcho = decoded.viewportEcho
+                                val e = decoded.viewportEcho
+                                android.util.Log.i(
+                                    "GONI_UI",
+                                    "viewport: eco (snapshot) ok=${e.ok} " +
+                                        "${e.x},${e.y} ${e.w}x${e.h}",
+                                )
+                            }
+                            _snapshot.value = decoded
                         }
                     }
                 } catch (t: Throwable) {

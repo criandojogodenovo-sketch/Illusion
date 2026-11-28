@@ -7772,6 +7772,33 @@ void frame() {
     // (rect inválido/ausente — UI 1.1.0 ou bridge sem o comando) mantém o
     // panelsRect de sempre: a coexistição, nunca a rutura.
     UiRect viewRect;
+    // 1.2.1 — O DIAGNÓSTICO DO RECT (a evidência que o dono pediu): a
+    // engine loga o rect que REALMENTE usa (depois do clamp), a superfície
+    // e os insets — e o fallback quando o rect do Compose é inválido. Só
+    // na mudança (nunca por frame).
+    static f32 g_vpLogRect[4] = {-1.0f, -1.0f, -1.0f, -1.0f};
+    static bool g_vpLogValid = false;
+    static bool g_vpLogCompose = false;
+    static f32 g_vpLogW = -1.0f, g_vpLogH = -1.0f;
+    static f32 g_vpLogI[4] = {-1.0f, -1.0f, -1.0f, -1.0f};
+    const safe::Insets vpIn = g_ui.safeArea();
+    if (g_vpLogW != static_cast<f32>(w) || g_vpLogH != static_cast<f32>(h) ||
+        g_vpLogI[0] != vpIn.left || g_vpLogI[1] != vpIn.top ||
+        g_vpLogI[2] != vpIn.right || g_vpLogI[3] != vpIn.bottom) {
+        g_vpLogW = static_cast<f32>(w);
+        g_vpLogH = static_cast<f32>(h);
+        g_vpLogI[0] = vpIn.left; g_vpLogI[1] = vpIn.top;
+        g_vpLogI[2] = vpIn.right; g_vpLogI[3] = vpIn.bottom;
+        elog::info("viewport: superficie %.0fx%.0f px · insets "
+                   "L%.0f T%.0f R%.0f B%.0f px",
+                   (double)g_vpLogW, (double)g_vpLogH,
+                   (double)vpIn.left, (double)vpIn.top,
+                   (double)vpIn.right, (double)vpIn.bottom);
+    }
+    if (composeOn != g_vpLogCompose) {
+        g_vpLogCompose = composeOn;
+        elog::info("viewport: overlay Compose %s", composeOn ? "ON" : "OFF");
+    }
     if (composeOn) {
         f32 vr[4];
         if (bridge::composeViewportRect(vr) &&
@@ -7779,8 +7806,27 @@ void frame() {
                                            static_cast<f32>(w),
                                            static_cast<f32>(h), vr)) {
             viewRect = {vr[0], vr[1], vr[2], vr[3]};
+            if (!g_vpLogValid || g_vpLogRect[0] != vr[0] ||
+                g_vpLogRect[1] != vr[1] || g_vpLogRect[2] != vr[2] ||
+                g_vpLogRect[3] != vr[3]) {
+                g_vpLogValid = true;
+                g_vpLogRect[0] = vr[0]; g_vpLogRect[1] = vr[1];
+                g_vpLogRect[2] = vr[2]; g_vpLogRect[3] = vr[3];
+                elog::info("viewport: engine USA %.0fx%.0f em (%.0f,%.0f) "
+                           "· superficie %.0fx%.0f",
+                           (double)vr[2], (double)vr[3],
+                           (double)vr[0], (double)vr[1],
+                           (double)g_vpLogW, (double)g_vpLogH);
+            }
         } else {
             viewRect = safe::panelsRect(w, h, g_ui.safeArea(), 0.0f);
+            if (g_vpLogValid) {
+                g_vpLogValid = false;
+                elog::warn("viewport: rect Compose INVALIDO — fallback "
+                           "panelsRect %.0fx%.0f em (%.0f,%.0f)",
+                           (double)viewRect.w, (double)viewRect.h,
+                           (double)viewRect.x, (double)viewRect.y);
+            }
         }
     } else {
         viewRect = editor::centerRect(

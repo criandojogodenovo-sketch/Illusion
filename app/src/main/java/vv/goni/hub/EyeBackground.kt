@@ -47,6 +47,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -104,15 +105,23 @@ private fun blinkEase(x: Float): Float {
 }
 
 /**
- * O fundo animado do hub — o OLHO ocupa quase o ecrã inteiro (o quadrado
- * das camadas cobre 1.15× a dimensão MAIOR: a íris corta nas bordas, a
- * escala que o dono pediu) e a UI do hub vive POR CIMA (os painéis de
- * vidro do ProjectManagerActivity).
+ * O fundo animado do hub — o OLHO é a MARCA (1.2.1: mais pequeno e
+ * centrado na coluna da esquerda, a íris INTEIRA visível — o corte
+ * agressivo de 1.15× a dimensão maior morreu) e a UI do hub vive POR CIMA
+ * (os painéis de vidro do ProjectManagerActivity).
+ *
+ * `eyeScale` é a fração da MENOR dimensão do ecrã (0.36 no hub = ~130 dp
+ * num C33 de 360 dp de altura); `eyeAlignment`/`eyeOffset` posicionam a
+ * marca na coluna da esquerda sem tocar no fundo ambiente.
  */
 @Composable
 fun EyeBackground(
     modifier: Modifier = Modifier,
     reducedMotion: Boolean = HubMotion.reduced(LocalContext.current),
+    eyeScale: Float = 0.72f,
+    eyeAlignment: Alignment = Alignment.Center,
+    eyeOffsetX: Dp = 0.dp,
+    eyeOffsetY: Dp = 0.dp,
 ) {
     Box(modifier.fillMaxSize().clipToBounds()) {
         if (reducedMotion) {
@@ -128,11 +137,11 @@ fun EyeBackground(
 
         val context = LocalContext.current
         val density = LocalDensity.current
-        // o quadrado das camadas: 1.15× a dimensão maior do ecrã (a íris
-        // corta nas bordas — o olho ENORME do pedido)
+        // o quadrado das camadas: a fração da MENOR dimensão (a íris inteira
+        // cabe; o corte agressivo da 1.2.0 morreu)
         val cfg = androidx.compose.ui.platform.LocalConfiguration.current
         val squareDp: Dp = with(density) {
-            (maxOf(cfg.screenWidthDp, cfg.screenHeightDp) * 1.15f).dp
+            (minOf(cfg.screenWidthDp, cfg.screenHeightDp) * eyeScale).dp
         }
 
         // ---- O ESTADO da animação (só a FASE DE DESENHO lê) ---------------
@@ -313,7 +322,8 @@ fun EyeBackground(
         // O OLHO (o quadrado inteiro): a profundidade PRÓPRIA — 16px
         Box(
             Modifier
-                .align(Alignment.Center)
+                .align(eyeAlignment)
+                .offset(x = eyeOffsetX, y = eyeOffsetY)
                 .size(squareDp)
                 .graphicsLayer {
                     translationX = smoothX.floatValue * 16f

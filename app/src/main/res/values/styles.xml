@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ILLUSION 1.2.1 — O TEMA DA JANELA DO OVERLAY COMPOSE.
+     O Dialog NATIVO usava o tema da activity (Theme.NoTitleBar.Fullscreen)
+     — mas o PhoneWindow aplicava a windowMinWidthMajor/Minor da plataforma
+     (~320 dp) e o 9-patch do diálogo (as faixas pretas laterais). Este
+     tema é NÃO-flutuante: a janela nasce em MATCH_PARENT REAL, com o fundo
+     transparente e sem a decoração do sistema. Os insets são tratados UMA
+     vez na raiz do Compose (decorFitsSystemWindows=false no OverlayHost). -->
+<resources>
+    <style name="IllusionOverlayBase" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInScreen">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowSoftInputMode">adjustNothing</item>
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+    </style>
+
+    <style name="Theme.Illusion.Overlay" parent="IllusionOverlayBase" />
+</resources>

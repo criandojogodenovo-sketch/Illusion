@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ILLUSION 1.2.1 — o cutout em shortEdges (API 27+): a janela do overlay
+     cobre o ecrã físico; o Compose aplica os insets do cutout UMA vez na
+     raiz (nenhum painel nasce por baixo do notch). O estilo base fica em
+     values/styles.xml; aqui só o item que não existe antes da API 27. -->
+<resources>
+    <style name="Theme.Illusion.Overlay" parent="IllusionOverlayBase">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>
