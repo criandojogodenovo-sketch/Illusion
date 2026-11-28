@@ -43,7 +43,13 @@ FECHADAS; a STAGE 1.2 EM CURSO
   PRESERVADO) após 3 RONDAS de crítica VLM até ACCEPT — o runtime só
   faz TRANSFORMAÇÕES GPU (a cláusula de performance: zero bitmap por
   frame); (c) o ÍCONE ILS (o monograma
-  adaptativo + monocromático); O HUB REFEITO: o olho é o FUNDO em
+  adaptativo + monocromático — o scripts/ils_icon_gen.py: as letras
+  em peso pesado safira→elétrico + o bisel + a LÂMINA do horizonte
+  azul→ciano, o fundo #05060A, o legacy 48..192 nas 5 densidades, o
+  MONOCROMÁTICO dos themed icons Android 13+, o resize
+  PREMULTIPLICADO e o bug do over() em uint8 CURADOS — 5 rondas de
+  crítica VLM até ACCEPT com a prova numérica 0 px dourado/verde; o
+  manifest documenta a decisão no comentário do ícone); O HUB REFEITO: o olho é o FUNDO em
   ecrã inteiro (o vv/goni/hub/EyeBackground.kt — as 7 animações A..G
   do briefing com o loop a escrever SÓ em FloatState lido pela fase
   de desenho; o paralaxe pelo dedo+giroscópio; o piscar irregular; o

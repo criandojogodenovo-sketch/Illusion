@@ -1,11 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 0.12-Y (3.Y-B): o fundo SÓLIDO do ícone adaptativo — #0A0A0C, a
-     ordem expressa do dono (supera o #08080A da Y-0; o canvas do ícone
-     IA novo, docs/iconegonevv-ai.png, gerado pelo prompt EXATO do dono
-     e processado por scripts/y_gen_ai_icon.py). O foreground (o tile
-     de obsidiana com o G de magma) vive em
-     mipmap-*/ic_launcher_foreground.png; a composição adaptativa vive
-     em mipmap-anydpi-v26/ic_launcher.xml. -->
+<!-- ILLUSION 1.2.0 (STAGE 1.2 §E): o fundo do adaptativo desce ao
+     quase-preto #05060A do ILS (o grafite #0A0A0C da era do «G em chama»
+     vivia com o âmbar; o monograma safira pede o fundo MAIS fundo para a
+     silhueta ler a 48dp — a decisão da direção de arte do
+     scripts/ils_icon_gen.py). -->
 <resources>
-    <color name="ic_launcher_background">#0A0A0C</color>
+    <color name="ic_launcher_background">#05060A</color>
 </resources>

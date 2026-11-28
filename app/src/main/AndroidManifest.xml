@@ -30,19 +30,19 @@
          (All Files Access — F5.2) e reencaminha o resultado por JNI; e
          desde a F5.4 é ela que recebe o projeto escolhido no Gestor
          (extras) e o reencaminha por nativeOpenProject. -->
-    <!-- 0.11-Y · Y-0 — ÍCONE DA APP (decisão do dono): o «G EM CHAMA» — o
-         glifo 3D em chama âmbar de docs/iconegonevv.png (a fonte sem alpha:
-         o fundo preto/tile extraído por luminância T0=40/T1=90 pelo
-         scripts/y0_gen_icons.py). O adaptativo (Android 8+) compõe o fundo
-         sólido #08080A (values/ic_launcher_background.xml) com o foreground
-         mipmap-*/ic_launcher_foreground.png (zona segura 43 %); o legacy
-         (Android 7-) é o composto quadrado + round (48/72/96/144/192) nas 5
-         densidades. O ícone ANTERIOR (0.9.6.10 — o G com 4 setas âmbar
-         #FFB020 + setas #ECECEE sobre grafite #0E0E10, vetores puros do
-         scripts/gen_app_icon.py) vive no HISTÓRICO do repo: o
-         docs/icon-gone-512.png fica intacto e o mesmo gone_logo.png
-         (drawable-nodpi) continua a miniatura default dos cards e o header
-         da tela de projetos. -->
+    <!-- 1.2.0 · STAGE 1.2 §E — ÍCONE DA APP: O MONOGRAMA «ILS» (a decisão
+         do dono substitui o «G em chama» da 0.11-Y): as três letras em
+         peso PESADO com o gradiente safira→elétrico, o bisel superior aceso
+         e a LÂMINA DO HORIZONTE (o disco de acreção visto de lado) por
+         baixo — a SILHUETA é as letras (legível a 48dp), a referência ao
+         buraco negro é subtil. O adaptativo (Android 8+) compõe o fundo
+         sólido #05060A (values/ic_launcher_background.xml) + o foreground
+         na zona segura de 66dp + o MONOCROMÁTICO dos themed icons
+         (Android 13+); o legacy (Android 7-) é o composto quadrado +
+         round (48..192) nas 5 densidades — tudo gerado pelo
+         scripts/ils_icon_gen.py (o gerador do G fica no histórico do
+         repo, como o docs/icon-gone-512.png da era VV). O package ID não
+         muda — só a cara. -->
     <application
         android:label="ILLUSION"
         android:icon="@mipmap/ic_launcher"
