@@ -63,6 +63,9 @@ fun EditorOverlayScreen(modifier: Modifier = Modifier) {
     var side by rememberSaveable { mutableStateOf(SidePanel.HIERARCHY) }
     var bottom by rememberSaveable { mutableStateOf(BottomPanel.CLOSED) }
     val viewportSizeState = remember { mutableStateOf(IntSize(1, 1)) }
+    // o LocalView lê-se NO CORPO composable (o lambda do clique NÃO é
+    // composable — a captura é o padrão)
+    val view = LocalView.current
 
     Box(modifier = modifier.background(IllusionTokens.bg)) {
 
@@ -89,8 +92,7 @@ fun EditorOverlayScreen(modifier: Modifier = Modifier) {
                     bottom = if (bottom == b) BottomPanel.CLOSED else b
                 },
                 onExitEditor = {
-                    val act = LocalView.current.context as? android.app.Activity
-                    act?.finish()
+                    (view.context as? android.app.Activity)?.finish()
                 },
             )
 

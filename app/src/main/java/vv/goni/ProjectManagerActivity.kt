@@ -179,18 +179,18 @@ class ProjectManagerActivity : ComponentActivity() {
             // VvProjects de sempre (o formato .goni não muda); o load/save
             // despachados (o IO NUNCA na main thread — o contrato R-005)
             ioScope.launch {
-                VvProjects.createStructure(this, uri)
+                VvProjects.createStructure(this@ProjectManagerActivity, uri)
                 val entry = VvProjects.Entry(
                     name, uri.toString(), System.currentTimeMillis(),
                 )
-                val list = VvProjects.load(this).toMutableList()
+                val list = VvProjects.load(this@ProjectManagerActivity).toMutableList()
                 list.add(entry)
-                VvProjects.save(this, list)
+                VvProjects.save(this@ProjectManagerActivity, list)
                 pendingCreateName = null
-                val fresh = VvProjects.load(this).toMutableList()
+                val fresh = VvProjects.load(this@ProjectManagerActivity).toMutableList()
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                     entriesSignal.value = fresh
-                    VvProjects.launchEditor(this, entry)
+                    VvProjects.launchEditor(this@ProjectManagerActivity, entry)
                 }
             }
         }
@@ -209,17 +209,18 @@ class ProjectManagerActivity : ComponentActivity() {
         val folderName = src.name + " copia"
         ioScope.launch {
             val ok = VvProjects.copyTreeInto(
-                this, Uri.parse(src.uri), parent, folderName, null,
+                this@ProjectManagerActivity,
+                Uri.parse(src.uri), parent, folderName, null,
             )
             val newTree = if (ok) {
                 VvProjects.subfolderTreeUri(parent, folderName)
             } else null
             var fresh: List<VvProjects.Entry>? = null
             if (ok && newTree != null) {
-                VvProjects.addEntry(this, folderName, newTree)
+                VvProjects.addEntry(this@ProjectManagerActivity, folderName, newTree)
                 // a lista da UI renasce do projects.json (a fonte única —
                 // lida AQUI no IO, publicada pelo sinal na Main)
-                fresh = VvProjects.load(this).toMutableList()
+                fresh = VvProjects.load(this@ProjectManagerActivity).toMutableList()
             }
             val result = fresh
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -242,13 +243,13 @@ class ProjectManagerActivity : ComponentActivity() {
         // (o load/save despachados — o contrato R-005; o displayName é
         // PURO, pode correr em qualquer thread)
         ioScope.launch {
-            val list = VvProjects.load(this).toMutableList()
+            val list = VvProjects.load(this@ProjectManagerActivity).toMutableList()
             val existing = VvProjects.indexOfUri(list, uri.toString())
             val entry = if (existing >= 0) {
                 list[existing].editedAt = System.currentTimeMillis()
                 list[existing]
             } else {
-                val name = VvProjects.folderDisplayName(this, uri)
+                val name = VvProjects.folderDisplayName(this@ProjectManagerActivity, uri)
                 val e = VvProjects.Entry(
                     name.ifEmpty { "projeto" },
                     uri.toString(),
@@ -257,11 +258,11 @@ class ProjectManagerActivity : ComponentActivity() {
                 list.add(e)
                 e
             }
-            VvProjects.save(this, list)
-            val fresh = VvProjects.load(this).toMutableList()
+            VvProjects.save(this@ProjectManagerActivity, list)
+            val fresh = VvProjects.load(this@ProjectManagerActivity).toMutableList()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 entriesSignal.value = fresh
-                VvProjects.launchEditor(this, entry)
+                VvProjects.launchEditor(this@ProjectManagerActivity, entry)
             }
         }
     }

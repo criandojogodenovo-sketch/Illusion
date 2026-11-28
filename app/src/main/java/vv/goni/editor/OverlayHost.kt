@@ -24,11 +24,10 @@ import android.view.WindowManager
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewTreeLifecycleOwner
-import androidx.compose.ui.platform.ViewTreeViewModelStoreOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewTreeLifecycleOwner
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
@@ -65,6 +64,7 @@ private val overlays = HashMap<Activity, Pair<OverlayLifecycleOwner, Dialog>>()
 object OverlayHost {
 
     /** Mostra (ou mantém) o overlay do editor na activity dada. */
+    @JvmStatic   // a VvActivity (Java) chama por nome estático
     fun attach(activity: Activity) {
         if (overlays.containsKey(activity)) return   // já está de pé
         val owner = OverlayLifecycleOwner()
@@ -99,6 +99,8 @@ object OverlayHost {
         // os owners no DECOR do diálogo (o ComposeView procura por aqui)
         val decor = dialog.window?.decorView
         if (decor != null) {
+            // os owners no DECOR do diálogo (o ComposeView procura por aqui;
+            // as funções são do androidx.lifecycle — o padrão do Component)
             ViewTreeLifecycleOwner.set(decor, owner)
             decor.setViewTreeViewModelStoreOwner(owner)
             decor.setViewTreeSavedStateRegistryOwner(owner)
@@ -122,6 +124,7 @@ object OverlayHost {
         EditorClient.send("setOverlay", "on" to true)
     }
 
+    @JvmStatic
     fun detach(activity: Activity) {
         val pair = overlays[activity] ?: return
         val (owner, dialog) = pair
@@ -134,6 +137,7 @@ object OverlayHost {
         overlays.remove(activity)
     }
 
+    @JvmStatic
     fun destroy(activity: Activity) {
         detach(activity)
         EditorClient.stop()

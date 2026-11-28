@@ -40,7 +40,7 @@ private fun icon(
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,
             pathBuilder = builder,
-        ) {}
+        )
     }.build()
     _icons[name] = v
     return v
@@ -341,7 +341,7 @@ object IllusionIcons {
     }
     val resetCam: ImageVector get() = icon("reset_cam") {
         // o «Repor câmara» (o alvo ⌖)
-        circleTo(12f, 12f, 0f, 0f, 3.2f)
+        circ(12f, 12f, 3.2f)
         moveTo(12f, 3.5f); lineTo(12f, 6.8f)
         moveTo(12f, 17.2f); lineTo(12f, 20.5f)
         moveTo(3.5f, 12f); lineTo(6.8f, 12f)
