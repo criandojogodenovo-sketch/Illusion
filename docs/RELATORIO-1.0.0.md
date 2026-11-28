@@ -240,11 +240,23 @@ primeiro da era Compose.
    basta configurar os secrets com a keystore antiga e as passwords
    para RETOMAR a identidade 44f39bed… (o pipeline não muda).
 
-## §5 O resultado do CI (colado quando o run fechar)
+## §5 O resultado do CI (o veredicto — run 46148658338, o 864cb8c)
 
-- (o push desta versão corre o release.yml completo; o veredicto por
-  job — core-tests / c33-virtual / build-release / verify-entry-symbols
-  — e o artifact assinado ficam registados AQUI quando o run termina)
+O pipeline completo **VERDE** pela 1ª vez na era ILLUSION (o caminho
+teve 3 rondas de correção Kotlin — os 39 erros do 1.º run, os 2 owners
+da lifecycle 2.8 — o registo vivo nos commits):
+
+| Job | Resultado |
+|---|---|
+| Testes do core (Linux) | **SUCCESS** (a suíte completa no pin ubuntu-24.04 — com os pins NOVOS da bridge e os 5 gates recalibrados) |
+| C33 virtual | **SUCCESS** (o replay 1113 checks / 0 falhas com a bridge integrada) |
+| APK release arm64 | **SUCCESS — ASSINADO** (o artifact `goni-vv-1.0.0-release-signed`, 8,86 MB zip / 12,15 MB APK) |
+| verify-entry-symbols | **SUCCESS — O APKSIGNER VERDE** (o passo 8 vermelho desde a ETAPA 0 ficou VERDE: a assinatura verificada com os secrets NOVOS; o certificado é o 8a98047e… da keystore `illusion` — CONFIRMADO localmente contra a keystore) |
+| init-keystore | skipped (push — o de sempre) |
+
+O APK assinado: anexado à Release **v1.0.0-illusion** (permanente — os
+artifacts dos runs expiram a 90 dias, o Release não) e disponível no
+artifact `goni-vv-1.0.0-release-signed` do run.
 
 ## §6 Pendências e trabalho diferido (o honesto)
 
