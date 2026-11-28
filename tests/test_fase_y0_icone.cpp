@@ -117,9 +117,13 @@ TEST(y0_foreground) {
     }
 }
 
-// y0_background — o fundo sólido do adaptativo. 0.12-Y (3.Y-B): A ORDEM
-// DO DONO muda o tom para #0A0A0C (supera o #08080A da Y-0 — o canvas do
-// ícone IA novo, docs/iconegonevv-ai.png); recalibrado com nota.
+// y0_background — o fundo sólido do adaptativo. 0.12-Y (3.Y-B): #0A0A0C;
+// ILLUSION 1.2.0 (STAGE 1.2 §E): o monograma ILS desce a #05060A (o
+// grafite vivia com o âmbar do «G em chama»; o safira pede o fundo MAIS
+// fundo p/ a silhueta ler a 48dp — a decisão da direção de arte do
+// scripts/ils_icon_gen.py); recalibrado com nota — a INTENÇÃO segue:
+// o fundo do adaptativo é o SÓLIDO decidido pela direção, nunca um
+// PNG arbitrário).
 TEST(y0_background) {
     std::string text;
     EXPECT_MSG(readFile(y0Root() +
@@ -128,7 +132,7 @@ TEST(y0_background) {
                         text),
                "values/ic_launcher_background.xml em falta");
     if (text.empty()) return;
-    EXPECT(text.find("<color name=\"ic_launcher_background\">#0A0A0C"
+    EXPECT(text.find("<color name=\"ic_launcher_background\">#05060A"
                      "</color>") != std::string::npos);
 }
 
@@ -266,15 +270,19 @@ TEST(y0_antigo_removido) {
             pos = nl + 1;
             if (f.empty()) continue;
             ++n;
+            // 1.2.0: o conjunto exato ganha o MONOCROMÁTICO (os themed
+            // icons Android 13+ — a 4.ª peça do contrato ILS)
             EXPECT_MSG(f == "ic_launcher.png" ||
                            f == "ic_launcher_round.png" ||
-                           f == "ic_launcher_foreground.png",
+                           f == "ic_launcher_foreground.png" ||
+                           f == "ic_launcher_monochrome.png",
                        "mipmap-%s tem o ficheiro inesperado «%s» — sobra "
                        "do ícone antigo?",
                        kDens[i], f.c_str());
         }
-        EXPECT_MSG(n == 3, "mipmap-%s tem %ld ficheiros — esperado o "
-                           "conjunto exato da Y-0 (3)",
+        EXPECT_MSG(n == 4, "mipmap-%s tem %ld ficheiros — esperado o "
+                           "conjunto exato do ILS 1.2.0 (4: launcher, "
+                           "round, foreground, monochrome)",
                    kDens[i], n);
         // (b) o sha256 de cada PNG presente não pode ser o do gerador
         // antigo (a impressão digital do desenho 0.9.6.10)
@@ -406,14 +414,15 @@ TEST(y0_escala) {
         const double frac =
             static_cast<double>(bw > bh ? bw : bh) /
             static_cast<double>(w);
-        EXPECT_MSG(frac >= 0.38 && frac <= 0.41,
+        EXPECT_MSG(frac >= 0.51 && frac <= 0.55,
                    "mipmap-%s/ic_launcher_foreground.png: o conteúdo sólido "
                    "mede "
                    "%.1f%% do canvas — fora da janela da calibração "
-                   "[38..41]%% (0.12-Y: o TILE de obsidiana do ícone IA a "
-                   "65%% da zona segura = 39.7%% do canvas — o Y-0 media "
-                   "35.9%% com o glifo de fogo; a arte mudou, o CONTRATO "
-                   "65%% fica)",
+                   "[51..55]%% (1.2.0: o MONOGRAMA ILS + a LÂMINA do "
+                   "horizonte ~53%% do canvas DENTRO da zona segura de "
+                   "66dp — a LEI nova é «a silhueta é as letras»; o tile "
+                   "de obsidiana da 0.12-Y media 39.7%% — a arte mudou, o "
+                   "CONTRATO conteúdo-firme-dentro-da-zona-segura fica)",
                    kDens[i], frac * 100.0);
     }
     // o LEGACY: o sólido (lum ≥ 90) entre 0.56 e 0.63 do lado
@@ -442,15 +451,15 @@ TEST(y0_escala) {
         const double frac =
             static_cast<double>(bw > bh ? bw : bh) /
             static_cast<double>(w);
-        EXPECT_MSG(frac >= 0.52 && frac <= 0.66,
+        EXPECT_MSG(frac >= 0.36 && frac <= 0.41,
                    "mipmap-%s/ic_launcher.png: o conteúdo claro mede %.1f%% "
                    "do "
-                   "lado — fora da janela da calibração [52..66]%% (0.12-Y: "
-                   "a arte nova é o TILE de obsidiana a 65%% do lado; o "
-                   "lum≥90 apanha o G+rebordo claros DENTRO do tile — o "
-                   "mdpi perde o rebordo escuro no kernel (54.2%%), o "
-                   "xxxhdpi apanha-o todo (64.1%%); o Y-0 media 59.4%% com "
-                   "o glifo de fogo)",
+                   "lado — fora da janela da calibração [36..41]%% (1.2.0: "
+                   "o LEGACY do ILS compõe as LETRAS+A LÂMINA a ~38-39%% "
+                   "do lado — o lum≥90 apanha as letras safira claras e o "
+                   "bisel; o tile da 0.12-Y media 52-66%% porque o G era "
+                   "claro SOBRE o tile — a arte mudou, o CONTRATO "
+                   "conteúdo-legível-do-lado fica)",
                    kDens[i], frac * 100.0);
     }
 }

@@ -1,6 +1,13 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-11-28 · vc: 140
+Atualizado: 2026-11-29 · vc: 141
+
+> 1.2.0 (STAGE 1.2): o MODELO DE MEDIDA AUTORITÁTIVO do espaço de
+> trabalho — a UI Compose publica o rect do buraco do viewport pela
+> bridge (`viewportRect`, protocolo 2 ADITIVO com o eco no snapshot) e
+> o main.cpp recorta o pass 3D/aspect/gizmo/orbit/pick por ELE; o olho
+> animado do hub (vv/goni/hub/ + scripts/illusion_eye_hub_gen.py) e o
+> ícone ILS (scripts/ils_icon_gen.py) entram no mapa.
 
 > 0.12-W-1: a FONTE ÚNICA WE→params
 > (app/src/main/cpp/render/SkyRenderer.h Params::fromEnvironment) +
@@ -31,8 +38,10 @@ Atualizado: 2026-11-28 · vc: 140
 
 | Quero... | Onde | Símbolos-chave |
 |---|---|---|
-| mexer na PONTE do editor Compose | app/src/main/cpp/editor-bridge/ (o EditorBridge.h é o contrato) | `bridge::install` / `frameTick` / `enqueueCommand` |
-| mexer na UI COMPOSE (o hub/os painéis) | app/src/main/java/vv/goni/editor/ + ProjectManagerActivity.kt | `EditorClient` / `EditorOverlayScreen` |
+| mexer na PONTE do editor Compose | app/src/main/cpp/editor-bridge/ (o EditorBridge.h é o contrato) | `bridge::install` / `frameTick` / `enqueueCommand` / `viewportRect` |
+| mexer na UI COMPOSE (o hub/os painéis) | app/src/main/java/vv/goni/editor/ + vv/goni/hub/ + ProjectManagerActivity.kt | `EditorClient` / `EditorOverlayScreen` / `EyeBackground` |
+| mexer no OLHO ANIMADO do hub | app/src/main/java/vv/goni/hub/EyeBackground.kt + scripts/illusion_eye_hub_gen.py | `EyeBackground` / `HubMotion` |
+| mexer no ÍCONE da app | scripts/ils_icon_gen.py (o ILS) — o y0_gen_icons.py é história | `build_foreground` / `build_monochrome` |
 | mexer no editor de script | app/src/main/cpp/ui/ScriptEditor.cpp | (UI da 0.9.2) |
 | mexer na linguagem V.ONI | app/src/main/cpp/voni/VoniRegistry.cpp | `kEntries` |
 | mexer no runtime V.ONI | app/src/main/cpp/voni/VoniVm.cpp | `kCommands` |
@@ -67,24 +76,14 @@ Atualizado: 2026-11-28 · vc: 140
   SceneTic.h (TIC + Transform3D), **0.12-V**: TransformSystem.h (o
   composeWorld é a FONTE ÚNICA da composição parent∘local).
 - **app/src/main/cpp/render/** — o desenho: Renderer, Mesh, Camera, Grid,
-  Cube/Primitives, Material (+ o PBR-LITE pela FONTE ÚNICA **Pbr.h** — o
-  normal por derivadas, o rough/metal glTF, a névoa exp2 (0 = MORTA;
-  **0.12-Z F2**: highp + fogD·fogD, o sane do WE rejeita NaN), o
-  uAmbientScale; 0.12-Y), Texture, GpuAssets (+ `impostorTexture`),
-  BlockMesh (por BLOCOS do .gmesh v3), Impostor.h (a decisão PURA),
-  QuadBatch, DrawStats, ThumbPng, SkyRenderer.{h,cpp}
-  (**0.12-Y D**: o CÉU PROCEDURAL — o quad fullscreen + as puras sky::;
-  **0.12-Y-F2**: o uThunderFlash — o FLASH da trovoada), ParticleRenderer.{h,cpp} +
-  ParticleShader.h (**0.12-Y-F1**: as partículas GPU; **0.12-Y-F2**: o
-  uWind — o vento GLOBAL do 1.º WindTIC ATIVO, a sobrecarga pura
-  particlePos com vento), GlDebug.h (**0.12-Z F0**: toggles POR PASSE,
-  contadores GL, estado por passe), GlResources.h (**0.12-Z F1**) e a
-  sonda/recuperação contextEnsureAlive/contextRecover no main (**F3**) e
-  a simulação da perda + os 20 cenários no c33 (**F4**),
-  **0.12-D (DORMENTE desde a 0.12-E)**: o SdfBatch.h + o 3.º PROGRAMA
-  progSdf_ (o FS replica o app/src/main/cpp/ui/Sdf.h; runs pelo flag
-  `sdf`) + o ramo FOGO-ONLY + o Glass.h (o KAWASE dual) + o captureGlass
-  + o ramo uSdfTexOn.
+  Cube/Primitives, Material (+ o PBR-LITE pela FONTE ÚNICA **Pbr.h**),
+  Texture, GpuAssets (+ `impostorTexture`), BlockMesh (por BLOCOS do
+  .gmesh v3), Impostor.h, QuadBatch, DrawStats, ThumbPng,
+  SkyRenderer.{h,cpp} (o CÉU PROCEDURAL + o uThunderFlash),
+  ParticleRenderer + ParticleShader (as partículas GPU + o uWind
+  GLOBAL), GlDebug.h (toggles POR PASSE), GlResources.h e a
+  sonda/recuperação contextEnsureAlive/contextRecover no main,
+  **0.12-D (DORMENTE)**: o SdfBatch.h + o Glass.h (o KAWASE dual).
 - **app/src/main/cpp/assets/** — importadores e formatos GL-free:
   GOwnFormats (.gmesh/.gtext/.gm), GmeshV3Stream (o streaming do
   conversor), GltfImporter/GltfAnim/GltfTextures/GltfInstantiate (os
@@ -102,31 +101,11 @@ Atualizado: 2026-11-28 · vc: 140
   NAVEGADOR (a linha 48dp, a ordem breadcrumb→pesquisa→raízes→Subir
   FIXO→lista, o card 92%/900dp dentro da safe-area) + hierEmptyInvite —
   a LADDER do convite do vazio da hierarquia),
-  UiContext (com as primitivas
-  do cristal da 0.11-Y: panelRoundedGradientV / glassTopLine /
-  focusGlow + o QuadBatch::quadGradientV; **0.12-D D-1**: o
-  app/src/main/cpp/ui/Sdf.h — a FONTE ÚNICA da matemática SDF (o SDF analítico, a normal
-  do gradiente, o shade() — bisel/especular/brilho/sombra — e o TOGGLE
-  sdf::g_level; o stub inclui-o). **0.12-D D-3**: o app/src/main/cpp/ui/Fire.h — a FONTE
-  ÚNICA do FOGO (o fbm de 2 oitavas, a máscara da banda da aresta, as
-  brasas ember) + os emissores no UiContext (sdfFireBorder/
-  fireGlowBelow/drawEmbers COM O PORTÃO celebration — o Baixo mata os
-  três) + a RAMPA fire0..fire3 no Theme (scripts/d3_palette.py) + o
-  relógio sdf::g_time no main loop; **0.12-D D-4**: o
-  app/src/main/cpp/ui/Brand.h/.cpp — O «G EM CHAMA» (a rampa por traço,
-  o ignite 0..1; o espelho Java UiIcons.drawBrand; o slot do LOGO na
-  Toolbar é a versão pequena),
-  stub INCLUI este header) e o UiContext::sdfWidget (o emissor do widget —
-  UM quad crescido para conter a sombra; o CHOKE POINT drawButtonVisual e o
-  iconButton da barra emitem por AQUI — o premido é
-  o FOGO accent→accent2 com bisel+brilho+sombra), UiEditor (as ops
-  de árvore PURAS + **0.12-QoL B/C/D**: o navegador COMPACTO (os chips
-  quietos no lugar dos botões, a seta em todas as linhas, o « / » no
-  breadcrumb, o FileApi sem pontos — R-057) + o drawAutosaveDialog (a
-  recuperação com [Recuperar]/[Descartar] — R-056)), Theme.h (as ÚNICAS
-  cores — a tabela 0.11-Y superada pela ESCADA 0.12-C: fundo #0A0A0C ·
-  painel #141416 · cartão #1B1B20 · elevado #24242A + a chama
-  accent2/glow; os tokens card/elevated são o
+  UiContext (as primitivas do cristal da 0.11-Y + os Sdf.h/Fire.h/
+  Brand.h da 0.12-D DORMENTES — o sdfWidget e o CHOKE POINT
+  drawButtonVisual emitiam por aqui), UiEditor (as ops de árvore PURAS
+  + o navegador COMPACTO + o drawAutosaveDialog), Theme.h (as ÚNICAS
+  cores — a ESCADA 0.12-C; o border dos INATIVOS #24242A),
   que os cards/sheets/toast consomem; **0.12-QoL A**: o border dos
   INATIVOS #24242A — o âmbar só no ativo/selecionado — e o divisor do
   UiContext lê o border), ViewportChrome
@@ -225,24 +204,32 @@ Atualizado: 2026-11-28 · vc: 140
   undo/redo/duplicateTic/saveScene/reparentTic/setSnap, o DIRTY do
   título (mutação OU arrasto do gizmo pelo eco do transform; o save
   apaga) e os METADADOS das props do inspector (id/tipo/w/min/max/hex).
-  Pins em tests/test_editor_bridge.cpp (os 13 da 1.0.0 + os 7 da
-  1.1.0).
+  ILLUSION 1.2.0: o comando `viewportRect` (a UI publica o rect do
+  buraco em px da superfície; a sanidade na bridge + o clamp PURO
+  clampViewportToContent) + O ECO no snapshot ("viewport":{ok,x,y,w,h})
+  — o MODELO DE MEDIDA AUTORITÁTIVO do espaço de trabalho (o main.cpp
+  recorta o pass 3D/aspect/gizmo/orbit/pick pelo rect da UI; o fallback
+  panelsRect mantém-se). Pins em tests/test_editor_bridge.cpp (os 13
+  da 1.0.0 + os 7 da 1.1.0 + os 3 da 1.2.0).
 - **app/src/main/java/vv/goni/** — a casca: VvActivity (JNI + o host do
   overlay Compose), ReloadGate (R-005), ProjectsFormat/VvProjects/UiIcons
-  + o KOTLIN da era ILLUSION: ProjectManagerActivity.kt (o HUB — a peça
-  central é o BURACO NEGRO COM O OLHO, o drawable illusion_identity_*
-  gerado pelo scripts/illusion_identity_gen.py) e o pacote editor/
-  (IllusionTheme/Icons/OverlayHost/EditorClient (o decode do protocolo
-  2: catálogo/editor/dirty/props com metadados)/EditorOverlay (o LAYOUT
-  RESPONSIVO: largos ≥700dp com hierarquia-esquerda+viewport-centro+
-  inspector-direita DOCKADOS E SIMULTÂNEOS + o baixo em abas, tudo
-  colapsável/ajustável pelas pegas; estreitos com drawers; o offset da
-  janela nos toques)/EditorTopBar (undo/redo/guardar/snap/play/gizmos/
-  painéis/UI clássica)/HierarchyPanel (pesquisa+colapso+duplicar+
-  reparent)/InspectorPanel (a EDIÇÃO REAL por componente com limites e
-  validação)/CreateTicDialog+AddComponentDialog (a DESCOBERTA pelo
-  catálogo da engine)/AssetsPanel (a árvore de pastas + a data nos
-  metadados)/ConsolePanel — os gates aferram tudo).
+  + o KOTLIN da era ILLUSION: ProjectManagerActivity.kt (o HUB 1.2.0:
+  o OLHO ANIMADO é o FUNDO em ecrã inteiro e a UI vive por CIMA nos
+  PAINÉIS DE VIDRO; o toggle «Animação reduzida» nas Definições) · o
+  pacote editor/ (IllusionTheme/Icons/OverlayHost/EditorClient (o
+  decode do protocolo 2 + O ECO viewportRect)/EditorOverlay (o LAYOUT
+  1.2.0 com o MODELO DE MEDIDA AUTORITÁTIVO: os insets UMA vez, as
+  larguras PROPORCIONAIS, o ViewportGeometry que PUBLICA o rect do
+  buraco em coords do ECRÃ com o REPUBLISH)/EditorTopBar (a SUA região
+  + os toggles CEDO) + a ViewportToolbar FLUTUANTE (o molde do
+  vpchrome C++)/HierarchyPanel/InspectorPanel (a EDIÇÃO REAL)/
+  CreateTicDialog+AddComponentDialog (a DESCOBERTA)/AssetsPanel/
+  ConsolePanel — os gates aferram tudo) · **1.2.0: o pacote
+  vv/goni/hub/** (EyeBackground — as 7 animações A..G do olho com o
+  loop a escrever SÓ em FloatState lido na fase de desenho, o
+  ON_PAUSE e o modo reduzido do HubMotion) · os
+  scripts/illusion_eye_hub_gen.py + ils_icon_gen.py (os geradores —
+  os assets são ASSADOS, o runtime só transforma).
 - **ci/** + **scripts/** — os gates: scope_check.py (ci/scope.txt),
   docs_lint_check.py (ci/forbidden_docs_patterns.txt), docs_lint_state.sh
   (a regra STATE.md do §1.2 da 0.11-CTX), release_identity_check.py,

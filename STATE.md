@@ -1,63 +1,47 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 140 (o 1.2.0 em curso) · Último commit: a
-STAGE 1.2 ABERTA — o repair do workspace landscape + o OLHO ANIMADO + o
-ILS (RELATORIO-1.2.0.md);
+Atualizado: 2026-11-29 · vc: 141 · Último commit: a STAGE 1.2 — o
+REPAIR do workspace + o OLHO ANIMADO + o ILS (RELATORIO-1.2.0.md);
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
-## §0 A era ILLUSION (2026-11-28) — a ETAPA 0, a STAGE 1, a STAGE 1.1
-FECHADAS; a STAGE 1.2 EM CURSO
+## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a STAGE 1.1 e a STAGE 1.2
+FECHADAS
 
-- **STAGE 1.2 (1.2.0, em curso) — O REPAIR DO WORKSPACE + O OLHO
-  ANIMADO + O ILS**: (a) a REGRESSÃO de landscape da 1.1.0 (o dono viu
-  os painéis a tapar o viewport no C33 800dp): o AUDIT com ficheiro:linha
-  achou a causa raiz — a engine desenhava o 3D no rect LEGADO do editor
-  C++ (barra 40dp + tab 32dp que JÁ NÃO existem na UI Compose; o buraco
-  real ficava com ~216dp de 800dp, o aspect do ecrã inteiro e uma faixa
-  preta de 10dp) + as larguras FIXAS 264/300dp dos painéis + a toolbar
-  scrollable com os toggles FORA do ecrã + os toques em coords da
-  JANELA do diálogo em vez da SUPERFÍCIE; a cura é o MODELO DE MEDIDA
-  AUTORITÁTIVO (a UI Compose publica o rect do buraco pela bridge
-  `viewportRect` — protocolo 2 ADITIVO com o eco no snapshot — e a
-  engine recorta o pass 3D/aspect/gizmo/orbit/pick por ELE; pins ×3 no
-  test_editor_bridge) · O ESPAÇO DE TRABALHO RECONSTRUÍDO: os insets
-  UMA vez (safeDrawing na raiz — o baixo já não nasce por baixo da
-  navigation bar), as larguras PROPORCIONAIS (hierarquia 21%
-  180-340dp · inspector 26% 210-380dp · o baixo com teto de 55% do
-  corpo), a toolbar com SUA região + divisor e os toggles dos painéis
-  CEDO (a 1.1.0 os deixava fora do ecrã no scroll), a TOOLBAR DO
-  VIEWPORT flutuante (o play/gizmos/snap/repor — o molde do vpchrome
-  C++), o cabeçalho PRÓPRIO no conjunto de baixo, os cabeçalhos de
-  painel FORTES (a barra de acento safira — o contraste do título), o
-  estreito com o inspector fechado por defeito + o scrim; (b) o HUB com
-  o OLHO HIPER-REALISTA ANIMADO em ECRÃ INTEIRO: as 9 CAMADAS ASSADAS
-  pelo scripts/illusion_eye_hub_gen.py (a íris com a anatomia dos DOIS
-  planos musculares + o colarete + os criptos + o limbo nítido · a
-  pupila-horizonte com o anel de fótons em lâmina (o perfil radial
-  PROVADO 5×) · as correntes elétricas em 3 profundidades que SAEM do
-  olho · os reflexos molhados de 3 atos · a pálpebra com a penumbra +
-  a sombra projetada · o fundo com a órbita + o anel diagonal quente
-  PRESERVADO) após 3 RONDAS de crítica VLM até ACCEPT — o runtime só
-  faz TRANSFORMAÇÕES GPU (a cláusula de performance: zero bitmap por
-  frame); (c) o ÍCONE ILS (o monograma
-  adaptativo + monocromático — o scripts/ils_icon_gen.py: as letras
-  em peso pesado safira→elétrico + o bisel + a LÂMINA do horizonte
-  azul→ciano, o fundo #05060A, o legacy 48..192 nas 5 densidades, o
-  MONOCROMÁTICO dos themed icons Android 13+, o resize
-  PREMULTIPLICADO e o bug do over() em uint8 CURADOS — 5 rondas de
-  crítica VLM até ACCEPT com a prova numérica 0 px dourado/verde; o
-  manifest documenta a decisão no comentário do ícone); O HUB REFEITO: o olho é o FUNDO em
-  ecrã inteiro (o vv/goni/hub/EyeBackground.kt — as 7 animações A..G
-  do briefing com o loop a escrever SÓ em FloatState lido pela fase
-  de desenho; o paralaxe pelo dedo+giroscópio; o piscar irregular; o
-  modo de movimento reduzido persistido nas Definições; o loop PARA
-  no ON_PAUSE), a UI por CIMA nos PAINÉIS DE VIDRO (a entrada
-  escalonada + a pressão de escala; o Criar manda), os gates
-  recalibrados COM A MESMA INTENÇÃO (o projects_ui aferra o olho
-  animado + a tagline; o theme_hex cobre o pacote hub/).
+- **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: (a) O
+  REPAIR DO WORKSPACE LANDSCAPE (o dono viu a 1.1.0 com os painéis a
+  tapar o viewport no C33 800dp): o audit achou a causa raiz (a engine
+  desenhava o 3D no rect LEGADO do editor C++ — barra 40dp + tab 32dp
+  que já não existem; larguras FIXAS 264/300dp; a toolbar scrollable
+  com os toggles fora do ecrã; toques em coords da janela do diálogo) e
+  a cura é o MODELO DE MEDIDA AUTORITÁTIVO: o comando bridge
+  `viewportRect` (protocolo 2 aditivo, com o eco no snapshot; pins ×3)
+  + os insets UMA vez na raiz + as larguras PROPORCIONAIS + a toolbar
+  com a SUA região (os toggles cedo) + a TOOLBAR DO VIEWPORT flutuante
+  (o molde do vpchrome C++) + os cabeçalhos de painel FORTES + os
+  toques em COORDS DO ECRÃ; (b) O OLHO HIPER-REALISTA ANIMADO do hub:
+  as 9 camadas assadas pelo scripts/illusion_eye_hub_gen.py (a íris com
+  os DOIS planos musculares + o colarete + os criptos + o limbo nítido;
+  a pupila-horizonte com o anel de fótons em lãmina — perfil provado
+  5×; as correntes em 3 profundidades; os reflexos de 3 atos; a
+  pálpebra com a penumbra; o fundo com a órbita + o anel quente
+  PRESERVADO) após 3 rondas de crítica VLM até ACCEPT, e o
+  vv/goni/hub/EyeBackground.kt com as 7 animações A..G (a rotação lenta
+  + as correntes + a pulsação + o piscar irregular + o paralaxe
+  dedo/giroscópio + as partículas pré-alocadas + o bloom cozido) a
+  escrever SÓ em FloatState lido na fase de desenho (zero bitmap por
+  frame; o loop PARA no ON_PAUSE; o modo de movimento reduzido
+  persistido); o hub nos PAINÉIS DE VIDRO com a entrada escalonada; os
+  gates projects_ui/theme_hex recalibrados COM A MESMA INTENÇÃO; (c) O
+  ÍCONE «ILS» (o scripts/ils_icon_gen.py: o monograma safira→elétrico +
+  o bisel + a LÂMINA do horizonte; o fundo #05060A; o MONOCROMÁTICO
+  Android 13+; o legacy 48..192) após 5 rondas de crítica VLM até
+  ACCEPT com a prova numérica (0 px dourado/verde — o bug do over()
+  uint8 curado); os pins do ícone recalibrados com nota (a janela do
+  ILS: o sólido [51..55]% do canvas, o claro [36..41]% do lado, o
+  conjunto exato de 4, o fundo #05060A).
 
 - **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a PONTE
   1.1.0 (o CATÁLOGO publicado PELA ENGINE — 13 PresetKind + a Camera
@@ -102,10 +86,8 @@ FECHADAS; a STAGE 1.2 EM CURSO
   reportadas (o vc real 137→138; R-065 ocupado — a nova é R-076;
   WorldEnvironment.h/SkyShader.h são Environment.h/SkyRenderer).
 - **Campanha 0.12-Z2 — F5 FECHADA (vc 137): O FECHO**
-  (RELATORIO-0.12-Z2-F5.md): as GOLDEN IMAGES (9 cenas + o veredicto
-  EXATO/TOLERANCIA/FALHA com diff PNG; a mutação kGroundDim VERMELHA AO
-  VIVO) + a R-074 + OS 2 GATES REPARADOS (PROVADO pela API: o CI da F4
-  estava vermelho no ui-vocab — o worklog alegava verde).
+  (RELATORIO-0.12-Z2-F5.md): as GOLDEN IMAGES + a R-074 + OS 2 GATES
+  REPARADOS (PROVADO pela API: o CI da F4 estava vermelho).
 - **Campanha 0.12-Z2 — F4 (vc 136), F1-R (vc 135), F3 (vc 134),
   F1-BIS/F0/F1/F2 (vc 130..133) FECHADAS** (a história COMPLETA nos
   RELATORIO-0.12-Z2-{F1,F4,RASTER,AUDIT}.md — o índice não é o
@@ -161,8 +143,8 @@ FECHADAS; a STAGE 1.2 EM CURSO
 - **Campanha 0.12-U (V.ONI BLOCO A) — FECHADA (3.9a..c + FECHO, vc 98–100)** (as 7 features, 64 entradas; pins ×37 + R-052..54; RELATORIO-0.12-U-*.md).
 - **Campanha 0.12-E (EMERGÊNCIA + REDESIGN 2.5D) — FECHADA (E-1..E-3, vc 95–97)** (o SDF 3D abortado; E-1 o desenho simples, E-2 a paleta no Theme.h — superada pela FASE UI A —, E-3 os efeitos 2.5D; no RELATORIO-0.12-E.md).
 - **Campanha 0.12-D (identidade visual) — PARCIALMENTE ABORTADA (a 0.12-E)**: o D-4 (o LOGO) sobrevive; o D-1/D-2/D-3 DORMENTES; D-5..D-8 CANCELADOS (no RELATORIO-0.12-D.md).
-- **Campanha 0.12-C (layout) — FECHADA (C-1..C-4, vc 87–90)** (no
-  RELATORIO-0.12-C.md: proporções, menus, tipografia, seletor).
+- **Campanha 0.12-C (layout) — FECHADA (C-1..C-4, vc 87–90)**
+  (RELATORIO-0.12-C.md).
 - **Campanha 0.12-B (arquitetura da UI) — FECHADA (B-1..B-4, vc 83–86)**
   (a árvore de UI, o Inspector de UI, o canvas, as ações 2-tap; no RELATORIO-0.12-B.md).
 - **Campanha 0.12-A (bugs P0) — FECHADA (vc 82)** (as rows LOD, o
@@ -170,62 +152,32 @@ FECHADAS; a STAGE 1.2 EM CURSO
 
 ## §2 O que está FEITO
 
-- 0.12-QoL A..D (vc 102–105) — a limpeza visual, o navegador compacto,
-  o viewport limpo e o auto-save (no RELATORIO-0.12-QoL.md §1..§4).
-- 0.12-X 3.9x (vc 101) — a câmara de terceira pessoa (no
-  RELATORIO-0.12-X-CAMRIG.md): camrig/camdrag/limit como Contínuos no
-  REGISTO; o TykerState guarda camYaw/camPitch; o lookDelta (o consumo
-  ZERA em Play); o compilador rejeita camrig+follow/look; pins ×14 +
-  R-055 + M-3.9x1/x2.
-- 0.12-U FECHO (vc 100) — o CRITÉRIO DO PLATFORMER corre VERDE (o pin
-  platformer_bloco_a_juiz_final: 7 features em cadeia, os contadores do
-  juiz batem) + README/ARCHITECTURE §5/BACKLOG atualizados (no
-  RELATORIO-0.12-U-FECHO.md) — a CAMPANHA 0.12-U FECHA.
-- 0.12-U 3.9c (vc 100) — os relógios every/after/when (no
-  RELATORIO-0.12-U-3.9c.md): o estado por nó AST; pins ×12 + R-054 +
-  M-3.9c1/2/3.
-- 0.12-U 3.9b (vc 99) — o spawn (no RELATORIO-0.12-U-3.9b.md): o Host
-  ganha a porta de criação; pins ×9 + R-053 + M-3.9b1/b2.
-- 0.12-U 3.9a (vc 98) — o View P universal + as 14 funções do registo +
-  a distance (no RELATORIO-0.12-U-3.9a.md): pins ×15 + R-052 +
-  M-3.9a1/a2/a3; a campanha 0.12-U abre com o critério do platformer
-  como juiz final.
-- 0.12-E E-3 (vc 97) — os efeitos 2.5D + o FECHO da 0.12-E (no
-  RELATORIO-0.12-E.md §3): sombra falsa, vidro 0.85+âmbar, gradiente
-  fogo, ruído em scroll; pins ×4 + M-E3a/b; a FASE 35.
-- 0.12-E E-2 (vc 96) — o tema FOGO AVERMELHADO (§2 do relatório): a
-  paleta exata do dono, os 2 tokens novos, os gates a aferrar a fonte
-  única.
-- 0.12-E E-1 (vc 95) — a restauração da UI básica (§1): o SDF 3D
-  abortado pelo dono, o desenho simples 2D de volta, os 13 pins
-  reformados + as FASE 32/33 do c33, as 6 recalibrações de volta.
-- 0.12-D D-4 (vc 94) — o logo «G em chama» (no RELATORIO-0.12-D.md §4):
-  as setas mortas, a rampa por traço, o ignite, as 3 versões, o espelho
-  Java, o overdraw da barra; pins ×4 + M-D4a/b; a FASE 34.
-- 0.12-D D-1..D-3 (vc 91–93) — o shader SDF de widget, o vidro real e
-  falso e o fogo (no RELATORIO-0.12-D.md §1..3): a fonte única ui/Sdf.h
-  + o 3.º programa, o Kawase dual + a cache, o ui/Fire.h + a rampa do
-  dono; pins ×13 + M-D1a/b..D3a/b; DORMENTES desde a 0.12-E (os
-  achados: o rebind do ARRAY_BUFFER, a corrida dos jobs, o flip da
-  captura, o continue do blend, a banda sem teto).
-- 0.6.x–0.9.5 — fundação da engine (V.ONI core, device real, CI 5 jobs).- 0.12-C (vc 87–90) — layout, organização e consistência (no
-  RELATORIO-0.12-C.md §1..4): C-1 as proporções (hierarquia 20%,
-  viewport ≥60%, hierHeaderRects); C-2 os menus e a barra de topo
-  (menuSheetLayout, o play A CHAMA, o gizmo duplicado fora); C-3 a
-  escada de superfícies + o idioma (os 4 tons, card/elevated); C-4 o
-  picker + os vazios com AÇÃO + A REPARAÇÃO da árvore (614 de volta);
-  pins ×20 + M-C1a/b..C4a/b.
-- 0.12-B (vc 83–86) — a árvore de UI, o Inspector de UI, o canvas com a
-  moldura e as ações de cena 2-tap (pins ×21 + R-050/R-051; no
-  RELATORIO-0.12-B.md).
-- 0.12-A (vc 82) — os 4 bugs P0 fechados (docs/RELATORIO-0.12-A.md
-  + o INVEST-RAM): A-1 as rows LOD JÁ EXISTIAM (pins ×5); A-2 o
-  refreshCatalog + sceneRowIcon (pins ×3); A-3 o scissor3dRect + o
-  tooltip do gizmo (pins ×3); A-4 a CURVA RAM (veredito: a cache de
-  blocos); pins M-A1a/b..A3a/b vermelho→verde.
-- 0.11-Y (vc 77–81) — a identidade visual completa (o ícone, o tema, o layout, os cartões, o fecho com os 13 PNGs).
-- 0.9.6 + 0.9.6.4–0.9.6.20 (vc 48–67) — identidade, grupos UI, editor, import glTF, orçamento 3D, leis de desenho/toque, janelas.
-- 0.10-M..0.11-W (vc 68–76) — o .gmesh v3, a hierarquia, os materiais glTF, a animação skinada, o skinned cull+LOD, o instancing e o streaming progressivo (os DETALHES vivem nos relatórios da docs/ — o índice não é o arquivo).
+> A história COMPLETA de cada campanha vive no seu RELATORIO-0.12-*.md
+> (docs/) — este parágrafo é o ÍNDICE denso, não o arquivo.
+
+- 0.6.x–0.9.5 — a fundação da engine (V.ONI core, device real, CI).
+- 0.9.6 + 0.9.6.4–.20 — os grupos A..J da UI (densidade, alvos, glifos,
+  teclado, layout, o pipeline de ícones).
+- 0.10-M..0.11-W (vc 68–76) — o .gmesh v3, a hierarquia, os materiais
+  glTF, a animação skinada, o cull+LOD, o instancing, o streaming.
+- 0.11-Y (vc 77–81) + 0.11-CTX — a identidade visual completa e o
+  contexto de trabalho (os pins ctx_state).
+- 0.12-A..J (vc 82–120) — os bugs P0, a árvore/Inspector de UI, o
+  layout, a identidade, o redesign 2.5D, a emergência, a câmara 3.ª
+  pessoa, o QoL, o salto visual/asset (PBR, céu, dia/noite, partículas,
+  clima/vento), a FASE UI A..J.
+- 0.12-U (vc 98–100) — o View P universal, as funções do registo, o
+  spawn, os relógios every/after/when, o fecho pelo juiz do platformer.
+- 0.12-V (vc 123) — os 3 bugs do viewport 3D (o teleporte, o gizmo
+  ancorado, o tamanho constante — a fórmula do dono; R-063).
+- 0.12-Y-F2 (vc 124) — o CLIMA E O VENTO (o WindTIC, o
+  AmbientEnvironment, os presets, o .goni transporta; R-064).
+- 0.12-Z2 F0..F5 (vc 130–137) — o raster GLES real, o fuzzing do
+  contexto, a curva de poses, o uLifetime, os 9 bugs + a CAIXA NEGRA,
+  as GOLDEN IMAGES (R-070..R-074).
+- 0.12-W-1 (vc 138) — A ARQUITETURA DO CÉU E DO CLIMA (o céu por defeito,
+  o AmbientEnvironment alvo-por-nome, o ACHADO GPU mediump→highp, o
+  kSunDirDefault fixo; R-076).
 
 ## §3 O que está PENDENTE (por ordem)
 

@@ -498,15 +498,18 @@ TEST(icon_ia_mipmaps) {
     // (4) o MANIFEST aponta o ícone (o caminho do launcher)
     ASSERT(readFile(repoRoot() + "/app/src/main/AndroidManifest.xml", src));
     EXPECT(countSub(src, "@mipmap/ic_launcher") >= 1);
-    // (5) o fundo do adaptativo é #0A0A0C (a ordem do dono na 0.12-Y)
+    // (5) o fundo do adaptativo — 1.2.0 (STAGE 1.2 §E): o ILS desce a
+    // #05060A (o grafite #0A0A0C da 0.12-Y vivia com o âmbar do «G em
+    // chama»; o monograma safira pede o fundo MAIS fundo — a decisão da
+    // direção de arte do scripts/ils_icon_gen.py; recalibrado com nota)
     ASSERT(readFile(repoRoot() +
                     "/app/src/main/res/values/ic_launcher_background.xml",
                     src));
     EXPECT(countSub(src, "<color name=\"ic_launcher_background\">"
-                         "#0A0A0C</color>") == 1);
-    // o Y-0 SUPERADO na LINHA da cor (a menção histórica no comentário
-    // fica — é a nota da superação)
-    EXPECT(countSub(src, "ic_launcher_background\">#08080A") == 0);
+                         "#05060A</color>") == 1);
+    // o #0A0A0C da 0.12-Y SUPERADO na LINHA da cor (a menção histórica no
+    // comentário fica — é a nota da superação)
+    EXPECT(countSub(src, "ic_launcher_background\">#0A0A0C") == 0);
     // (6) o adaptativo compõe o foreground
     ASSERT(readFile(repoRoot() +
                     "/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",

@@ -8,6 +8,69 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.0] — 2026-11-29 — a STAGE 1.2: o repair do workspace landscape + o olho animado + o ícone ILS
+
+O dono reportou a regressão de landscape da 1.1.0 (os painéis a tapar
+o viewport no C33 800×360dp); esta etapa cura a causa raiz, faz do
+olho a identidade VIVA do hub em ecrã inteiro e troca o ícone da app
+pelo monograma ILS (o briefing completo, o audit com ficheiro:linha e
+as provas: RELATORIO-1.2.0.md).
+
+### Feito
+- O REPAIR DO WORKSPACE (P1): o audit achou 4 causas raiz — a engine
+  desenhava o 3D no rect LEGADO do editor C++ (a barra de 40dp + a tab
+  de 32dp que já não existiam na UI Compose), as larguras FIXAS
+  264/300dp que comiam 73% do ecrã, a toolbar scrollable com os
+  toggles FORA do ecrã e os toques em coords da janela do diálogo. A
+  cura é o MODELO DE MEDIDA AUTORITÁTIVO: o comando bridge
+  `viewportRect` (protocolo 2 ADITIVO, com o eco no snapshot; pins ×3)
+  e a engine recorta o pass 3D/aspect/gizmo/orbit/pick pelo rect da
+  UI; os insets UMA vez na raiz; as larguras PROPORCIONAIS com tetos
+  relativos; a toolbar com a SUA região + o divisor e os toggles CEDO;
+  a TOOLBAR DO VIEWPORT flutuante (o play/gizmos/snap/repor — o molde
+  do vpchrome C++); o cabeçalho PRÓPRIO no conjunto de baixo; os
+  cabeçalhos de painel FORTES; os toques em COORDS DO ECRÃ; o estreito
+  com o inspector fechado por defeito + o scrim.
+- O OLHO HIPER-REALISTA ANIMADO do hub (B/C): as 9 camadas assadas
+  pelo scripts/illusion_eye_hub_gen.py (a íris com os DOIS planos
+  musculares cruzados + o colarete + os criptos + o limbo nítido; a
+  pupila-horizonte com o anel de fótons em lâmina — perfil radial
+  provado 5×; as correntes elétricas em 3 profundidades que SAEM do
+  olho; os reflexos molhados de 3 atos; a pálpebra com a penumbra + a
+  sombra projetada; o fundo com a órbita + o ANEL DIAGONAL QUENTE
+  preservado) após 3 rondas de crítica VLM até ACCEPT, e o
+  vv/goni/hub/EyeBackground.kt com as 7 animações (a rotação lenta da
+  íris, as correntes em sentidos opostos, a pulsação da pupila, o
+  piscar irregular com o duplo ocasional, o paralaxe dedo/giroscópio
+  com 4 profundidades, as partículas pré-alocadas, o bloom cozido) — o
+  loop escreve SÓ em FloatState lido na fase de desenho (zero
+  bitmap/alocação por frame), PARA no ON_PAUSE e tem o MODO DE
+  MOVIMENTO REDUZIDO persistido nas Definições.
+- O HUB EM VIDRO (D): o olho é o fundo em ecrã inteiro (1.15× a
+  dimensão maior — a íris corta nas bordas) e a UI vive por cima nos
+  painéis translúcidos com a borda fina (nunca blur por frame); o
+  wordmark 30p + a tagline; a hierarquia Criar > Importar/Definições;
+  a entrada escalonada e o pressScale.
+- O ÍCONE «ILS» (E): o monograma em peso pesado safira→elétrico com o
+  bisel e a LÂMINA do horizonte azul→ciano; o adaptativo + o
+  MONOCROMÁTICO (themed icons Android 13+) + o legacy 48..192 nas 5
+  densidades; o fundo #05060A; 5 rondas de crítica VLM até ACCEPT com
+  a prova numérica (0 px de lixo cromático — o bug do over() uint8
+  curado); os pins do ícone recalibrados com nota.
+- A PRESERVAÇÃO (F): o núcleo C++ intocado na estrutura (as únicas
+  mudanças nativas: o comando viewportRect + o eco e as 6 linhas do
+  main.cpp); a UI C++ clássica INTACTA como fallback; a assinatura e
+  os 4 secrets VV_* de sempre; os formatos .goni/.gmesh intocados; os
+  gates TODOS (os recalibrados documentam a MESMA INTENÇÃO).
+
+### Limitações declaradas (o RELATORIO §7)
+- O sandbox não tem Android SDK/emulador/dispositivo: o Compose NÃO
+  foi executado em ecrã (a compilação é aferida pelo CI; as
+  screenshots ficam ao dono).
+- O fps da animação NÃO foi medido (o orçamento é cumprido por
+  desenho; o número no C33 fica ao dono).
+- O portrait do editor não é atingível por desenho (sensorLandscape).
+
 ## [ILLUSION-1.1.0] — 2026-11-28 — a STAGE 1.1: o redesign da UI/UX + a correção da descoberta de componentes
 
 O dono REJEITOU a apresentação visual e o layout da 1.0.0; esta etapa
