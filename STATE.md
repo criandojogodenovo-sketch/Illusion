@@ -23,9 +23,18 @@ os registos vivem no docs/RELATORIO-1.1.0.md e no CHANGELOG.md;
   FECHADA (o catálogo da engine + a edição por componente + os comandos
   do editor que faltavam; o protocolo 2; o pin do catálogo aferra
   Count+1 presets == 13 PresetKind+Camera e componentes ==
-  registry().count() — NENHUMA contagem à mão). SEGUEM: a identidade
-  «buraco negro + olho», o layout do editor, os diálogos de criação e
-  o Inspector por componente (a UI Compose).
+  registry().count() — NENHUMA contagem à mão). A IDENTIDADE
+  «BURACO NEGRO + OLHO» FECHADA (o scripts/illusion_identity_gen.py:
+  a pupila é o horizonte de eventos com o ANEL DE FÓTONS em lâmina + o
+  FOSSO escuro, a íris safira tem as fibras em ESPIRAL de acreção, o
+  disco inclinado −11° com o DOPPLER extremo (esq. branco-quente com
+  halação, dir. vermelho-violeta quase apagado), o ARCO DA LENTE por
+  cima, o HANDOFF safira→disco; AVALIADO por 7 rondas de crítica de
+  direção de arte até ACEITE — «Interstellar-grade, credible game
+  engine mark»; o hub usa o asset como PEÇA CENTRAL 236dp; o olho
+  isolado da 1.0.0 REMOVIDO; o gate projects_ui recalibrado ao asset
+  novo COM a mesma intenção). SEGUEM: o layout do editor, os diálogos
+  de criação e o Inspector por componente (a UI Compose).
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
   reconstruída em Kotlin + Compose (o 1.º run do CI apanhou 39 erros
   Kotlin — corrigidos; +2 owners da lifecycle 2.8 no 53a5c30) — o

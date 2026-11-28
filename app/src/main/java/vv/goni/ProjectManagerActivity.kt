@@ -8,7 +8,9 @@ package vv.goni
 // Cada botão tem AÇÃO REAL (a regra da casa: nenhum botão decorativo):
 //
 //   · A MARCA: o OLHO (íris azul-safira, reflexos violeta — o asset
-//     estático otimizado gerado pelo scripts/illusion_eye_gen.py) +
+//     estático otimizado gerado pelo scripts/illusion_identity_gen.py —
+//     o BURACO NEGRO COM O OLHO da 1.1.0: a íris é o disco de acreção,
+//     a pupila é o horizonte de eventos) +
 //     ILLUSION + «A New Beginning.»;
 //   · CRIAR: nome + template (as cenas iniciais REAIS por .goni) + a
 //     pasta escolhida no SAF (a estrutura scenes/meshes/textures/ é criada
@@ -82,6 +84,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import vv.goni.editor.IllusionDims
 import vv.goni.editor.IllusionIcons
 import vv.goni.editor.IllusionTheme
@@ -363,24 +366,33 @@ private fun ProjectHubScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp),
     ) {
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(20.dp))
 
-        // ---- A MARCA: o olho + ILLUSION + a tagline ----------------------
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        // ---- A MARCA (1.1.0): o BURACO NEGRO COM O OLHO — a peça central
+        // do hub (a identidade da Stage 1.1: a íris é o disco de acreção,
+        // a pupila é o horizonte de eventos; o asset estático otimizado
+        // vive no drawable-nodpi, gerado pelo scripts/illusion_identity_gen.py)
+        Box(
+            Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
         ) {
-            Image(
-                painter = painterResource(R.drawable.illusion_eye_512),
-                contentDescription = "ILLUSION",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(86.dp),
-            )
-            Column {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.illusion_identity_512),
+                    contentDescription = "ILLUSION",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(236.dp)
+                        .padding(horizontal = 12.dp),
+                )
                 Text(
                     "ILLUSION",
                     style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                     color = IllusionTokens.textPrimary,
+                    letterSpacing = 3.sp,
                 )
                 Text(
                     "A New Beginning.",
@@ -395,7 +407,7 @@ private fun ProjectHubScreen(
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
 
         // ---- as ações principais ------------------------------------------
         Row(
@@ -466,10 +478,10 @@ private fun ProjectHubScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Image(
-                    painter = painterResource(R.drawable.illusion_eye_256),
+                    painter = painterResource(R.drawable.illusion_identity_256),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier.size(84.dp),
                 )
                 Text(
                     "Ainda não há projetos",

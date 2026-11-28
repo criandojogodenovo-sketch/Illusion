@@ -136,10 +136,12 @@ def main():
     else:
         print(f"OK  os {n_dialogs} diálogos escuros (containerColor do tema)")
 
-    # 10) a MARCA: o olho da ILLUSION + a tagline (o BrandView da era VV
-    # morreu com a tela de Views; o gone_logo PNG continua PROIBIDO em card)
+    # 10) a MARCA: o BURACO NEGRO COM O OLHO + a tagline (1.1.0: o olho
+    # isolado da 1.0.0 foi REJEITADO pelo dono — o asset é agora o
+    # illusion_identity_* do scripts/illusion_identity_gen.py; a INTENÇÃO
+    # do check segue: o hub mostra O ASSET DA MARCA + a tagline)
     for frag, what in [
-        ("R.drawable.illusion_eye_512", "o OLHO (a marca)"),
+        ("R.drawable.illusion_identity_512", "o BURACO NEGRO COM O OLHO (a marca)"),
         ('"A New Beginning."', "a tagline"),
     ]:
         if frag not in code:
