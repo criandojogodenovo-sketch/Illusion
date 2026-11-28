@@ -208,7 +208,32 @@ confirma: a UI C++ replay fica BYTE A BYTE.
   recalibrações/os diálogos novos.
 - `CODEMAP.md`, `STATE.md`, `CHANGELOG.md`, `app/build.gradle` (vc 140).
 
-## §9 O MAPA DO QUE FICA (as próximas etapas do ROADMAP)
+## §9 O VEREDICTO DO CI (o run 46159653998 — VERDE inteiro)
+
+O push b4355bb correu o `release.yml` completo (2026-11-28):
+
+- **Testes do core (Linux)**: VERDE (a suíte completa no pin ubuntu-24.04).
+- **C33 virtual**: VERDE — 1113/0 (a UI C++ INTACTA, byte a byte).
+- **APK release arm64 (assinado via secrets)**: VERDE — o
+  `goni-vv-1.1.0-release-signed` (a keystore `illusion`, os 4 secrets
+  `VV_*` de sempre — a identidade NÃO mudou).
+- **verify-entry-symbols**: VERDE — o apksigner com o certificado
+  `CN=ILLUSION, OU=ILLUSION, O=criandojogodenovo-sketch, L=Luanda,
+  ST=Luanda, C=AO`, SHA-256 `8a98047e…` (o MESMO da §1 do SIGNING.md) ·
+  o gate release-identity: `versionName 1.1.0 · versionCode 140 ·
+  artifact goni-vv-1.1.0-release-signed · RELATORIO-1.1.0.md declara o
+  par e é o mais recente`.
+- **A prova local do artefacto**: o APK descarregado do run verifica no
+  apksigner com o MESMO certificado; o `assets/build_info.txt` embebido
+  diz `version=1.1.0 · versionCode=140 · git=b4355bbaa8…`; os 3 PNGs da
+  identidade estão NO APK (1024²/512²/256² — o resource shrinker
+  renomeia, as dimensões confirmam).
+
+**A Release v1.1.0-illusion** publicada com o APK assinado anexado:
+`ILLUSION-1.1.0-release-signed.apk` (13.1 MB — instala por cima da
+1.0.0: a MESMA chave).
+
+## §10 O MAPA DO QUE FICA (as próximas etapas do ROADMAP)
 
 - A edição de SCRIPTS no editor Compose (a Etapa 5 — o editor de código
   com o realce VoniHighlight; hoje o script anexa/liga o autoPlay e o
