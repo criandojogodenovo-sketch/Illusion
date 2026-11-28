@@ -243,11 +243,34 @@ recalibrados — projects_ui, theme_hex com o pacote hub/, os pins do
 - `STATE.md` (§0/§2 ao estilo denso) · `CODEMAP.md` · `CHANGELOG.md` ·
   `app/build.gradle` (vc 141 / 1.2.0) · este relatório.
 
-## §9 O VEREDICTO DO CI
+## §9 O VEREDICTO DO CI (o run 46192205235 — VERDE inteiro)
 
-(o campo é colado no fecho — o run do push final, com o APK assinado e
-o apksigner VERDE com o certificado `CN=ILLUSION, …, C=AO` SHA-256
-`8a98047e…` — o MESMO da §1 do SIGNING.md.)
+O push 7c15a7e correu o `release.yml` completo (2026-11-28):
+
+- **Testes do core (Linux)**: VERDE — a suíte completa (os pins ×3 novos
+  da bridge + os pins do ícone recalibrados) + TODOS os gates
+  (scope/docs-lint/STATE/ui-vocab/theme-hex/glyph/projects-ui/
+  hierarchy/gizmo-medidas/jni-parity/ProjectsFormat/ReloadGate).
+- **C33 virtual**: VERDE — o replay da sessão real (a UI C++ INTACTA).
+- **APK release arm64 (assinado via secrets)**: VERDE — o
+  `goni-vv-1.2.0-release-signed` (a keystore `illusion`, os 4 secrets
+  `VV_*` de sempre — a identidade NÃO mudou).
+- **verify-entry-symbols**: VERDE — o apksigner com o certificado
+  `CN=ILLUSION, OU=ILLUSION, O=criandojogodenovo-sketch, L=Luanda,
+  ST=Luanda, C=AO` (o MESMO da §1 do SIGNING.md) · o gate
+  release-identity: `versionName 1.2.0 · versionCode 141 · artifact
+  goni-vv-1.2.0-release-signed · RELATORIO-1.2.0.md declara o par`.
+
+**A prova local do artefacto** (o APK descarregado do run): o
+`assets/build_info.txt` embebido diz `version=1.2.0 · versionCode=141 ·
+git=7c15a7eb…`; as CAMADAS DO OLHO estão NO APK pelas dimensões (9 PNGs
+1024² = bg/íris/pupila/correntes×3/reflexos/composto + 1 PNG 1024×512 =
+a pálpebra; o resource shrinker renomeia — as dimensões confirmam, o
+mesmo método da 1.1.0); os ÍCONES do ILS estão lá (3 PNGs 432² + as
+densidades 48..324 — o foreground, o MONOCROMÁTICO e o fundo do
+legacy); o `libgoni_vv.so` arm64 embutido.
+
+A Release `v1.2.0-illusion` publicada com o APK assinado anexado.
 
 ## §10 A ENTREGA CLASSIFICADA (a Parte H)
 
