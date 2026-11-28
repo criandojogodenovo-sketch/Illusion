@@ -14,7 +14,7 @@ docs/RELATORIO-1.0.0.md, no docs/SIGNING.md e no CHANGELOG.md;
 
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
   reconstruída em Kotlin + Compose (o 1.º run do CI apanhou 39 erros
-  Kotlin — corrigidos no 9a550d4; o run seguinte é o veredicto) — o
+  Kotlin — corrigidos; +2 owners da lifecycle 2.8 no 53a5c30) — o
   HUB de projetos (a tela clássica de Views morreu; a classe mantém o
   nome; o projects.json NÃO mudou) +
   o OVERLAY do editor (toolbar/hierarquia/inspector/assets/consola/
