@@ -23,13 +23,22 @@ FECHADAS; a STAGE 1.2 EM CURSO
   AUTORITÁTIVO (a UI Compose publica o rect do buraco pela bridge
   `viewportRect` — protocolo 2 ADITIVO com o eco no snapshot — e a
   engine recorta o pass 3D/aspect/gizmo/orbit/pick por ELE; pins ×3 no
-  test_editor_bridge); (b) o HUB com o OLHO HIPER-REALISTA ANIMADO em
-  ECRÃ INTEIRO (as camadas pré-renderizadas + as transformações GPU — a
-  íris safira com fibras radiais, a pupila com dilatação subtil, as
-  correntes elétricas em rotação, o piscar ocasional, o paralaxe, as
-  partículas, o bloom cozido, o modo de movimento reduzido); (c) o
-  ÍCONE ILS (o monograma adaptativo + monocromático); o hub com os
-  painéis de vidro.
+  test_editor_bridge) · O ESPAÇO DE TRABALHO RECONSTRUÍDO: os insets
+  UMA vez (safeDrawing na raiz — o baixo já não nasce por baixo da
+  navigation bar), as larguras PROPORCIONAIS (hierarquia 21%
+  180-340dp · inspector 26% 210-380dp · o baixo com teto de 55% do
+  corpo), a toolbar com SUA região + divisor e os toggles dos painéis
+  CEDO (a 1.1.0 os deixava fora do ecrã no scroll), a TOOLBAR DO
+  VIEWPORT flutuante (o play/gizmos/snap/repor — o molde do vpchrome
+  C++), o cabeçalho PRÓPRIO no conjunto de baixo, os cabeçalhos de
+  painel FORTES (a barra de acento safira — o contraste do título), o
+  estreito com o inspector fechado por defeito + o scrim; (b) o HUB com
+  o OLHO HIPER-REALISTA ANIMADO em ECRÃ INTEIRO (as camadas
+  pré-renderizadas + as transformações GPU — a íris safira com fibras
+  radiais, a pupila com dilatação subtil, as correntes elétricas em
+  rotação, o piscar ocasional, o paralaxe, as partículas, o bloom
+  cozido, o modo de movimento reduzido); (c) o ÍCONE ILS (o monograma
+  adaptativo + monocromático); o hub com os painéis de vidro.
 
 - **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a PONTE
   1.1.0 (o CATÁLOGO publicado PELA ENGINE — 13 PresetKind + a Camera

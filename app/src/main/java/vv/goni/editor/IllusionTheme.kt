@@ -58,6 +58,20 @@ object IllusionTokens {
     // ---- o traço ----------------------------------------------------------
     val border = Color(0xFF24242A)      // o divisor dos INATIVOS (a casa)
     val borderActive = Color(0xFF3E7BFA)
+
+    // ---- os tokens da 1.2.0 ------------------------------------------------
+    // a TOOLBAR ganha SUPERFÍCIE PRÓPRIA + divisor (a 1.1.0 fundia a barra
+    // com o inspector — a mesma cor de painel sem fronteira nenhuma)
+    val toolbarBg = Color(0xFF16161A)
+    // o SCRIM dos drawers do estreito (o fundo escurece 55% — o toque
+    // fora fecha; o viewport é sagrado)
+    val scrim = Color(0xFF000000).copy(alpha = 0.55f)
+    // o VIDRO do hub (Parte D: os painéis translúcidos sobre o olho — o
+    // contraste vem do border fino + o degrau de alpha, NUNCA de blur
+    // caro por frame; a legibilidade manda sobre o efeito)
+    val glass = Color(0xFF121215).copy(alpha = 0.72f)
+    val glassBorder = Color(0xFF3E7BFA).copy(alpha = 0.22f)
+    val glassStrong = Color(0xFF0B0B0D).copy(alpha = 0.88f)
 }
 
 /** O esquema material3 ILLUSION (dark, grafite + safira). */

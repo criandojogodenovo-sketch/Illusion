@@ -547,17 +547,30 @@ private fun ArrayField(
 }
 
 @Composable
-private fun PanelHeader(title: String) {
+internal fun PanelHeader(title: String) {
+    // 1.2.0 — O CABEÇALHO FORTE: a barra de acento + o título em CAIXA com
+    // o peso certo (a 1.1.0 era UM rótulo despido de 13sp na cor do painel
+    // — «o título do inspector sem contraste» do dono; a barra de 3dp do
+    // safira liga o painel à identidade e separa a REGIÃO da toolbar)
     Row(
         Modifier
             .fillMaxWidth()
             .height(IllusionDims.rowH)
+            .background(IllusionTokens.panelAlt)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            Modifier
+                .size(width = 3.dp, height = 16.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                .background(IllusionTokens.sapphire),
+        )
         Text(
-            title,
-            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+            title.uppercase(),
+            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+            color = IllusionTokens.textPrimary,
+            modifier = Modifier.padding(start = 8.dp),
         )
     }
 }

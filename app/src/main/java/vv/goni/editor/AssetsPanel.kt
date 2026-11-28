@@ -143,17 +143,27 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     }
 
     Column(modifier) {
-        // ---- o cabeçalho: breadcrumb + ações ----------------------------
+        // ---- o cabeçalho: breadcrumb + ações (o estilo FORTE da 1.2.0 —
+        // a barra de acento partilhada com o Inspector/Hierarquia) -------
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(40.dp)
+                .background(IllusionTokens.panelAlt)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                Modifier
+                    .padding(start = 8.dp)
+                    .size(width = 3.dp, height = 16.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                    .background(IllusionTokens.sapphire),
+            )
             Text(
-                "Assets",
-                style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                "ASSETS",
+                style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                color = IllusionTokens.textPrimary,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
             // o breadcrumb (as pastas do caminho atual)

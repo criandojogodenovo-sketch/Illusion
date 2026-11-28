@@ -59,19 +59,29 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     val collapsed = remember { mutableStateOf(setOf<Long>()) }
 
     Column(modifier) {
-        // o cabeçalho + o + DA CRIAÇÃO (o catálogo da engine)
+        // o cabeçalho + o + DA CRIAÇÃO (o catálogo da engine) — o estilo
+        // FORTE da 1.2.0 (a barra de acento partilhada com o Inspector)
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(IllusionDims.rowH)
+                .background(IllusionTokens.panelAlt)
                 .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                Modifier
+                    .size(width = 3.dp, height = 16.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                    .background(IllusionTokens.sapphire),
+            )
             Text(
-                "Hierarquia",
-                style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                "HIERARQUIA",
+                style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                 color = IllusionTokens.textPrimary,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 8.dp),
             )
             IconButton(
                 onClick = { showPresets = true },

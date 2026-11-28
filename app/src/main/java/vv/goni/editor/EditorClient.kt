@@ -105,6 +105,12 @@ data class InspectorState(
 /** O estado de play da engine. */
 data class PlayState(val mode: Boolean, val paused: Boolean)
 
+/** 1.2.0 — o ECO do rect do viewport (a engine ACEITOU o rect publicado?). */
+data class ViewportEcho(
+    val ok: Boolean,
+    val x: Float, val y: Float, val w: Float, val h: Float,
+)
+
 /** 1.1.0 — o estado do EDITOR (undo/redo/snap/save/dirty). */
 data class EditorState(
     val canUndo: Boolean,
@@ -162,6 +168,7 @@ data class EditorSnapshot(
     val sceneName: String,
     val play: PlayState,
     val overlay: Boolean,
+    val viewportEcho: ViewportEcho,
     val gizmoMode: Int,
     val editor: EditorState,
     val dirty: Boolean,
@@ -180,7 +187,9 @@ data class EditorSnapshot(
 
 private fun emptySnapshot() = EditorSnapshot(
     protocol = 0, ok = false, projectName = "", sceneName = "",
-    play = PlayState(false, false), overlay = false, gizmoMode = 0,
+    play = PlayState(false, false), overlay = false,
+    viewportEcho = ViewportEcho(false, 0f, 0f, 0f, 0f),
+    gizmoMode = 0,
     editor = EditorState(false, false, 0f, false),
     dirty = false,
     catalogPresets = emptyList(), catalogComponents = emptyList(),
@@ -345,6 +354,15 @@ object EditorClient {
                 play?.optBoolean("paused", false) ?: false,
             ),
             overlay = o.optBoolean("overlay", false),
+            viewportEcho = o.optJSONObject("viewport")?.let { vp ->
+                ViewportEcho(
+                    ok = vp.optBoolean("ok", false),
+                    x = vp.optDouble("x", 0.0).toFloat(),
+                    y = vp.optDouble("y", 0.0).toFloat(),
+                    w = vp.optDouble("w", 0.0).toFloat(),
+                    h = vp.optDouble("h", 0.0).toFloat(),
+                )
+            } ?: ViewportEcho(false, 0f, 0f, 0f, 0f),
             gizmoMode = o.optInt("gizmoMode", 0),
             editor = EditorState(
                 canUndo = ed?.optBoolean("canUndo", false) ?: false,

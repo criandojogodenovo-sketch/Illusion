@@ -1,12 +1,23 @@
 package vv.goni.editor
 
-// ILLUSION 1.1.0 (STAGE 1.1) — A TOOLBAR E A BARRA DE ESTADO DO EDITOR.
+// ILLUSION 1.2.0 (STAGE 1.2) — A TOOLBAR E A BARRA DE ESTADO DO EDITOR.
 //
-// A TOOLBAR (a regra da casa: nenhum botão decorativo — TODOS falam com a
-// engine pela bridge ou com o layout):
-//   [☰ hub] [ILLUSION · projeto/cena (+ o ● do dirty)] | [undo] [redo]
-//   [guardar] | [▶︎/⏸/■] | [mover/rodar/escalar] [snap] [repor câmara] |
-//   [hierarquia] [inspector] [consola/assets/animação] | [UI clássica]
+// O REPAIR DA REGRESSÃO (a 1.1.0 mandava TODOS os ~24 botões numa linha
+// scrollable de 40dp — no C33 de 800dp os TOGGLES DOS PAINÉIS e as abas
+// do baixo ficavam FORA DO ECRÃ no fim do scroll: o dono não tinha onde
+// abrir a hierarquia nem o conjunto de baixo):
+//
+//   A TOOLBAR DE TOPO = o GLOBAL: [☰] [ILLUSION · projeto/cena (+ o ●
+//   dirty) — LARGURA FLEXÍVEL, nunca truncada à má sorte] | [hierarquia]
+//   [inspector] [consola] [assets] [animação] | [undo] [redo] [guardar]
+//   | [o indicador da bridge] [a UI CLÁSSICA C++] — os PAINÉIS vêm CEDO
+//   (a lesão da 1.1.0 nunca volta) e a barra CABE num ecrã de 700dp SEM
+//   scroll (o scroll fica só como rede de segurança do estreito).
+//
+//   A TOOLBAR DO VIEWPORT (ViewportToolbar, NOVA) = as FERRAMENTAS DA
+//   VISTA, flutuando na borda de CIMA do buraco (o padrão dos editores
+//   profissionais — o vpchrome do editor C++ é o molde): [▶︎/⏸/■] |
+//   [mover/rodar/escalar] [o snap com o valor] [repor câmara].
 //
 // A BARRA DE ESTADO: fps · TICs · verts · draw calls · instâncias — a
 // FONTE ÚNICA DrawStats da engine (os MESMOS números da barra C++).
@@ -22,10 +33,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** A toolbar do editor (todas as ações são reais). */
+/** A toolbar do editor — o GLOBAL (todas as ações são reais). */
 @Composable
 fun EditorTopBar(
     snap: EditorSnapshot,
@@ -49,8 +60,7 @@ fun EditorTopBar(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(IllusionTokens.panel.copy(alpha = 0.99f))
-            .statusBarsPadding(),
+            .background(IllusionTokens.toolbarBg.copy(alpha = 0.99f)),
     ) {
         Row(
             Modifier
@@ -66,11 +76,13 @@ fun EditorTopBar(
                 onExitEditor()
             }
 
-            // a marca + o projeto/cena + o DIRTY (o «•» acende ao trabalho
-            // não guardado — o contrato do título do editor de sempre)
+            // a marca + o projeto/cena + o DIRTY — a largura GENEROSA no
+            // largo (a 1.1.0 truncava num bloco FIXO de 196dp mesmo com o
+            // ecrã a sobrar; o scroll da barra fica como rede de segurança
+            // do estreito — os TOGGLES DOS PAINÉIS vêm logo a seguir)
             Column(
                 Modifier
-                    .width(if (wide) 196.dp else 128.dp)
+                    .width(if (wide) 260.dp else 140.dp)
                     .padding(horizontal = 6.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -99,91 +111,10 @@ fun EditorTopBar(
                 )
             }
 
+            // ---- OS PAINÉIS PRIMEIRO (a cura da 1.1.0: os toggles CEDO,
+            //      sempre à vista — nunca mais no fim de um scroll) ------
             ToolDivider()
 
-            // o UNDO/REDO (o g_undo da engine — o estado vem do snapshot)
-            ToolIcon(
-                IllusionIcons.undo, "desfazer",
-                tint = if (snap.editor.canUndo) IllusionTokens.textPrimary
-                else IllusionTokens.textDisabled,
-            ) {
-                if (snap.editor.canUndo) EditorClient.send("undo")
-            }
-            ToolIcon(
-                IllusionIcons.redo, "refazer",
-                tint = if (snap.editor.canRedo) IllusionTokens.textPrimary
-                else IllusionTokens.textDisabled,
-            ) {
-                if (snap.editor.canRedo) EditorClient.send("redo")
-            }
-
-            // o GUARDAR (o saveActiveScene+manifesto do main)
-            ToolIcon(
-                IllusionIcons.save, "guardar",
-                tint = if (snap.dirty) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                EditorClient.send("saveScene")
-            }
-
-            ToolDivider()
-
-            // play / pause / stop (os MESMOS modos da engine)
-            PlayControls(snap)
-
-            ToolDivider()
-
-            // os gizmos (mover/rodar/escalar) — o modo vive NA ENGINE
-            ToolIcon(
-                IllusionIcons.gizmoMove, "mover",
-                tint = if (snap.gizmoMode == 0) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                EditorClient.send("setGizmoMode", "mode" to 0)
-            }
-            ToolIcon(
-                IllusionIcons.gizmoRotate, "rodar",
-                tint = if (snap.gizmoMode == 1) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                EditorClient.send("setGizmoMode", "mode" to 1)
-            }
-            ToolIcon(
-                IllusionIcons.gizmoScale, "escalar",
-                tint = if (snap.gizmoMode == 2) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                EditorClient.send("setGizmoMode", "mode" to 2)
-            }
-
-            // o SNAP (o chip [snap: N] da barra C++ — o valor real da engine)
-            ToolIcon(
-                IllusionIcons.snap, "íman de posição",
-                tint = if (snap.editor.snap > 0f) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                EditorClient.send(
-                    "setSnap",
-                    "value" to if (snap.editor.snap > 0f) 0.0 else 0.5,
-                )
-            }
-            if (snap.editor.snap > 0f) {
-                Text(
-                    snap.editor.snap.toString(),
-                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                    color = IllusionTokens.textSecondary,
-                )
-            }
-
-            // repor câmara (o «Repor câmara» da 0.12-Z2 F2)
-            ToolIcon(IllusionIcons.resetCam, "repor câmara") {
-                EditorClient.send("resetCamera")
-            }
-
-            ToolDivider()
-
-            // os PAINÉIS (os toggles do layout — no estreito, um lado
-            // fecha o outro: o espaço do viewport é sagrado)
             ToolIcon(
                 IllusionIcons.hierarchy, "hierarquia",
                 tint = if (layout.hierarchyOpen) IllusionTokens.sapphire
@@ -208,7 +139,8 @@ fun EditorTopBar(
                     if (layout.inspectorOpen) layout.hierarchyOpen = false
                 }
             }
-            // as abas de baixo (Consola | Assets | Animação)
+            // as abas de baixo (Consola | Assets | Animação) — também no
+            // CABEÇALHO da própria região de baixo (o caminho curto)
             ToolIcon(
                 IllusionIcons.console, "consola",
                 tint = if (layout.bottomTab == BottomTab.CONSOLE) IllusionTokens.sapphire
@@ -237,6 +169,31 @@ fun EditorTopBar(
                     else BottomTab.ANIMATION
             }
 
+            // ---- o histórico + o guardar -----------------------------------
+            ToolDivider()
+
+            ToolIcon(
+                IllusionIcons.undo, "desfazer",
+                tint = if (snap.editor.canUndo) IllusionTokens.textPrimary
+                else IllusionTokens.textDisabled,
+            ) {
+                if (snap.editor.canUndo) EditorClient.send("undo")
+            }
+            ToolIcon(
+                IllusionIcons.redo, "refazer",
+                tint = if (snap.editor.canRedo) IllusionTokens.textPrimary
+                else IllusionTokens.textDisabled,
+            ) {
+                if (snap.editor.canRedo) EditorClient.send("redo")
+            }
+            ToolIcon(
+                IllusionIcons.save, "guardar",
+                tint = if (snap.dirty) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                EditorClient.send("saveScene")
+            }
+
             ToolDivider()
 
             // o indicador da bridge (o honesto: verde/âmbar — nunca verde falso)
@@ -258,6 +215,97 @@ fun EditorTopBar(
             ToolIcon(IllusionIcons.classicUi, "UI clássica C++") {
                 onClassicUi()
             }
+        }
+
+        // O DIVISOR DA REGIÃO (a 1.1.0 fundia a toolbar com o painel de
+        // baixo — a mesma cor de painel sem fronteira lia-se como um
+        // bloco único: «toolbar e inspector fundidos»)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(IllusionTokens.borderActive.copy(alpha = 0.35f)),
+        )
+    }
+}
+
+/**
+ * A TOOLBAR DO VIEWPORT (1.2.0 — NOVA): as ferramentas da VISTA flutuam
+ * na borda de CIMA do buraco (o molde é o vpchrome do editor C++ — o
+ * padrão dos editores profissionais). O play/pause/stop, o modo do gizmo,
+ * o snap e o repor câmara vivem AQUI — a barra de topo fica LIMPA e os
+ * botões deixam de ficar fora do ecrã no C33.
+ */
+@Composable
+fun ViewportToolbar(snap: EditorSnapshot) {
+    Row(
+        Modifier
+            .padding(top = 6.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(IllusionTokens.elevated.copy(alpha = 0.92f))
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        // play / pause / stop (os MESMOS modos da engine)
+        PlayControls(snap)
+
+        ToolDivider()
+
+        // os gizmos (mover/rodar/escalar) — o modo vive NA ENGINE
+        ToolIcon(
+            IllusionIcons.gizmoMove, "mover",
+            tint = if (snap.gizmoMode == 0) IllusionTokens.sapphire
+            else IllusionTokens.textSecondary,
+            size = 32.dp,
+        ) {
+            EditorClient.send("setGizmoMode", "mode" to 0)
+        }
+        ToolIcon(
+            IllusionIcons.gizmoRotate, "rodar",
+            tint = if (snap.gizmoMode == 1) IllusionTokens.sapphire
+            else IllusionTokens.textSecondary,
+            size = 32.dp,
+        ) {
+            EditorClient.send("setGizmoMode", "mode" to 1)
+        }
+        ToolIcon(
+            IllusionIcons.gizmoScale, "escalar",
+            tint = if (snap.gizmoMode == 2) IllusionTokens.sapphire
+            else IllusionTokens.textSecondary,
+            size = 32.dp,
+        ) {
+            EditorClient.send("setGizmoMode", "mode" to 2)
+        }
+
+        // o SNAP (o chip [snap: N] da barra C++ — o valor real da engine)
+        ToolIcon(
+            IllusionIcons.snap, "íman de posição",
+            tint = if (snap.editor.snap > 0f) IllusionTokens.sapphire
+            else IllusionTokens.textSecondary,
+            size = 32.dp,
+        ) {
+            EditorClient.send(
+                "setSnap",
+                "value" to if (snap.editor.snap > 0f) 0.0 else 0.5,
+            )
+        }
+        if (snap.editor.snap > 0f) {
+            Text(
+                snap.editor.snap.toString(),
+                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                color = IllusionTokens.textSecondary,
+            )
+        }
+
+        // repor câmara (o «Repor câmara» da 0.12-Z2 F2)
+        ToolIcon(
+            IllusionIcons.resetCam, "repor câmara",
+            tint = IllusionTokens.textSecondary,
+            size = 32.dp,
+        ) {
+            EditorClient.send("resetCamera")
         }
     }
 }
@@ -282,22 +330,23 @@ private fun ToolDivider() {
     )
 }
 
-/** Um botão-ícone da toolbar (44dp de alvo — a lei do toque da casa). */
+/** Um botão-ícone (40dp de alvo por defeito — a lei do toque da casa). */
 @Composable
 private fun ToolIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     tint: Color = IllusionTokens.textSecondary,
+    size: androidx.compose.ui.unit.Dp = 40.dp,
     onClick: () -> Unit,
 ) {
     Icon(
         imageVector = icon,
         contentDescription = label,
         modifier = Modifier
-            .size(40.dp)
+            .size(size)
             .clip(CircleShape)
             .clickable(onClick = onClick)
-            .padding(9.dp),
+            .padding(8.dp),
         tint = tint,
     )
 }
@@ -306,7 +355,7 @@ private fun ToolIcon(
 @Composable
 private fun PlayControls(snap: EditorSnapshot) {
     if (!snap.play.mode) {
-        ToolIcon(IllusionIcons.play, "play", tint = IllusionTokens.ok) {
+        ToolIcon(IllusionIcons.play, "play", tint = IllusionTokens.ok, size = 32.dp) {
             EditorClient.send("play")
         }
     } else {
@@ -314,10 +363,15 @@ private fun PlayControls(snap: EditorSnapshot) {
             if (snap.play.paused) IllusionIcons.play else IllusionIcons.pause,
             if (snap.play.paused) "retomar" else "pausa",
             tint = IllusionTokens.warn,
+            size = 32.dp,
         ) {
             EditorClient.send("pause")
         }
-        ToolIcon(IllusionIcons.stop, "stop", tint = IllusionTokens.danger) {
+        ToolIcon(
+            IllusionIcons.stop, "stop",
+            tint = IllusionTokens.danger,
+            size = 32.dp,
+        ) {
             EditorClient.send("stop")
         }
     }

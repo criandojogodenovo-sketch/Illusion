@@ -187,16 +187,27 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
 @Composable
 fun AnimationPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     Column(modifier) {
+        // o cabeçalho FORTE da 1.2.0 (o estilo partilhado — a barra de
+        // acento + o título em caixa; a 1.1.0 era o rótulo despido)
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(38.dp)
+                .height(IllusionDims.rowH)
+                .background(IllusionTokens.panelAlt)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                Modifier
+                    .size(width = 3.dp, height = 16.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                    .background(IllusionTokens.sapphire),
+            )
             Text(
-                "Animação",
-                style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                "ANIMAÇÃO",
+                style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                color = IllusionTokens.textPrimary,
+                modifier = Modifier.padding(start = 8.dp),
             )
         }
         HorizontalDividerColor()
