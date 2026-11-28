@@ -27,7 +27,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.ViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
@@ -99,9 +99,10 @@ object OverlayHost {
         // os owners no DECOR do diálogo (o ComposeView procura por aqui)
         val decor = dialog.window?.decorView
         if (decor != null) {
-            // os owners no DECOR do diálogo (o ComposeView procura por aqui;
-            // as funções são do androidx.lifecycle — o padrão do Component)
-            ViewTreeLifecycleOwner.set(decor, owner)
+            // os owners no DECOR do diálogo (o ComposeView procura por
+            // aqui; as três EXTENSÕES do androidx.lifecycle — o padrão do
+            // ComponentActivity desde a lifecycle 2.8)
+            decor.setViewTreeLifecycleOwner(owner)
             decor.setViewTreeViewModelStoreOwner(owner)
             decor.setViewTreeSavedStateRegistryOwner(owner)
         }
