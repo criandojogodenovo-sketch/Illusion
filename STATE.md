@@ -1,11 +1,7 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-28 · vc: 140 · Último commit: a STAGE 1.1 FECHADA —
-O REDESIGN DA UI/UX + A CORREÇÃO DA DESCOBERTA (a identidade «buraco
-negro + olho», o espaço de trabalho responsivo com os painéis dockados
-simultâneos, a toolbar completa, o catálogo da engine com os 14 presets +
-17 componentes, a edição real por componente, a árvore do browser) — o
-veredicto do CI é a palavra final (RELATORIO-1.1.0.md);
+Atualizado: 2026-11-28 · vc: 140 · Último commit: a STAGE 1.1 — o
+REDESIGN da UI + a DESCOBERTA REAL (RELATORIO-1.1.0.md);
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -13,56 +9,31 @@ veredicto do CI é a palavra final (RELATORIO-1.1.0.md);
 
 ## §0 A era ILLUSION (2026-11-28) — a ETAPA 0, a STAGE 1 e a STAGE 1.1 FECHADAS
 
-- **STAGE 1.1 (1.1.0, em curso) — O REDESIGN DA UI**: a PONTE 1.1.0
-  FECHADA (o catálogo da engine + a edição por componente + os comandos
-  do editor que faltavam; o protocolo 2; o pin do catálogo aferra
-  Count+1 presets == 13 PresetKind+Camera e componentes ==
-  registry().count() — NENHUMA contagem à mão). A IDENTIDADE
-  «BURACO NEGRO + OLHO» FECHADA (o scripts/illusion_identity_gen.py:
-  a pupila é o horizonte de eventos com o ANEL DE FÓTONS em lâmina + o
-  FOSSO escuro, a íris safira tem as fibras em ESPIRAL de acreção, o
-  disco inclinado −11° com o DOPPLER extremo (esq. branco-quente com
-  halação, dir. vermelho-violeta quase apagado), o ARCO DA LENTE por
-  cima, o HANDOFF safira→disco; AVALIADO por 7 rondas de crítica de
-  direção de arte até ACEITE — «Interstellar-grade, credible game
-  engine mark»; o hub usa o asset como PEÇA CENTRAL 236dp; o olho
-  isolado da 1.0.0 REMOVIDO; o gate projects_ui recalibrado ao asset
-  novo COM a mesma intenção). O ESPAÇO DE
-  TRABALHO + A DESCOBERTA FECHADOS (o layout RESPONSIVO: largos ≥700dp
-  com hierarquia/viewport/inspector DOCKADOS E SIMULTÂNEOS + o conjunto
-  de baixo em ABAS, tudo COLAPSÁVEL e AJUSTÁVEL pelas pegas; estreitos
-  com drawers; o offset da janela nos toques do viewport; a toolbar
-  completa com undo/redo/guardar/snap/play/gizmos/painéis/UI clássica; a
-  hierarquia com pesquisa+colapso+duplicar+reparent; o Inspector com a
-  EDIÇÃO REAL por componente (secções colapsáveis, campos com limites e
-  validação, o − com confirmação, o + pela DESCOBERTA do catálogo); o
-  browser com a ÁRVORE de pastas + a data nos metadados). FECHADA NO
-  CÓDIGO (os docs/bump: o RELATORIO-1.1.0.md com o audit completo, o
-  CHANGELOG, o CODEMAP, o vc 140; o CI corre o veredicto; o APK
-  assinado anexa-se à Release v1.1.0). AS PENDÊNCES honestas vivem no
-  RELATORIO §9 (os scripts/timeline/elementos-UI/cenas/seletores de
-  asset — as próximas etapas do ROADMAP).
+- **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a PONTE
+  1.1.0 (o CATÁLOGO publicado PELA ENGINE — 13 PresetKind + a Camera
+  especial + os 17 do registo com as regras; a EDIÇÃO por componente
+  attach/detach/setComponentProp com a lista branca e as MESMAS clamps
+  do Inspector C++; undo/redo/duplicate/save/reparent/snap às MESMAS
+  funções dos botões C++; o dirty; o protocolo 1→2; O BUG DA CÂMARA da
+  1.0.0 curado; pins ×7) · a IDENTIDADE «buraco negro + olho» (a
+  pupila=horizonte com o anel de fótons + o fosso, a íris de fibras em
+  espiral de acreção, o disco com doppler extremo, o arco da lente; 7
+  rondas de crítica até ACCEPT; o hub com a peça central; o gate
+  projects_ui recalibrado com a mesma intenção) · o LAYOUT responsivo
+  (largos ≥700dp: hierarquia-esq + viewport-centro + inspector-dir
+  DOCKADOS E SIMULTÂNEOS + o baixo em abas, colapsáveis/ajustáveis;
+  estreitos: drawers; o offset da janela nos toques; a toolbar com
+  undo/redo/guardar/snap/UI-clássica; o Inspector com a edição real; o
+  browser com a árvore) — pendências no §9 do RELATORIO.
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
-  reconstruída em Kotlin + Compose (o 1.º run do CI apanhou 39 erros
-  Kotlin — corrigidos; +2 owners da lifecycle 2.8 no 53a5c30) — o
-  HUB de projetos (a tela clássica de Views morreu; a classe mantém o
-  nome; o projects.json NÃO mudou) +
-  o OVERLAY do editor (toolbar/hierarquia/inspector/assets/consola/
-  animação/estado por cima do viewport nativo) ligado à engine pela
-  PONTE `cpp/editor-bridge/` (comandos assíncronos + snapshots ≤10 Hz +
-  blobs; a decisão D-2 aplicada; os toques do viewport pelo MESMO
-  InputState) · o editor C++ segue INTACTO como fallback («UI clássica»)
+  reconstruída em Kotlin + Compose (o hub + o overlay do editor pela
+  PONTE cpp/editor-bridge/ — comandos assíncronos + snapshots ≤10 Hz;
+  os toques pelo MESMO InputState; o editor C++ INTACTO como fallback)
   · a ASSINATURA: a D-6 FECHADA — keystore NOVA (RSA 4096, alias
-  `illusion`) + os 4 secrets `VV_*` pela API autorizada (docs/SIGNING.md;
-  a identidade antiga 44f39bed… NÃO era recuperável — passwords
-  write-only, a evidência no RELATORIO §4; a chave nova não atualiza a
-  antiga) · pins ×13 (test_editor_bridge.cpp) · 12 gates VERDES (5
-  recalibrados ao Compose: projects_ui/reload_concurrency/theme_hex/
-  ui_vocab/jni_parity) · c33_virtual 1113/0.
-- **ETAPA 0 — FECHADA (MIGRATION.md)**: o repo ativo é o `Illusion` (a origem `g.oni.vv` INTOCIDA, 5/5 ramos SHA-idênticos, fsck limpo) · a build VERDE no pin ubuntu-24.04 do CI novo (o ubuntu-latest GCC 13.3→15.2 virava 2 testes FP — MIGRATION.md §3-a).
-- **A reconstrução CONTINUA (Etapa 3e/5)**: a edição por componente no
-  Inspector Compose, a timeline de keyframes e o listEntries do
-  ProjectStorage — o mapa no ROADMAP + RELATORIO §6.
+  `illusion`) + os 4 secrets `VV_*` (docs/SIGNING.md; a identidade
+  antiga 44f39bed… NÃO era recuperável) · pins ×13 · 12 gates VERDES
+  (5 recalibrados ao Compose) · c33_virtual 1113/0.
+- **ETAPA 0 — FECHADA (MIGRATION.md)**: o repo ativo é o `Illusion` (a origem `g.oni.vv` INTOCIDA, 5/5 ramos SHA-idênticos, fsck limpo) · a build VERDE no pin ubuntu-24.04 (o ubuntu-latest GCC 15.2 virava 2 testes FP — MIGRATION.md §3-a).
 
 ## §1 Onde estamos
 
