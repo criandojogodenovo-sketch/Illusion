@@ -41,19 +41,37 @@ o mesmo pin do `scripts/build_tests.py` da casa):
 | Os 10 gates Python (docs-lint, gmesh_docs, ui_vocab, theme_hex, hierarchy, gizmo_medidas, jni_parity, projects_ui, reload_concurrency, glyph_source) | **10/10 VERDE** |
 | O ramo `forensics-087` construído pelo caminho do SEU CI (cmake `-DCMAKE_BUILD_TYPE=Release` = -O3) | suíte completa **0 falhas** no g++ 14.2 |
 
+A NOTA do hospedeiro (o dito do não-verificado): os DOIS testes
+pesados de recursos (o `sentinela_r039_50m_verts_ram_pico_512mb` —
+gera ~5 GB em /tmp — e o `regress_streaming_paralelo`) são
+SENSÍVEIS ao ambiente desta sandbox (4 GB de RAM, armazenamento
+fino): o r039 deu ENOSPC aos 1,8 GB numa re-verificação tardia (a
+escrita buffered passa; a escrita por blocos com fsync não) e o
+streaming paralelo crashou UMA vez sob pressão — em ambas as
+ocasiões a suíte completa tinha passado antes no MESMO binário e
+passou no CI (3 corridas: o r039 verde nas três). O veredicto
+autoritativo é o do CI — a regra da casa — e lá estão verdes.
+
 **(c) O CI do repo novo (GitHub Actions)** — o `release.yml` corre no
 repo Illusion. O push da migração só disparou workflow no ramo
 `forensics-087` (o comportamento do GitHub no primeiro push em lote
 para um repo vazio); o `main` foi corrido por `workflow_dispatch`
 (2026-11-28, o mesmo `b7ea826`):
 
-| Job | Resultado no repo novo | O porquê |
-|---|---|---|
-| C33 virtual (replay + sentinelas) | **SUCCESS** | o replay 1113/0 confirma-se no CI |
-| Testes do core (Linux) | FAILURE | o desvio do runner — §3-a abaixo |
-| APK release arm64 | SUCCESS (unsigned) | sem secrets ainda — §3-b |
-| verify-entry-symbols | FAILURE (apksigner) | sem secrets ainda — §3-b |
-| init-keystore | FAILURE (artefato do dispatch) | só corre em `workflow_dispatch` COM os inputs da keystore; o dispatch da migração ia sem inputs — não é defeito do repo |
+| Job | b7ea826 (dispatch, ubuntu-latest) | f249af1 (o fecho, ubuntu-24.04) | O porquê da coluna 2 |
+|---|---|---|---|
+| C33 virtual (replay + sentinelas) | **SUCCESS** | **SUCCESS** | o replay 1113/0 confirma-se no CI |
+| Testes do core (Linux) | FAILURE | **SUCCESS** (o pin §3-a + o hotfix do teto do STATE.md) | o desvio do runner — §3-a abaixo |
+| APK release arm64 | SUCCESS (unsigned) | **SUCCESS** (unsigned) | sem secrets ainda — §3-b |
+| verify-entry-symbols | FAILURE (apksigner) | FAILURE (apksigner — SÓ o passo 8; os símbolos e o manifest VERDES) | sem secrets ainda — §3-b (D-6 do dono) |
+| init-keystore | FAILURE (artefato do dispatch) | skipped (push) | só corre em `workflow_dispatch` COM os inputs da keystore; o dispatch da migração ia sem inputs — não é defeito do repo |
+
+O FECHO (f249af1, o commit do hotfix do teto): a suíte do core VERDE
+no CI do repo novo — o pin ubuntu-24.04 (GNU 13.3.0, o compilador do
+baseline verde de out/2026) e o §0 do STATE.md comprimido ao índice
+curto da casa (298 linhas; o ctx_state_curto tinha apanhado as 326).
+O único vermelho restante é o apksigner do verify-entry-symbols — a
+pendência D-6 do dono, não um defeito.
 
 ## §3 Os achados (reportados sem filtro)
 

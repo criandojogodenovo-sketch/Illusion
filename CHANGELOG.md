@@ -29,6 +29,14 @@ evolução do G.One VV. Registo completo das provas em `MIGRATION.md`.
 - Pin `ubuntu-24.04` nos jobs `core-tests` e `c33-virtual`
   (repõe o compilador GNU 13.3.0 do baseline verde; zero linhas de
   produto mudaram — reversível, decisão D-0).
+- O FECHO CONFIRMADO no CI do repo novo (commit f249af1):
+  `core-tests` VERDE (a suíte completa no compilador do baseline) ·
+  `c33-virtual` VERDE · `APK release` VERDE (unsigned) · o
+  `verify-entry-symbols` vermelho SÓ no apksigner (a pendência D-6).
+  No caminho, o sentinela ctx_state_curto apanhou o §0 novo do
+  STATE.md acima do teto de 300 linhas (326) — comprimido ao estilo
+  denso da casa (298) no mesmo fecho: o gate a funcionar como
+  desenhado.
 - Abertura da documentação da era nova: `MIGRATION.md`,
   `docs/ROADMAP-ILUSION.md` (o plano da reconstrução do editor em
   Kotlin/Compose — etapas 1..8, tudo PLANEADO), `CHANGELOG.md`,
