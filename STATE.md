@@ -33,11 +33,16 @@ FECHADAS; a STAGE 1.2 EM CURSO
   C++), o cabeçalho PRÓPRIO no conjunto de baixo, os cabeçalhos de
   painel FORTES (a barra de acento safira — o contraste do título), o
   estreito com o inspector fechado por defeito + o scrim; (b) o HUB com
-  o OLHO HIPER-REALISTA ANIMADO em ECRÃ INTEIRO (as camadas
-  pré-renderizadas + as transformações GPU — a íris safira com fibras
-  radiais, a pupila com dilatação subtil, as correntes elétricas em
-  rotação, o piscar ocasional, o paralaxe, as partículas, o bloom
-  cozido, o modo de movimento reduzido); (c) o ÍCONE ILS (o monograma
+  o OLHO HIPER-REALISTA ANIMADO em ECRÃ INTEIRO: as 9 CAMADAS ASSADAS
+  pelo scripts/illusion_eye_hub_gen.py (a íris com a anatomia dos DOIS
+  planos musculares + o colarete + os criptos + o limbo nítido · a
+  pupila-horizonte com o anel de fótons em lâmina (o perfil radial
+  PROVADO 5×) · as correntes elétricas em 3 profundidades que SAEM do
+  olho · os reflexos molhados de 3 atos · a pálpebra com a penumbra +
+  a sombra projetada · o fundo com a órbita + o anel diagonal quente
+  PRESERVADO) após 3 RONDAS de crítica VLM até ACCEPT — o runtime só
+  faz TRANSFORMAÇÕES GPU (a cláusula de performance: zero bitmap por
+  frame); (c) o ÍCONE ILS (o monograma
   adaptativo + monocromático); o hub com os painéis de vidro.
 
 - **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a PONTE
