@@ -843,3 +843,89 @@ TEST(bridge_dirty_apaga_ao_gravar) {
     EXPECT(s.find("\"dirty\":true") != std::string::npos);
     bridge::shutdown();
 }
+
+// ===========================================================================
+// ILLUSION 1.2.0 (STAGE 1.2) — O RECT DO VIEWPORT COMPOSE
+// ===========================================================================
+// O modelo de medida AUTORITÁTIVO do espaço de trabalho: a UI Compose
+// publica o rect do BURACO do viewport (px, coords da superfície) e a
+// engine recorta o pass 3D/o aspect/o gizmo/o orbit/o pick por ELE. A
+// 1.1.0 desenhava o 3D no rect LEGADO do editor C++ — a cena RECORTADA
+// atrás dos painéis no landscape do C33 (a regressão que abriu a 1.2.0).
+// O protocolo SEGUE 2 (o campo é ADITIVO no snapshot; o decode 1.1.0
+// ignora-o sem mentir) — aferrado AQUI para não subir por descuido.
+
+// o comando ACEITA o rect, o eco volta no snapshot e o accessor entrega
+// os 4 números EXATOS que a UI publicou (o par comando→eco do contrato)
+TEST(bridge_viewport_rect_comando_e_eco) {
+    bridge::shutdown();
+    TestHost th;
+    bridge::install(th.host());
+    // antes de publicar: SEM rect (a engine segue o fallback panelsRect)
+    f32 vr[4] = {1, 2, 3, 4};
+    EXPECT(!bridge::composeViewportRect(vr));
+    std::string s = tickForSnapshot(
+        th, "{\"op\":\"viewportRect\",\"x\":548.0,\"y\":92.0,"
+            "\"w\":432.0,\"h\":536.0}");
+    // o eco: ok=true com os 4 números (a UI CONFIRMA a aceitação)
+    EXPECT(s.find("\"viewport\"") != std::string::npos);
+    EXPECT(s.find("\"ok\":true") != std::string::npos);
+    EXPECT(s.find("\"x\":548") != std::string::npos);
+    EXPECT(s.find("\"y\":92") != std::string::npos);
+    EXPECT(s.find("\"w\":432") != std::string::npos);
+    EXPECT(s.find("\"h\":536") != std::string::npos);
+    // o accessor: os números EXATOS (o main.cpp recorta o 3D por aqui)
+    EXPECT(bridge::composeViewportRect(vr));
+    EXPECT(test::nearEqF(vr[0], 548.0f));
+    EXPECT(test::nearEqF(vr[1], 92.0f));
+    EXPECT(test::nearEqF(vr[2], 432.0f));
+    EXPECT(test::nearEqF(vr[3], 536.0f));
+    // o rect NÃO sobrevive a um re-install (o layout recomeça limpo)
+    bridge::install(th.host());
+    EXPECT(!bridge::composeViewportRect(vr));
+    bridge::shutdown();
+}
+
+// o lixo é RECUSADO (w/h < 1px ou NaN — um layout a meio da rotação não
+// pode mandar a engine desenhar num rect impossível) e o eco diz ok:false
+TEST(bridge_viewport_rect_recusa_lixo) {
+    bridge::shutdown();
+    TestHost th;
+    bridge::install(th.host());
+    std::string s = tickForSnapshot(
+        th, "{\"op\":\"viewportRect\",\"x\":10.0,\"y\":10.0,"
+            "\"w\":0.0,\"h\":100.0}");
+    EXPECT(s.find("\"viewport\"") != std::string::npos);
+    EXPECT(s.find("\"ok\":false") != std::string::npos);
+    f32 vr[4];
+    EXPECT(!bridge::composeViewportRect(vr));
+    bridge::shutdown();
+}
+
+// o CLAMP PURO (a engine não confia em números de fora): interseção com
+// o content-rect; resultado menor que o piso = invalid; o bom passa EXATO
+TEST(bridge_viewport_rect_clamp_puro) {
+    f32 o[4];
+    // o rect saudável DENTRO do content: passa intocado
+    EXPECT(bridge::clampViewportToContent(100, 50, 400, 300, 800, 360, o));
+    EXPECT(test::nearEqF(o[0], 100.0f));
+    EXPECT(test::nearEqF(o[1], 50.0f));
+    EXPECT(test::nearEqF(o[2], 400.0f));
+    EXPECT(test::nearEqF(o[3], 300.0f));
+    // o rect que SANGRA pelo bordo (a rotação por um frame): CLAMPADO ao
+    // content — nunca desenha fora da superfície
+    EXPECT(bridge::clampViewportToContent(-40, -20, 500, 300, 800, 360, o));
+    EXPECT(test::nearEqF(o[0], 0.0f));
+    EXPECT(test::nearEqF(o[1], 0.0f));
+    EXPECT(test::nearEqF(o[2], 460.0f));
+    EXPECT(test::nearEqF(o[3], 280.0f));
+    EXPECT(bridge::clampViewportToContent(700, 0, 400, 360, 800, 360, o));
+    EXPECT(test::nearEqF(o[0], 700.0f));
+    EXPECT(test::nearEqF(o[2], 100.0f));
+    // o rect FORA do content (colapsado/ruído): invalid honesto
+    EXPECT(!bridge::clampViewportToContent(900, 0, 100, 100, 800, 360, o));
+    // o micro-rect (abaixo do piso de 8px): invalid honesto
+    EXPECT(!bridge::clampViewportToContent(0, 0, 4, 200, 800, 360, o));
+    // o content IMPOSSÍVEL: invalid honesto
+    EXPECT(!bridge::clampViewportToContent(0, 0, 100, 100, 0, 0, o));
+}

@@ -1,13 +1,35 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-28 · vc: 140 · Último commit: a STAGE 1.1 — o
-REDESIGN da UI + a DESCOBERTA REAL (RELATORIO-1.1.0.md);
+Atualizado: 2026-11-29 · vc: 140 (o 1.2.0 em curso) · Último commit: a
+STAGE 1.2 ABERTA — o repair do workspace landscape + o OLHO ANIMADO + o
+ILS (RELATORIO-1.2.0.md);
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
-## §0 A era ILLUSION (2026-11-28) — a ETAPA 0, a STAGE 1 e a STAGE 1.1 FECHADAS
+## §0 A era ILLUSION (2026-11-28) — a ETAPA 0, a STAGE 1, a STAGE 1.1
+FECHADAS; a STAGE 1.2 EM CURSO
+
+- **STAGE 1.2 (1.2.0, em curso) — O REPAIR DO WORKSPACE + O OLHO
+  ANIMADO + O ILS**: (a) a REGRESSÃO de landscape da 1.1.0 (o dono viu
+  os painéis a tapar o viewport no C33 800dp): o AUDIT com ficheiro:linha
+  achou a causa raiz — a engine desenhava o 3D no rect LEGADO do editor
+  C++ (barra 40dp + tab 32dp que JÁ NÃO existem na UI Compose; o buraco
+  real ficava com ~216dp de 800dp, o aspect do ecrã inteiro e uma faixa
+  preta de 10dp) + as larguras FIXAS 264/300dp dos painéis + a toolbar
+  scrollable com os toggles FORA do ecrã + os toques em coords da
+  JANELA do diálogo em vez da SUPERFÍCIE; a cura é o MODELO DE MEDIDA
+  AUTORITÁTIVO (a UI Compose publica o rect do buraco pela bridge
+  `viewportRect` — protocolo 2 ADITIVO com o eco no snapshot — e a
+  engine recorta o pass 3D/aspect/gizmo/orbit/pick por ELE; pins ×3 no
+  test_editor_bridge); (b) o HUB com o OLHO HIPER-REALISTA ANIMADO em
+  ECRÃ INTEIRO (as camadas pré-renderizadas + as transformações GPU — a
+  íris safira com fibras radiais, a pupila com dilatação subtil, as
+  correntes elétricas em rotação, o piscar ocasional, o paralaxe, as
+  partículas, o bloom cozido, o modo de movimento reduzido); (c) o
+  ÍCONE ILS (o monograma adaptativo + monocromático); o hub com os
+  painéis de vidro.
 
 - **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a PONTE
   1.1.0 (o CATÁLOGO publicado PELA ENGINE — 13 PresetKind + a Camera

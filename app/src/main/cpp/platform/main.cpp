@@ -7759,12 +7759,35 @@ void frame() {
     // toques da zona chegam pela bridge (mesmo InputState, mesmo gizmo).
     const bool composeOn =
         bridge::composeOverlayActive() && !g_editor.playMode && !g_editor.uiMode;
-    const UiRect viewRect = composeOn
-        ? safe::panelsRect(w, h, g_ui.safeArea(), 0.0f)
-        : editor::centerRect(
-              w, h, g_ui.safeArea(), currentDrawerH(), inspRight,
-              g_editor.hierW, g_editor.inspW,
-              !g_editor.uiMode && editor::inspectorCollapsed(g_editor));
+    // 1.2.0 — O RECT PUBLICADO PELA UI COMPOSE (o modelo de medida
+    // AUTORITÁTIVO da Stage 1.2): a UI sabe onde está o BURACO do viewport
+    // (hierarquia|viewport|inspector com as pegas DELA) e publica o rect em
+    // px da SUPERFÍCIE pela bridge; a engine recorta o pass 3D, o aspect da
+    // câmara, o gizmo, o orbit e o tap-pick por ESTE rect (TODOS consomem
+    // o viewRect — a fonte única de sempre). A 1.1.0 desenhava o 3D no
+    // rect LEGADO do editor C++ (a barra de 40dp + a tab de 32dp que já NÃO
+    // existem na UI nova): o dono via a cena RECORTADA atrás dos painéis,
+    // com o aspect do ecrã INTEIRO num buraco de 216dp e uma faixa preta
+    // de 10dp por cima da status bar — a regressão de landscape. O fallback
+    // (rect inválido/ausente — UI 1.1.0 ou bridge sem o comando) mantém o
+    // panelsRect de sempre: a coexistição, nunca a rutura.
+    UiRect viewRect;
+    if (composeOn) {
+        f32 vr[4];
+        if (bridge::composeViewportRect(vr) &&
+            bridge::clampViewportToContent(vr[0], vr[1], vr[2], vr[3],
+                                           static_cast<f32>(w),
+                                           static_cast<f32>(h), vr)) {
+            viewRect = {vr[0], vr[1], vr[2], vr[3]};
+        } else {
+            viewRect = safe::panelsRect(w, h, g_ui.safeArea(), 0.0f);
+        }
+    } else {
+        viewRect = editor::centerRect(
+            w, h, g_ui.safeArea(), currentDrawerH(), inspRight,
+            g_editor.hierW, g_editor.inspW,
+            !g_editor.uiMode && editor::inspectorCollapsed(g_editor));
+    }
     (void)tlVisible;
     u32 gizmoClaimed = 0;
     Tic* gizmoTic = g_scene.get(g_editor.selected);

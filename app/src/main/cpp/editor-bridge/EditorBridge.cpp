@@ -18,6 +18,7 @@
 #include "editor-bridge/EditorBridge.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <deque>
 #include <map>
@@ -95,7 +96,20 @@ struct Shared {
     bool        haveSelEcho = false;
     u32         selEchoHandle = 0;
     f32         selEcho[9] = {};
+    // 1.2.0 — o RECT DO VIEWPORT COMPOSE publicado pela UI (px, superfície
+    // da engine). O modelo de medida AUTORITÁTIVO do espaço de trabalho:
+    // a UI é quem SABE onde está o buraco (a engine desenhava o 3D no rect
+    // LEGADO do editor C++ e o dono via uma cena recortada atrás dos
+    // painéis — a regressão de landscape da 1.1.0). valid=false = a UI
+    // nunca publicou (fallback panelsRect) OU publicou lixo (o pin aferra).
+    bool        viewportValid = false;
+    f32         viewport[4] = {0.0f, 0.0f, 0.0f, 0.0f};  // x, y, w, h
 };
+
+// 1.2.0 — o piso do rect publicado (um rect menor que Isto não é um
+// viewport, é ruído de layout — o clamp devolve invalid e a engine segue
+// o fallback; px CRUS, sem densidade: o rect já chega em px da superfície)
+constexpr f32 kViewportMinPx = 8.0f;
 
 Shared g;
 
@@ -1099,6 +1113,45 @@ void execCommand(const Json& cmd) {
                    composeOverlayActive() ? "LIGADO (painéis C++ fora)" : "DESLIGADO");
         return;
     }
+    if (op == "viewportRect") {
+        // 1.2.0 — o rect do BURACO do viewport (px, coords da superfície
+        // da engine). A UI publica a CADA mudança de layout (rotação,
+        // painéis a abrir/fechar, pegas); a engine consome no frame
+        // seguinte. Sanidade AQUI (finito, >=1px) — o clamp ao content-rect
+        // é do main.cpp (quem conhece os insets); o eco volta no snapshot
+        // p/ a UI confirmar que a engine ACEITOU (o par comando→eco do
+        // contrato de sempre).
+        const f32 rx = static_cast<f32>(jsonNum(get(cmd, "x")));
+        const f32 ry = static_cast<f32>(jsonNum(get(cmd, "y")));
+        const f32 rw = static_cast<f32>(jsonNum(get(cmd, "w")));
+        const f32 rh = static_cast<f32>(jsonNum(get(cmd, "h")));
+        const bool sane = std::isfinite(rx) && std::isfinite(ry) &&
+                          std::isfinite(rw) && std::isfinite(rh) &&
+                          rw >= 1.0f && rh >= 1.0f;
+        {
+            std::lock_guard<std::mutex> lk(S.mtx);
+            const bool changed =
+                !S.viewportValid ||
+                S.viewport[0] != rx || S.viewport[1] != ry ||
+                S.viewport[2] != rw || S.viewport[3] != rh;
+            S.viewportValid = sane;
+            if (sane) {
+                S.viewport[0] = rx; S.viewport[1] = ry;
+                S.viewport[2] = rw; S.viewport[3] = rh;
+            }
+            if (changed) S.snapshotDirty = true;
+        }
+        if (sane) {
+            // o log da casa: SÓ na mudança (nunca por frame — a UI pode
+            // publicar o mesmo rect a cada recomposição)
+            elog::info("bridge: viewport Compose %.0fx%.0f em (%.0f,%.0f) px",
+                       (double)rw, (double)rh, (double)rx, (double)ry);
+        } else {
+            elog::error("bridge: viewportRect invalido (%.0f,%.0f %.0fx%.0f)",
+                        (double)rx, (double)ry, (double)rw, (double)rh);
+        }
+        return;
+    }
     if (op == "select") {
         const Handle h = handleFromRaw(
             static_cast<u64>(jsonNum(get(cmd, "handle"))));
@@ -1569,6 +1622,10 @@ void install(const Host& host) {
         g.dirty = false;          // 1.1.0: o boot é limpo (o baseline do autosave)
         g.lastSaveOk = false;
         g.haveSelEcho = false;
+        // 1.2.0: o rect do viewport NÃO sobrevive a um re-install (o layout
+        // da UI recomeça — a engine segue o fallback até a UI publicar)
+        g.viewportValid = false;
+        g.viewport[0] = g.viewport[1] = g.viewport[2] = g.viewport[3] = 0.0f;
     }
     elog::info("bridge: instalada (protocolo %u)", kProtocol);
 }
@@ -1629,6 +1686,34 @@ std::string ping() {
 bool composeOverlayActive() {
     std::lock_guard<std::mutex> lk(g.mtx);
     return g.overlay;
+}
+
+bool composeViewportRect(f32 out[4]) {
+    std::lock_guard<std::mutex> lk(g.mtx);
+    if (!g.viewportValid) return false;
+    out[0] = g.viewport[0]; out[1] = g.viewport[1];
+    out[2] = g.viewport[2]; out[3] = g.viewport[3];
+    return true;
+}
+
+bool clampViewportToContent(f32 x, f32 y, f32 w, f32 h,
+                            f32 cw, f32 ch, f32 out[4]) {
+    // a interseção com o content-rect (a engine não desenha fora da
+    // superfície dela; um rect que nasceu de um layout ROTACIONADO pode
+    // passar do bordo por um frame)
+    if (!(w >= 1.0f) || !(h >= 1.0f) || !(cw >= kViewportMinPx) ||
+        !(ch >= kViewportMinPx)) {
+        return false;
+    }
+    f32 x0 = x < 0.0f ? 0.0f : x;
+    f32 y0 = y < 0.0f ? 0.0f : y;
+    f32 x1 = x + w; if (x1 > cw) x1 = cw;
+    f32 y1 = y + h; if (y1 > ch) y1 = ch;
+    if (x1 - x0 < kViewportMinPx || y1 - y0 < kViewportMinPx) return false;
+    out[0] = std::floor(x0); out[1] = std::floor(y0);
+    out[2] = std::floor(x1) - out[0];
+    out[3] = std::floor(y1) - out[1];
+    return out[2] >= kViewportMinPx && out[3] >= kViewportMinPx;
 }
 
 void frameTick(f32 dt) {
@@ -1726,6 +1811,20 @@ void frameTick(f32 dt) {
         put(root, "play", std::move(p));
     }
     put(root, "overlay", jbool(composeOverlayActive()));
+    // 1.2.0 — o ECO do rect do viewport (o par comando→eco: a UI confirma
+    // que a engine ACEITOU o rect dela; o decode 1.1.0 ignora o campo —
+    // aditivo, o protocolo segue 2). ok=false = ainda nenhum rect válido
+    // (a engine segue o fallback panelsRect e a UI SABE disso).
+    {
+        std::lock_guard<std::mutex> lk(S.mtx);
+        Json vp = jobj();
+        put(vp, "ok", jbool(S.viewportValid));
+        put(vp, "x", jnum(S.viewport[0]));
+        put(vp, "y", jnum(S.viewport[1]));
+        put(vp, "w", jnum(S.viewport[2]));
+        put(vp, "h", jnum(S.viewport[3]));
+        put(root, "viewport", std::move(vp));
+    }
     if (H.gizmoMode) {
         put(root, "gizmoMode", jnum(H.gizmoMode()));
     }

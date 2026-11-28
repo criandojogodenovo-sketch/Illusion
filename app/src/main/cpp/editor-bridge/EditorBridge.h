@@ -170,5 +170,25 @@ void frameTick(f32 dt);
 // removida, é a coexistência de transição do ROADMAP §5-3.
 bool composeOverlayActive();
 
+// 1.2.0 — O RECT DO VIEWPORT COMPOSE (o modelo de medida AUTORITÁTIVO da
+// Stage 1.2): a UI Compose é o dono do layout do espaço de trabalho e
+// publica o rect do BURACO do viewport (px, coords da SUPERFÍCIE/janela
+// da engine — origem no canto sup-esq) pelo comando "viewportRect"; a
+// engine recorta o pass 3D (glViewport+scissor), o aspect da câmara, o
+// gizmo, o orbit e o tap-pick por ESTE rect. Protocolo 2 CONTINUA (o
+// campo é ADITIVO no snapshot — o decode 1.1.0 ignora-o sem mentir; uma
+// bridge 1.1.0 sem o comando mantém o fallback panelsRect de sempre).
+// devolve false se a UI nunca publicou um rect válido (o chamador usa o
+// fallback); out = {x, y, w, h} em px da superfície (top-left origin).
+bool composeViewportRect(f32 out[4]);
+
+// 1.2.0 — O CLAMP PURO do rect publicado contra o content-rect da engine
+// (a UI não conhece os insets da engine; a engine não confia em números
+// que vêm de fora — GL-free, aferrado por pin). Interseção com
+// [0,0,cw,ch]; resultado menor que kViewportMinPx = rect inválido.
+// devolve true se o rect saiu utilizável (out preenchido).
+bool clampViewportToContent(f32 x, f32 y, f32 w, f32 h,
+                            f32 cw, f32 ch, f32 out[4]);
+
 } // namespace bridge
 } // namespace vv
