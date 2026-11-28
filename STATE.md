@@ -1,23 +1,17 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-28 · vc: 139→140 (a 1.1.0 em curso) · Último commit: a
-STAGE 1.1 (o REDESIGN da UI) — a PONTE 1.1.0: o CATÁLOGO publicado pela
-ENGINE (14 presets + 17 componentes do registo REAL — a UI nunca mais
-hardcodifica listas; o bug da «Câmara» que não criava CURADO no Host) +
-attach/detach/setComponentProp (a lista branca dos MESMOS campos do
-Inspector C++ com as MESMAS clamps; o clima pela FONTE ÚNICA
-applyWeatherToTarget) + undo/redo/duplicate/save/reparent/snap (ponteiros
-às MESMAS funções dos botões C++) + o dirty do título (mutação OU arrasto
-do gizmo; o save apaga) — o protocolo 1→2 (o catálogo e os ids de edição
-são incompatíveis com o decode 1.x); pins ×7 NOVOS (test_editor_bridge.cpp:
-catalogo/attach-dependencia/props-clamps/metadados/undo-save/dirty) —
-os registos vivem no docs/RELATORIO-1.1.0.md e no CHANGELOG.md;
+Atualizado: 2026-11-28 · vc: 140 · Último commit: a STAGE 1.1 FECHADA —
+O REDESIGN DA UI/UX + A CORREÇÃO DA DESCOBERTA (a identidade «buraco
+negro + olho», o espaço de trabalho responsivo com os painéis dockados
+simultâneos, a toolbar completa, o catálogo da engine com os 14 presets +
+17 componentes, a edição real por componente, a árvore do browser) — o
+veredicto do CI é a palavra final (RELATORIO-1.1.0.md);
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
-## §0 A era ILLUSION (2026-11-28) — a ETAPA 0 e a STAGE 1 FECHADAS; a STAGE 1.1 EM CURSO
+## §0 A era ILLUSION (2026-11-28) — a ETAPA 0, a STAGE 1 e a STAGE 1.1 FECHADAS
 
 - **STAGE 1.1 (1.1.0, em curso) — O REDESIGN DA UI**: a PONTE 1.1.0
   FECHADA (o catálogo da engine + a edição por componente + os comandos
@@ -42,8 +36,12 @@ os registos vivem no docs/RELATORIO-1.1.0.md e no CHANGELOG.md;
   hierarquia com pesquisa+colapso+duplicar+reparent; o Inspector com a
   EDIÇÃO REAL por componente (secções colapsáveis, campos com limites e
   validação, o − com confirmação, o + pela DESCOBERTA do catálogo); o
-  browser com a ÁRVORE de pastas + a data nos metadados). FALTA: os docs
-  da 1.1.0 + o version bump + o CI + o APK assinado.
+  browser com a ÁRVORE de pastas + a data nos metadados). FECHADA NO
+  CÓDIGO (os docs/bump: o RELATORIO-1.1.0.md com o audit completo, o
+  CHANGELOG, o CODEMAP, o vc 140; o CI corre o veredicto; o APK
+  assinado anexa-se à Release v1.1.0). AS PENDÊNCES honestas vivem no
+  RELATORIO §9 (os scripts/timeline/elementos-UI/cenas/seletores de
+  asset — as próximas etapas do ROADMAP).
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
   reconstruída em Kotlin + Compose (o 1.º run do CI apanhou 39 erros
   Kotlin — corrigidos; +2 owners da lifecycle 2.8 no 53a5c30) — o

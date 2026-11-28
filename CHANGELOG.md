@@ -8,6 +8,44 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.1.0] — 2026-11-28 — a STAGE 1.1: o redesign da UI/UX + a correção da descoberta de componentes
+
+O dono REJEITOU a apresentação visual e o layout da 1.0.0; esta etapa
+faz o editor EXISTENTE parecer uma game engine (o briefing completo, o
+audit antes de mexer e as provas: RELATORIO-1.1.0.md).
+
+### Feito
+- A IDENTIDADE «BURACO NEGRO + OLHO REALISTA»: a pupila é o horizonte
+  de eventos com o anel de fótons em lâmina + o fosso escuro; a íris
+  safira com as fibras em espiral de acreção; o disco externo inclinado
+  com o doppler EXTREMO e o arco da lente; o hub usa o asset como PEÇA
+  CENTRAL (o olho isolado REMOVIDO; avaliado por crítica de direção de
+  arte até ACCEPT).
+- O ESPAÇO DE TRABALHO RESPONSIVO: nos ecrãs largos a hierarquia à
+  esquerda + o viewport AO CENTRO + o inspector à direita DOCKADOS E
+  SIMULTÂNEOS (a 1.0.0 só mostrava UM painel) + o baixo em abas; tudo
+  colapsável e AJUSTÁVEL pelas pegas; nos estreitos, drawers; o estado
+  sobrevive à rotação; o offset da janela nos toques do viewport.
+- A TOOLBAR completa: undo/redo · guardar (com o ● DIRTY do título) ·
+  play/pause/stop · os gizmos · o SNAP real · repor câmara · os toggles
+  dos painéis · a UI CLÁSSICA C++ (o fallback intacto).
+- A DESCOBERTA REAL (o protocolo 2 da bridge): o CATÁLOGO publicado
+  PELA ENGINE (os 13 PresetKind + a Camera especial + os 17 componentes
+  do registo com as regras); os diálogos de criar TIC e adicionar
+  componente com pesquisa/categorias/descrições; O BUG DA CÂMARA da
+  1.0.0 CURADO; a edição por componente no Inspector (os MESMOS campos
+  do C++ com as MESMAS clamps; o selo «ro» no só-leitura; o − com
+  confirmação).
+- A HIERARQUIA com pesquisa + colapso por nó + duplicar + mover para a
+  raiz; o BROWSER com a ÁRVORE de pastas lateral + a data nos
+  metadados.
+
+### Engine
+- ZERO mudança de comportamento no núcleo (a cláusula «preserve the
+  engine»): as únicas linhas de produto C++ são a bridge ESTENDIDA (os
+  comandos apontam às MESMAS funções dos botões C++) e o Host do
+  main.cpp; o c33_virtual 1113/0 prova a UI C++ byte a byte.
+
 ## [ILLUSION-1.0.0] — 2026-11-28 — a STAGE 1: a reconstrução do editor + o APK assinado
 
 O primeiro ILLUSION de cara nova (o plano: ROADMAP-ILUSION.md; a

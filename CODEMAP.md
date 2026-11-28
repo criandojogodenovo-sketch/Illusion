@@ -1,6 +1,6 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-10-26 · vc: 138
+Atualizado: 2026-11-28 · vc: 140
 
 > 0.12-W-1: a FONTE ÚNICA WE→params
 > (app/src/main/cpp/render/SkyRenderer.h Params::fromEnvironment) +
@@ -210,17 +210,39 @@ Atualizado: 2026-10-26 · vc: 138
   voni_refgen.cpp (o gerador), c33_virtual.cpp (o dispositivo virtual),
   bench_ram_curve.cpp (A-4), CMakeLists.txt, stub/glstub_fb.h (o
   rasterizador honesto), fixtures/.
-- **app/src/main/cpp/editor-bridge/** — ILLUSION 1.0.0: A PONTE
-  editor↔engine (o par EditorBridge.h/EditorBridge.cpp: comandos
-  assíncronos drenados no frameTick + snapshots JSON ≤10 Hz + blobs de
-  thumbs; pins em tests/test_editor_bridge.cpp; o main.cpp instala o
-  Host com ponteiros às MESMAS funções dos botões C++; o overlay
-  esconde os painéis C++).
+- **app/src/main/cpp/editor-bridge/** — A PONTE editor↔engine (o par
+  EditorBridge.h/EditorBridge.cpp: comandos assíncronos drenados no
+  frameTick + snapshots JSON ≤10 Hz + blobs de thumbs; o main.cpp
+  instala o Host com ponteiros às MESMAS funções dos botões C++; o
+  overlay esconde os painéis C++). ILLUSION 1.1.0: o protocolo 2 com O
+  CATÁLOGO (os presets do PresetKind + o especial Camera + CADA
+  ComponentRegistry com label/desc/categoria/regras — a fonte única é a
+  ENGINE, a UI NUNCA hardcodifica listas), a EDIÇÃO POR COMPONENTE
+  (attachComponent pela FACTORY do registo · detachComponent pelo
+  storage do tipo (o Transform3D recusado) · setComponentProp com a
+  LISTA BRANCA dos MESMOS campos do Inspector C++ e as MESMAS clamps —
+  o clima RE-APLICA pela FONTE ÚNICA applyWeatherToTarget), os comandos
+  undo/redo/duplicateTic/saveScene/reparentTic/setSnap, o DIRTY do
+  título (mutação OU arrasto do gizmo pelo eco do transform; o save
+  apaga) e os METADADOS das props do inspector (id/tipo/w/min/max/hex).
+  Pins em tests/test_editor_bridge.cpp (os 13 da 1.0.0 + os 7 da
+  1.1.0).
 - **app/src/main/java/vv/goni/** — a casca: VvActivity (JNI + o host do
   overlay Compose), ReloadGate (R-005), ProjectsFormat/VvProjects/UiIcons
-  + o KOTLIN da era ILLUSION: ProjectManagerActivity.kt (o HUB) e o
-  pacote editor/ (IllusionTheme/Icons/EditorClient/OverlayHost/
-  EditorOverlay + os painéis — os 5 gates recalibrados aferram-na).
+  + o KOTLIN da era ILLUSION: ProjectManagerActivity.kt (o HUB — a peça
+  central é o BURACO NEGRO COM O OLHO, o drawable illusion_identity_*
+  gerado pelo scripts/illusion_identity_gen.py) e o pacote editor/
+  (IllusionTheme/Icons/OverlayHost/EditorClient (o decode do protocolo
+  2: catálogo/editor/dirty/props com metadados)/EditorOverlay (o LAYOUT
+  RESPONSIVO: largos ≥700dp com hierarquia-esquerda+viewport-centro+
+  inspector-direita DOCKADOS E SIMULTÂNEOS + o baixo em abas, tudo
+  colapsável/ajustável pelas pegas; estreitos com drawers; o offset da
+  janela nos toques)/EditorTopBar (undo/redo/guardar/snap/play/gizmos/
+  painéis/UI clássica)/HierarchyPanel (pesquisa+colapso+duplicar+
+  reparent)/InspectorPanel (a EDIÇÃO REAL por componente com limites e
+  validação)/CreateTicDialog+AddComponentDialog (a DESCOBERTA pelo
+  catálogo da engine)/AssetsPanel (a árvore de pastas + a data nos
+  metadados)/ConsolePanel — os gates aferram tudo).
 - **ci/** + **scripts/** — os gates: scope_check.py (ci/scope.txt),
   docs_lint_check.py (ci/forbidden_docs_patterns.txt), docs_lint_state.sh
   (a regra STATE.md do §1.2 da 0.11-CTX), release_identity_check.py,
