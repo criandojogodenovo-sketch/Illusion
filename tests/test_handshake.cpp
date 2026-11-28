@@ -384,14 +384,20 @@ TEST(jni_onload_registers_two_natives) {
 
     EXPECT(rc == JNI_VERSION_1_6);
     EXPECT(g_jni.register_natives_calls == 1);
-    EXPECT(g_jni.register_natives_names.size() == 7);   // 0.9.6.8 (E): +IME inset (7 = 5 da 0.8.10 + text/key + inset)
-    EXPECT(g_jni.register_natives_sigs.size() == 7);
+    // ILLUSION 1.0.0 (STAGE 1): +os 4 nativos da editor-bridge (11 =
+    // 7 da 0.9.6.8 + ping/snapshot/command/blob — o gate jni_parity
+    // afere a tabela inteira contra a VvActivity.java)
+    EXPECT(g_jni.register_natives_names.size() == 11);
+    EXPECT(g_jni.register_natives_sigs.size() == 11);
     bool hasRegister = false, hasResult = false, hasOpenProject = false;
+    bool hasBridge = false;
     for (const std::string& n : g_jni.register_natives_names) {
         if (n == "nativeRegisterActivity") hasRegister = true;
         if (n == "nativeOnActivityResult") hasResult = true;
         if (n == "nativeOpenProject") hasOpenProject = true;
+        if (n == "nativeBridgeSnapshot") hasBridge = true;
     }
+    EXPECT(hasBridge);   // ILLUSION: a bridge do editor Compose registada
     EXPECT(hasRegister);   // handshake invertido registado
     EXPECT(hasResult);     // retorno das definições registado
     EXPECT(hasOpenProject);   // F5.4: projeto do gestor registado
@@ -455,7 +461,7 @@ TEST(jni_onload_findclass_failure_soft_recovery) {
 
     EXPECT(vv::storage::handshakeOk());
     EXPECT(g_jni.register_natives_calls == 1);   // registo recuperado AQUI
-    EXPECT(g_jni.register_natives_names.size() == 7);   // 0.9.6.8 (E): +IME inset
+    EXPECT(g_jni.register_natives_names.size() == 11);   // ILLUSION 1.0.0: +bridge (4)
     bool hasRegister = false, hasResult = false, hasOpenProject = false;
     bool hasBuildInfo = false, hasImeInset = false;
     for (const std::string& n : g_jni.register_natives_names) {

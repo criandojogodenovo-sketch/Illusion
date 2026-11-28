@@ -82,9 +82,18 @@ TARGETS = [
         ('"visível: ', "D10: o estado vive no par Eye/EyeOff (o editor de UI usa o mesmo vocabulário)"),
         ('"on/off"', "D10"),
     ]),
-    ("app/src/main/java/vv/goni/ProjectManagerActivity.java", [
-        ('R.drawable.gone_logo', "D6/D7: a marca desenha-se (UiIcons.drawBrand) e o ícone da app nunca é conteúdo de card"),
+    # ILLUSION 1.0.0 (STAGE 1): a tela de projetos é COMPOSE — o hub .kt
+    # + os painéis da editora entram NO MESMO vocabulário (a unidade é TIC;
+    # nenhum «Node»/«GameObject»; nenhum «R» nu; nenhum gone_logo em card)
+    ("app/src/main/java/vv/goni/ProjectManagerActivity.kt", [
+        ('R.drawable.gone_logo', "D6/D7: a marca desenha-se e o ícone da app nunca é conteúdo de card"),
     ]),
+    ("app/src/main/java/vv/goni/editor/HierarchyPanel.kt", []),
+    ("app/src/main/java/vv/goni/editor/InspectorPanel.kt", []),
+    ("app/src/main/java/vv/goni/editor/AssetsPanel.kt", []),
+    ("app/src/main/java/vv/goni/editor/EditorTopBar.kt", []),
+    ("app/src/main/java/vv/goni/editor/ConsolePanel.kt", []),
+    ("app/src/main/java/vv/goni/editor/EditorOverlay.kt", []),
 ]
 
 # as exceções por ficheiro (allowlist explícita — cada uma documentada)

@@ -149,6 +149,10 @@ add_library(goni_vv SHARED
         core/Tick.h
         core/TransformSystem.h
         core/TransformSystem.cpp
+        # ILLUSION 1.0.0 (STAGE 1): a ponte editor↔engine (o JNI
+        # StorageBridge.cpp chama; os DOIS CMakeLists têm-na)
+        editor-bridge/EditorBridge.cpp
+
         core/AnimationSystem.h
         core/AnimationSystem.cpp
         core/Scene.h

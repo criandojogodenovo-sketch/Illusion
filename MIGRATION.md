@@ -59,6 +59,7 @@ para um repo vazio); o `main` foi corrido por `workflow_dispatch`
 (2026-11-28, o mesmo `b7ea826`):
 
 | Job | b7ea826 (dispatch, ubuntu-latest) | f249af1 (o fecho, ubuntu-24.04) | O porquê da coluna 2 |
+| *(1.0.0, 2026-11-28: a pendência D-6 FECHADA — os 4 secrets configurados no repo novo com a keystore NOVA dedicada; o verify-entry-symbols volta a correr o apksigner COM chaves — ver docs/SIGNING.md e o RELATORIO-1.0.0.md §4: a identidade antiga NÃO era recuperável, as passwords são write-only)* | | | |
 |---|---|---|---|
 | C33 virtual (replay + sentinelas) | **SUCCESS** | **SUCCESS** | o replay 1113/0 confirma-se no CI |
 | Testes do core (Linux) | FAILURE | **SUCCESS** (o pin §3-a + o hotfix do teto do STATE.md) | o desvio do runner — §3-a abaixo |

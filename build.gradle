@@ -1,4 +1,12 @@
-// build.gradle raiz — G.One VV 0.1.0 (F1)
+// build.gradle raiz — ILLUSION (a evolução do G.One VV).
+// F1: fundação Gradle. ILLUSION 1.0.0 (STAGE 1): o Kotlin e o Compose
+// entram — a reconstrução da UI do editor (ROADMAP-ILUSION.md Etapa 2/3);
+// o núcleo C++ segue EXATAMENTE como está (a .so e o CMake intocados na
+// estrutura — o AGP é o mesmo 8.5.2 do baseline).
 plugins {
     id 'com.android.application' version '8.5.2' apply false
+    // ILLUSION 1.0.0: a UI em Kotlin + Jetpack Compose (o compilador do
+    // Compose é um plugin do Kotlin desde o 2.0 — versões ALINHADAS)
+    id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.0.21' apply false
 }

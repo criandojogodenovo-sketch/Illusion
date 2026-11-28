@@ -118,6 +118,23 @@ public class VvActivity extends NativeActivity {
     // símbolos desenha SOBRE o teclado com a medida REAL (nunca um chute)
     private static native void nativeOnImeInset(int bottomPx);
 
+    // ILLUSION 1.0.0 (STAGE 1) — A PONTE DO EDITOR COMPOSE: os 4 nativos da
+    // editor-bridge (editor-bridge/EditorBridge.h — o contrato de threading:
+    // a fila é drenada no frame da engine; o snapshot é uma CÓPIA; o blob
+    // são os bytes de uma miniatura). A UI reconstruída é o ÚNICO chamador.
+    private static native String nativeBridgePing();
+    private static native String nativeBridgeSnapshot();
+    private static native void nativeBridgeCommand(String json);
+    private static native byte[] nativeBridgeBlob(String key);
+
+    // os wrappers PÚBLICOS da bridge — o EditorClient (Kotlin, pacote
+    // editor) chama POR AQUI: os nativos ficam declarados nesta classe
+    // (o RegisterNatives + o gate jni_parity afiram-na como a casa manda)
+    public static String bridgePing() { return nativeBridgePing(); }
+    public static String bridgeSnapshot() { return nativeBridgeSnapshot(); }
+    public static void bridgeCommand(String json) { nativeBridgeCommand(json); }
+    public static byte[] bridgeBlob(String key) { return nativeBridgeBlob(key); }
+
     // lê UMA linha "chave=valor" do assets/build_info.txt (vazio se ausente)
     private String assetInfo(String key) {
         try (java.io.BufferedReader r = new java.io.BufferedReader(
@@ -219,6 +236,35 @@ public class VvActivity extends NativeActivity {
             nativeRegisterActivity(this, "onResume");
         } catch (Throwable t) {
             Log.e("GONI", "java: nativeRegisterActivity FALHOU (onResume)", t);
+        }
+        // ILLUSION 1.0.0 — a UI RECONSTRUÍDA em Compose por cima do surface
+        // nativo (a coexistência da Etapa 3 do ROADMAP: os painéis Compose
+        // na própria janela translúcida, o viewport 3D segue na engine; os
+        // toques da zona do viewport entram pela bridge). O fallback é o
+        // botão «UI clássica» da barra — desliga o overlay e o editor C++
+        // volta INTACTO.
+        try {
+            vv.goni.editor.OverlayHost.attach(this);
+        } catch (Throwable t) {
+            Log.e("GONI", "editor: overlay Compose FALHOU (segue a UI C++)", t);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        try {
+            vv.goni.editor.OverlayHost.detach(this);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        try {
+            vv.goni.editor.OverlayHost.destroy(this);
+        } catch (Throwable ignored) {
         }
     }
 

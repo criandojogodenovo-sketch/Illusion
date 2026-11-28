@@ -1,0 +1,349 @@
+package vv.goni.editor
+
+// ILLUSION 1.0.0 (STAGE 1) — O CLIENTE DA PONTE EDITOR↔ENGINE.
+//
+// O modelo de threading (o contrato do editor-bridge/EditorBridge.h):
+//   · COMANDOS são assíncronos: `send` enfileira no nativo (mutex curto)
+//     e a engine drena no ponto seguro do frame — nunca esperamos;
+//   · O ESTADO volta por SNAPSHOTS: uma thread própria faz poll a 10 Hz
+//     (o mesmo ritmo de publicação da engine), decodifica o JSON e
+//     publica num StateFlow — a UI recompõe com o estado IMUTÁVEL;
+//   · AS MINIATURAS vêm por blob (bytes) e vivem numa LruCache — o decode
+//     acontece na thread do poll, nunca na composição.
+//
+// A UI Compose NUNCA toca no JNI diretamente: tudo passa por aqui (a
+// ponte é a única superfície — jni_parity afere os 4 nativos).
+
+import android.util.LruCache
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Um TIC da hierarquia (a unidade é TIC — o vocabulário da casa). */
+data class TicNode(
+    val handle: Long,
+    val name: String,
+    val kind: String,
+    val visible: Boolean,
+    val children: List<TicNode>,
+)
+
+/** Uma linha de propriedade de componente do Inspector. */
+data class CompProp(val key: String, val value: String)
+
+/** Um componente do TIC selecionado (leitura real da engine). */
+data class TicComponent(val type: String, val props: List<CompProp>)
+
+/** O estado do Inspector do TIC selecionado. */
+data class InspectorState(
+    val handle: Long,
+    val name: String,
+    val kind: String,
+    val visible: Boolean,
+    val px: Float, val py: Float, val pz: Float,
+    val rx: Float, val ry: Float, val rz: Float,
+    val sx: Float, val sy: Float, val sz: Float,
+    val components: List<TicComponent>,
+)
+
+/** O estado de play da engine. */
+data class PlayState(val mode: Boolean, val paused: Boolean)
+
+/** As estatísticas do frame (a FONTE ÚNICA DrawStats da engine). */
+data class EngineStats(
+    val fps: Float, val tics: Int, val verts: Int,
+    val drawCalls: Int, val instances: Int,
+)
+
+/** O estado do job de import (atómicos da engine). */
+data class ImportState(
+    val active: Boolean,
+    val bytesDone: Long,
+    val bytesTotal: Long,
+)
+
+/** Uma entrada de diretório do browser de assets. */
+data class FsEntry(
+    val name: String,
+    val rel: String,
+    val isDir: Boolean,
+    val kind: String,
+    val bytes: Long,
+    val mtime: Double,
+)
+
+/** O resultado assíncrono de uma operação de ficheiro (por reqId). */
+data class FsResult(
+    val reqId: Long,
+    val ok: Boolean,
+    val err: String?,
+    val entries: List<FsEntry>,
+    val data: JSONObject?,
+)
+
+/** Uma linha da consola da engine. */
+data class ConsoleLine(val raw: String) {
+    val level: Char get() = if (raw.length > 11 && raw[11] == '/') raw[10] else '?'
+    val text: String get() = raw
+}
+
+/**
+ * O SNAPSHOT completo do editor (o JSON publicado pela engine, decodificado
+ * uma vez por poll — a UI consome o objeto imutável).
+ */
+data class EditorSnapshot(
+    val protocol: Int,
+    val ok: Boolean,
+    val projectName: String,
+    val sceneName: String,
+    val play: PlayState,
+    val overlay: Boolean,
+    val gizmoMode: Int,
+    val stats: EngineStats,
+    val selection: Long,
+    val hierarchy: List<TicNode>,
+    val inspector: InspectorState?,
+    val consoleLines: Long,
+    val consoleErrors: Long,
+    val consoleTail: List<ConsoleLine>,
+    val fsResults: List<FsResult>,
+    val importState: ImportState,
+)
+
+private fun emptySnapshot() = EditorSnapshot(
+    protocol = 0, ok = false, projectName = "", sceneName = "",
+    play = PlayState(false, false), overlay = false, gizmoMode = 0,
+    stats = EngineStats(0f, 0, 0, 0, 0), selection = 0L,
+    hierarchy = emptyList(), inspector = null,
+    consoleLines = 0, consoleErrors = 0, consoleTail = emptyList(),
+    fsResults = emptyList(), importState = ImportState(false, 0, 0),
+)
+
+// A ponte com o nativo vive na VvActivity (o loadLibrary da casa + o
+// RegisterNatives da StorageBridge — o gate jni_parity afere OS 4 nativos
+// declarados NA VvActivity.java; o client chama os wrappers públicos)
+private fun nativeBridgePing(): String = vv.goni.VvActivity.bridgePing()
+private fun nativeBridgeSnapshot(): String = vv.goni.VvActivity.bridgeSnapshot()
+private fun nativeBridgeCommand(json: String) = vv.goni.VvActivity.bridgeCommand(json)
+private fun nativeBridgeBlob(key: String): ByteArray? = vv.goni.VvActivity.bridgeBlob(key)
+
+/**
+ * O CLIENTE da ponte — singleton (uma engine por processo).
+ *
+ * O ciclo: [start] lança o poll (10 Hz, Dispatchers.IO); [send] enfileira
+ * comandos; [thumb] serve os bytes das miniaturas (LruCache + blob do
+ * nativo); [stop] encerra o poll. O protocolo é aferido pelo ping — uma
+ * bridge mais velha é RECUSADA (a UI mostra «bridge indisponível», nunca
+ * dados podres fingindo-se de estado).
+ */
+object EditorClient {
+
+    private const val POLL_MS = 100L      // o mesmo ritmo de publicação
+    private const val PROTOCOL = 1        // o kProtocol do EditorBridge.h
+
+    private val _snapshot = MutableStateFlow(emptySnapshot())
+    val snapshot: StateFlow<EditorSnapshot> = _snapshot
+
+    private val _bridgeOk = MutableStateFlow(false)
+    val bridgeOk: StateFlow<Boolean> = _bridgeOk
+
+    private var pollJob: Job? = null
+    private val scope = CoroutineScope(Dispatchers.IO)
+
+    private val thumbCache = LruCache<String, ByteArray>(48)
+    private var reqCounter = 1L
+
+    /** O último ack de erro (o «vermelho honesto» da consola). */
+    private val pendingThumbReq = HashSet<String>()
+
+    fun start() {
+        if (pollJob?.isActive == true) return
+        pollJob = scope.launch {
+            while (isActive) {
+                try {
+                    val ping = nativeBridgePing()
+                    val ok = ping.startsWith("ok $PROTOCOL ")
+                    _bridgeOk.value = ok
+                    if (ok) {
+                        val raw = nativeBridgeSnapshot()
+                        if (raw.isNotEmpty()) {
+                            _snapshot.value = decode(JSONObject(raw))
+                        }
+                    }
+                } catch (t: Throwable) {
+                    _bridgeOk.value = false
+                    // a ponte ainda não acordou (boot da engine) — o poll
+                    // segue; a UI mostra o carregamento honesto
+                }
+                delay(POLL_MS)
+            }
+        }
+    }
+
+    fun stop() {
+        pollJob?.cancel()
+        pollJob = null
+    }
+
+    /** Envia um comando (assíncrono — a engine drena no frame seguinte). */
+    fun send(op: String, vararg args: Pair<String, Any?>) {
+        try {
+            val o = JSONObject()
+            o.put("op", op)
+            for ((k, v) in args) {
+                o.put(k, v ?: JSONObject.NULL)
+            }
+            nativeBridgeCommand(o.toString())
+        } catch (_: Throwable) {
+            // sem ponte (editor C++ puro) — o comando cai silencioso; o
+            // snapshot/ping já reporta o estado à UI
+        }
+    }
+
+    /** Envia um comando fs e devolve o reqId (a correlação do resultado). */
+    fun sendFs(op: String, vararg args: Pair<String, Any?>): Long {
+        val reqId = reqCounter++
+        send(op, *args, "reqId" to reqId)
+        return reqId
+    }
+
+    /**
+     * Os bytes de uma miniatura (pede à engine na 1ª vez — o frameTick
+     * materializa devagar; o poll seguinte apanha o blob pronto).
+     */
+    fun thumb(rel: String): ByteArray? {
+        val key = "thumb:$rel"
+        thumbCache.get(key)?.let { return it }
+        if (pendingThumbReq.contains(rel)) {
+            // já pedida — o blob pode já ter chegado à engine
+            val bytes = nativeBridgeBlob(key)
+            if (bytes != null && bytes.isNotEmpty()) {
+                thumbCache.put(key, bytes)
+                pendingThumbReq.remove(rel)
+            }
+            return bytes
+        }
+        sendFs("fsThumb", "rel" to rel)
+        pendingThumbReq.add(rel)
+        return null
+    }
+
+    // ---- a decodificação do snapshot --------------------------------------
+
+    private fun decode(o: JSONObject): EditorSnapshot {
+        val play = o.optJSONObject("play")
+        val stats = o.optJSONObject("stats")
+        val con = o.optJSONObject("console")
+        val imp = o.optJSONObject("import")
+        val hierarchy = o.optJSONArray("hierarchy")?.let { arr ->
+            (0 until arr.length()).map { decodeTic(arr.getJSONObject(it)) }
+        } ?: emptyList()
+        return EditorSnapshot(
+            protocol = o.optInt("protocol", 0),
+            ok = o.optBoolean("ok", false),
+            projectName = o.optJSONObject("project")?.optString("name", "") ?: "",
+            sceneName = o.optJSONObject("project")?.optString("scene", "") ?: "",
+            play = PlayState(
+                play?.optBoolean("mode", false) ?: false,
+                play?.optBoolean("paused", false) ?: false,
+            ),
+            overlay = o.optBoolean("overlay", false),
+            gizmoMode = o.optInt("gizmoMode", 0),
+            stats = EngineStats(
+                stats?.optDouble("fps", 0.0)?.toFloat() ?: 0f,
+                stats?.optInt("tics", 0) ?: 0,
+                stats?.optInt("verts", 0) ?: 0,
+                stats?.optInt("drawCalls", 0) ?: 0,
+                stats?.optInt("instances", 0) ?: 0,
+            ),
+            selection = o.optDouble("selection", 0.0).toLong(),
+            hierarchy = hierarchy,
+            inspector = o.optJSONObject("inspector")?.let(::decodeInspector),
+            consoleLines = con?.optLong("lines", 0) ?: 0,
+            consoleErrors = con?.optLong("errors", 0) ?: 0,
+            consoleTail = con?.optJSONArray("tail")?.let { arr ->
+                (0 until arr.length()).map { ConsoleLine(arr.getString(it)) }
+            } ?: emptyList(),
+            fsResults = o.optJSONArray("fsResults")?.let(::decodeFsResults)
+                ?: emptyList(),
+            importState = ImportState(
+                imp?.optBoolean("active", false) ?: false,
+                imp?.optLong("bytesDone", 0) ?: 0,
+                imp?.optLong("bytesTotal", 0) ?: 0,
+            ),
+        )
+    }
+
+    private fun decodeTic(o: JSONObject): TicNode {
+        val kids = o.optJSONArray("c") ?: JSONArray()
+        return TicNode(
+            handle = o.optDouble("h", 0.0).toLong(),
+            name = o.optString("n", "?"),
+            kind = o.optString("k", "tic"),
+            visible = o.optBoolean("v", true),
+            children = (0 until kids.length()).map {
+                decodeTic(kids.getJSONObject(it))
+            },
+        )
+    }
+
+    private fun decodeInspector(o: JSONObject): InspectorState {
+        val t = o.optJSONObject("t")
+        val comps = o.optJSONArray("components") ?: JSONArray()
+        fun f(k: String) = t?.optDouble(k, 0.0)?.toFloat() ?: 0f
+        return InspectorState(
+            handle = o.optDouble("h", 0.0).toLong(),
+            name = o.optString("n", "?"),
+            kind = o.optString("kind", "tic"),
+            visible = o.optBoolean("v", true),
+            px = f("px"), py = f("py"), pz = f("pz"),
+            rx = f("rx"), ry = f("ry"), rz = f("rz"),
+            sx = f("sx"), sy = f("sy"), sz = f("sz"),
+            components = (0 until comps.length()).map { c ->
+                val co = comps.getJSONObject(c)
+                val props = co.optJSONArray("props") ?: JSONArray()
+                TicComponent(
+                    type = co.optString("type", "?"),
+                    props = (0 until props.length()).map { p ->
+                        val po = props.getJSONObject(p)
+                        CompProp(po.optString("k"), po.optString("v"))
+                    },
+                )
+            },
+        )
+    }
+
+    private fun decodeFsResults(arr: JSONArray): List<FsResult> {
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val data = o.optJSONObject("data")
+            val entries = data?.optJSONArray("entries")?.let { ea ->
+                (0 until ea.length()).map { j ->
+                    val e = ea.getJSONObject(j)
+                    FsEntry(
+                        name = e.optString("name"),
+                        rel = e.optString("rel"),
+                        isDir = e.optBoolean("dir", false),
+                        kind = e.optString("kind", "file"),
+                        bytes = e.optDouble("bytes", -1.0).toLong(),
+                        mtime = e.optDouble("mtime", -1.0),
+                    )
+                }
+            } ?: emptyList()
+            FsResult(
+                reqId = o.optDouble("reqId", 0.0).toLong(),
+                ok = o.optBoolean("ok", false),
+                err = if (o.has("err")) o.optString("err") else null,
+                entries = entries,
+                data = data,
+            )
+        }
+    }
+}

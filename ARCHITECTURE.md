@@ -10,9 +10,18 @@
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ JAVA (app/src/main/java/vv/goni)                                          │
-│   VvActivity (NativeActivity + JniBridge) · ProjectManagerActivity       │
+│ UI COMPOSE + JAVA (app/src/main/java/vv/goni) — a era ILLUSION 1.0.0      │
+│   KOTLIN: ProjectManagerActivity (o hub) · editor/ (IllusionTheme,        │
+│   IllusionIcons, EditorClient, OverlayHost, EditorOverlay, os painéis)    │
+│   JAVA: VvActivity (NativeActivity + JniBridge + o host do overlay)       │
 │   ReloadGate · ProjectsFormat · UiIcons · VvProjects                      │
+└───────────────┬──────────────────────────────────────────────────────────┘
+                │ os 4 nativos bridge* (JNI — a tabela jni_parity afere)
+┌───────────────▼──────────────────────────────────────────────────────────┐
+│ EDITOR-BRIDGE (cpp/editor-bridge) — A PONTE ILLUSION 1.0.0                │
+│   comandos assíncronos (fila drenada no ponto seguro do frame) +          │
+│   snapshots JSON imutáveis (≤10 Hz) + blobs de miniaturas — a UI          │
+│   Compose NUNCA toca no estado da engine (a decisão D-2 do ROADMAP)       │
 └───────────────┬──────────────────────────────────────────────────────────┘
                 │ JNI (jni_* — a tabela afere-se pelo gate jni_parity)
 ┌───────────────▼──────────────────────────────────────────────────────────┐

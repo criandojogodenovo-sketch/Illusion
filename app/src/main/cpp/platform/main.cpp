@@ -96,6 +96,10 @@ static const char* hostDir();
 #include "platform/StorageBridge.h"
 #include "platform/StoragePerm.h"
 #include "platform/ImeQueue.h"   // 0.9.1: fila do IME do sistema + orientação
+// ILLUSION 1.0.0 (STAGE 1): a ponte do editor Compose — comandos assíncronos
+// + snapshots de estado (o contrato vive no header; a UI reconstruída fala
+// SÓ com ela, o ciclo de vida deste main.cpp segue intocado)
+#include "editor-bridge/EditorBridge.h"
 #include "render/BlockMesh.h"   // 0.10-M (PASSO 4): render por blocos
 #include "render/Camera.h"
 #include "render/Cube.h"
@@ -921,6 +925,10 @@ void applyGizmoDrag(const gizmo::Grab& grab, const gizmo::ViewBasis& basis,
 }
 
 DrawStats g_lastUiStats;   // métricas do pass UI (disponíveis 1 frame depois)
+// ILLUSION 1.0.0: as métricas do pass 3D do frame para a bridge (a FONTE
+// ÚNICA DrawStats — a mesma que a statusLine consome; a bridge publica no
+// snapshot para a barra de estado Compose)
+DrawStats g_st3dLast;
 
 // 0.10-M (PASSO 4) — as métricas de BLOCOS do frame corrente (o HUD e o
 // log espelham ISTO: totais/visíveis/desenhados por frame, somados por
@@ -7744,10 +7752,19 @@ void frame() {
     const bool inspRight =
         g_editor.showInspector &&
         !(g_editor.uiMode || editor::inspectorCollapsed(g_editor));
-    const UiRect viewRect = editor::centerRect(
-        w, h, g_ui.safeArea(), currentDrawerH(), inspRight,
-        g_editor.hierW, g_editor.inspW,
-        !g_editor.uiMode && editor::inspectorCollapsed(g_editor));
+    // ILLUSION 1.0.0 (STAGE 1) — OVERLAY COMPOSE: com a UI reconstruída
+    // ativa (bridge setOverlay), os painéis C++ não existem neste frame e o
+    // viewport ganha o CONTENT-RECT inteiro (o MESMO efeito de área do modo
+    // Play, sem tocar no playMode — a coexistência do ROADMAP §5-3). Os
+    // toques da zona chegam pela bridge (mesmo InputState, mesmo gizmo).
+    const bool composeOn =
+        bridge::composeOverlayActive() && !g_editor.playMode && !g_editor.uiMode;
+    const UiRect viewRect = composeOn
+        ? safe::panelsRect(w, h, g_ui.safeArea(), 0.0f)
+        : editor::centerRect(
+              w, h, g_ui.safeArea(), currentDrawerH(), inspRight,
+              g_editor.hierW, g_editor.inspW,
+              !g_editor.uiMode && editor::inspectorCollapsed(g_editor));
     (void)tlVisible;
     u32 gizmoClaimed = 0;
     Tic* gizmoTic = g_scene.get(g_editor.selected);
@@ -8202,6 +8219,7 @@ void frame() {
                           // da statusLine/bench fica a de sempre)
     const DrawStats st3d =
         drawTics(vp, camEye, view, proj, partMinW, camFocus, &stGrid);
+    g_st3dLast = st3d;   // ILLUSION 1.0.0: o frame atual às mãos da bridge
     // 0.10-M (PASSO 4) — o LOG das métricas reais (AQUI: editor E play — o
     // statusLine de baixo só vive em play; throttled 1×/s e só quando o nº
     // de desenhados MUDA — o orbit do dono produz a linha quando o culling
@@ -8503,6 +8521,48 @@ void frame() {
         swapAndWatch();   // 0.12-Z2 F1: o swap TRATADO
         g_input.clearEdges();
         return;
+    }
+
+    // ---- ILLUSION 1.0.0 (STAGE 1) — OVERLAY COMPOSE ------------------------
+    // A bridge ligou o overlay (setOverlay): a UI reconstruída em Compose
+    // manda e o editor C++ desenha SÓ o 3D + gizmos/frustums + toast — os
+    // painéis (Hierarchy/Inspector/Consola/Assets/Browser/Toolbar/Status)
+    // vivem na janela Compose POR CIMA desta, e os toques da zona do
+    // viewport entram pela bridge (o MESMO InputState — o orbit/pinch/gizmo
+    // da engine seguem intocados). Desligar o overlay (o toggle na Compose)
+    // devolve o editor C++ INTACTO no frame seguinte — coexistência de
+    // transição, nenhuma funcionalidade removida (ROADMAP §5-3).
+    if (composeOn) {
+        const bool modalCs = editor::anyOverlayOpen(g_editor);
+        if (modalCs) {
+            editor::drawModalBackdrop(g_ui, w, h);
+        }
+        if (!modalCs && camgizmo::visible(false, g_editor.uiMode)) {
+            camgizmo::drawAll(g_ui, g_scene, vp, w, h, g_editor.selected,
+                              g_camera.eye(), viewRect.w, viewRect.h,
+                              viewRect.x, viewRect.y);
+        }
+        if (!modalCs &&
+            (!gldbg::g_masks.master || gldbg::g_masks.gizmos) &&
+            gizmo::visible(false, gizmoTr != nullptr)) {
+            // 0.12-V — o MESMO par (mundo, comprimento) do feedGizmo
+            f32 gizmoLenDraw = 0.0f;
+            const Vec3 gizmoPosDraw =
+                gizmoAnchor(*gizmoTr, std::tan(g_camera.fovY * 0.5f),
+                            gizmoLenDraw);
+            gizmo::drawGizmo(g_ui, vp, gizmoPosDraw, gizmoLenDraw, g_gizmo.mode,
+                             g_gizmo.hovered, viewRect.w, viewRect.h,
+                             viewRect.x, viewRect.y);
+        }
+        drawToast();
+        g_ui.endFrame();                       // submete solids + glyphs
+        g_lastUiStats = g_renderer.endFrame(); // UI por cima do 3D
+        if (g_ui.auditing()) g_ui.auditEnd();
+        layoutDumpIfPending(w, h);   // o overlay também é ecrã exportável
+        blackboxCaptureIfPending(w, h);
+        swapAndWatch();   // 0.12-Z2 F1: o swap TRATADO
+        g_input.clearEdges();
+        return;   // OVERLAY COMPOSE: o chrome C++ não desenha este frame
     }
 
     // ---- 0.6.8: EDITOR — toolbar + painéis + menus (como sempre) ----------
@@ -10734,6 +10794,107 @@ void android_main(android_app* app) {
     app->onAppCmd = onAppCmd;
     app->onInputEvent = onInputEvent;
 
+    // ILLUSION 1.0.0 (STAGE 1) — A INSTALAÇÃO DA PONTE EDITOR↔ENGINE: a UI
+    // Compose reconstruída fala com a engine SÓ por aqui (comandos
+    // assíncronos + snapshots — o contrato no editor-bridge/EditorBridge.h).
+    // Os ponteiros de AÇÃO apontam às MESMAS funções que os botões C++
+    // chamam (createTicUndoable/enterPlayMode/…); o storage vem por FUNÇÃO
+    // (o unique_ptr troca entre projetos — um ponteiro cru ficaria velho);
+    // os toques da zona do viewport da Compose injetam no MESMO InputState
+    // (os hooks inject* de teste — o mesmo caminho puro do AInputQueue).
+    {
+        bridge::Host bh;
+        bh.scene = &g_scene;
+        bh.selected = &g_editor.selected;
+        bh.playMode = &g_editor.playMode;
+        bh.paused = &g_editor.paused;
+        bh.fps = &g_fps;
+        bh.drawStats = &g_st3dLast;
+        bh.projectName = [] { return g_project.name.c_str(); };
+        bh.activeScene = [] {
+            const std::string* p = g_project.activeScenePath();
+            return p ? p->c_str() : "";
+        };
+        bh.storage = [] { return g_storage.get(); };
+        bh.importActive = &g_importJob.active;
+        bh.importBytesDone = &g_importJob.bytesDone;
+        bh.importBytesTotal = &g_importJob.bytesTotal;
+        bh.enterPlay = [] { enterPlayMode(); };
+        bh.leavePlay = [] { leavePlayMode(); };
+        bh.setPaused = [](bool p) { g_editor.paused = p; };
+        bh.createTicPreset = [](const char* preset) {
+            for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
+                if (std::strcmp(presetName(static_cast<PresetKind>(k)),
+                                preset) == 0) {
+                    return createTicUndoable(static_cast<PresetKind>(k));
+                }
+            }
+            elog::error("bridge: preset desconhecido '%s'", preset);
+            return Handle::invalid();
+        };
+        bh.deleteTic = [](Handle h) {
+            Tic* t = g_scene.get(h);
+            if (!t) {
+                return false;
+            }
+            // o MESMO undo do delete do menu C++ (before=TIC, after=vazio)
+            const editor::TicSnap gone = editor::snapTic(g_scene, t->handle);
+            editor::TicSnap empty;
+            g_undo.push(gone, empty, t->handle);
+            g_scene.destroy(h);
+            if (g_editor.selected == h) {
+                editor::clearSelection(g_editor);
+            }
+            return true;
+        };
+        bh.renameTic = [](Handle h, const char* name) {
+            Tic* t = g_scene.get(h);
+            if (!t || !name || !name[0]) {
+                return false;
+            }
+            t->name = name;   // o mesmo campo que o teclado in-app escreve
+            return true;
+        };
+        bh.startImport = [](const char* absPath, const char* safeName) {
+            if (!g_storage || !absPath || !absPath[0] || !safeName) {
+                return false;
+            }
+            // o MESMO job do browser C++ (thread própria + progresso +
+            // finalize por frame — o contrato do g_importJob)
+            fileapi::DirEntry e;
+            e.name = safeName;
+            e.path = absPath;
+            e.isDir = false;
+            e.kind = fileapi::kindOfExtension(absPath);
+            return browserImportFile(e);
+        };
+        bh.refreshCatalog = [] { refreshCatalog(); };
+        bh.touchDown = [](f32 x, f32 y, i32 pid) {
+            const u32 slot = pid < 0 ? 0 : (pid >= static_cast<i32>(kMaxPointerSlots)
+                                            ? kMaxPointerSlots - 1 : pid);
+            g_input.injectDown(slot, x, y);
+        };
+        bh.touchMove = [](f32 x, f32 y, i32 pid) {
+            const u32 slot = pid < 0 ? 0 : (pid >= static_cast<i32>(kMaxPointerSlots)
+                                            ? kMaxPointerSlots - 1 : pid);
+            g_input.injectMove(slot, x, y);
+        };
+        bh.touchUp = [](f32 x, f32 y, i32 pid) {
+            const u32 slot = pid < 0 ? 0 : (pid >= static_cast<i32>(kMaxPointerSlots)
+                                            ? kMaxPointerSlots - 1 : pid);
+            (void)x; (void)y;
+            g_input.injectUp(slot);
+        };
+        bh.gizmoMode = [] { return static_cast<int>(g_gizmo.mode); };
+        bh.setGizmoMode = [](int m) {
+            if (m >= 0 && m <= 2) {
+                g_gizmo.mode = static_cast<gizmo::Mode>(m);
+            }
+        };
+        bh.resetCamera = [] { cameraResetToDefault("bridge"); };
+        bridge::install(bh);
+    }
+
     double last = nowSeconds();
     while (true) {
         int ident = 0, events = 0;
@@ -10745,6 +10906,9 @@ void android_main(android_app* app) {
             }
             if (app->destroyRequested) {
                 LOGI("loop: destroyRequested — fim");
+                // ILLUSION 1.0.0: a bridge fecha com o loop (a lib pode
+                // ficar carregada — o próximo android_main reinstala)
+                bridge::shutdown();
                 return;
             }
         }
@@ -10766,6 +10930,12 @@ void android_main(android_app* app) {
         const double realDt = nowT - last;
         last = nowT;
         g_frameDt = static_cast<f32>(realDt);   // 0.7.1: relógio da transição
+        // ILLUSION 1.0.0 (STAGE 1) — A PONTE por frame: drena os comandos
+        // da UI Compose (select/transform/fs/play/touch) NESTE ponto seguro
+        // (depois do input nativo, antes dos passos fixos e do draw — o
+        // efeito é do MESMO frame) e publica o snapshot de estado (ver o
+        // contrato em editor-bridge/EditorBridge.h)
+        bridge::frameTick(g_frameDt);
         // 0.12-E (E-1): o relógio sobrevive ao fogo SDF abortado — os
         // EFEITOS 2.5D da FASE 3 (a textura de ruído em scroll lento nas
         // bordas ativas) consomem-no (o mesmo t = a mesma textura — o

@@ -1,52 +1,58 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-28 · vc: 138 · Último commit: a ETAPA 0 do ILLUSION —
-a MIGRAÇÃO DO REPO (g.oni.vv → Illusion) + o plano Compose; os registos
-vivem em MIGRATION.md, CHANGELOG.md e docs/ROADMAP-ILUSION.md;
+Atualizado: 2026-11-28 · vc: 139 · Último commit: a STAGE 1 do ILLUSION —
+A RECONSTRUÇÃO PROFISSIONAL DO EDITOR (o hub Compose + o overlay do
+editor + a PONTE editor-bridge/) + O APK ASSINADO (a keystore nova + os
+4 secrets — a pendência D-6 FECHADA); os registos vivem no
+docs/RELATORIO-1.0.0.md, no docs/SIGNING.md e no CHANGELOG.md;
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
-## §0 A era ILLUSION (2026-11-28) — a ETAPA 0 FECHADA, a reconstrução PLANEADA
+## §0 A era ILLUSION (2026-11-28) — a ETAPA 0 e a STAGE 1 FECHADAS
 
-- **ETAPA 0 (a migração) — FECHADA (MIGRATION.md)**: o repo ativo é o `Illusion` (a evolução do G.One VV; a V.ONI ganha a identidade pública «Elegen Script»; a origem `g.oni.vv` INTOCIDA, 5/5 ramos SHA-idênticos, fsck limpo) · a build inalterada VERDE no hospedeiro (test_core 0 falhas · c33_virtual 1113/0 · 10 gates) e no CI novo do fecho f249af1 (core-tests + C33 + APK VERDES no pin ubuntu-24.04 — o ubuntu-latest GCC 13.3→15.2 virava 2 testes de exatidão FP, provas no MIGRATION.md §3-a) · pendências do dono: D-6 (os 4 secrets de assinatura — sem eles o verify-entry-symbols segue vermelho, §3-b) e D-0 (endurecer os 2 testes FP).
-- **A reconstrução Compose do editor — PLANEADA, nada começou** (o núcleo, a V.ONI, os formatos e os testes seguem como na 0.12-W-1): o plano com os gates por etapa e as decisões D-1..D-7 vive no docs/ROADMAP-ILUSION.md (as divergências do briefing — a UI atual é immediate-mode PRÓPRIA, não Dear ImGui; o lado mobile é Java — reportadas no ROADMAP §1).
+- **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
+  reconstruída em Kotlin + Compose — o HUB de projetos (a tela clássica
+  de Views morreu; a classe mantém o nome; o projects.json NÃO mudou) +
+  o OVERLAY do editor (toolbar/hierarquia/inspector/assets/consola/
+  animação/estado por cima do viewport nativo) ligado à engine pela
+  PONTE `cpp/editor-bridge/` (comandos assíncronos + snapshots ≤10 Hz +
+  blobs; a decisão D-2 aplicada; os toques do viewport pelo MESMO
+  InputState) · o editor C++ segue INTACTO como fallback («UI clássica»)
+  · a ASSINATURA: a D-6 FECHADA — keystore NOVA (RSA 4096, alias
+  `illusion`) + os 4 secrets `VV_*` pela API autorizada (docs/SIGNING.md;
+  a identidade antiga 44f39bed… NÃO era recuperável — passwords
+  write-only, a evidência no RELATORIO §4; a chave nova não atualiza a
+  antiga) · pins ×13 (test_editor_bridge.cpp) · 12 gates VERDES (5
+  recalibrados ao Compose: projects_ui/reload_concurrency/theme_hex/
+  ui_vocab/jni_parity) · c33_virtual 1113/0.
+- **ETAPA 0 — FECHADA (MIGRATION.md)**: o repo ativo é o `Illusion` (a origem `g.oni.vv` INTOCIDA, 5/5 ramos SHA-idênticos, fsck limpo) · a build VERDE no pin ubuntu-24.04 do CI novo (o ubuntu-latest GCC 13.3→15.2 virava 2 testes FP — MIGRATION.md §3-a).
+- **A reconstrução CONTINUA (Etapa 3e/5)**: a edição por componente no
+  Inspector Compose, a timeline de keyframes e o listEntries do
+  ProjectStorage — o mapa no ROADMAP + RELATORIO §6.
 
 ## §1 Onde estamos
 
 - **Campanha 0.12-W-1 — FECHADA (vc 138): A ARQUITETURA DO CÉU E DO
-  CLIMA** (a história no RELATORIO-0.12-W-1-ARCHITECTURE.md): a DECISÃO
-  DE ARQUITETURA do dono — o céu procedural EXISTE POR DEFEITO (Params::
-  fromEnvironment: sem WE os defaults tod 12.0/cobertura 0.3; com WE o
-  override) · o AmbientEnvironment CONTROLADOR com o ALVO POR NOME
-  (targetEmitter — o fluxo dos DOIS TICs "RainEmitter"+
-  "WeatherController", o warn edge-triggered 1×, o preset WeatherController
-  no menu, o RENAME adota) · a grelha na janela GL EXATA da W-1 (depth/
-  cull OFF + blend durante, TUDO reposto depois) DENTRO do pass3D
-  (céu→grelha→geometria — a ordem «grelha antes do céu» REFUTADA AO
-  VIVO: 8/9 goldens vermelhos) · A LUA (disco oposto ao sol, fases pelo
-  terminador, glow) + as estrelas com densidade/brilho (o limiar da Y-E
-  reproduzido exato em 0.5) · **O ACHADO GPU P0**: int/uint MEDIUMP no
-  FS do ES 3.0 — o hash inteiro colapsava e NUVENS/ESTRELAS NUNCA
-  desenharam no GPU real (os goldens da Z2 baselined um céu morto); a
-  cura `precision highp int` + goldens re-baselined ao céu VIVO (9/9
-  EXATO, grid_solo com o hash intacto) · o ACHADO DO ROUND-TRIP (o
-  kSunDirDefault não-unitário e o edit fantasma no .goni — o default
-  passa a ponto fixo bit-a-bit). Pins ×10 (test_012w1_arch.cpp) + R-076
-  + M-W1/M-W2/M-W3 VERMELHAS ao vivo + as provas de píxel do raster
-  --w1 (13/0: estrelas 366→0, lua 0.998→0.171→0.018, grelha 78866 px,
-  chuva por nome 1856 px). Divergências do prompt reportadas (vc
-  124→125 era o baseline velho — o real 137→138; R-065 ocupado — a nova
-  é R-076; WorldEnvironment.h/SkyShader.h são Environment.h/
-  SkyRenderer).
-- **Campanha 0.12-Z2 — F5 FECHADA (vc 137): O FECHO** (a história no
-  RELATORIO-0.12-Z2-F5.md): as GOLDEN IMAGES (9 cenas douradas + o
-  veredicto EXATO/TOLERANCIA/FALHA com diff PNG; a mutação kGroundDim
-  VERMELHA AO VIVO) + a R-074 + o fix estrutural do build_tests.py +
-  ASan/UBSan/glslang + OS 2 GATES REPARADOS (PROVADO pela API: o CI
-  da F4 estava vermelho no ui-vocab — o worklog alegava verde; a
-  divergência reportada e corrigida).
+  CLIMA** (RELATORIO-0.12-W-1-ARCHITECTURE.md): o céu POR DEFEITO
+  (Params::fromEnvironment) · o AmbientEnvironment CONTROLADOR com o
+  ALVO POR NOME (targetEmitter; o RENAME adota) · a grelha na janela GL
+  EXATA da W-1 dentro do pass3D (céu→grelha→geometria — a ordem
+  «grelha antes do céu» REFUTADA AO VIVO) · a LUA + as estrelas com
+  densidade/brilho · **O ACHADO GPU P0**: int/uint MEDIUMP no FS do
+  ES 3.0 — NUVENS/ESTRELAS NUNCA desenharam no GPU real; a cura
+  `precision highp int` + goldens re-baselined ao céu VIVO (9/9 EXATO)
+  · o ACHADO DO ROUND-TRIP (o kSunDirDefault não-unitário — o default
+  passa a ponto fixo bit-a-bit). Pins ×10 + R-076 + M-W1/M-W2/M-W3
+  VERMELHAS ao vivo + o raster --w1 (13/0). Divergências do prompt
+  reportadas (o vc real 137→138; R-065 ocupado — a nova é R-076;
+  WorldEnvironment.h/SkyShader.h são Environment.h/SkyRenderer).
+- **Campanha 0.12-Z2 — F5 FECHADA (vc 137): O FECHO**
+  (RELATORIO-0.12-Z2-F5.md): as GOLDEN IMAGES (9 cenas + o veredicto
+  EXATO/TOLERANCIA/FALHA com diff PNG; a mutação kGroundDim VERMELHA AO
+  VIVO) + a R-074 + OS 2 GATES REPARADOS (PROVADO pela API: o CI da F4
+  estava vermelho no ui-vocab — o worklog alegava verde).
 - **Campanha 0.12-Z2 — F4 (vc 136), F1-R (vc 135), F3 (vc 134),
   F1-BIS/F0/F1/F2 (vc 130..133) FECHADAS** (a história COMPLETA nos
   RELATORIO-0.12-Z2-{F1,F4,RASTER,AUDIT}.md — o índice não é o
@@ -87,24 +93,18 @@ vivem em MIGRATION.md, CHANGELOG.md e docs/ROADMAP-ILUSION.md;
   O importador/preset PROVADOS inocentes. pins ×4 (o caminho REAL com
   sondas de píxel) + R-063 + M-V1/V2/V3 VERMELHAS AO VIVO.
 
-- **Campanha FASE UI (O REDESIGN VISUAL) — A..J FECHADAS (vc 111..120,
-  o CI VERDE em cada parte; um commit por parte; A HISTÓRIA no
-  RELATORIO-FASE-UI.md — A os tokens · B a barra 40 · C a hierarquia ·
-  D o viewport · E o inspector · F a barra fina · G as folhas · H o
-  editor de código · I as abas Áudio/UI · J a tela de projetos).
+- **Campanha FASE UI (O REDESIGN VISUAL) — A..J FECHADAS (vc 111..120;
+  A HISTÓRIA no RELATORIO-FASE-UI.md — A os tokens · B a barra 40 · C a
+  hierarquia · D o viewport · E o inspector · F a barra fina · G as
+  folhas · H o editor de código · I as abas Áudio/UI · J a tela de
+  projetos).
 - **Campanha 0.12-Y (O SALTO VISUAL E DE ASSETS) — A..E, o C-FIX, a F1
-  e a F2 fechadas (vc 106..124)** (a cláusula calma: SÓ o prompt; a
-  V.ONI intocada; A HISTÓRIA COMPLETA nos RELATORIO-0.12-Y-*.md — A o
-  PAN (vc 106) · B o ÍCONE IA (107) · C o PBR + WorldEnvironment
-  (108) · C-FIX o Inspector do WE (109) · D o CÉU PROCEDURAL (110) ·
-  E o DIA/NOITE (121) · F1 o PARTICLEEMITTER (122) · F2 o CLIMA E O
-  VENTO (124) — cada uma com os pins, a sentinela e as mutações ao
-  vivo no seu relatório).
-- **Campanha 0.12-QoL (UI POLISH + NAVEGADOR + AUTO-SAVE) — FECHADA
-  (A..D, vc 102–105)** (no RELATORIO-0.12-QoL.md; pins ×13 + R-056/057/058).
-- **Campanha 0.12-X (CÂMARA DE TERCEIRA PESSOA) — FECHADA (3.9x, vc
-  101)** (camrig/camdrag/limit como Contínuos, o lookDelta a ZERAR, o
-  conflito camrig↔follow; pins ×14 + R-055; no RELATORIO-0.12-X-CAMRIG.md).
+  e a F2 fechadas (vc 106..124)** (RELATORIO-0.12-Y-*.md — A o PAN · B
+  o ÍCONE IA · C o PBR + WorldEnvironment · C-FIX o Inspector do WE ·
+  D o CÉU PROCEDURAL · E o DIA/NOITE · F1 o PARTICLEEMITTER · F2 o
+  CLIMA E O VENTO — cada uma com os pins e as mutações ao vivo).
+- **Campanha 0.12-QoL (UI POLISH + NAVEGADOR + AUTO-SAVE) — FECHADA (A..D, vc 102–105)** (RELATORIO-0.12-QoL.md; pins ×13 + R-056/057/058).
+- **Campanha 0.12-X (CÂMARA DE TERCEIRA PESSOA) — FECHADA (3.9x, vc 101)** (camrig/camdrag/limit como Contínuos, o lookDelta a ZERAR; pins ×14 + R-055; RELATORIO-0.12-X-CAMRIG.md).
 - **Campanha 0.12-U (V.ONI BLOCO A) — FECHADA (3.9a..3.9c + o FECHO, vc 98–100)** (as 7 features no registo, 64 entradas; pins ×37 + R-052..R-054; o platformer do juiz VERDE; nos RELATORIO-0.12-U-*.md).
 - **Campanha 0.12-E (EMERGÊNCIA + REDESIGN 2.5D) — FECHADA (E-1..E-3, vc 95–97)** (o SDF 3D abortado; E-1 o desenho simples, E-2 a paleta no Theme.h — superada pela FASE UI A —, E-3 os efeitos 2.5D; no RELATORIO-0.12-E.md).
 - **Campanha 0.12-D (identidade visual) — PARCIALMENTE ABORTADA (a 0.12-E)**: o D-4 (o LOGO) sobrevive; o D-1/D-2/D-3 DORMENTES; D-5..D-8 CANCELADOS (no RELATORIO-0.12-D.md).

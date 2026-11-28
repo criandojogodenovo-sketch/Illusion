@@ -2,26 +2,24 @@
 
 Atualizado: 2026-10-26 · vc: 138
 
-> 0.12-W-1: A ARQUITETURA DO CÉU E DO CLIMA — a FONTE ÚNICA WE→params
+> 0.12-W-1: a FONTE ÚNICA WE→params
 > (app/src/main/cpp/render/SkyRenderer.h Params::fromEnvironment) +
-> a LUA/estrelas do utilizador (moonPhaseLit/starThreshFromDensity +
-> a INVERSA dirToNdc) + `precision highp int;` no FS (O ACHADO GPU:
-> int/uint MEDIUMP matavam o hash das nuvens/estrelas) + o CONTROLADOR
-> do clima por NOME (app/src/main/cpp/components/AmbientEnvironment.h
-> targetEmitter + findWeatherTarget no app/src/main/cpp/core/Presets.cpp)
-> + a GRELHA (app/src/main/cpp/render/Grid.cpp) na janela GL EXATA.
-> Pins: tests/test_012w1_arch.cpp + R-076 + o raster --w1.
+> a LUA/estrelas (starThreshFromDensity + a INVERSA dirToNdc) +
+> `precision highp int;` no FS (O ACHADO GPU: int/uint MEDIOMP
+> matavam o hash) + o clima por NOME (app/src/main/cpp/components/
+> AmbientEnvironment.h targetEmitter) + a grelha na janela GL EXATA
+> (app/src/main/cpp/render/Grid.cpp).
 > 0.12-V: a composição parent∘local tem FONTE ÚNICA no
 > app/src/main/cpp/core/TransformSystem.h (composeWorld +
 > worldToLocalPos); a geometria do gizmo (a fórmula dist·tan(fov/2)·k
 > do app/src/main/cpp/ui/Gizmo.h) vive no gizmoAnchor do main; pins:
 > test_012v_viewport.
-> 0.12-E (E-1 · EMERGÊNCIA): o SDF (D-1), o vidro (D-2) e o fogo (D-3)
-> estão DORMENTES — ZERO chamadores: o app/src/main/cpp/ui/Sdf.h, o
-> app/src/main/cpp/render/SdfBatch.h, o app/src/main/cpp/ui/Glass.h, o
-> app/src/main/cpp/ui/Fire.h e os emissores. VIVEM o desenho SIMPLES
-> 2D (Y-1), os EFEITOS 2.5D da E-3 (o app/src/main/cpp/ui/Noise2D.h) e
-> o LOGO de D-4 (app/src/main/cpp/ui/Brand.h/.cpp).
+> 0.12-E (E-1): o SDF (D-1), o vidro (D-2) e o fogo (D-3) estão
+> DORMENTES — ZERO chamadores (app/src/main/cpp/ui/Sdf.h,
+> app/src/main/cpp/render/SdfBatch.h, app/src/main/cpp/ui/Glass.h,
+> app/src/main/cpp/ui/Fire.h). VIVEM o desenho SIMPLES 2D (Y-1), os
+> EFEITOS 2.5D da E-3 (app/src/main/cpp/ui/Noise2D.h) e o LOGO de D-4
+> (app/src/main/cpp/ui/Brand.h/.cpp).
 >
 > Convenção de paths: TODOS os caminhos deste ficheiro são relativos à
 > RAIZ do repo (exemplo: o registo da linguagem vive em
@@ -33,6 +31,8 @@ Atualizado: 2026-10-26 · vc: 138
 
 | Quero... | Onde | Símbolos-chave |
 |---|---|---|
+| mexer na PONTE do editor Compose | app/src/main/cpp/editor-bridge/ (o EditorBridge.h é o contrato) | `bridge::install` / `frameTick` / `enqueueCommand` |
+| mexer na UI COMPOSE (o hub/os painéis) | app/src/main/java/vv/goni/editor/ + ProjectManagerActivity.kt | `EditorClient` / `EditorOverlayScreen` |
 | mexer no editor de script | app/src/main/cpp/ui/ScriptEditor.cpp | (UI da 0.9.2) |
 | mexer na linguagem V.ONI | app/src/main/cpp/voni/VoniRegistry.cpp | `kEntries` |
 | mexer no runtime V.ONI | app/src/main/cpp/voni/VoniVm.cpp | `kCommands` |
@@ -200,50 +200,27 @@ Atualizado: 2026-10-26 · vc: 138
   conteúdo num nome único) e deleteSceneInProject (o ficheiro/linha
   saem; a ATIVA recusa); o RENOMEAR usa o teclado in-app no
   PROPÓSITO 8 (o buffer pré-carregado; o alvo em textScene).
-- **tests/** — a suíte do core (C++17, GL-free): test_main.cpp (o runner,
-  GONI_ONLY/GONI_SKIP), TestFramework.h (o TEST/EXPECT), test_sentinels.cpp
-  (as sentinelas regress_* — R-056/057/058...), test_ctx_pines.cpp (os
-  pins dos índices da 0.11-CTX), test_fase_y0_icone.cpp (o ícone
-  launcher da 0.11-Y), test_fase_y1_tema.cpp (o TEMA),
-  test_fase_y2_layout.cpp (o LAYOUT), test_fase_y3_cristal.cpp (o
-  CRISTAL), test_fase375b_impostors.cpp, test_012a_lodui.cpp (os pins
-  da 0.12-A A-1), test_012a_contadores.cpp (A-2),
-  test_012a_grelha_tooltip.cpp (A-3), test_012b_uitree.cpp (B-1),
-  test_012b_inspui.cpp (B-2), test_012v_viewport.cpp (**0.12-V**: os 4
-  pins do viewport pelo caminho REAL — sondas de píxel),
-  test_012y_f2.cpp (**0.12-Y-F2**: os 5 pins do clima/vento),
-  test_012b_canvas.cpp (os pins da B-3: a moldura + as guias + o
-  toast), test_012b_cenas.cpp (os pins da B-4: cena_rename/
-  cena_duplicate/cena_delete_confirm — o 2-tap, M-B4a — e
-  cena_serializa — o manifesto round-trip no FakeStorage),
-  test_012c_paineis.cpp (os pins da 0.12-C C-1: viewport_60_pct/
-  painel_colapsado_default/hierarquia_cabecalho/divisor_drag),
-  test_012c_chrome.cpp (os pins da 0.12-C C-2: menu_scroll/menu_ancorado/
-  topbar_3_zonas/mover_unico),
-  test_012c_idioma.cpp (os pins da 0.12-C C-3: escala_tipografica/
-  idioma_consistente/maiusculas_uniformes/superficies_4_tons),
-  test_012d_sdf.cpp (os pins da 0.12-D D-1: sdf_widget_cantos — a
-  diagonal do canto BR É a função shade() por píxel; sdf_bisel;
-  sdf_sombra; sdf_toggle_baixo — o mesmo pixel entre Alto e Baixo;
-  sondas pelo CANAL R contra o bg — o α do fb é inútil contra o clear),
-  test_012d_fogo.cpp (os pins da 0.12-D D-3: fogo_rampa — os 4 tokens da
-  ordem do dono; fogo_borda_anima — a banda muda com o tempo + a
-  ARITMÉTICA ADITIVA por píxel + o centro morto exato; fogo_glow_below;
-  brasas_portao — o PORTÃO + o determinismo; fogo_toggle_baixo — o Baixo
-  mata os três emissores),
-  test_012d_logo.cpp (os pins da 0.12-D D-4: logo_rampa_viva,
-  logo_ignite_porta, logo_setas_mortas, logo_lod_traco),
-  test_012c_picker.cpp (os pins da 0.12-C C-4: picker_compacto/
-  picker_breadcrumb/picker_oculta_dot/empty_inspector/empty_assets/
-  empty_hierarquia/icones_unicos — o 8.º, empty_projetos, é o gate
-  projects_ui_check.py),
-  test_voni.cpp, test_bench.cpp,
-  test_gmeshv3.cpp, voni_refgen.cpp (o gerador da referência), c33_virtual.cpp
-  (o dispositivo virtual), bench_ram_curve.cpp (A-4: a curva 50k…12,3M
-  no hospedeiro — alvo opcional `bench_ram`, option GONI_BENCH_RAM OFF),
-  CMakeLists.txt (a lista de fontes dos pins),
-  stub/glstub_fb.h (o rasterizador honesto — SEM GLES real), fixtures/.
-- **app/src/main/java/vv/goni/** — a casca Java: VvActivity (JNI), ReloadGate (R-005), ProjectsFormat/VvProjects/ProjectManagerActivity, UiIcons.
+- **tests/** — a suíte do core (C++17, GL-free): test_main.cpp (o
+  runner, GONI_ONLY/GONI_SKIP), TestFramework.h (TEST/EXPECT),
+  test_sentinels.cpp (as sentinelas regress_*), test_ctx_pines.cpp (os
+  pins dos índices), test_editor_bridge.cpp (ILLUSION 1.0.0: os 13 pins
+  da PONTE — fila/snapshot/fs com a CAUSA/defesas), os test_fase_y*
+  (ícone/tema/layout/cristal), os test_012* (a..w1 — os pins por
+  campanha), test_voni.cpp, test_bench.cpp, test_gmeshv3.cpp,
+  voni_refgen.cpp (o gerador), c33_virtual.cpp (o dispositivo virtual),
+  bench_ram_curve.cpp (A-4), CMakeLists.txt, stub/glstub_fb.h (o
+  rasterizador honesto), fixtures/.
+- **app/src/main/cpp/editor-bridge/** — ILLUSION 1.0.0: A PONTE
+  editor↔engine (o par EditorBridge.h/EditorBridge.cpp: comandos
+  assíncronos drenados no frameTick + snapshots JSON ≤10 Hz + blobs de
+  thumbs; pins em tests/test_editor_bridge.cpp; o main.cpp instala o
+  Host com ponteiros às MESMAS funções dos botões C++; o overlay
+  esconde os painéis C++).
+- **app/src/main/java/vv/goni/** — a casca: VvActivity (JNI + o host do
+  overlay Compose), ReloadGate (R-005), ProjectsFormat/VvProjects/UiIcons
+  + o KOTLIN da era ILLUSION: ProjectManagerActivity.kt (o HUB) e o
+  pacote editor/ (IllusionTheme/Icons/EditorClient/OverlayHost/
+  EditorOverlay + os painéis — os 5 gates recalibrados aferram-na).
 - **ci/** + **scripts/** — os gates: scope_check.py (ci/scope.txt),
   docs_lint_check.py (ci/forbidden_docs_patterns.txt), docs_lint_state.sh
   (a regra STATE.md do §1.2 da 0.11-CTX), release_identity_check.py,

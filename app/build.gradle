@@ -1,16 +1,26 @@
-// app/build.gradle — G.One VV (F1→F5.2)
+// app/build.gradle — ILLUSION 1.0.0 (a evolução do G.One VV F1→F5.2)
 // Mobile-first: arm64-v8a, minSdk 24, landscape travado.
 // F5.2: hasCode=true (VvActivity) — exceção documentada em
 // docs/SAF_EXCEPTION.md: All Files Access (janela de permissões + forward
-// do onActivityResult por JNI); o resto continua zero Kotlin/Java.
+// do onActivityResult por JNI); o resto continua zero Java extra.
+//
+// ILLUSION 1.0.0 (STAGE 1): a UI RECONSTRUÍDA em Kotlin + Jetpack Compose
+// (o hub de projetos + o overlay do editor — ROADMAP-ILUSION.md); o núcleo
+// C++ (core/render/assets/physics/components/voni/platform) segue intocado
+// na estrutura; a ponte editor-bridge/ liga os dois lados.
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
 }
 
 // ---- Assinatura release (CI) ------------------------------------------------
 // O CI decodifica o secret VV_KEYSTORE (base64) em app/keystore/vv-release.jks
 // e exporta VV_STORE_PW / VV_KEY_ALIAS / VV_KEY_PW. Sem secrets, o build segue
 // e o APK sai UNSIGNED (nunca debug como entregável).
+// ILLUSION 1.0.0: os 4 secrets foram configurados NO REPO NOVO pela 1ª vez
+// (a keystore NOVA dedicada — ver docs/SIGNING.md e MIGRATION.md §3-b; os
+// NOMES seguem os mesmos do repo de origem para o pipeline não mudar).
 def ksFile = file('keystore/vv-release.jks')
 def vvStorePw = System.getenv('VV_STORE_PW')
 def vvKeyAlias = System.getenv('VV_KEY_ALIAS')
@@ -26,8 +36,8 @@ android {
         applicationId 'vv.goni'
         minSdk 24
         targetSdk 34
-        versionCode 138
-        versionName '0.9.6'
+        versionCode 139
+        versionName '1.0.0'
 
         // 0.8.10: BuildConfig ON (a identidade da build — VERSION_NAME/
         // VERSION_CODE — chega à JNI do nativeSetBuildInfo)
@@ -73,13 +83,43 @@ android {
 
     buildFeatures {
         buildConfig true   // 0.8.10: identidade da build (VERSION_NAME/CODE → JNI)
-        // F5.2: hasCode=true — o dex contém só VvActivity (exceção
-        // All Files Access, docs/SAF_EXCEPTION.md); nenhum outro
-        // Java/Kotlin próprio.
+        // F5.2: hasCode=true — o dex contém a ponte Java (VvActivity — a
+        // exceção All Files Access) e, desde a ILLUSION 1.0.0, a UI Compose
+        // (o hub de projetos + o overlay do editor).
+        compose true      // ILLUSION 1.0.0: a UI reconstruída
+    }
+
+    composeOptions {
+        // Kotlin 2.0: o compilador do Compose é o plugin (a versão vive no
+        // plugin org.jetbrains.kotlin.plugin.compose da raiz — esta linha
+        // fica pelo contrato do AGP, o valor é ignorado pelo Kotlin 2.x)
+        kotlinCompilerExtensionVersion '1.5.15'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
     }
 
     lint {
         checkReleaseBuilds false
         abortOnError false
     }
+}
+
+dependencies {
+    // ILLUSION 1.0.0 — a UI Compose: BOM (as versões casam entre si), o
+    // activity-compose (o hub de projetos é uma ComponentActivity), o
+    // material3 (o design system ILLUSION em cima) e o foundation/ui.
+    // NADA além disto (a regra da casa: zero dependências desnecessárias).
+    implementation platform('androidx.compose:compose-bom:2024.10.01')
+    implementation 'androidx.activity:activity-compose:1.9.3'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.ui:ui-text'
 }

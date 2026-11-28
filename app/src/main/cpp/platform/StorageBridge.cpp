@@ -31,6 +31,9 @@
 #include "platform/EngineLog.h"
 #include "platform/ImeQueue.h"
 #include "platform/JniAttach.h"
+// ILLUSION 1.0.0 (STAGE 1): a ponte do editor Compose (os 4 nativos
+// bridge* no fundo deste ficheiro; o contrato no header da bridge)
+#include "editor-bridge/EditorBridge.h"
 #include <jni.h>
 #include <cstring>
 
@@ -58,6 +61,16 @@ Java_vv_goni_VvActivity_nativeOnImeKey(JNIEnv* env, jclass, jint keyCode,
 // símbolos e a reserva do corpo do editor (o caret nunca sob o teclado)
 extern "C" JNIEXPORT void JNICALL
 Java_vv_goni_VvActivity_nativeOnImeInset(JNIEnv* env, jclass, jint bottomPx);
+// ILLUSION 1.0.0: os 4 nativos da bridge do editor Compose
+extern "C" JNIEXPORT jstring JNICALL
+Java_vv_goni_VvActivity_nativeBridgePing(JNIEnv* env, jclass);
+extern "C" JNIEXPORT jstring JNICALL
+Java_vv_goni_VvActivity_nativeBridgeSnapshot(JNIEnv* env, jclass);
+extern "C" JNIEXPORT void JNICALL
+Java_vv_goni_VvActivity_nativeBridgeCommand(JNIEnv* env, jclass,
+                                            jstring json);
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_vv_goni_VvActivity_nativeBridgeBlob(JNIEnv* env, jclass, jstring key);
 // 0.8.10 — IDENTIDADE: a VvActivity entrega BuildConfig + build_info.txt
 // (version/versionCode/git/sha256 da .so/epoch) no ARRANQUE; vive nos crash
 // dumps (nome+header) e no banner do boot log.
@@ -238,6 +251,22 @@ const JNINativeMethod kNativeMethods[] = {
       // símbolos desenha SOBRE o teclado com a medida REAL do device
       const_cast<char*>("(I)V"),
       reinterpret_cast<void*>(&Java_vv_goni_VvActivity_nativeOnImeInset) },
+    // ILLUSION 1.0.0 (STAGE 1) — A PONTE DO EDITOR COMPOSE: os 4 nativos
+    // da editor-bridge (ping/snapshot/command/blob — o contrato de
+    // threading vive no editor-bridge/EditorBridge.h; os pins da bridge
+    // correm no test_core e a UI Compose é o único chamador destes)
+    { const_cast<char*>("nativeBridgePing"),
+      const_cast<char*>("()Ljava/lang/String;"),
+      reinterpret_cast<void*>(&Java_vv_goni_VvActivity_nativeBridgePing) },
+    { const_cast<char*>("nativeBridgeSnapshot"),
+      const_cast<char*>("()Ljava/lang/String;"),
+      reinterpret_cast<void*>(&Java_vv_goni_VvActivity_nativeBridgeSnapshot) },
+    { const_cast<char*>("nativeBridgeCommand"),
+      const_cast<char*>("(Ljava/lang/String;)V"),
+      reinterpret_cast<void*>(&Java_vv_goni_VvActivity_nativeBridgeCommand) },
+    { const_cast<char*>("nativeBridgeBlob"),
+      const_cast<char*>("(Ljava/lang/String;)[B"),
+      reinterpret_cast<void*>(&Java_vv_goni_VvActivity_nativeBridgeBlob) },
 };
 constexpr int kNativeMethodCount =
     static_cast<int>(sizeof(kNativeMethods) / sizeof(kNativeMethods[0]));
@@ -1341,4 +1370,88 @@ Java_vv_goni_VvActivity_nativeOnImeInset(JNIEnv* env, jclass, jint bottomPx) {
     if (env->ExceptionCheck()) {
         env->ExceptionClear();
     }
+}
+
+// ===========================================================================
+// ILLUSION 1.0.0 (STAGE 1) — A PONTE DO EDITOR COMPOSE (editor-bridge/)
+// ===========================================================================
+// Os 4 nativos bridge* são a ÚNICA superfície pela qual a UI Compose fala
+// com a engine: ping (sanidade/protocolo), snapshot (cópia do estado
+// publicado pelo frame loop), command (fila assíncrona drenada no ponto
+// seguro do frame) e blob (bytes das miniaturas). A thread JNI NUNCA toca
+// na Scene — o contrato de threading vive no editor-bridge/EditorBridge.h
+// e os pins em tests/test_editor_bridge.cpp.
+// ===========================================================================
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_vv_goni_VvActivity_nativeBridgePing(JNIEnv* env, jclass) {
+    const std::string p = vv::bridge::ping();
+    jstring out = env->NewStringUTF(p.c_str());
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
+    return out;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_vv_goni_VvActivity_nativeBridgeSnapshot(JNIEnv* env, jclass) {
+    const std::string s = vv::bridge::snapshotCopy();
+    jstring out = env->NewStringUTF(s.c_str());
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
+    return out;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_vv_goni_VvActivity_nativeBridgeCommand(JNIEnv* env, jclass,
+                                            jstring json) {
+    if (!json) {
+        vv::elog::error("bridge-jni: comando nulo ignorado");
+        return;
+    }
+    const char* c = env->GetStringUTFChars(json, nullptr);
+    if (c) {
+        // strlen (o stub do CI não expõe GetStringUTFLength — o contrato
+        // da fila é (ptr, len) e o strlen chega: os comandos são 1 string
+        // NUL-terminada do lado Java)
+        vv::bridge::enqueueCommand(c, static_cast<size_t>(std::strlen(c)));
+        env->ReleaseStringUTFChars(json, c);
+    }
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_vv_goni_VvActivity_nativeBridgeBlob(JNIEnv* env, jclass, jstring key) {
+    if (!key) {
+        return nullptr;
+    }
+    const char* k = env->GetStringUTFChars(key, nullptr);
+    if (!k) {
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
+        return nullptr;
+    }
+    std::vector<unsigned char> bytes;
+    const bool ok = vv::bridge::blobCopy(std::string(k), bytes);
+    env->ReleaseStringUTFChars(key, k);
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
+    if (!ok || bytes.empty()) {
+        return nullptr;   // ausente — a UI pede de novo no próximo tick
+    }
+    const jbyteArray arr = env->NewByteArray(
+        static_cast<jsize>(bytes.size()));
+    if (arr) {
+        env->SetByteArrayRegion(arr, 0, static_cast<jsize>(bytes.size()),
+                                reinterpret_cast<const jbyte*>(bytes.data()));
+    }
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
+    return arr;
 }

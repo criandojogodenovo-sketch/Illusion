@@ -1,8 +1,13 @@
 # ROADMAP-ILUSION.md — o plano de reconstrução do editor em Kotlin/Compose
 
 Aberto: 2026-11-28 · Baseline: `main` @ `b7ea826` (vc 138, campanha 0.12-W-1
-FECHADA) · Estado: PLANEADO (nenhuma etapa abaixo foi iniciada; este
-documento é o contrato do percurso, não um relatório de trabalho feito)
+FECHADA) · Atualizado: 2026-11-28 (1.0.0, vc 139 — a STAGE 1 do dono
+antecipou o ESSENCIAL das Etapas 2/3/4 num único marco: o hub Compose
+(=Etapa 2), os painéis do editor em overlay coexistente (=Etapa 3, sem
+apagar os pares C++ — o fallback vive) e a bridge (=Etapa 4, versão
+inicial: os comandos/select/transform/fs/console/thumbs + os toques do
+viewport; a graduação completa e as pendências no RELATORIO-1.0.0.md).
+O documento segue sendo o contrato do RESTANTE do percurso.)
 
 > O ILLUSION é a EVOLUÇÃO do G.One VV: o núcleo C++ (core/render/assets/
 > physics/components/platform), a V.ONI (a linguagem — a identidade pública

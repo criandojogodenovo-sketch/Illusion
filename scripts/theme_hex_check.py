@@ -32,11 +32,22 @@ CPP_DIRS = [
 ]
 CPP_FILES = [os.path.join(ROOT, "app/src/main/cpp/platform/main.cpp")]
 
+# ILLUSION 1.0.0 (STAGE 1): a UI Compose entra no MESMO contrato — os .kt
+# da editora + o hub de projetos são aferidos; a FONTE ÚNICA das cores
+# Compose é o design system (IllusionTheme.kt — o espelho Kotlin do
+# ui/Theme.h; os tokens de grafite são a MESMA escada 0.12-C C-3)
+KT_DIRS = [
+    os.path.join(ROOT, "app/src/main/java/vv/goni/editor"),
+]
+KT_FILES = [os.path.join(ROOT, "app/src/main/java/vv/goni/ProjectManagerActivity.kt")]
+
 # ficheiros ONDE cores são legítimas (a tabela e os seus espelhos ligados)
 THEME_FILES = {
     "app/src/main/cpp/ui/Theme.h",     # A TABELA (a fonte única)
     "app/src/main/cpp/ui/UiContext.h", # os ALIASES ligados por static_assert
     "app/src/main/cpp/ui/Gizmo.h",     # os EIXOS ligados por static_assert
+    # ILLUSION 1.0.0: o design system Compose (a fonte única do lado Kotlin)
+    "app/src/main/java/vv/goni/editor/IllusionTheme.kt",
 }
 
 # linhas permitidas com justificação (o padrão do scope_check — datado)
@@ -88,6 +99,18 @@ def main():
     for p in CPP_FILES:
         rel = os.path.relpath(p, ROOT).replace(os.sep, "/")
         problems += scan(p, rel)
+    # ILLUSION 1.0.0: a UI Compose (o MESMO contrato — nenhum hex fora da fonte)
+    for d in KT_DIRS:
+        if not os.path.isdir(d):
+            continue
+        for fn in sorted(os.listdir(d)):
+            if fn.endswith(".kt"):
+                rel = os.path.relpath(os.path.join(d, fn), ROOT)
+                problems += scan(os.path.join(d, fn), rel.replace(os.sep, "/"))
+    for p in KT_FILES:
+        if os.path.isfile(p):
+            rel = os.path.relpath(p, ROOT).replace(os.sep, "/")
+            problems += scan(p, rel)
 
     if problems:
         print("R-030 GATE VERMELHO — literais hex de cor FORA do Theme:")

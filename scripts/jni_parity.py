@@ -38,6 +38,8 @@ JNI_TYPES = {
     "String": "Ljava/lang/String;",
     "Uri": "Landroid/net/Uri;",
     "VvActivity": "Lvv/goni/VvActivity;",
+    # ILLUSION 1.0.0 (STAGE 1): o blob da bridge (bytes das miniaturas)
+    "byte[]": "[B",
     "Intent": "Landroid/content/Intent;",
 }
 
@@ -62,7 +64,8 @@ def parse_java_natives(src: str):
                  "System.loadLibrary tem de correr no static init (antes do "
                  "onCreate), senão a 1ª chamada nativa antecede o load.")
     natives = {}
-    for m in re.finditer(r"\bnative\s+([\w.]+)\s+(\w+)\s*\(([^)]*)\)\s*;", src):
+    # ILLUSION 1.0.0: [\[\]] no tipo — o byte[] do blob da bridge
+    for m in re.finditer(r"\bnative\s+([\w.\[\]]+)\s+(\w+)\s*\(([^)]*)\)\s*;", src):
         ret, name, params = m.group(1), m.group(2), m.group(3).strip()
         sig = "("
         if params:

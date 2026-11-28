@@ -8,6 +8,52 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.0.0] — 2026-11-28 — a STAGE 1: a reconstrução do editor + o APK assinado
+
+O primeiro ILLUSION de cara nova (o plano: ROADMAP-ILUSION.md; a
+verdade completa, provas coladas e pendências: RELATORIO-1.0.0.md).
+
+### Feito
+- A PONTE editor↔engine (`cpp/editor-bridge/`): comandos assíncronos
+  drenados no ponto seguro do frame + snapshots JSON imutáveis (≤10 Hz)
+  + blobs de miniaturas — a UI Compose NUNCA toca no estado da engine.
+- O HUB DE PROJETOS em Compose (a tela de boas-vindas reconstruída: a
+  marca com o OLHO azul-safira + «A New Beginning.»; criar com
+  templates/abrir/importar/recentes/duplicar (cópia real)/renomear/
+  apagar com confirmação/definições — cada botão com ação REAL; o
+  formato projects.json e o VvProjects NÃO mudaram).
+- O OVERLAY do editor em Compose (toolbar com play/pause/stop + gizmos
+  + repor câmara; hierarquia com seleção/visibilidade/criar/apagar com
+  confirmação; inspector com o transform EDITÁVEL (a convenção YXZ do
+  Inspector C++) + os componentes em leitura real; o BROWSER DE ASSETS
+  com árvore/breadcrumb/pesquisa/filtro/ordenação/grelha-lista/
+  miniaturas/import com progresso/renomear-mover-copiar-apagar com
+  confirmação e a CAUSA em cada falha — tudo pelo ProjectStorage
+  (scoped storage por construção); a consola real com níveis/pesquisa;
+  o estado de animação REAL; a barra de estado pela FONTE ÚNICA
+  DrawStats). O editor C++ segue INTACTO como fallback («UI clássica»).
+- A ASSINATURA (a pendência D-6 da ETAPA 0 FECHADA): a keystore NOVA
+  dedicada (RSA 4096, alias `illusion`, 30 anos) + os 4 secrets VV_*
+  configurados no repo pela API autorizada — o APK 1.0.0 sai ASSINADO e
+  o apksigner do verify-entry-symbols volta a correr com chaves
+  (docs/SIGNING.md — o registo da identidade, o backup e a forense da
+  identidade antiga 44f39bed… que NÃO era recuperável: as passwords são
+  secrets write-only).
+- Pins ×13 NOVOS da bridge (tests/test_editor_bridge.cpp) · os 12 gates
+  VERDES (5 recalibrados ao alvo Compose com o intuito de casa:
+  projects_ui · reload_concurrency · theme_hex (+os .kt) · ui_vocab
+  (+os .kt) · jni_parity (11 nativos, +byte[])) · c33_virtual 1113/0
+  com a bridge integrada · a versão sobe a 1.0.0/139 (o gate
+  release-identity aferra o tripé artifact==build==RELATORIO).
+
+### Não verificado nesta etapa
+- O checklist no device real (C33) — fica para o dono com o APK
+  assinado do CI (o costume da casa: o artefacto do CI é o que se
+  instala).
+- Os 2 testes pesados de recursos (r039/streaming paralelo) correm NO
+  CI (o veredicto autoritativo — as provas da sensibilidade da sandbox
+  estão na MIGRATION.md §2-b desde a ETAPA 0).
+
 ## [ILLUSION-0] — 2026-11-28 — a migração (ETAPA 0)
 
 O repo ativo passa a ser `criandojogodenovo-sketch/Illusion` — a
