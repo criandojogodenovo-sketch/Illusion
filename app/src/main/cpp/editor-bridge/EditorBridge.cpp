@@ -25,12 +25,15 @@
 #include <strings.h>
 
 #include "assets/ThumbIndex.h"
+#include "core/CameraUtil.h"    // 1.1.0: clearActiveCamera (detach de Câmara)
 #include "core/ComponentStore.h"
 #include "core/Json.h"
+#include "core/Presets.h"      // 1.1.0: o catálogo nasce do PresetKind REAL
 #include "core/Scene.h"
 #include "core/TransformSystem.h"
 #include "platform/EngineLog.h"
 #include "platform/FileApi.h"   // ILLUSION 1.0.0: o fsListPublic (o import)
+#include "physics/Shapes.h"    // 1.1.0: os defaults dos shapes do BodyComp
 
 // componentes lidos pelo inspector da bridge (os MESMOS campos do C++)
 #include "components/AmbientEnvironment.h"
@@ -40,9 +43,12 @@
 #include "components/CameraComp.h"
 #include "components/Control.h"
 #include "components/Environment.h"
+#include "components/InputMap.h"       // 1.1.0: o attach e a leitura honesta
 #include "components/MeshRenderer.h"
 #include "components/ParticleEmitter.h"
 #include "components/ScriptComp.h"
+#include "components/SkeletonComp.h"   // 1.1.0: leitura (import-created)
+#include "components/TouchControls.h" // 1.1.0: attach com dependência
 #include "components/Transform3D.h"
 #include "components/UIRoot.h"
 #include "components/WindTIC.h"
@@ -79,6 +85,16 @@ struct Shared {
     u64         useCounter = 0;
     // resultados assíncronos de fs (anel de 8, correlacionados por reqId)
     std::vector<Json> fsResults;
+    // 1.1.0 — o DIRTY da cena (o «*» do título): mutação por comando OU
+    // arrasto do gizmo (o transform do selecionado mudou sem comando da
+    // bridge — o gizmo corre NA engine pelos toques injetados). O save bem
+    // sucedido APAGA; o load de cena renasce limpo (install() repõe)
+    bool        dirty = false;
+    bool        lastSaveOk = false;   // o último saveScene (o resultado volta no snapshot)
+    // o eco do transform do selecionado (deteção do arrasto do gizmo)
+    bool        haveSelEcho = false;
+    u32         selEchoHandle = 0;
+    f32         selEcho[9] = {};
 };
 
 Shared g;
@@ -178,20 +194,67 @@ Json hierarchyJson(const Scene& s) {
 }
 
 // ---------------------------------------------------------------------------
-// o INSPECTOR do TIC selecionado: transform REAL (Transform3D — os MESMOS
-// graus YXZ do Inspector C++: toEuler→rad2deg ao ler, deg2rad→fromEuler ao
-// escrever) + os componentes com as SUAS propriedades (leitura honesta; a
-// edição por bridge 1.0.0 é transform/visibilidade/nome — o resto segue
-// nas próximas etapas do ROADMAP, sem botões fingidos)
+// o INSPECTOR do TIC selecionado (1.1.0 — a EDIÇÃO REAL por componente):
+// transform (YXZ graus — o MESMO par do Inspector C++) + TODOS os
+// componentes com as SUAS propriedades. Cada propriedade traz os METADADOS
+// de edição: o "id" (o contrato do setComponentProp), "w" (editável), o
+// tipo (n=número, b=booleano, s=texto, a=array de números) e os limites
+// (min/max/step — as MESMAS clamps do Inspector C++; o setComponentProp
+// RE-aplica clampFields na escrita: a defesa vive nos DOIS lados).
+// w=0 é a leitura honesta — a UI marca «só leitura», nunca finge edição.
 // ---------------------------------------------------------------------------
-void prop(Json& arr, const char* k, const std::string& v) {
-    Json p = jobj(); put(p, "k", jstr(k)); put(p, "v", jstr(v));
+void prop(Json& arr, const char* id, const char* k, const std::string& v,
+          bool w = false, const char* t = "s",
+          double mn = 0.0, double mx = 0.0, double st = 0.0,
+          bool hex = false) {
+    Json p = jobj();
+    put(p, "id", jstr(id));
+    put(p, "k", jstr(k));
+    put(p, "v", jstr(v));
+    put(p, "w", jbool(w));
+    put(p, "t", jstr(t));
+    if (t[0] == 'n' || t[0] == 'a') {
+        put(p, "min", jnum(mn));
+        put(p, "max", jnum(mx));
+        put(p, "step", jnum(st));
+    }
+    if (hex) put(p, "hex", jbool(true));   // a UI desenha o chip de cor
     arr.items.push_back(std::move(p));
 }
-void propNum(Json& arr, const char* k, double v) {
+void propNum(Json& arr, const char* id, const char* k, double v, bool w,
+             double mn, double mx, double st) {
     char buf[48];
     std::snprintf(buf, sizeof(buf), "%.4g", v);
-    prop(arr, k, std::string(buf));
+    prop(arr, id, k, std::string(buf), w, "n", mn, mx, st);
+}
+void propBool(Json& arr, const char* id, const char* k, bool v, bool w) {
+    prop(arr, id, k, v ? "sim" : "não", w, "b");
+}
+// um array de f32 como "a,b,…" (a UI parte por vírgula; cores com hex=true)
+void propVec(Json& arr, const char* id, const char* k, const f32* v, int n,
+             bool w, double mn, double mx, double st, bool hex = false) {
+    std::string s;
+    char buf[32];
+    for (int i = 0; i < n; ++i) {
+        if (i) s += ",";
+        std::snprintf(buf, sizeof(buf), "%.4g", static_cast<double>(v[i]));
+        s += buf;
+    }
+    prop(arr, id, k, s, w, "a", mn, mx, st, hex);
+}
+
+// o cabeçalho de UM componente no inspector (name = a chave do registo —
+// o "name" É o contrato de attach/detach/setComponentProp)
+void compHead(Json& list, const char* name, const char* label) {
+    Json o = jobj();
+    put(o, "name", jstr(name));
+    put(o, "label", jstr(label));
+    list.items.push_back(std::move(o));
+}
+// devolve o objeto do último compHead (ou nullptr — o chamador põe "props")
+Json* compBody(Json& list) {
+    if (list.items.empty()) return nullptr;
+    return &list.items.back();
 }
 
 Json componentsJson(const Scene& s, const Tic& t) {
@@ -199,108 +262,206 @@ Json componentsJson(const Scene& s, const Tic& t) {
     Json list = jarr();
 
     if (const MeshRenderer* mr = cs.meshRenderers().find(t.handle)) {
-        Json o = jobj(); put(o, "type", jstr("MeshRenderer"));
+        compHead(list, "MeshRenderer", "Malha 3D");
+        Json& o = *compBody(list);
         Json p = jarr();
-        prop(p, "mesh", mr->meshPath.empty() ? "(primitiva)" : mr->meshPath);
-        prop(p, "tex", mr->texPath.empty() ? "(sem)" : mr->texPath);
-        char hex[16];
-        std::snprintf(hex, sizeof(hex), "#%02X%02X%02X",
-                      static_cast<int>(mr->tint[0] * 255.0f) & 0xFF,
-                      static_cast<int>(mr->tint[1] * 255.0f) & 0xFF,
-                      static_cast<int>(mr->tint[2] * 255.0f) & 0xFF);
-        prop(p, "tint", hex);
-        propNum(p, "lod", mr->lodDistance);
-        prop(p, "instancing", mr->instancing ? "sim" : "não");
+        prop(p, "mesh", "malha",
+             mr->meshPath.empty() ? "(primitiva)" : mr->meshPath);
+        prop(p, "tex", "textura", mr->texPath.empty() ? "(sem)" : mr->texPath);
+        propVec(p, "tint", "tint", mr->tint, 3, true, 0.0, 1.0, 0.05, true);
+        propNum(p, "lod", "dist. LOD", mr->lodDistance, true, 0.0, 1000.0, 0.5);
+        propBool(p, "instancing", "instancing", mr->instancing, true);
+        propBool(p, "streaming", "streaming", mr->streaming, true);
         put(o, "props", std::move(p));
-        list.items.push_back(std::move(o));
     }
     if (const CameraComp* c = cs.cameras().find(t.handle)) {
-        Json o = jobj(); put(o, "type", jstr("Camera"));
+        compHead(list, "Camera", "Câmara");
+        Json& o = *compBody(list);
         Json p = jarr();
-        propNum(p, "fov", c->fovY);
-        propNum(p, "near", c->nearZ);
-        propNum(p, "far", c->farZ);
+        propNum(p, "fov", "fov °", c->fovY, true, 1.0, 170.0, 1.0);
+        propNum(p, "near", "near", c->nearZ, true, 0.05, 10.0, 0.05);
+        propNum(p, "far", "far", c->farZ, true, 0.2, 2000.0, 1.0);
+        prop(p, "projection", "projeção", c->projectionName(c->projection),
+             true, "s");
+        propNum(p, "orthoSize", "ortho", c->orthoSize, true, 0.1, 100.0, 0.1);
+        propBool(p, "showFrustum", "frustum", c->showFrustum, true);
         put(o, "props", std::move(p));
-        list.items.push_back(std::move(o));
     }
     if (const BodyComp* b = cs.bodies().find(t.handle)) {
-        Json o = jobj(); put(o, "type", jstr("Body3D"));
+        compHead(list, "BodyComp", "Corpo 3D");
+        Json& o = *compBody(list);
         Json p = jarr();
-        propNum(p, "vel x", b->velocity.x);
-        propNum(p, "vel y", b->velocity.y);
-        prop(p, "no chão", b->grounded ? "sim" : "não");
+        prop(p, "type", "tipo", b->typeName(b->type), true, "s");
+        prop(p, "shape", "forma", b->shapeName(b->shape), true, "s");
+        propNum(p, "velx", "vel x", b->velocity.x, false, -100.0, 100.0, 0.1);
+        propNum(p, "vely", "vel y", b->velocity.y, false, -100.0, 100.0, 0.1);
+        propBool(p, "grounded", "no chão", b->grounded, false);
         put(o, "props", std::move(p));
-        list.items.push_back(std::move(o));
     }
     if (const AnimationPlayer* a = cs.animators().find(t.handle)) {
-        Json o = jobj(); put(o, "type", jstr("AnimationPlayer"));
+        compHead(list, "AnimationPlayer", "Animação");
+        Json& o = *compBody(list);
         Json p = jarr();
-        prop(p, "a tocar", a->playing ? "sim" : "não");
-        propNum(p, "tempo", a->time);
+        propBool(p, "playing", "a tocar", a->playing, true);
+        propNum(p, "time", "tempo s", a->time, false, 0.0, 3600.0, 0.1);
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%d",
+                      static_cast<int>(a->clips.size()));
+        prop(p, "clips", "clips", buf);
         put(o, "props", std::move(p));
-        list.items.push_back(std::move(o));
     }
     if (const ScriptComp* sc = cs.scripts().find(t.handle)) {
-        Json o = jobj(); put(o, "type", jstr("Script (Elegen Script)"));
+        compHead(list, "Script", "Script (Elegen Script)");
+        Json& o = *compBody(list);
         Json p = jarr();
-        prop(p, "autoPlay", sc->autoPlay ? "sim" : "não");
-        propNum(p, "linhas",
-                 1.0 + static_cast<double>(std::count(
-                     sc->source.begin(), sc->source.end(), '\n')));
+        propBool(p, "autoPlay", "autoPlay", sc->autoPlay, true);
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%d", 1 + static_cast<int>(
+            std::count(sc->source.begin(), sc->source.end(), '\n')));
+        prop(p, "linhas", "linhas", buf);
         put(o, "props", std::move(p));
-        list.items.push_back(std::move(o));
     }
     if (const AudioPlayer* ap = cs.audioPlayers().find(t.handle)) {
-        Json o = jobj(); put(o, "type", jstr("AudioPlayer"));
+        compHead(list, "AudioPlayer", "Áudio");
+        Json& o = *compBody(list);
         Json p = jarr();
-        propNum(p, "volume", ap->volume);
-        prop(p, "loop", ap->loop ? "sim" : "não");
+        prop(p, "clip", "clip", ap->clipPath.empty() ? "(sem)" : ap->clipPath,
+             true, "s");
+        propNum(p, "volume", "volume", ap->volume, true, 0.0, 1.0, 0.05);
+        propNum(p, "pitch", "pitch", ap->pitch, true, 0.5, 2.0, 0.05);
+        propBool(p, "loop", "loop", ap->loop, true);
+        propBool(p, "autoplay", "autoplay", ap->autoplay, true);
         put(o, "props", std::move(p));
-        list.items.push_back(std::move(o));
     }
     if (const ParticleEmitter* pe = cs.particleEmitters().find(t.handle)) {
-        Json o = jobj(); put(o, "type", jstr("ParticleEmitter"));
+        compHead(list, "ParticleEmitter", "Emissor de partículas");
+        Json& o = *compBody(list);
         Json p = jarr();
-        propNum(p, "lifetime", pe->lifetime);
-        prop(p, "tex", pe->texturePath.empty() ? "(procedural)" : pe->texturePath);
+        propNum(p, "max", "máx. part.", pe->maxParticles, true, 1, 2000, 10);
+        propNum(p, "lifetime", "vida s", pe->lifetime, true, 0.1, 20.0, 0.1);
+        propNum(p, "spawnR", "raio spawn", pe->spawnRadius, true,
+                0.15, 60.0, 0.05);
+        propNum(p, "size0", "tamanho in.", pe->startSize, true, 0.0, 4.0, 0.05);
+        propNum(p, "size1", "tamanho fin.", pe->endSize, true, 0.0, 4.0, 0.05);
+        propVec(p, "vel", "velocidade", pe->velocity, 3, true, -20.0, 20.0, 0.1);
+        propVec(p, "grav", "gravidade", pe->gravity, 3, true, -20.0, 20.0, 0.1);
+        propVec(p, "col0", "cor inicial", pe->startColor, 4, true,
+                0.0, 1.0, 0.05, true);
+        propVec(p, "col1", "cor final", pe->endColor, 4, true,
+                0.0, 1.0, 0.05, true);
+        prop(p, "tex", "textura",
+             pe->texturePath.empty() ? "(procedural)" : pe->texturePath);
+        propBool(p, "active", "ativo", pe->active, true);
         put(o, "props", std::move(p));
-        list.items.push_back(std::move(o));
     }
     if (const Environment* we = cs.environments().find(t.handle)) {
-        Json o = jobj(); put(o, "type", jstr("WorldEnvironment"));
+        compHead(list, "Environment", "WorldEnvironment");
+        Json& o = *compBody(list);
         Json p = jarr();
-        propNum(p, "cobertura", we->cloudCoverage);
-        propNum(p, "tod", we->timeOfDay);
+        prop(p, "skyType", "céu", we->skyType == Environment::kSkyTypeProcedural
+                 ? "procedural" : "cor sólida", true, "s");
+        propVec(p, "skyColor", "cor do céu", we->skyColor, 4, true,
+                0.0, 1.0, 0.05, true);
+        propVec(p, "horizon", "horizonte", we->skyColorHorizon, 3, true,
+                0.0, 1.0, 0.05, true);
+        propVec(p, "zenith", "zénite", we->skyColorZenith, 3, true,
+                0.0, 1.0, 0.05, true);
+        propVec(p, "sun", "cor do sol", we->sunColor, 3, true,
+                0.0, 1.0, 0.05, true);
+        propVec(p, "sunDir", "dir. do sol", we->sunDirection, 3, true,
+                -1.0, 1.0, 0.05);
+        propNum(p, "coverage", "cobertura", we->cloudCoverage, true,
+                0.0, 1.0, 0.05);
+        propNum(p, "speed", "vel. nuvens", we->cloudSpeed, true,
+                0.0, 0.2, 0.005);
+        propNum(p, "tod", "hora do dia", we->timeOfDay, true, 0.0, 24.0, 0.25);
+        propBool(p, "autoCycle", "ciclo auto", we->autoCycle, true);
+        propNum(p, "cycle", "vel. ciclo", we->dayCycleSpeed, true,
+                0.0, 1.0, 0.05);
+        propNum(p, "height", "altura nuvens", we->cloudHeight, true,
+                0.25, 4.0, 0.05);
+        propNum(p, "starDensity", "dens. estrelas", we->starDensity,
+                true, 0.0, 1.0, 0.05);
+        propNum(p, "starBright", "brilho estrelas", we->starBrightness,
+                true, 0.0, 1.0, 0.05);
+        propNum(p, "moonPhase", "fase da lua", we->moonPhase, true,
+                0.0, 1.0, 0.05);
+        propNum(p, "moonBright", "brilho da lua", we->moonBrightness,
+                true, 0.0, 1.0, 0.05);
+        propNum(p, "fogDensity", "névoa", we->fogDensity, true, 0.0, 1.0, 0.05);
+        propVec(p, "fogColor", "cor da névoa", we->fogColor, 4, true,
+                0.0, 1.0, 0.05, true);
+        propNum(p, "ambient", "ambiente", we->ambient, true, 0.0, 4.0, 0.05);
+        prop(p, "hdri", "HDRI", we->hdriPath.empty() ? "(sem)" : we->hdriPath);
+        propBool(p, "active", "ativo", we->active, true);
         put(o, "props", std::move(p));
-        list.items.push_back(std::move(o));
     }
     if (const WindTIC* w = cs.winds().find(t.handle)) {
-        Json o = jobj(); put(o, "type", jstr("Wind"));
+        compHead(list, "WindTIC", "Vento global");
+        Json& o = *compBody(list);
         Json p = jarr();
-        propNum(p, "forca", w->windStrength);
+        propVec(p, "dir", "direção", w->windDirection, 3, true, -1.0, 1.0, 0.05);
+        propNum(p, "strength", "força", w->windStrength, true, 0.0, 10.0, 0.1);
+        propBool(p, "active", "ativo", w->active, true);
         put(o, "props", std::move(p));
-        list.items.push_back(std::move(o));
     }
     if (const AmbientEnvironment* ae = cs.ambients().find(t.handle)) {
-        Json o = jobj(); put(o, "type", jstr("Ambient (clima)"));
+        compHead(list, "AmbientEnvironment", "Clima");
+        Json& o = *compBody(list);
         Json p = jarr();
-        prop(p, "alvo", ae->targetEmitter);
-        propNum(p, "intensidade", ae->intensity);
+        prop(p, "weather", "clima",
+             ae->weatherType == AmbientEnvironment::kWeatherRain ? "chuva"
+             : ae->weatherType == AmbientEnvironment::kWeatherSnow ? "neve"
+             : ae->weatherType == AmbientEnvironment::kWeatherStorm ? "trovoada"
+             : "nenhum", true, "s");
+        propNum(p, "intensity", "intensidade", ae->intensity, true,
+                0.0, 1.0, 0.05);
+        prop(p, "target", "alvo (nome)", ae->targetEmitter, true, "s");
+        propBool(p, "active", "ativo", ae->active, true);
         put(o, "props", std::move(p));
-        list.items.push_back(std::move(o));
+    }
+    if (const InputMap* im = cs.inputMaps().find(t.handle)) {
+        compHead(list, "InputMap", "Input");
+        Json& o = *compBody(list);
+        Json p = jarr();
+        prop(p, "source", "fonte", im->source ? "ligada" : "—");
+        put(o, "props", std::move(p));
+    }
+    if (const TouchControls* tc = cs.touchControls().find(t.handle)) {
+        compHead(list, "TouchControls", "Controlos de toque");
+        Json& o = *compBody(list);
+        Json p = jarr();
+        propNum(p, "relX", "pos x", tc->relX, true, 0.0, 1.0, 0.01);
+        propNum(p, "relY", "pos y", tc->relY, true, 0.0, 1.0, 0.01);
+        propNum(p, "size", "tamanho", tc->size, true, 0.2, 4.0, 0.1);
+        propNum(p, "sens", "sensibilidade", tc->sens, true, 0.1, 4.0, 0.1);
+        propNum(p, "dead", "zona morta", tc->dead, true, 0.0, 0.5, 0.05);
+        put(o, "props", std::move(p));
+    }
+    if (const SkeletonComp* sk = cs.skeletons().find(t.handle)) {
+        compHead(list, "Skeleton", "Esqueleto (import)");
+        Json& o = *compBody(list);
+        Json p = jarr();
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%d",
+                      static_cast<int>(sk->joints.size()));
+        prop(p, "joints", "joints", buf);
+        put(o, "props", std::move(p));
     }
     if (const Control* ct = cs.controls().find(t.handle)) {
-        Json o = jobj();
-        put(o, "type", jstr(controlKindName(ct->kind())));
+        compHead(list, "Control", controlKindName(ct->kind()));
+        Json& o = *compBody(list);
         Json p = jarr();
-        propNum(p, "largura", ct->elem.w);
-        propNum(p, "altura", ct->elem.h);
+        propNum(p, "w", "largura", ct->elem.w, false, 0.0, 4096.0, 1.0);
+        propNum(p, "h", "altura", ct->elem.h, false, 0.0, 4096.0, 1.0);
         put(o, "props", std::move(p));
-        list.items.push_back(std::move(o));
     }
     if (cs.uiRoots().find(t.handle)) {
-        Json o = jobj(); put(o, "type", jstr("UIRoot"));
-        list.items.push_back(std::move(o));
+        compHead(list, "UIRoot", "Raiz de UI");
+        Json& o = *compBody(list);
+        Json p = jarr();
+        prop(p, "role", "papel", "a raiz da árvore de UI");
+        put(o, "props", std::move(p));
     }
     return list;
 }
@@ -332,6 +493,224 @@ Json inspectorJson(const Scene& s, Handle selected) {
     put(o, "t", std::move(tr));
     put(o, "components", componentsJson(s, *t));
     return o;
+}
+
+// ---------------------------------------------------------------------------
+// 1.1.0 — O CATÁLOGO (a DESCOBERTA REAL; a fonte única é a ENGINE):
+//   · presets: os 13 PresetKind do core/Presets.h + o especial «Camera»
+//     (o caminho do main.cpp choice==5: TIC+Transform+CameraComp+
+//     setOnlyActiveCamera — NÃO é um PresetKind e a 1.0.0 o mandava para
+//     um preset inexistente: o bug «Câmara criado» silencioso);
+//   · componentes: CADA entrada do ComponentRegistry (17 hoje) com o
+//     metadata de apresentação (rótulo/descrição/categoria) e as REGRAS
+//     (attachable — os que a engine instancia com segurança pelo caminho
+//     da factory; requires — a dependência real do TouchControls; o
+//     motivo dos que ficam de fora). Uma entrada FUTURA do registo
+//     aparece com o metadata genérico — a UI NUNCA hardcodifica contagem.
+// ---------------------------------------------------------------------------
+struct CompMeta {
+    const char* name;      // == o nome no ComponentRegistry (a chave)
+    const char* label;     // o rótulo PT da UI
+    const char* desc;      // o que o componente FAZ (a UI mostra)
+    const char* cat;       // a categoria do diálogo «Adicionar»
+    bool        attachable;
+    const char* requires;  // o nome do componente exigido no MESMO TIC
+    const char* reason;    // porque NÃO é attachable (a UI explica)
+};
+static const CompMeta kCompMeta[] = {
+    {"Transform3D", "Transform",
+     "posição/rotação/escala no mundo (composição com o pai)",
+     "essencial", true, nullptr, nullptr},
+    {"MeshRenderer", "Malha 3D",
+     "desenha a malha/primitiva com material, tint e textura",
+     "render", true, nullptr, nullptr},
+    {"InputMap", "Input",
+     "o mapa de input do TIC — a fonte que os scripts e a física leem",
+     "gameplay", true, nullptr, nullptr},
+    {"BodyComp", "Corpo 3D",
+     "colisão e movimento: estático, personagem ou rígido",
+     "física", true, nullptr, nullptr},
+    {"TouchControls", "Controlos de toque",
+     "joystick + botão em ecrã (requer Input no MESMO TIC)",
+     "gameplay", true, "InputMap", nullptr},
+    {"UiCanvas", "UiCanvas (legado)",
+     "o canvas único da 0.7.0",
+     "ui", false, nullptr,
+     "deprecado (0.12-B): migra para a árvore de UI no load"},
+    {"Camera", "Câmara",
+     "a perspetiva de render da cena (uma ativa por cena)",
+     "cena", true, nullptr, nullptr},
+    {"AnimationPlayer", "Animação",
+     "toca os keyframes de posição/rotação/escala do TIC",
+     "animação", true, nullptr, nullptr},
+    {"Skeleton", "Esqueleto",
+     "os joints do skinning glTF",
+     "animação", false, nullptr,
+     "criado pelo import glTF (.gm) — o attach manual é inerte sem malha skinada"},
+    {"AudioPlayer", "Áudio",
+     "toca um clip .gi com volume, pitch e loop",
+     "áudio", true, nullptr, nullptr},
+    {"Script", "Script (Elegen Script)",
+     "a lógica do TIC na linguagem da casa",
+     "gameplay", true, nullptr, nullptr},
+    {"Environment", "WorldEnvironment",
+     "o céu/névoa/HDRI da cena (o 1.º ativo manda)",
+     "ambiente", true, nullptr, nullptr},
+    {"Control", "Elemento de UI",
+     "a base 2D dos elementos da árvore de UI",
+     "ui", false, nullptr,
+     "criado pela árvore de UI (modo UI clássico) — invariante de pai/filhos"},
+    {"UIRoot", "Raiz de UI",
+     "o marcador da raiz da árvore de UI",
+     "ui", false, nullptr,
+     "criado pela árvore de UI (modo UI clássico)"},
+    {"ParticleEmitter", "Emissor de partículas",
+     "partículas GPU: contagem, vida, cores, velocidade, gravidade",
+     "efeitos", true, nullptr, nullptr},
+    {"WindTIC", "Vento global",
+     "o vento da cena consumido pelo render das partículas (o 1.º ativo manda)",
+     "ambiente", true, nullptr, nullptr},
+    {"AmbientEnvironment", "Clima",
+     "configura o emissor de partículas: chuva, neve ou trovoada",
+     "ambiente", true, nullptr, nullptr},
+};
+const CompMeta* compMetaOf(const char* name) {
+    for (const CompMeta& m : kCompMeta) {
+        if (std::strcmp(m.name, name) == 0) return &m;
+    }
+    return nullptr;
+}
+
+// o ícone por preset (o espelho dos kinds do ticKind — a UI escolhe o glifo)
+const char* presetIconOf(PresetKind kind) {
+    switch (kind) {
+        case PresetKind::PlayerBody3D:    return "body";
+        case PresetKind::CharacterBody3D: return "body";
+        case PresetKind::StaticBody3D:    return "body";
+        case PresetKind::RigidBody3D:     return "body";
+        case PresetKind::Mesh:            return "mesh";
+        case PresetKind::Audio:           return "audio";
+        case PresetKind::WorldEnvironment: return "world";
+        case PresetKind::ParticleEmitter: return "particles";
+        case PresetKind::Wind:            return "wind";
+        case PresetKind::Rain:            return "weather";
+        case PresetKind::Snow:            return "weather";
+        case PresetKind::Storm:           return "weather";
+        case PresetKind::WeatherController: return "weather";
+        case PresetKind::Count:           break;
+    }
+    return "tic";
+}
+
+Json catalogJson(const ComponentRegistry& reg) {
+    Json cat = jobj();
+    // ---- os PRESETS (13 PresetKind REAIS + o Camera especial) ----------
+    struct PMeta { const char* label; const char* desc; const char* cat; };
+    static const PMeta kPresetMeta[static_cast<int>(PresetKind::Count)] = {
+        {"Player", "corpo de personagem + input + malha (o jogador)",
+         "física"},
+        {"Corpo de personagem", "colisão capsule + malha (sem input)",
+         "física"},
+        {"Corpo estático", "colisão OBB — o cenário (plataformas/paredes)",
+         "física"},
+        {"Corpo rígido", "colisão esfera — a física empurra",
+         "física"},
+        {"Malha", "Transform + malha (esfera default, SEM física)",
+         "render"},
+        {"Áudio", "Transform + player de áudio (o clip atribui-se depois)",
+         "áudio"},
+        {"WorldEnvironment", "o céu/névoa/HDRI da cena",
+         "ambiente"},
+        {"Emissor de partículas", "o jorro de fábrica (fogo)",
+         "efeitos"},
+        {"Vento global", "o vento da cena (o 1.º ativo manda)",
+         "ambiente"},
+        {"Chuva", "emissor + clima chuva NO MESMO TIC",
+         "clima"},
+        {"Neve", "emissor + clima neve NO MESMO TIC",
+         "clima"},
+        {"Trovoada", "emissor + clima trovoada (o flash no céu)",
+         "clima"},
+        {"WeatherController", "o controlador do clima — o emissor é um TIC "
+         "à parte (alvo por nome, default «RainEmitter»)",
+         "clima"},
+    };
+    Json presets = jarr();
+    for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
+        const PresetKind kind = static_cast<PresetKind>(k);
+        const PMeta& m = kPresetMeta[k];
+        Json o = jobj();
+        put(o, "name", jstr(presetName(kind)));
+        put(o, "label", jstr(m.label));
+        put(o, "desc", jstr(m.desc));
+        put(o, "cat", jstr(m.cat));
+        put(o, "icon", jstr(presetIconOf(kind)));
+        presets.items.push_back(std::move(o));
+    }
+    {   // o especial Camera (o main.cpp cria por conta própria — 1.1.0)
+        Json o = jobj();
+        put(o, "name", jstr("Camera"));
+        put(o, "label", jstr("Câmara"));
+        put(o, "desc", jstr("a perspetiva da cena (nasce a ativa)"));
+        put(o, "cat", jstr("cena"));
+        put(o, "icon", jstr("camera"));
+        put(o, "special", jbool(true));
+        presets.items.push_back(std::move(o));
+    }
+    put(cat, "presets", std::move(presets));
+
+    // ---- os COMPONENTES (CADA entrada do registo REAL) -----------------
+    Json comps = jarr();
+    for (u32 i = 0; i < reg.count(); ++i) {
+        const ComponentTypeRecord* rec = reg.at(i);
+        if (!rec || !rec->name) continue;
+        const CompMeta* m = compMetaOf(rec->name);
+        Json o = jobj();
+        put(o, "name", jstr(rec->name));
+        put(o, "label", jstr(m ? m->label : rec->name));
+        put(o, "desc", jstr(m ? m->desc : ""));
+        put(o, "cat", jstr(m ? m->cat : "outros"));
+        put(o, "attachable", jbool(m ? m->attachable : true));
+        if (m && m->requires) put(o, "requires", jstr(m->requires));
+        if (m && !m->attachable && m->reason) put(o, "reason", jstr(m->reason));
+        comps.items.push_back(std::move(o));
+    }
+    put(cat, "components", std::move(comps));
+    return cat;
+}
+
+// ---------------------------------------------------------------------------
+// 1.1.0 — o DETACH pelo nome do registo (o dispatch é AQUI porque o
+// ComponentRegistry só tem factory de CRIAÇÃO; o storage de cada tipo é o
+// dono da remoção — o MESMO remove<T> que o Scene::destroy usa)
+// ---------------------------------------------------------------------------
+bool detachComponent(Scene& s, Handle h, const std::string& name) {
+    if (name == "Transform3D") {
+        return false;   // o TIC sem Transform perde a origem (drawTics) —
+                        // o Inspector C++ também NÃO o oferece; bloqueado
+    }
+    auto& cs = s.components();
+    if (name == "Camera") {
+        // o invariante «uma ativa»: limpa o flag ANTES de remover
+        clearActiveCamera(s, h);
+    }
+    if (name == "MeshRenderer")       return cs.meshRenderers().remove(h);
+    if (name == "InputMap")           return cs.inputMaps().remove(h);
+    if (name == "BodyComp")           return cs.bodies().remove(h);
+    if (name == "TouchControls")      return cs.touchControls().remove(h);
+    if (name == "UiCanvas")           return cs.uiCanvases().remove(h);
+    if (name == "Camera")             return cs.cameras().remove(h);
+    if (name == "AnimationPlayer")    return cs.animators().remove(h);
+    if (name == "Skeleton")           return cs.skeletons().remove(h);
+    if (name == "AudioPlayer")        return cs.audioPlayers().remove(h);
+    if (name == "Script")             return cs.scripts().remove(h);
+    if (name == "Environment")        return cs.environments().remove(h);
+    if (name == "Control")            return cs.controls().remove(h);
+    if (name == "UIRoot")             return cs.uiRoots().remove(h);
+    if (name == "ParticleEmitter")    return cs.particleEmitters().remove(h);
+    if (name == "WindTIC")            return cs.winds().remove(h);
+    if (name == "AmbientEnvironment") return cs.ambients().remove(h);
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -445,6 +824,258 @@ Json listDirJson(ProjectStorage& st, const std::string& relDir,
 }
 
 // ---------------------------------------------------------------------------
+// 1.1.0 — o SETCOMPONENTPROP: a escrita por propriedade com a LISTA BRANCA
+// por componente (os MESMOS campos que o Inspector C++ edita — nunca um
+// campo que o C++ não edita) e as MESMAS clamps (clampFields na escrita; a
+// defesa vive no componente). O valor aceita número, booleano, texto OU
+// array de números (as cores/vetores). O clima RE-APLICA ao alvo (a FONTE
+// ÚNICA applyWeatherToTarget — o MESMO caminho do Inspector C++).
+// ---------------------------------------------------------------------------
+bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
+                           const std::string& prop, const Json& value) {
+    auto& cs = s.components();
+    const Handle h = t.handle;
+    const bool isNum = value.type == Json::Type::Number;
+    const bool isBool = value.type == Json::Type::Bool;
+    const bool isStr = value.type == Json::Type::String;
+    const f32 v = isNum ? static_cast<f32>(value.number) : 0.0f;
+    const bool b = isBool ? value.boolean : false;
+    const std::string sv = isStr ? value.string : "";
+
+    if (comp == "MeshRenderer") {
+        MeshRenderer* mr = cs.meshRenderers().find(h);
+        if (!mr) return false;
+        if (prop == "tint" && value.type == Json::Type::Array &&
+            value.items.size() >= 3) {
+            for (int i = 0; i < 3; ++i) {
+                if (value.items[i].type == Json::Type::Number) {
+                    mr->tint[i] = static_cast<f32>(value.items[i].number);
+                }
+            }
+        } else if (prop == "lod")   mr->lodDistance = v;
+        else if (prop == "instancing") mr->instancing = b;
+        else if (prop == "streaming")  mr->streaming = b;
+        else return false;
+        return true;
+    }
+    if (comp == "Camera") {
+        CameraComp* c = cs.cameras().find(h);
+        if (!c) return false;
+        if      (prop == "fov")   c->fovY = v;
+        else if (prop == "near")  c->nearZ = v;
+        else if (prop == "far")   c->farZ = v;
+        else if (prop == "orthoSize") c->orthoSize = v;
+        else if (prop == "showFrustum") c->showFrustum = b;
+        else if (prop == "projection" && isStr) {
+            c->projection = sv == "ortografica"
+                ? CameraComp::Projection::Orthographic
+                : CameraComp::Projection::Perspective;
+        } else return false;
+        // as MESMAS clamps de edição do Inspector (nunca degenera)
+        if (c->fovY < CameraComp::kMinFov) c->fovY = CameraComp::kMinFov;
+        if (c->fovY > CameraComp::kMaxFov) c->fovY = CameraComp::kMaxFov;
+        if (c->nearZ < CameraComp::kMinNear) c->nearZ = CameraComp::kMinNear;
+        if (c->farZ < CameraComp::kMinFar) c->farZ = CameraComp::kMinFar;
+        return true;
+    }
+    if (comp == "BodyComp") {
+        BodyComp* bc = cs.bodies().find(h);
+        if (!bc) return false;
+        if (prop == "type" && isStr) {
+            if      (sv == "static")    bc->type = BodyType::Static;
+            else if (sv == "character") bc->type = BodyType::Character;
+            else if (sv == "rigid")     bc->type = BodyType::Rigid;
+            else return false;
+        } else if (prop == "shape" && isStr) {
+            // o switch de forma ASSUME os defaults da casa (os MESMOS dos
+            // presets: sphere r0.5 · aabb 0.5³ · obb 0.5³ · capsule 0.3/0.25)
+            if      (sv == "sphere")  bc->shape = phys::Sphere{};
+            else if (sv == "aabb")    bc->shape = phys::AABB{};
+            else if (sv == "obb")     bc->shape = phys::OBB{};
+            else if (sv == "capsule") bc->shape = phys::Capsule{};
+            else return false;
+        } else return false;
+        return true;
+    }
+    if (comp == "AnimationPlayer") {
+        AnimationPlayer* a = cs.animators().find(h);
+        if (!a) return false;
+        if (prop == "playing") a->playing = b;
+        else return false;
+        return true;
+    }
+    if (comp == "Script") {
+        ScriptComp* sc = cs.scripts().find(h);
+        if (!sc) return false;
+        if (prop == "autoPlay") sc->autoPlay = b;
+        else return false;
+        return true;
+    }
+    if (comp == "AudioPlayer") {
+        AudioPlayer* ap = cs.audioPlayers().find(h);
+        if (!ap) return false;
+        if      (prop == "clip")     ap->clipPath = sv;
+        else if (prop == "volume")   ap->volume = v;
+        else if (prop == "pitch")    ap->pitch = v;
+        else if (prop == "loop")     ap->loop = b;
+        else if (prop == "autoplay") ap->autoplay = b;
+        else return false;
+        ap->clampFields();   // a defesa do componente (a MESMA do Inspector)
+        return true;
+    }
+    if (comp == "ParticleEmitter") {
+        ParticleEmitter* pe = cs.particleEmitters().find(h);
+        if (!pe) return false;
+        const bool isArr = value.type == Json::Type::Array;
+        if      (prop == "max")      pe->maxParticles = static_cast<i32>(v);
+        else if (prop == "lifetime") pe->lifetime = v;
+        else if (prop == "spawnR")   pe->spawnRadius = v;
+        else if (prop == "size0")    pe->startSize = v;
+        else if (prop == "size1")    pe->endSize = v;
+        else if (prop == "active")   pe->active = b;
+        else if (prop == "vel" && isArr && value.items.size() >= 3) {
+            for (int i = 0; i < 3; ++i)
+                if (value.items[i].type == Json::Type::Number)
+                    pe->velocity[i] = static_cast<f32>(value.items[i].number);
+        } else if (prop == "grav" && isArr && value.items.size() >= 3) {
+            for (int i = 0; i < 3; ++i)
+                if (value.items[i].type == Json::Type::Number)
+                    pe->gravity[i] = static_cast<f32>(value.items[i].number);
+        } else if (prop == "col0" && isArr && value.items.size() >= 4) {
+            for (int i = 0; i < 4; ++i)
+                if (value.items[i].type == Json::Type::Number)
+                    pe->startColor[i] = static_cast<f32>(value.items[i].number);
+        } else if (prop == "col1" && isArr && value.items.size() >= 4) {
+            for (int i = 0; i < 4; ++i)
+                if (value.items[i].type == Json::Type::Number)
+                    pe->endColor[i] = static_cast<f32>(value.items[i].number);
+        } else return false;
+        pe->clampFields();
+        return true;
+    }
+    if (comp == "Environment") {
+        Environment* we = cs.environments().find(h);
+        if (!we) return false;
+        const bool isArr = value.type == Json::Type::Array;
+        if      (prop == "skyType")   we->skyType = static_cast<u8>(v);
+        else if (prop == "coverage")  we->cloudCoverage = v;
+        else if (prop == "speed")     we->cloudSpeed = v;
+        else if (prop == "tod")       we->timeOfDay = v;
+        else if (prop == "autoCycle") we->autoCycle = b;
+        else if (prop == "cycle")     we->dayCycleSpeed = v;
+        else if (prop == "height")    we->cloudHeight = v;
+        else if (prop == "starDensity") we->starDensity = v;
+        else if (prop == "starBright")  we->starBrightness = v;
+        else if (prop == "moonPhase")   we->moonPhase = v;
+        else if (prop == "moonBright")  we->moonBrightness = v;
+        else if (prop == "fogDensity")  we->fogDensity = v;
+        else if (prop == "ambient")     we->ambient = v;
+        else if (prop == "active")      we->active = b;
+        else if (prop == "skyColor" && isArr && value.items.size() >= 4) {
+            for (int i = 0; i < 4; ++i)
+                if (value.items[i].type == Json::Type::Number)
+                    we->skyColor[i] = static_cast<f32>(value.items[i].number);
+        } else if (prop == "horizon" && isArr && value.items.size() >= 3) {
+            for (int i = 0; i < 3; ++i)
+                if (value.items[i].type == Json::Type::Number)
+                    we->skyColorHorizon[i] =
+                        static_cast<f32>(value.items[i].number);
+        } else if (prop == "zenith" && isArr && value.items.size() >= 3) {
+            for (int i = 0; i < 3; ++i)
+                if (value.items[i].type == Json::Type::Number)
+                    we->skyColorZenith[i] =
+                        static_cast<f32>(value.items[i].number);
+        } else if (prop == "sun" && isArr && value.items.size() >= 3) {
+            for (int i = 0; i < 3; ++i)
+                if (value.items[i].type == Json::Type::Number)
+                    we->sunColor[i] = static_cast<f32>(value.items[i].number);
+        } else if (prop == "sunDir" && isArr && value.items.size() >= 3) {
+            for (int i = 0; i < 3; ++i)
+                if (value.items[i].type == Json::Type::Number)
+                    we->sunDirection[i] =
+                        static_cast<f32>(value.items[i].number);
+        } else if (prop == "fogColor" && isArr && value.items.size() >= 4) {
+            for (int i = 0; i < 4; ++i)
+                if (value.items[i].type == Json::Type::Number)
+                    we->fogColor[i] = static_cast<f32>(value.items[i].number);
+        } else return false;
+        we->clampFields();   // a normalização do sunDir + os tetos da casa
+        return true;
+    }
+    if (comp == "WindTIC") {
+        WindTIC* w = cs.winds().find(h);
+        if (!w) return false;
+        if      (prop == "strength") w->windStrength = v;
+        else if (prop == "active")   w->active = b;
+        else if (prop == "dir" && value.type == Json::Type::Array &&
+                 value.items.size() >= 3) {
+            for (int i = 0; i < 3; ++i)
+                if (value.items[i].type == Json::Type::Number)
+                    w->windDirection[i] =
+                        static_cast<f32>(value.items[i].number);
+        } else return false;
+        w->clampFields();   // normaliza a direção
+        return true;
+    }
+    if (comp == "AmbientEnvironment") {
+        AmbientEnvironment* ae = cs.ambients().find(h);
+        if (!ae) return false;
+        if      (prop == "weather") {
+            if      (sv == "nenhum")   ae->weatherType = AmbientEnvironment::kWeatherNone;
+            else if (sv == "chuva")    ae->weatherType = AmbientEnvironment::kWeatherRain;
+            else if (sv == "neve")     ae->weatherType = AmbientEnvironment::kWeatherSnow;
+            else if (sv == "trovoada") ae->weatherType = AmbientEnvironment::kWeatherStorm;
+            else return false;
+        }
+        else if (prop == "intensity") ae->intensity = v;
+        else if (prop == "target")    ae->targetEmitter = sv;
+        else if (prop == "active")    ae->active = b;
+        else return false;
+        // A FONTE ÚNICA do clima (o MESMO caminho do Inspector C++): o
+        // preset aplica-se ao emissor resolvido por nome/posse — o warn
+        // edge-triggered 1× vive lá (nada de spam por frame)
+        applyWeatherToTarget(s, t, *ae);
+        return true;
+    }
+    if (comp == "TouchControls") {
+        TouchControls* tc = cs.touchControls().find(h);
+        if (!tc) return false;
+        if      (prop == "relX") tc->relX = v;
+        else if (prop == "relY") tc->relY = v;
+        else if (prop == "size") tc->size = v;
+        else if (prop == "sens") tc->sens = v;
+        else if (prop == "dead") tc->dead = v;
+        else return false;
+        return true;
+    }
+    return false;   // componente/prop fora da lista branca — recusa honesta
+}
+
+// a posse de UM componente pelo nome do registo (o espelho do attach: o
+// nome de kCompMeta == o nome no ComponentRegistry == o storage do tipo)
+bool hasComponentNamed(const Scene& s, Handle h, const std::string& name) {
+    const auto& cs = s.components();
+    if (name == "Transform3D")       return cs.transforms().find(h) != nullptr;
+    if (name == "MeshRenderer")      return cs.meshRenderers().find(h) != nullptr;
+    if (name == "InputMap")          return cs.inputMaps().find(h) != nullptr;
+    if (name == "BodyComp")          return cs.bodies().find(h) != nullptr;
+    if (name == "TouchControls")     return cs.touchControls().find(h) != nullptr;
+    if (name == "UiCanvas")          return cs.uiCanvases().find(h) != nullptr;
+    if (name == "Camera")            return cs.cameras().find(h) != nullptr;
+    if (name == "AnimationPlayer")   return cs.animators().find(h) != nullptr;
+    if (name == "Skeleton")          return cs.skeletons().find(h) != nullptr;
+    if (name == "AudioPlayer")       return cs.audioPlayers().find(h) != nullptr;
+    if (name == "Script")            return cs.scripts().find(h) != nullptr;
+    if (name == "Environment")       return cs.environments().find(h) != nullptr;
+    if (name == "Control")           return cs.controls().find(h) != nullptr;
+    if (name == "UIRoot")            return cs.uiRoots().find(h) != nullptr;
+    if (name == "ParticleEmitter")   return cs.particleEmitters().find(h) != nullptr;
+    if (name == "WindTIC")           return cs.winds().find(h) != nullptr;
+    if (name == "AmbientEnvironment") return cs.ambients().find(h) != nullptr;
+    return false;
+}
+
+// ---------------------------------------------------------------------------
 // executa UM comando (thread da engine, dentro do frameTick). Erros de
 // SEMÂNTICA viram linha E/ na consola (a UI lê no próximo snapshot) e, nos
 // fs, resultado assíncrono com a CAUSA.
@@ -520,6 +1151,7 @@ void execCommand(const Json& cmd) {
         TransformSystem::composeWorld(*tf, parentTr ? &parentTr->world : nullptr);
         {
             std::lock_guard<std::mutex> lk(S.mtx);
+            S.dirty = true;
             S.snapshotDirty = true;
         }
         return;
@@ -533,6 +1165,7 @@ void execCommand(const Json& cmd) {
                 elog::error("bridge: renomear falhou (TIC inexistente?)");
             }
             std::lock_guard<std::mutex> lk(S.mtx);
+            S.dirty = true;
             S.snapshotDirty = true;
         }
         return;
@@ -545,6 +1178,7 @@ void execCommand(const Json& cmd) {
             const Json* vis = get(cmd, "visible");
             t->visible = vis ? jsonBool(vis, !t->visible) : !t->visible;
             std::lock_guard<std::mutex> lk(S.mtx);
+            S.dirty = true;
             S.snapshotDirty = true;
         }
         return;
@@ -555,6 +1189,7 @@ void execCommand(const Json& cmd) {
             const Handle h = H.createTicPreset(preset.c_str());
             if (h.valid() && H.selected) *H.selected = h;
             std::lock_guard<std::mutex> lk(S.mtx);
+            if (h.valid()) S.dirty = true;
             S.snapshotDirty = true;
         }
         return;
@@ -567,6 +1202,7 @@ void execCommand(const Json& cmd) {
                 elog::error("bridge: apagar falhou (TIC inexistente?)");
             }
             std::lock_guard<std::mutex> lk(S.mtx);
+            S.dirty = true;
             S.snapshotDirty = true;
         }
         return;
@@ -608,6 +1244,177 @@ void execCommand(const Json& cmd) {
     }
     if (op == "resetCamera") {
         if (H.resetCamera) H.resetCamera();
+        return;
+    }
+
+    // ---- 1.1.0: os COMANDOS DO REDESIGN (a descoberta e a edição) -------
+    if (op == "undo" || op == "redo") {
+        const Handle touched = (op == "undo" && H.undo) ? H.undo()
+                               : (op == "redo" && H.redo) ? H.redo()
+                               : Handle::invalid();
+        std::lock_guard<std::mutex> lk(S.mtx);
+        if (touched.valid()) S.dirty = true;
+        S.snapshotDirty = true;
+        return;
+    }
+    if (op == "duplicateTic") {
+        const Handle h = handleFromRaw(
+            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        if (H.duplicateTic) {
+            const Handle dup = H.duplicateTic(h);
+            if (dup.valid() && H.selected) {
+                *H.selected = dup;   // o MESMO comportamento do menu C++
+            }
+            if (dup.valid()) {
+                std::lock_guard<std::mutex> lk(S.mtx);
+                S.dirty = true;
+            }
+        }
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        return;
+    }
+    if (op == "saveScene") {
+        bool ok = false;
+        if (H.saveScene) ok = H.saveScene();
+        {
+            std::lock_guard<std::mutex> lk(S.mtx);
+            S.lastSaveOk = ok;
+            if (ok) S.dirty = false;   // gravado = limpo (o MESMO contrato do autosave)
+            S.snapshotDirty = true;
+        }
+        Json r;   // o resultado também viaja no anel fs (a UI correlaciona)
+        if (ok) fsOk(r, reqId, jstr("guardado"));
+        else    fsErr(r, reqId, "falha ao guardar (ver consola)");
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.fsResults.push_back(std::move(r));
+        if (S.fsResults.size() > 8) S.fsResults.erase(S.fsResults.begin());
+        return;
+    }
+    if (op == "reparentTic") {
+        const Handle child = handleFromRaw(
+            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        const Handle parent = handleFromRaw(
+            static_cast<u64>(jsonNum(get(cmd, "parent"))));
+        if (H.reparentTic) {
+            if (H.reparentTic(child, parent)) {
+                std::lock_guard<std::mutex> lk(S.mtx);
+                S.dirty = true;
+            } else {
+                elog::error("bridge: reparent recusado (alvo inválido ou "
+                            "ciclo — a MESMA regra do drag C++)");
+            }
+            std::lock_guard<std::mutex> lk(S.mtx);
+            S.snapshotDirty = true;
+        }
+        return;
+    }
+    if (op == "setSnap") {
+        const f32 v = static_cast<f32>(jsonNum(get(cmd, "value")));
+        if (H.setSnapValue) H.setSnapValue(v);
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        return;
+    }
+    if (op == "attachComponent") {
+        if (!H.scene) return;
+        const Handle h = handleFromRaw(
+            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        const std::string comp = jsonStr(get(cmd, "component"));
+        Tic* t = H.scene->get(h);
+        if (!t) {
+            elog::error("bridge: attach em TIC inexistente");
+            return;
+        }
+        // a regra de DEPENDÊNCIA real (o MESMO contrato do Inspector C++:
+        // o TouchControls só existe com InputMap no MESMO TIC)
+        const CompMeta* meta = compMetaOf(comp.c_str());
+        if (meta && !meta->attachable) {
+            elog::error("bridge: '%s' não é attachable (%s)", comp.c_str(),
+                        meta->reason ? meta->reason : "sem motivo");
+            return;
+        }
+        // a dependência lida DIRETO do storage do tipo exigido (hoje só o
+        // TouchControls exige — o InputMap; a regra vive no kCompMeta)
+        if (meta && meta->requires) {
+            const bool hasDep =
+                hasComponentNamed(*H.scene, h, meta->requires);
+            if (!hasDep) {
+                elog::error("bridge: '%s' requer '%s' no MESMO TIC "
+                            "(attach recusado)", comp.c_str(),
+                            meta->requires);
+                return;
+            }
+        }
+        // a FACTORY do registo (o MESMO caminho do serializer .goni): cria
+        // o default e RECUSA duplicado (a unicidade é do storage)
+        if (!H.scene->components().registry().create(
+                comp.c_str(), H.scene->components(), h)) {
+            elog::error("bridge: attach de '%s' falhou (já tem um?)",
+                        comp.c_str());
+            return;
+        }
+        elog::info("bridge: '%s' anexado a '%s'", comp.c_str(),
+                   t->name.c_str());
+        {
+            std::lock_guard<std::mutex> lk(S.mtx);
+            S.dirty = true;
+            S.snapshotDirty = true;
+        }
+        return;
+    }
+    if (op == "detachComponent") {
+        if (!H.scene) return;
+        const Handle h = handleFromRaw(
+            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        const std::string comp = jsonStr(get(cmd, "component"));
+        Tic* t = H.scene->get(h);
+        if (!t) {
+            elog::error("bridge: detach em TIC inexistente");
+            return;
+        }
+        if (comp == "Transform3D") {
+            elog::error("bridge: o Transform é o corpo do TIC "
+                        "(remover não é suportado — apague o TIC)");
+            return;
+        }
+        if (!detachComponent(*H.scene, h, comp)) {
+            elog::error("bridge: detach de '%s' falhou (não tinha um?)",
+                        comp.c_str());
+            return;
+        }
+        elog::info("bridge: '%s' removido de '%s'", comp.c_str(),
+                   t->name.c_str());
+        {
+            std::lock_guard<std::mutex> lk(S.mtx);
+            S.dirty = true;
+            S.snapshotDirty = true;
+        }
+        return;
+    }
+    if (op == "setComponentProp") {
+        if (!H.scene) return;
+        const Handle h = handleFromRaw(
+            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        const std::string comp = jsonStr(get(cmd, "component"));
+        const std::string prop = jsonStr(get(cmd, "prop"));
+        const Json* value = get(cmd, "value");
+        Tic* t = H.scene->get(h);
+        if (!t || !value) {
+            elog::error("bridge: setComponentProp sem TIC/valor");
+            return;
+        }
+        if (!setComponentPropValue(*H.scene, *t, comp, prop, *value)) {
+            elog::error("bridge: propriedade '%s.%s' recusada "
+                        "(fora da lista branca de edição)",
+                        comp.c_str(), prop.c_str());
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lk(S.mtx);
+            S.dirty = true;
+            S.snapshotDirty = true;
+        }
         return;
     }
 
@@ -759,6 +1566,9 @@ void install(const Host& host) {
         g.snapshot.clear();
         g.consoleTail.clear();
         g.snapshotLineCount = 0;
+        g.dirty = false;          // 1.1.0: o boot é limpo (o baseline do autosave)
+        g.lastSaveOk = false;
+        g.haveSelEcho = false;
     }
     elog::info("bridge: instalada (protocolo %u)", kProtocol);
 }
@@ -918,6 +1728,55 @@ void frameTick(f32 dt) {
     put(root, "overlay", jbool(composeOverlayActive()));
     if (H.gizmoMode) {
         put(root, "gizmoMode", jnum(H.gizmoMode()));
+    }
+    {   // 1.1.0 — o estado do EDITOR que faltava à toolbar (undo/redo/snap)
+        Json ed = jobj();
+        put(ed, "canUndo", jbool(H.canUndo && *H.canUndo));
+        put(ed, "canRedo", jbool(H.canRedo && *H.canRedo));
+        if (H.snapValue) put(ed, "snap", jnum(*H.snapValue));
+        put(ed, "lastSaveOk", jbool(S.lastSaveOk));
+        put(root, "editor", std::move(ed));
+        // o DIRTY (mutação por comando OU arrasto do gizmo — o eco do
+        // transform do selecionado muda sem comando quando o gizmo age)
+        bool gizmoDirty = false;
+        if (H.scene && H.selected && H.scene->get(*H.selected)) {
+            const Tic* t = H.scene->get(*H.selected);
+            const Transform3D* tf =
+                H.scene->components().transforms().find(t->handle);
+            if (tf) {
+                f32 ex = 0.0f, ey = 0.0f, ez = 0.0f;
+                Quat::toEuler(tf->rot, ex, ey, ez);
+                const f32 cur[9] = {tf->pos.x, tf->pos.y, tf->pos.z,
+                                    ex, ey, ez,
+                                    tf->scale.x, tf->scale.y, tf->scale.z};
+                // a troca de seleção REPOE o eco (comparar o transform de
+                // OUTRO TIC contra o eco velho seria um falso positivo)
+                const bool sameTic =
+                    S.haveSelEcho && S.selEchoHandle == t->handle.index;
+                if (sameTic) {
+                    for (int i = 0; i < 9; ++i) {
+                        if (std::abs(cur[i] - S.selEcho[i]) > 1e-6f) {
+                            gizmoDirty = true;
+                            break;
+                        }
+                    }
+                }
+                std::memcpy(S.selEcho, cur, sizeof(cur));
+                S.selEchoHandle = t->handle.index;
+                S.haveSelEcho = true;
+            } else {
+                S.haveSelEcho = false;
+            }
+        } else {
+            S.haveSelEcho = false;
+        }
+        put(root, "dirty", jbool(S.dirty || gizmoDirty));
+    }
+    if (H.scene) {
+        // 1.1.0 — O CATÁLOGO (a descoberta real; o custo é o rebuild do
+        // JSON de 14+17 entradas a cada publicação suja — microssegundos,
+        // e o throttle de 100ms já limita a frequência)
+        put(root, "catalog", catalogJson(H.scene->components().registry()));
     }
     {
         Json st = jobj();

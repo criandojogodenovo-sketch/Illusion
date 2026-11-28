@@ -27,6 +27,12 @@
 #include "TestFramework.h"
 #include "core/ComponentStore.h"
 #include "core/Json.h"
+#include "core/Presets.h"   // 1.1.0: o catálogo nasce do PresetKind REAL
+#include "components/AmbientEnvironment.h"
+#include "components/AudioPlayer.h"
+#include "components/CameraComp.h"
+#include "components/ParticleEmitter.h"
+#include "components/WindTIC.h"
 #include "core/Scene.h"
 #include "core/TransformSystem.h"
 #include "editor-bridge/EditorBridge.h"
@@ -56,6 +62,14 @@ struct TestHost {
     int gizmoModeSet = -1, resetCameraCalls = 0;
     std::vector<std::string> touches;
     int refreshCatalogCalls = 0;
+    // 1.1.0 — os gravadores dos comandos novos
+    int undoCalls = 0, redoCalls = 0, duplicateCalls = 0;
+    int saveCalls = 0, reparentCalls = 0;
+    bool canUndo = false, canRedo = false;
+    f32 snapValue = 0.5f;
+    Handle reparentLastParent;
+    Handle undoRet = Handle::invalid(), redoRet = Handle::invalid();
+    bool saveRet = true;
 
     bridge::Host host();
 };
@@ -98,6 +112,39 @@ inline bridge::Host TestHost::host() {
         h.refreshCatalog = [] { ++g_th->refreshCatalogCalls; };
         h.gizmoMode = [] { return 0; };
         h.setGizmoMode = [](int m) { g_th->gizmoModeSet = m; };
+        // 1.1.0 — os ponteiros novos (undo/redo/duplicate/save/reparent/snap)
+        h.canUndo = &g_th->canUndo;
+        h.canRedo = &g_th->canRedo;
+        h.undo = [] { ++g_th->undoCalls; return g_th->undoRet; };
+        h.redo = [] { ++g_th->redoCalls; return g_th->redoRet; };
+        h.duplicateTic = [](Handle h2) {
+            ++g_th->duplicateCalls;
+            Tic* t = g_th->scene.get(h2);
+            if (!t) return Handle::invalid();
+            // o espelho mínimo do duplicateWithChildren (o TIC + os
+            // componentes SÓ o suficiente ao pin: um TIC novo com o mesmo
+            // nome + sufixo)
+            const Handle hd = g_th->scene.create(std::string(t->name) + ".001");
+            if (g_th->scene.components().transforms().find(h2)) {
+                g_th->scene.components().add<Transform3D>(hd);
+            }
+            if (g_th->scene.components().audioPlayers().find(h2)) {
+                g_th->scene.components().add<AudioPlayer>(hd);
+            }
+            return hd;
+        };
+        h.saveScene = [] { ++g_th->saveCalls; return g_th->saveRet; };
+        h.reparentTic = [](Handle child, Handle parent) {
+            ++g_th->reparentCalls;
+            Tic* t = g_th->scene.get(child);
+            if (!t) return false;
+            g_th->reparentLastParent = parent;
+            t->parent = parent.valid()
+                ? static_cast<i32>(parent.index) : -1;
+            return true;
+        };
+        h.snapValue = &g_th->snapValue;
+        h.setSnapValue = [](f32 v) { g_th->snapValue = v; };
         h.resetCamera = [] { ++g_th->resetCameraCalls; };
         h.touchDown = [](f32 x, f32 y, i32 p) {
         g_th->touches.push_back("down " + std::to_string((int)x) + "," +
@@ -138,7 +185,12 @@ TEST(bridge_instala_ping_protocolo) {
     bridge::install(th.host());
     EXPECT(bridge::installed());
     const std::string p = bridge::ping();
-    EXPECT(p.find("ok 1 ") == 0);            // protocolo 1
+    // 1.1.0: o protocolo é a CONSTANTE (o pin aferra ping==kProtocol — o
+    // bump 1→2 do Stage 1.1 não parte o pin; a INTENÇÃO original segue:
+    // o ping anuncia EXATAMENTE o contrato que a bridge fala)
+    EXPECT(p.find("ok ") == 0);
+    EXPECT(p.find(std::string("ok ") + std::to_string(bridge::kProtocol)
+                 + " ") == 0);
     EXPECT(p.find("ProjetoTeste") != std::string::npos);
     bridge::shutdown();
 }
@@ -168,9 +220,9 @@ TEST(bridge_snapshot_publica_e_copia_estavel) {
     Json j;
     EXPECT(Json::parse(s1.c_str(), s1.size(), j));
     EXPECT(j.type == Json::Type::Object);
-    // protocolo
+    // protocolo (a constante — o ping e o snapshot anunciam o MESMO)
     EXPECT(j.members[0].first == "protocol");
-    EXPECT((float)j.members[0].second.number == 1.0f);
+    EXPECT((float)j.members[0].second.number == (float)bridge::kProtocol);
     // o projeto chega pelo Host
     EXPECT(s1.find("ProjetoTeste") != std::string::npos);
     EXPECT(s1.find("main") != std::string::npos);
@@ -425,5 +477,369 @@ TEST(bridge_shutdown_recusa) {
     EXPECT(!bridge::enqueueCommand("{\"op\":\"ping\"}", 14));
     EXPECT(bridge::snapshotCopy().empty());
     EXPECT(bridge::ping() == "nok");
+    bridge::shutdown();
+}
+
+// ===========================================================================
+// 1.1.0 (STAGE 1.1) — OS PINS DO REDESIGN: a descoberta real (o catálogo),
+// a edição por componente, o attach/detach com as regras, o undo/redo/save
+// e o dirty. A INTENÇÃO de cada pin: a UI NUNCA hardcodifica listas — a
+// ENGINE é a fonte única (PresetKind + ComponentRegistry).
+// ===========================================================================
+
+// um helper de navegação JSON (o snapshot é um objeto de objetos)
+namespace {
+const Json* jFind(const Json& o, const char* k) {
+    if (o.type != Json::Type::Object) return nullptr;
+    for (const auto& m : o.members) {
+        if (m.first == k) return &m.second;
+    }
+    return nullptr;
+}
+const Json* jFindStr(const Json& o, const char* k, const char* v) {
+    if (o.type != Json::Type::Array) return nullptr;
+    for (const Json& e : o.items) {
+        const Json* kk = jFind(e, k);
+        if (kk && kk->type == Json::Type::String && kk->string == v) {
+            return &e;
+        }
+    }
+    return nullptr;
+}
+} // namespace
+
+// O CATÁLOGO: os presets são EXATAMENTE os PresetKind + o especial Camera;
+// os componentes são EXATAMENTE o ComponentRegistry (17 hoje; NENHUMA
+// contagem escrita à mão — o pin lê o registo REAL e compara)
+TEST(bridge_catalogo_descoberta_real) {
+    bridge::shutdown();
+    TestHost th;
+    const Handle h = th.scene.create("Cena");
+    th.scene.components().add<Transform3D>(h);
+    bridge::install(th.host());
+    const std::string s = tickForSnapshot(th, "{\"op\":\"ping\"}");
+    Json j;
+    EXPECT(Json::parse(s.c_str(), s.size(), j));
+    const Json* cat = jFind(j, "catalog");
+    EXPECT(cat != nullptr);
+    // presets: Count + 1 (o especial Camera)
+    const Json* presets = jFind(*cat, "presets");
+    EXPECT(presets != nullptr && presets->type == Json::Type::Array);
+    EXPECT(presets->items.size() ==
+           static_cast<size_t>(PresetKind::Count) + 1);
+    // CADA PresetKind está lá PELO NOME (a 1.0.0 escondia os 3 corpos)
+    for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
+        const Json* e = jFindStr(*presets, "name",
+                                 presetName(static_cast<PresetKind>(k)));
+        EXPECT(e != nullptr);   // o preset k do engine está no catálogo
+    }
+    // o especial Camera (o bug da 1.0.0: mandavam «Camera» a um preset
+    // inexistente; agora o catálogo anuncia e o Host cria)
+    const Json* cam = jFindStr(*presets, "name", "Camera");
+    EXPECT(cam != nullptr);
+    const Json* special = jFind(*cam, "special");
+    EXPECT(special != nullptr && special->type == Json::Type::Bool
+           && special->boolean);
+    // componentes: EXATAMENTE o registo (nem a mais nem a menos)
+    const Json* comps = jFind(*cat, "components");
+    EXPECT(comps != nullptr && comps->type == Json::Type::Array);
+    EXPECT(comps->items.size() ==
+           th.scene.components().registry().count());
+    // as REGRAS: o TouchControls exige InputMap; o UiCanvas NÃO é
+    // attachable (deprecado); o Skeleton NÃO é attachable (import)
+    const Json* tc = jFindStr(*comps, "name", "TouchControls");
+    EXPECT(tc != nullptr);
+    const Json* req = jFind(*tc, "requires");
+    EXPECT(req != nullptr && req->string == "InputMap");
+    const Json* uc = jFindStr(*comps, "name", "UiCanvas");
+    EXPECT(uc != nullptr);
+    const Json* at = jFind(*uc, "attachable");
+    EXPECT(at != nullptr && at->type == Json::Type::Bool && !at->boolean);
+    const Json* sk = jFindStr(*comps, "name", "Skeleton");
+    EXPECT(sk != nullptr);
+    at = jFind(*sk, "attachable");
+    EXPECT(at != nullptr && at->type == Json::Type::Bool && !at->boolean);
+    const Json* reason = jFind(*sk, "reason");
+    EXPECT(reason != nullptr && !reason->string.empty());
+    // os attachable têm label + desc + cat (a UI desenha o diálogo com ISTO)
+    for (const Json& e : comps->items) {
+        const Json* nm = jFind(e, "name");
+        const Json* lbl = jFind(e, "label");
+        const Json* c = jFind(e, "cat");
+        EXPECT(nm != nullptr && lbl != nullptr && c != nullptr);
+    }
+    bridge::shutdown();
+}
+
+// ATTACH/DETACH: o ciclo pela FACTORY do registo (o mesmo caminho do
+// serializer .goni), a unicidade RECUSADA, o Transform3D intocável
+TEST(bridge_attach_detach_ciclo) {
+    bridge::shutdown();
+    TestHost th;
+    const Handle h = th.scene.create("Alvo");
+    th.scene.components().add<Transform3D>(h);
+    bridge::install(th.host());
+    char cmd[160];
+    // attach AudioPlayer → o inspector lista
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"attachComponent\",\"handle\":%llu,"
+                  "\"component\":\"AudioPlayer\"}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    std::string s = tickForSnapshot(th, cmd);
+    EXPECT(s.find("AudioPlayer") != std::string::npos);
+    EXPECT(th.scene.components().audioPlayers().find(h) != nullptr);
+    // attach DUPLICADO → recusado (a unicidade é do storage)
+    tickForSnapshot(th, cmd);
+    // (continua exatamente UM — a factory recusa o duplicado; a contagem
+    // de UM storage por tipo é a unicidade do ComponentStorage)
+    EXPECT(th.scene.components().audioPlayers().find(h) != nullptr);
+    // attach de NÃO-attachable → recusado (o UiCanvas deprecado)
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"attachComponent\",\"handle\":%llu,"
+                  "\"component\":\"UiCanvas\"}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    tickForSnapshot(th, cmd);
+    EXPECT(th.scene.components().uiCanvases().find(h) == nullptr);
+    // detach → sai
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"detachComponent\",\"handle\":%llu,"
+                  "\"component\":\"AudioPlayer\"}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    s = tickForSnapshot(th, cmd);
+    EXPECT(th.scene.components().audioPlayers().find(h) == nullptr);
+    // detach do Transform3D → RECUSADO (o corpo do TIC)
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"detachComponent\",\"handle\":%llu,"
+                  "\"component\":\"Transform3D\"}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    tickForSnapshot(th, cmd);
+    EXPECT(th.scene.components().transforms().find(h) != nullptr);
+    bridge::shutdown();
+}
+
+// A DEPENDÊNCIA REAL: TouchControls sem InputMap é RECUSADO; com ele, passa
+TEST(bridge_attach_dependencia_touchcontrols) {
+    bridge::shutdown();
+    TestHost th;
+    const Handle h = th.scene.create("Player");
+    th.scene.components().add<Transform3D>(h);
+    bridge::install(th.host());
+    char cmd[160];
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"attachComponent\",\"handle\":%llu,"
+                  "\"component\":\"TouchControls\"}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    tickForSnapshot(th, cmd);
+    EXPECT(th.scene.components().touchControls().find(h) == nullptr);
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"attachComponent\",\"handle\":%llu,"
+                  "\"component\":\"InputMap\"}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    tickForSnapshot(th, cmd);
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"attachComponent\",\"handle\":%llu,"
+                  "\"component\":\"TouchControls\"}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    tickForSnapshot(th, cmd);
+    EXPECT(th.scene.components().touchControls().find(h) != nullptr);
+    bridge::shutdown();
+}
+
+// SETCOMPONENTPROP: a escrita REAL com as MESMAS clamps do Inspector C++
+// (fov 1..170, volume 0..1, direção do vento NORMALIZADA) + o clima
+// RE-APLICANDO ao emissor do MESMO TIC (a FONTE ÚNICA)
+TEST(bridge_set_component_prop) {
+    bridge::shutdown();
+    TestHost th;
+    const Handle h = th.scene.create("Cam");
+    th.scene.components().add<Transform3D>(h);
+    th.scene.components().add<CameraComp>(h);
+    AudioPlayer* ap = th.scene.components().add<AudioPlayer>(h);
+    WindTIC* w = th.scene.components().add<WindTIC>(h);
+    ParticleEmitter* pe = th.scene.components().add<ParticleEmitter>(h);
+    AmbientEnvironment* ae = th.scene.components().add<AmbientEnvironment>(h);
+    bridge::install(th.host());
+    char cmd[200];
+    // fov → escrita + clamp ao teto
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"setComponentProp\",\"handle\":%llu,"
+                  "\"component\":\"Camera\",\"prop\":\"fov\",\"value\":95}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    tickForSnapshot(th, cmd);
+    EXPECT(test::nearEqF(th.scene.components().cameras().find(h)->fovY, 95.0f));
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"setComponentProp\",\"handle\":%llu,"
+                  "\"component\":\"Camera\",\"prop\":\"fov\",\"value\":500}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    tickForSnapshot(th, cmd);
+    EXPECT(test::nearEqF(th.scene.components().cameras().find(h)->fovY,
+                         CameraComp::kMaxFov));
+    // volume → clamp a [0,1]
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"setComponentProp\",\"handle\":%llu,"
+                  "\"component\":\"AudioPlayer\",\"prop\":\"volume\","
+                  "\"value\":3}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    tickForSnapshot(th, cmd);
+    EXPECT(test::nearEqF(ap->volume, 1.0f));
+    // vento → a direção NORMALIZA (a clampFields da casa)
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"setComponentProp\",\"handle\":%llu,"
+                  "\"component\":\"WindTIC\",\"prop\":\"dir\","
+                  "\"value\":[2,0,0]}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    tickForSnapshot(th, cmd);
+    EXPECT(test::nearEqF(w->windDirection[0], 1.0f, 1e-4f));
+    EXPECT(test::nearEqF(w->windDirection[1], 0.0f, 1e-4f));
+    // clima chuva → o PE do MESMO TIC MUDA (applyWeatherToTarget — a FONTE
+    // ÚNICA; o count do dono 1500)
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"setComponentProp\",\"handle\":%llu,"
+                  "\"component\":\"AmbientEnvironment\",\"prop\":\"weather\","
+                  "\"value\":\"chuva\"}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    tickForSnapshot(th, cmd);
+    EXPECT(ae->weatherType == AmbientEnvironment::kWeatherRain);
+    // o count do preset ESCALA pela intensidade (kRainCount × 0.5 default)
+    EXPECT(pe->maxParticles == static_cast<i32>(
+        static_cast<f32>(AmbientEnvironment::kRainCount) * ae->intensity));
+    EXPECT(test::nearEqF(pe->velocity[1], -18.0f));   // a chuva CAI
+    // prop FORA da lista branca → recusa honesta (nada muda)
+    const f32 lodAntes =
+        th.scene.components().meshRenderers().find(h) ? 1.0f : 0.0f;
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"setComponentProp\",\"handle\":%llu,"
+                  "\"component\":\"Camera\",\"prop\":\"fovY\",\"value\":10}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    tickForSnapshot(th, cmd);
+    EXPECT(test::nearEqF(th.scene.components().cameras().find(h)->fovY,
+                         CameraComp::kMaxFov));   // inalterado (a última escrita)
+    (void)lodAntes;
+    bridge::shutdown();
+}
+
+// os metadados das props: o inspector traz id/tipo/editável — a UI distingue
+// o editável do «só leitura» SEM adivinhar
+TEST(bridge_inspector_props_metadados) {
+    bridge::shutdown();
+    TestHost th;
+    const Handle h = th.scene.create("Cam");
+    th.scene.components().add<Transform3D>(h);
+    th.scene.components().add<CameraComp>(h);
+    bridge::install(th.host());
+    char cmd[128];
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"select\",\"handle\":%llu}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    const std::string s = tickForSnapshot(th, cmd);
+    Json j;
+    EXPECT(Json::parse(s.c_str(), s.size(), j));
+    const Json* insp = jFind(j, "inspector");
+    EXPECT(insp != nullptr);
+    const Json* comps = jFind(*insp, "components");
+    EXPECT(comps != nullptr);
+    const Json* cam = jFindStr(*comps, "name", "Camera");
+    EXPECT(cam != nullptr);
+    const Json* props = jFind(*cam, "props");
+    EXPECT(props != nullptr);
+    // o fov é editável (w=1, tipo n, com limites); a direção do vento… o
+    // mesmo padrão por propriedade
+    const Json* fov = jFindStr(*props, "id", "fov");
+    EXPECT(fov != nullptr);
+    const Json* w = jFind(*fov, "w");
+    EXPECT(w != nullptr && w->type == Json::Type::Bool && w->boolean);
+    const Json* mn = jFind(*fov, "min");
+    const Json* mx = jFind(*fov, "max");
+    EXPECT(mn != nullptr && mx != nullptr);
+    EXPECT(test::nearEqF(static_cast<f32>(mn->number), CameraComp::kMinFov));
+    EXPECT(test::nearEqF(static_cast<f32>(mx->number), CameraComp::kMaxFov));
+    bridge::shutdown();
+}
+
+// UNDO/REDO/DUPLICATE/SAVE/REPARENT/SNAP — os comandos chegam ao Host (os
+// MESMOS caminhos dos botões C++)
+TEST(bridge_undo_redo_duplicate_save_reparent_snap) {
+    bridge::shutdown();
+    TestHost th;
+    const Handle a = th.scene.create("Pai");
+    th.scene.components().add<Transform3D>(a);
+    const Handle b = th.scene.create("Filho");
+    th.scene.components().add<Transform3D>(b);
+    th.canUndo = true;
+    th.undoRet = a;
+    th.redoRet = b;
+    bridge::install(th.host());
+    tickForSnapshot(th, "{\"op\":\"undo\"}");
+    EXPECT(th.undoCalls == 1);
+    tickForSnapshot(th, "{\"op\":\"redo\"}");
+    EXPECT(th.redoCalls == 1);
+    // duplicate
+    char cmd[160];
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"duplicateTic\",\"handle\":%llu}",
+                  static_cast<unsigned long long>(rawOf(a)));
+    const std::string s = tickForSnapshot(th, cmd);
+    EXPECT(th.duplicateCalls == 1);
+    EXPECT(s.find("Pai.001") != std::string::npos);
+    // save (o resultado ok volta no anel fs)
+    const std::string s2 = tickForSnapshot(th, "{\"op\":\"saveScene\",\"reqId\":7}");
+    EXPECT(th.saveCalls == 1);
+    EXPECT(s2.find("guardado") != std::string::npos);
+    // reparent (o filho PARA o pai; 0 = raiz)
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"reparentTic\",\"handle\":%llu,\"parent\":%llu}",
+                  static_cast<unsigned long long>(rawOf(b)),
+                  static_cast<unsigned long long>(rawOf(a)));
+    tickForSnapshot(th, cmd);
+    EXPECT(th.reparentCalls == 1);
+    EXPECT(th.scene.get(b)->parent == static_cast<i32>(a.index));
+    // o snap
+    tickForSnapshot(th, "{\"op\":\"setSnap\",\"value\":0}");
+    EXPECT(test::nearEqF(th.snapValue, 0.0f));
+    // o snapshot publica o estado do editor (canUndo/canRedo/snap)
+    Json j;
+    EXPECT(Json::parse(s2.c_str(), s2.size(), j));
+    const Json* ed = jFind(j, "editor");
+    EXPECT(ed != nullptr);
+    const Json* cu = jFind(*ed, "canUndo");
+    EXPECT(cu != nullptr && cu->boolean);
+    const Json* sn = jFind(*ed, "snap");
+    EXPECT(sn != nullptr && test::nearEqF(static_cast<f32>(sn->number), 0.5f));
+    bridge::shutdown();
+}
+
+// O DIRTY: a mutação acende, o save ok APAGA (o contrato do título «*»)
+TEST(bridge_dirty_apaga_ao_gravar) {
+    bridge::shutdown();
+    TestHost th;
+    const Handle h = th.scene.create("Alvo");
+    Transform3D* tr = th.scene.components().add<Transform3D>(h);
+    th.saveRet = true;
+    bridge::install(th.host());
+    // boot limpo
+    std::string s = tickForSnapshot(th, "{\"op\":\"ping\"}");
+    EXPECT(s.find("\"dirty\":false") != std::string::npos);
+    // mutação → sujo
+    char cmd[160];
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"setTransform\",\"handle\":%llu,"
+                  "\"field\":\"px\",\"value\":5}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    s = tickForSnapshot(th, cmd);
+    EXPECT(s.find("\"dirty\":true") != std::string::npos);
+    EXPECT(test::nearEqF(tr->pos.x, 5.0f));
+    // save ok → limpo
+    s = tickForSnapshot(th, "{\"op\":\"saveScene\",\"reqId\":9}");
+    EXPECT(s.find("\"dirty\":false") != std::string::npos);
+    // save FALHADO → continua sujo
+    th.saveRet = false;
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"setTransform\",\"handle\":%llu,"
+                  "\"field\":\"px\",\"value\":6}",
+                  static_cast<unsigned long long>(rawOf(h)));
+    s = tickForSnapshot(th, cmd);
+    EXPECT(s.find("\"dirty\":true") != std::string::npos);
+    s = tickForSnapshot(th, "{\"op\":\"saveScene\",\"reqId\":10}");
+    EXPECT(s.find("\"dirty\":true") != std::string::npos);
     bridge::shutdown();
 }

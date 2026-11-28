@@ -33,6 +33,17 @@
 // test_editor_bridge.cpp instalam um Host com Scene+FakeStorage reais).
 // A bridge NÃO conhece a UI (nem a C++ nem a Compose) — é a única
 // superfície que os dois lados partilham.
+//
+// ILLUSION 1.1.0 (STAGE 1.1 — o REDESIGN da UI): o protocolo SOBE para 2
+// com a DESCOBERTA REAL (o catálogo de presets/componentes publicado pela
+// ENGINE no snapshot — a UI NUNCA mais hardcodifica listas; a fonte única
+// é o PresetKind do core/Presets.h + o ComponentRegistry do
+// core/ComponentStore.cpp) e com a EDIÇÃO POR COMPONENTE (attach/detach/
+// setComponentProp — os MESMOS campos que o Inspector C++ edita, com as
+// MESMAS clamps; o detach despacha no storage do tipo pelo nome do
+// registo). Os comandos novos undo/redo/duplicate/save/reparent/snap
+// apontam às MESMAS funções dos botões C++ — ZERO semântica nova na
+// engine (a cláusula «preserve the engine» do briefing).
 #include <atomic>
 #include <cstdint>
 #include <string>
@@ -52,8 +63,11 @@ namespace bridge {
 
 // versão do CONTRATO da bridge (o ping do lado Kotlin confere; mudanças
 // incompatíveis no JSON sobem este número — a UI recusa falar com uma
-// bridge mais velha em vez de mentir com parse quebrado)
-constexpr u32 kProtocol = 1;
+// bridge mais velha em vez de mentir com parse quebrado). 1.1.0: 1→2 (o
+// catálogo no snapshot + os props do inspector ganharam id/editável +
+// canUndo/canRedo/dirty/snap/save — o decode 1.x não perceberia os
+// campos novos SEM os ids e mentiria «só leitura»)
+constexpr u32 kProtocol = 2;
 
 // orçamento de miniaturas materializadas por frameTick (o browser pede;
 // a engine serve devagar — 2 por frame nunca rouba o orçamento do render)
@@ -90,6 +104,23 @@ struct Host {
     void  (*enterPlay)() = nullptr;
     void  (*leavePlay)() = nullptr;
     void  (*setPaused)(bool) = nullptr;
+
+    // 1.1.0 — UNDO/REDO (os MESMOS g_undo dos botões C++; os canUndo/
+    // canRedo são os campos do EditorState que o main refresca por frame)
+    const bool* canUndo = nullptr;
+    const bool* canRedo = nullptr;
+    Handle (*undo)() = nullptr;   // devolve o TIC tocado (invalid = nada)
+    Handle (*redo)() = nullptr;
+    // 1.1.0 — AÇÕES DO EDITOR que faltavam à UI Compose (as MESMAS dos
+    // menus C++: o duplicate do menu de contexto, o guardar do menu ≡,
+    // o reparent do drag da hierarquia — com a validação canReparentTo
+    // E o pushUndo DENTRO da função apontada, nunca na bridge)
+    Handle (*duplicateTic)(Handle) = nullptr;   // invalid = falhou
+    bool  (*saveScene)() = nullptr;             // o saveActiveScene do main
+    bool  (*reparentTic)(Handle child, Handle parent) = nullptr; // parent inválido = raiz
+    // 1.1.0 — o SNAP do transform (o chip [snap: N] da barra C++)
+    const f32* snapValue = nullptr;
+    void  (*setSnapValue)(f32 v) = nullptr;
     Handle (*createTicPreset)(const char* preset) = nullptr;  // invalid=erro
     bool  (*deleteTic)(Handle) = nullptr;                     // undoável
     bool  (*renameTic)(Handle, const char*) = nullptr;

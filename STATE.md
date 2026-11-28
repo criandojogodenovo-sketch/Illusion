@@ -1,17 +1,31 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-28 · vc: 139 · Último commit: a STAGE 1 do ILLUSION —
-A RECONSTRUÇÃO PROFISSIONAL DO EDITOR (o hub Compose + o overlay do
-editor + a PONTE editor-bridge/) + O APK ASSINADO (a keystore nova + os
-4 secrets — a pendência D-6 FECHADA); os registos vivem no
-docs/RELATORIO-1.0.0.md, no docs/SIGNING.md e no CHANGELOG.md;
+Atualizado: 2026-11-28 · vc: 139→140 (a 1.1.0 em curso) · Último commit: a
+STAGE 1.1 (o REDESIGN da UI) — a PONTE 1.1.0: o CATÁLOGO publicado pela
+ENGINE (14 presets + 17 componentes do registo REAL — a UI nunca mais
+hardcodifica listas; o bug da «Câmara» que não criava CURADO no Host) +
+attach/detach/setComponentProp (a lista branca dos MESMOS campos do
+Inspector C++ com as MESMAS clamps; o clima pela FONTE ÚNICA
+applyWeatherToTarget) + undo/redo/duplicate/save/reparent/snap (ponteiros
+às MESMAS funções dos botões C++) + o dirty do título (mutação OU arrasto
+do gizmo; o save apaga) — o protocolo 1→2 (o catálogo e os ids de edição
+são incompatíveis com o decode 1.x); pins ×7 NOVOS (test_editor_bridge.cpp:
+catalogo/attach-dependencia/props-clamps/metadados/undo-save/dirty) —
+os registos vivem no docs/RELATORIO-1.1.0.md e no CHANGELOG.md;
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
-## §0 A era ILLUSION (2026-11-28) — a ETAPA 0 e a STAGE 1 FECHADAS
+## §0 A era ILLUSION (2026-11-28) — a ETAPA 0 e a STAGE 1 FECHADAS; a STAGE 1.1 EM CURSO
 
+- **STAGE 1.1 (1.1.0, em curso) — O REDESIGN DA UI**: a PONTE 1.1.0
+  FECHADA (o catálogo da engine + a edição por componente + os comandos
+  do editor que faltavam; o protocolo 2; o pin do catálogo aferra
+  Count+1 presets == 13 PresetKind+Camera e componentes ==
+  registry().count() — NENHUMA contagem à mão). SEGUEM: a identidade
+  «buraco negro + olho», o layout do editor, os diálogos de criação e
+  o Inspector por componente (a UI Compose).
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
   reconstruída em Kotlin + Compose (o 1.º run do CI apanhou 39 erros
   Kotlin — corrigidos; +2 owners da lifecycle 2.8 no 53a5c30) — o
