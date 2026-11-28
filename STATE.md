@@ -1,14 +1,45 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-10-26 · vc: 138 · Último commit: este (a 0.12-W-1 —
-A ARQUITETURA DO CÉU E DO CLIMA: o céu procedural POR DEFEITO + o
-AmbientEnvironment CONTROLADOR com o ALVO POR NOME + a grelha na
-janela GL exata + A LUA e as estrelas do utilizador + O ACHADO GPU
-do highp int; o RELATORIO-0.12-W-1-ARCHITECTURE.md);
+Atualizado: 2026-11-28 · vc: 138 · Último commit: a ETAPA 0 do ILLUSION —
+a MIGRAÇÃO DO REPO (g.oni.vv → Illusion, histórico íntegro verificado
+ref-a-ref, 5/5 ramos) + o plano da reconstrução Compose
+(docs/ROADMAP-ILUSION.md); o registo completo da migração vive em
+MIGRATION.md e o changelog da era nova em CHANGELOG.md;
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
+
+## §0 A era ILLUSION — aberta (2026-11-28)
+
+- **O repo ativo é agora `criandojogodenovo-sketch/Illusion`** — a
+  evolução do G.One VV com o nome novo (a identidade da engine passa a
+  ILLUSION — «A New Beginning.»; a V.ONI ganha a identidade pública
+  «Elegen Script»). O repo de origem (`g.oni.vv`) fica INTOCADO como
+  arquivo (verificado: os 5 ramos com os mesmos SHA depois da
+  migração — MIGRATION.md §4).
+- **ETAPA 0 (a migração) — FECHADA no registo (MIGRATION.md)**: o
+  histórico íntegro (7555 objetos, fsck limpo, 5 ramos ref-a-ref
+  idênticos), a build inalterada verificada localmente (test_core
+  1255/0 · c33_virtual 1113/0 · check_main OK · os 10 gates de docs
+  VERDE), e o CI do repo novo corrido no `main` (b7ea826) — o
+  resultado por job colado no MIGRATION.md §2-c.
+- **O plano da reconstrução do editor (Kotlin/Compose) é
+  PLANEADO** — docs/ROADMAP-ILUSION.md (as etapas 1..8, os gates de
+  cada uma, as decisões D-1..D-7 do dono). NADA da reconstrução
+  começou: o núcleo C++, a V.ONI, os formatos .goni/.gmesh e a
+  suíte de testes seguem EXATAMENTE como na 0.12-W-1. As
+  divergências do briefing ILLUSION (a UI atual é immediate-mode
+  PRÓPRIA, não Dear ImGui; o lado mobile é Java, não Kotlin) estão
+  reportadas no ROADMAP §1.
+- **Pendências da migração (decisão do dono)**: (a) os secrets de
+  assinatura (VV_KEYSTORE/VV_STORE_PW/VV_KEY_ALIAS/VV_KEY_PW) NÃO
+  migram com o git — o verify-entry-symbols do repo novo falha no
+  apksigner até os secrets serem criados nas definições do repo
+  Illusion (MIGRATION.md §3-b); (b) o job do ramo forensics-087
+  ficou vermelho no runner novo de novembro (prim_winding — o
+  desvio do toolchain do ubuntu-latest, NÃO uma regressão do código:
+  provas em MIGRATION.md §3-a).
 
 ## §1 Onde estamos
 

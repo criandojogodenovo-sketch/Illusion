@@ -1,5 +1,15 @@
 # G.One VV — a engine de jogo que se edita no telemóvel
 
+> **ILLUSION — A New Beginning.** Este repositório é agora o repositório
+> ativo do ILLUSION, a evolução do G.One VV (a identidade nova da engine;
+> a reconstrução do editor em Kotlin/Compose está planeada em
+> `docs/ROADMAP-ILUSION.md`). O repo de origem (`criandojogodenovo-sketch/
+> g.oni.vv`) fica intocado como arquivo. A migração íntegra do histórico
+> (5 ramos, verificação ref-a-ref) está registada em `MIGRATION.md`; o
+> registo da era ILLUSION vive em `CHANGELOG.md`. O núcleo C++/GLES3, a
+> V.ONI (identidade pública: Elegen Script), os formatos .goni/.gmesh e
+> a suíte de testes SEGUEM os mesmos.
+
 O G.One VV é um game engine Android (C++/Java, GLES 3) cujo código
 nasce num ecrã de 6,5": todo o C++/Java/GLSL deste repo é escrito e
 revisto no telemóvel do dono. Este README é um ÍNDICE curto; o

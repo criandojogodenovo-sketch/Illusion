@@ -22,7 +22,17 @@ on:
 jobs:
   core-tests:
     name: Testes do core (Linux)
-    runs-on: ubuntu-latest
+    # ILLUSION ETAPA 0 (2026-11-28): ubuntu-latest saltou de GCC 13.3
+    # (a imagem de out/2026, onde o main@b7ea826 estava VERDE no repo de
+    # origem) para GCC 15.2 (a imagem de nov/2026) e dois testes de
+    # exatidão FP viraram (fase375b_quad_mask_pixel no main · prim_winding
+    # no forensics-087 — as provas completas no MIGRATION.md §3-a; a
+    # mesma árvore passa 1255/0 local com g++-14 e passou 0-falhas no
+    # GCC 13.3 do out/2026). O pin ubuntu-24.04 REPOE o compilador do
+    # baseline verde (GNU 13.3.0) sem tocar numa linha de produto; a
+    # decisão de reabrir o ubuntu-latest (com os testes de exatidão
+    # endurecidos para compiladores novos) é do dono (MIGRATION.md D-0).
+    runs-on: ubuntu-24.04
     steps:
       # 0.9.6 (P-01): fetch-depth 0 — o gate scope-check precisa do diff
       # before..after do push (o checkout raso de 1 commit não tem o before)
@@ -211,7 +221,10 @@ jobs:
   # vermelho = release bloqueada. Os jobs de release DEPENDEM disto.
   c33-virtual:
     name: C33 virtual (dispositivo + sentinelas + gates)
-    runs-on: ubuntu-latest
+    # ILLUSION ETAPA 0 (2026-11-28): o MESMO pin do core-tests — o
+    # c33_virtual compila com o compilador do hospedeiro e o baseline
+    # verde (out/2026) era GNU 13.3.0 (as provas no MIGRATION.md §3-a).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 

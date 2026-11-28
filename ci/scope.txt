@@ -71,3 +71,11 @@ tests/raster_z2.cpp
 tests/test_012z2_f3.cpp
 docs/RELATORIO-0.12-Z2-RASTER.md
 docs/capturas-0.12-Z2/
+# ILLUSION ETAPA 0 (a migração do repo g.oni.vv → Illusion, 2026-11-28):
+# o registo da migração (MIGRATION.md) e o changelog da era ILLUSION
+# (CHANGELOG.md) vivem na raiz — o pedido do dono (§17 do briefing
+# ILLUSION manda manter os dois). O plano da reconstrução Compose é
+# docs/ROADMAP-ILUSION.md (docs/ já está no scope acima). ZERO linhas de
+# produto tocadas neste commit — só documentação + este alargamento.
+MIGRATION.md
+CHANGELOG.md
