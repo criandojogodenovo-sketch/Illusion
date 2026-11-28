@@ -38,9 +38,17 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +72,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -79,6 +88,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -89,6 +99,8 @@ import vv.goni.editor.IllusionDims
 import vv.goni.editor.IllusionIcons
 import vv.goni.editor.IllusionTheme
 import vv.goni.editor.IllusionTokens
+import vv.goni.hub.EyeBackground
+import vv.goni.hub.HubMotion
 
 /**
  * A memória do arranque no log (o Problema 3 da casa: o Gestor E o editor
@@ -343,6 +355,9 @@ private fun ProjectHubScreen(
     var confirmDelete by remember { mutableStateOf<VvProjects.Entry?>(null) }
     var renameEntry by remember { mutableStateOf<VvProjects.Entry?>(null) }
     var renameText by remember { mutableStateOf("") }
+    // 1.2.0 — o MODO DE MOVIMENTO REDUZIDO do olho (persiste; a cláusula
+    // low-power do briefing: um único asset estático, zero loop/sensores)
+    var reducedMotion by remember { mutableStateOf(HubMotion.reduced(context)) }
 
     // o scope do composable (o IO despachado do reload cancela com a tela)
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -359,177 +374,221 @@ private fun ProjectHubScreen(
         (context as? Activity)?.let { VvProjects.launchEditor(it, e) }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(IllusionTokens.bg)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp),
-    ) {
-        Spacer(Modifier.height(20.dp))
+    // 1.2.0 — A HIERARQUIA VISUAL NOVA: o OLHO ANIMADO é o FUNDO (a
+    // identidade VIVA em ecrã inteiro) e a UI vive POR CIMA em PAINÉIS DE
+    // VIDRO (o contraste vem do degrau de alpha + a borda fina — NUNCA de
+    // blur caro por frame; a legibilidade manda sobre o efeito)
+    Box(Modifier.fillMaxSize()) {
+        EyeBackground(
+            modifier = Modifier.fillMaxSize(),
+            reducedMotion = reducedMotion,
+        )
 
-        // ---- A MARCA (1.1.0): o BURACO NEGRO COM O OLHO — a peça central
-        // do hub (a identidade da Stage 1.1: a íris é o disco de acreção,
-        // a pupila é o horizonte de eventos; o asset estático otimizado
-        // vive no drawable-nodpi, gerado pelo scripts/illusion_identity_gen.py)
-        Box(
-            Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center,
+        // a entrada ESCALONADA (gentle opacity+slide — a cortesia do hub)
+        val entrance = remember {
+            MutableTransitionState(false).apply { targetState = true }
+        }
+
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+            Spacer(Modifier.height(18.dp))
+
+            // ---- A MARCA (1.2.0): o OLHO É O FUNDO — o wordmark + a tagline
+            //      por CIMA (a peça central estática saiu; a identidade AGORA
+            //      é viva) --------------------------------------------
+            AnimatedVisibility(
+                visibleState = entrance,
+                enter = fadeIn(tween(600)) +
+                    slideInVertically(tween(500)) { -it / 3 },
             ) {
-                Image(
-                    painter = painterResource(R.drawable.illusion_identity_512),
-                    contentDescription = "ILLUSION",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .size(236.dp)
-                        .padding(horizontal = 12.dp),
-                )
-                Text(
-                    "ILLUSION",
-                    style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                    color = IllusionTokens.textPrimary,
-                    letterSpacing = 3.sp,
-                )
-                Text(
-                    "A New Beginning.",
-                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                    color = IllusionTokens.violet,
-                )
-                Text(
-                    "O motor da casa — a evolução do G.One VV",
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                    color = IllusionTokens.textSecondary,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        // ---- as ações principais ------------------------------------------
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Button(
-                onClick = { createOpen = true },
-                modifier = Modifier.weight(1.4f),
-            ) { Text("Criar projeto") }
-            OutlinedButton(
-                onClick = onPickOpen,
-                modifier = Modifier.weight(1f),
-            ) { Text("Importar") }
-            OutlinedButton(
-                onClick = { settingsOpen = true },
-                modifier = Modifier.weight(0.7f),
-            ) { Text("Definições") }
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        // ---- a pesquisa + a ordenação -------------------------------------
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                label = { Text("pesquisar projetos") },
-                leadingIcon = {
-                    Icon(
-                        IllusionIcons.search,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "ILLUSION",
+                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                        fontSize = 30.sp,
+                        color = IllusionTokens.textPrimary,
+                        letterSpacing = 6.sp,
                     )
-                },
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { sortNewest = !sortNewest }) {
-                Text(if (sortNewest) "recentes" else "A-Z")
-            }
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        // ---- A LISTA -------------------------------------------------------
-        val shown = entries
-            .filter { query.isEmpty() || it.name.contains(query, ignoreCase = true) }
-            .sortedWith(
-                if (sortNewest) {
-                    compareByDescending<VvProjects.Entry> { it.editedAt }
-                } else {
-                    compareBy { it.name.lowercase() }
-                },
-            )
-
-        if (entries.isEmpty()) {
-            // o VAZIO com AÇÃO (a regra 0.12-C C-4: o convite é o botão REAL)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 40.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.illusion_identity_256),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(84.dp),
-                )
-                Text(
-                    "Ainda não há projetos",
-                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                    color = IllusionTokens.textSecondary,
-                )
-                Text(
-                    "Crie o primeiro — a estrutura de pastas nasce sozinha",
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                    color = IllusionTokens.textDisabled,
-                )
-                Button(onClick = { createOpen = true }) { Text("Criar projeto") }
-            }
-        } else if (shown.isEmpty()) {
-            Text(
-                "sem resultados para «$query»",
-                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                color = IllusionTokens.textDisabled,
-                modifier = Modifier.padding(vertical = 24.dp),
-            )
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(220.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(((shown.size + 1) / 2 * 150).dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(shown, key = { it.uri }) { e ->
-                    ProjectCard(
-                        entry = e,
-                        exists = VvProjects.projectFolderExists(context, Uri.parse(e.uri)),
-                        onOpen = { launch(e) },
-                        onAction = { actionEntry = e },
+                    Text(
+                        "A New Beginning.",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                        color = IllusionTokens.violet,
+                    )
+                    Text(
+                        "O motor da casa — a evolução do G.One VV",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = IllusionTokens.textSecondary,
                     )
                 }
             }
-        }
 
-        Spacer(Modifier.height(24.dp))
-        Text(
-            "ILLUSION 1.0.0 — o núcleo, a linguagem Elegen Script e os formatos " +
-                "«.goni»/«.gmesh» seguem exatamente como sempre",
-            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-            color = IllusionTokens.textDisabled,
-            modifier = Modifier.padding(bottom = 18.dp),
-        )
+            Spacer(Modifier.height(14.dp))
+
+            // ---- as ações principais (no VIDRO — a hierarquia: o Criar
+            //      MANDA em cheio, o Importar/Definições em contorno) ------
+            AnimatedVisibility(
+                visibleState = entrance,
+                enter = fadeIn(tween(700, delayMillis = 90)) +
+                    slideInVertically(tween(550, delayMillis = 90)) { it / 4 },
+            ) {
+                val iiCreate = remember { MutableInteractionSource() }
+                val iiImport = remember { MutableInteractionSource() }
+                val iiSettings = remember { MutableInteractionSource() }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .glassPanel()
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Button(
+                        onClick = { createOpen = true },
+                        interactionSource = iiCreate,
+                        modifier = Modifier.weight(1.4f).pressScale(iiCreate),
+                    ) { Text("Criar projeto") }
+                    OutlinedButton(
+                        onClick = onPickOpen,
+                        interactionSource = iiImport,
+                        modifier = Modifier.weight(1f).pressScale(iiImport),
+                    ) { Text("Importar") }
+                    OutlinedButton(
+                        onClick = { settingsOpen = true },
+                        interactionSource = iiSettings,
+                        modifier = Modifier.weight(0.7f).pressScale(iiSettings),
+                    ) { Text("Definições") }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // ---- a pesquisa + a ordenação (no MESMO vidro das ações) ------
+            AnimatedVisibility(
+                visibleState = entrance,
+                enter = fadeIn(tween(700, delayMillis = 150)) +
+                    slideInVertically(tween(550, delayMillis = 150)) { it / 4 },
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .glassPanel()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        label = { Text("pesquisar projetos") },
+                        leadingIcon = {
+                            Icon(
+                                IllusionIcons.search,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { sortNewest = !sortNewest }) {
+                        Text(if (sortNewest) "recentes" else "A-Z")
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // ---- A LISTA (no vidro; a entrada por último) ------------------
+            val shown = entries
+                .filter { query.isEmpty() || it.name.contains(query, ignoreCase = true) }
+                .sortedWith(
+                    if (sortNewest) {
+                        compareByDescending<VvProjects.Entry> { it.editedAt }
+                    } else {
+                        compareBy { it.name.lowercase() }
+                    },
+                )
+
+            AnimatedVisibility(
+                visibleState = entrance,
+                enter = fadeIn(tween(750, delayMillis = 220)) +
+                    slideInVertically(tween(550, delayMillis = 220)) { it / 5 },
+            ) {
+                Column(Modifier.fillMaxWidth().glassPanel().padding(12.dp)) {
+                    if (entries.isEmpty()) {
+                        // o VAZIO com AÇÃO (a regra 0.12-C C-4: o convite é
+                        // o botão REAL) — o eco da marca no vidro
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.illusion_identity_256),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(84.dp),
+                            )
+                            Text(
+                                "Ainda não há projetos",
+                                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                                color = IllusionTokens.textSecondary,
+                            )
+                            Text(
+                                "Crie o primeiro — a estrutura de pastas nasce sozinha",
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                color = IllusionTokens.textDisabled,
+                            )
+                            Button(onClick = { createOpen = true }) { Text("Criar projeto") }
+                        }
+                    } else if (shown.isEmpty()) {
+                        Text(
+                            "sem resultados para «$query»",
+                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                            color = IllusionTokens.textDisabled,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(220.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(((shown.size + 1) / 2 * 150).dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(shown, key = { it.uri }) { e ->
+                                ProjectCard(
+                                    entry = e,
+                                    exists = VvProjects.projectFolderExists(
+                                        context, Uri.parse(e.uri)),
+                                    onOpen = { launch(e) },
+                                    onAction = { actionEntry = e },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Text(
+                "ILLUSION — o núcleo, a linguagem Elegen Script e os formatos " +
+                    "«.goni»/«.gmesh» seguem exatamente como sempre",
+                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                color = IllusionTokens.textDisabled,
+                modifier = Modifier.padding(bottom = 18.dp),
+            )
+        }
     }
 
     // ---- os DIÁLOGOS ------------------------------------------------------
@@ -728,6 +787,32 @@ private fun ProjectHubScreen(
             title = { Text("Definições") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // 1.2.0 — o MODO DE MOVIMENTO REDUZIDO do olho (a cláusula
+                    // low-power: o composto estático, zero loop/sensores)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Animação reduzida",
+                                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                "o olho fica estático (menos bateria)",
+                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                color = IllusionTokens.textSecondary,
+                            )
+                        }
+                        Switch(
+                            checked = reducedMotion,
+                            onCheckedChange = {
+                                reducedMotion = it
+                                HubMotion.setReduced(context, it)
+                            },
+                        )
+                    }
                     Text(
                         "Armazenamento: pastas SAF por projeto (permissão " +
                             "persistente) — o modo do editor de sempre.",
@@ -776,6 +861,43 @@ private fun ProjectHubScreen(
             },
         )
     }
+}
+
+/**
+ * O PAINEL DE VIDRO do hub (1.2.0): translúcido com a BORDA FINA — o
+ * contraste vem do degrau de alpha sobre o olho, NUNCA de blur caro por
+ * frame (a cláusula de performance; a legibilidade manda sobre o efeito)
+ */
+private fun Modifier.glassPanel(): Modifier = this.then(
+    Modifier
+        .background(IllusionTokens.glass, RoundedCornerShape(14.dp))
+        .border(
+            1.dp,
+            IllusionTokens.glassBorder,
+            RoundedCornerShape(14.dp),
+        ),
+)
+
+/**
+ * A ANIMAÇÃO DE PRESSIONAR (subtil: 2% de escala — o botão AFUNDA um
+ * pouco; o MESMO interactionSource do botão alimenta a escala e o ripple)
+ */
+@Composable
+private fun Modifier.pressScale(
+    interaction: MutableInteractionSource,
+): Modifier {
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = tween(90),
+        label = "pressScale",
+    )
+    return this.then(
+        Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
+    )
 }
 
 /** O cartão de um projeto (miniatura + nome + data + pasta + o estado «em falta»). */

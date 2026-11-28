@@ -36,8 +36,11 @@ CPP_FILES = [os.path.join(ROOT, "app/src/main/cpp/platform/main.cpp")]
 # da editora + o hub de projetos são aferidos; a FONTE ÚNICA das cores
 # Compose é o design system (IllusionTheme.kt — o espelho Kotlin do
 # ui/Theme.h; os tokens de grafite são a MESMA escada 0.12-C C-3)
+# ILLUSION 1.2.0 (STAGE 1.2): o pacote hub/ (o olho animado) entra no
+# MESMO contrato — as cores das partículas e do vidro vivem nos tokens
 KT_DIRS = [
     os.path.join(ROOT, "app/src/main/java/vv/goni/editor"),
+    os.path.join(ROOT, "app/src/main/java/vv/goni/hub"),
 ]
 KT_FILES = [os.path.join(ROOT, "app/src/main/java/vv/goni/ProjectManagerActivity.kt")]
 

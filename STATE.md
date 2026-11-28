@@ -43,7 +43,15 @@ FECHADAS; a STAGE 1.2 EM CURSO
   PRESERVADO) após 3 RONDAS de crítica VLM até ACCEPT — o runtime só
   faz TRANSFORMAÇÕES GPU (a cláusula de performance: zero bitmap por
   frame); (c) o ÍCONE ILS (o monograma
-  adaptativo + monocromático); o hub com os painéis de vidro.
+  adaptativo + monocromático); O HUB REFEITO: o olho é o FUNDO em
+  ecrã inteiro (o vv/goni/hub/EyeBackground.kt — as 7 animações A..G
+  do briefing com o loop a escrever SÓ em FloatState lido pela fase
+  de desenho; o paralaxe pelo dedo+giroscópio; o piscar irregular; o
+  modo de movimento reduzido persistido nas Definições; o loop PARA
+  no ON_PAUSE), a UI por CIMA nos PAINÉIS DE VIDRO (a entrada
+  escalonada + a pressão de escala; o Criar manda), os gates
+  recalibrados COM A MESMA INTENÇÃO (o projects_ui aferra o olho
+  animado + a tagline; o theme_hex cobre o pacote hub/).
 
 - **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a PONTE
   1.1.0 (o CATÁLOGO publicado PELA ENGINE — 13 PresetKind + a Camera
