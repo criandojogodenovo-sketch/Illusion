@@ -106,8 +106,8 @@ docs/RELATORIO-1.0.0.md, no docs/SIGNING.md e no CHANGELOG.md;
   D o CÉU PROCEDURAL · E o DIA/NOITE · F1 o PARTICLEEMITTER · F2 o
   CLIMA E O VENTO — cada uma com os pins e as mutações ao vivo).
 - **Campanha 0.12-QoL (UI POLISH + NAVEGADOR + AUTO-SAVE) — FECHADA (A..D, vc 102–105)** (RELATORIO-0.12-QoL.md; pins ×13 + R-056/057/058).
-- **Campanha 0.12-X (CÂMARA DE TERCEIRA PESSOA) — FECHADA (3.9x, vc 101)** (camrig/camdrag/limit como Contínuos, o lookDelta a ZERAR; pins ×14 + R-055; RELATORIO-0.12-X-CAMRIG.md).
-- **Campanha 0.12-U (V.ONI BLOCO A) — FECHADA (3.9a..3.9c + o FECHO, vc 98–100)** (as 7 features no registo, 64 entradas; pins ×37 + R-052..R-054; o platformer do juiz VERDE; nos RELATORIO-0.12-U-*.md).
+- **Campanha 0.12-X (CÂMARA 3ª PESSOA) — FECHADA (3.9x, vc 101)** (camrig/camdrag/limit, o lookDelta a ZERAR; pins ×14 + R-055; RELATORIO-0.12-X-CAMRIG.md).
+- **Campanha 0.12-U (V.ONI BLOCO A) — FECHADA (3.9a..c + FECHO, vc 98–100)** (as 7 features, 64 entradas; pins ×37 + R-052..54; RELATORIO-0.12-U-*.md).
 - **Campanha 0.12-E (EMERGÊNCIA + REDESIGN 2.5D) — FECHADA (E-1..E-3, vc 95–97)** (o SDF 3D abortado; E-1 o desenho simples, E-2 a paleta no Theme.h — superada pela FASE UI A —, E-3 os efeitos 2.5D; no RELATORIO-0.12-E.md).
 - **Campanha 0.12-D (identidade visual) — PARCIALMENTE ABORTADA (a 0.12-E)**: o D-4 (o LOGO) sobrevive; o D-1/D-2/D-3 DORMENTES; D-5..D-8 CANCELADOS (no RELATORIO-0.12-D.md).
 - **Campanha 0.12-C (layout) — FECHADA (C-1..C-4, vc 87–90)** (no
@@ -167,15 +167,11 @@ docs/RELATORIO-1.0.0.md, no docs/SIGNING.md e no CHANGELOG.md;
 - 0.12-B (vc 83–86) — a árvore de UI, o Inspector de UI, o canvas com a
   moldura e as ações de cena 2-tap (pins ×21 + R-050/R-051; no
   RELATORIO-0.12-B.md).
-- 0.12-A (vc 82) — os 4 bugs P0 fechados (o ficheiro:linha, os pins e
-  o veredito vivem no relatório próprio: docs/RELATORIO-0.12-A.md + o
-  INVEST-RAM): A-1 as rows LOD JÁ EXISTIAM (PÁRA no fix cego; pins ×5);
-  A-2 o refreshCatalog no arranque + sceneRowIcon (pins ×3); A-3 o
-  scissor3dRect + o tooltip do gizmo (pins ×3); A-4 a instrumentação
-  GONI_BENCH_RAM com a CURVA a reproduzir o salto (veredito: RAM — a
-  cache de blocos a ciclizar); pins com M-A1a/b..A3a/b vermelho→verde;
-  o achado fora da lista (inspectorRowCount −4 rows mesh, sem sintoma)
-  documentado no relatório §6.
+- 0.12-A (vc 82) — os 4 bugs P0 fechados (docs/RELATORIO-0.12-A.md
+  + o INVEST-RAM): A-1 as rows LOD JÁ EXISTIAM (pins ×5); A-2 o
+  refreshCatalog + sceneRowIcon (pins ×3); A-3 o scissor3dRect + o
+  tooltip do gizmo (pins ×3); A-4 a CURVA RAM (veredito: a cache de
+  blocos); pins M-A1a/b..A3a/b vermelho→verde.
 - 0.11-Y (vc 77–81) — a identidade visual completa (o ícone, o tema, o layout, os cartões, o fecho com os 13 PNGs).
 - 0.9.6 + 0.9.6.4–0.9.6.20 (vc 48–67) — identidade, grupos UI, editor, import glTF, orçamento 3D, leis de desenho/toque, janelas.
 - 0.10-M..0.11-W (vc 68–76) — o .gmesh v3, a hierarquia, os materiais glTF, a animação skinada, o skinned cull+LOD, o instancing e o streaming progressivo (os DETALHES vivem nos relatórios da docs/ — o índice não é o arquivo).
