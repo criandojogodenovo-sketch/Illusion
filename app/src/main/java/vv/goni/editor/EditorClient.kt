@@ -1,6 +1,6 @@
 package vv.goni.editor
 
-// ILLUSION 1.0.0 (STAGE 1) — O CLIENTE DA PONTE EDITOR↔ENGINE.
+// ILLUSION 1.1.0 (STAGE 1.1) — O CLIENTE DA PONTE EDITOR↔ENGINE (v2).
 //
 // O modelo de threading (o contrato do editor-bridge/EditorBridge.h):
 //   · COMANDOS são assíncronos: `send` enfileira no nativo (mutex curto)
@@ -10,6 +10,12 @@ package vv.goni.editor
 //     publica num StateFlow — a UI recompõe com o estado IMUTÁVEL;
 //   · AS MINIATURAS vêm por blob (bytes) e vivem numa LruCache — o decode
 //     acontece na thread do poll, nunca na composição.
+//
+// A 1.1.0 (o protocolo 2 da bridge): o CATÁLOGO (a descoberta REAL — os
+// presets e componentes publicados PELA ENGINE; a UI NUNCA hardcodifica
+// listas), o ESTADO DO EDITOR (canUndo/canRedo/snap/lastSaveOk), o DIRTY
+// da cena e os METADADOS de edição das props (id/tipo/editável/limites —
+// o Inspector distingue o editável do «só leitura» SEM adivinhar).
 //
 // A UI Compose NUNCA toca no JNI diretamente: tudo passa por aqui (a
 // ponte é a única superfície — jni_parity afere os 4 nativos).
@@ -35,11 +41,54 @@ data class TicNode(
     val children: List<TicNode>,
 )
 
-/** Uma linha de propriedade de componente do Inspector. */
-data class CompProp(val key: String, val value: String)
+// ---- 1.1.0: O CATÁLOGO (a descoberta real — a ENGINE é a fonte) --------
 
-/** Um componente do TIC selecionado (leitura real da engine). */
-data class TicComponent(val type: String, val props: List<CompProp>)
+/** Um preset de criação de TIC (o «+» da hierarquia). */
+data class PresetInfo(
+    val name: String,       // o contrato do createTic
+    val label: String,      // o rótulo da UI
+    val desc: String,       // o que cria (a UI explica)
+    val cat: String,        // a categoria do diálogo
+    val icon: String,       // o glifo (o kind do ticIcon)
+    val special: Boolean,   // o Camera (o caminho próprio do main.cpp)
+)
+
+/** Um componente do registo da engine (o «Adicionar componente»). */
+data class CompInfo(
+    val name: String,        // a chave do attach/detach/setComponentProp
+    val label: String,
+    val desc: String,
+    val cat: String,
+    val attachable: Boolean, // a engine instancia com segurança?
+    val requires: String?,   // a dependência real (o TouchControls→InputMap)
+    val reason: String?,     // porque NÃO é attachable (a UI explica)
+)
+
+// ---- 1.1.0: os METADADOS de edição das props do Inspector -------------
+
+/** Uma propriedade de componente (leitura REAL + o contrato de escrita). */
+data class PropInfo(
+    val id: String,          // o contrato do setComponentProp
+    val key: String,         // o rótulo PT
+    val value: String,       // o valor atual (números "a,b,…" nos arrays)
+    val writable: Boolean,   // w=0 é «só leitura» — a UI MARCA, não finge
+    val type: String,        // n=número · b=booleano · s=texto · a=array
+    val min: Double,
+    val max: Double,
+    val step: Double,
+    val hex: Boolean,        // a UI desenha o chip de cor
+) {
+    /** as componentes numéricas do valor (arrays "a,b,c"). */
+    fun numbers(): List<Double> =
+        value.split(",").mapNotNull { it.trim().toDoubleOrNull() }
+}
+
+/** Um componente do TIC selecionado (com o nome do registo). */
+data class TicComponent(
+    val name: String,        // a chave do detach/setComponentProp
+    val label: String,
+    val props: List<PropInfo>,
+)
 
 /** O estado do Inspector do TIC selecionado. */
 data class InspectorState(
@@ -55,6 +104,14 @@ data class InspectorState(
 
 /** O estado de play da engine. */
 data class PlayState(val mode: Boolean, val paused: Boolean)
+
+/** 1.1.0 — o estado do EDITOR (undo/redo/snap/save/dirty). */
+data class EditorState(
+    val canUndo: Boolean,
+    val canRedo: Boolean,
+    val snap: Float,
+    val lastSaveOk: Boolean,
+)
 
 /** As estatísticas do frame (a FONTE ÚNICA DrawStats da engine). */
 data class EngineStats(
@@ -106,6 +163,10 @@ data class EditorSnapshot(
     val play: PlayState,
     val overlay: Boolean,
     val gizmoMode: Int,
+    val editor: EditorState,
+    val dirty: Boolean,
+    val catalogPresets: List<PresetInfo>,
+    val catalogComponents: List<CompInfo>,
     val stats: EngineStats,
     val selection: Long,
     val hierarchy: List<TicNode>,
@@ -120,6 +181,9 @@ data class EditorSnapshot(
 private fun emptySnapshot() = EditorSnapshot(
     protocol = 0, ok = false, projectName = "", sceneName = "",
     play = PlayState(false, false), overlay = false, gizmoMode = 0,
+    editor = EditorState(false, false, 0f, false),
+    dirty = false,
+    catalogPresets = emptyList(), catalogComponents = emptyList(),
     stats = EngineStats(0f, 0, 0, 0, 0), selection = 0L,
     hierarchy = emptyList(), inspector = null,
     consoleLines = 0, consoleErrors = 0, consoleTail = emptyList(),
@@ -146,7 +210,7 @@ private fun nativeBridgeBlob(key: String): ByteArray? = vv.goni.VvActivity.bridg
 object EditorClient {
 
     private const val POLL_MS = 100L      // o mesmo ritmo de publicação
-    private const val PROTOCOL = 1        // o kProtocol do EditorBridge.h
+    private const val PROTOCOL = 2        // o kProtocol 1.1.0 do EditorBridge.h
 
     private val _snapshot = MutableStateFlow(emptySnapshot())
     val snapshot: StateFlow<EditorSnapshot> = _snapshot
@@ -235,13 +299,39 @@ object EditorClient {
         return null
     }
 
-    // ---- a decodificação do snapshot --------------------------------------
+    // ---- 1.1.0: os helpers da edição por componente ---------------------
+
+    /** Escreve UMA propriedade de componente (o commit por campo). */
+    fun setComponentProp(handle: Long, component: String, prop: String,
+                         value: Any) {
+        send(
+            "setComponentProp",
+            "handle" to handle,
+            "component" to component,
+            "prop" to prop,
+            "value" to value,
+        )
+    }
+
+    /** Anexa um componente pelo nome do registo (as regras vivem na engine). */
+    fun attachComponent(handle: Long, component: String) {
+        send("attachComponent", "handle" to handle, "component" to component)
+    }
+
+    /** Remove um componente (o Transform3D é recusado pela engine). */
+    fun detachComponent(handle: Long, component: String) {
+        send("detachComponent", "handle" to handle, "component" to component)
+    }
+
+    // ---- a decodificação do snapshot (o protocolo 2) ---------------------
 
     private fun decode(o: JSONObject): EditorSnapshot {
         val play = o.optJSONObject("play")
         val stats = o.optJSONObject("stats")
         val con = o.optJSONObject("console")
         val imp = o.optJSONObject("import")
+        val ed = o.optJSONObject("editor")
+        val cat = o.optJSONObject("catalog")
         val hierarchy = o.optJSONArray("hierarchy")?.let { arr ->
             (0 until arr.length()).map { decodeTic(arr.getJSONObject(it)) }
         } ?: emptyList()
@@ -256,6 +346,40 @@ object EditorClient {
             ),
             overlay = o.optBoolean("overlay", false),
             gizmoMode = o.optInt("gizmoMode", 0),
+            editor = EditorState(
+                canUndo = ed?.optBoolean("canUndo", false) ?: false,
+                canRedo = ed?.optBoolean("canRedo", false) ?: false,
+                snap = ed?.optDouble("snap", 0.0)?.toFloat() ?: 0f,
+                lastSaveOk = ed?.optBoolean("lastSaveOk", false) ?: false,
+            ),
+            dirty = o.optBoolean("dirty", false),
+            catalogPresets = cat?.optJSONArray("presets")?.let { arr ->
+                (0 until arr.length()).map { i ->
+                    val p = arr.getJSONObject(i)
+                    PresetInfo(
+                        name = p.optString("name"),
+                        label = p.optString("label"),
+                        desc = p.optString("desc"),
+                        cat = p.optString("cat"),
+                        icon = p.optString("icon", "tic"),
+                        special = p.optBoolean("special", false),
+                    )
+                }
+            } ?: emptyList(),
+            catalogComponents = cat?.optJSONArray("components")?.let { arr ->
+                (0 until arr.length()).map { i ->
+                    val c = arr.getJSONObject(i)
+                    CompInfo(
+                        name = c.optString("name"),
+                        label = c.optString("label"),
+                        desc = c.optString("desc"),
+                        cat = c.optString("cat"),
+                        attachable = c.optBoolean("attachable", true),
+                        requires = if (c.has("requires")) c.getString("requires") else null,
+                        reason = if (c.has("reason")) c.getString("reason") else null,
+                    )
+                }
+            } ?: emptyList(),
             stats = EngineStats(
                 stats?.optDouble("fps", 0.0)?.toFloat() ?: 0f,
                 stats?.optInt("tics", 0) ?: 0,
@@ -310,10 +434,21 @@ object EditorClient {
                 val co = comps.getJSONObject(c)
                 val props = co.optJSONArray("props") ?: JSONArray()
                 TicComponent(
-                    type = co.optString("type", "?"),
+                    name = co.optString("name", "?"),
+                    label = co.optString("label", co.optString("name", "?")),
                     props = (0 until props.length()).map { p ->
                         val po = props.getJSONObject(p)
-                        CompProp(po.optString("k"), po.optString("v"))
+                        PropInfo(
+                            id = po.optString("id"),
+                            key = po.optString("k"),
+                            value = po.optString("v"),
+                            writable = po.optBoolean("w", false),
+                            type = po.optString("t", "s"),
+                            min = po.optDouble("min", 0.0),
+                            max = po.optDouble("max", 0.0),
+                            step = po.optDouble("step", 0.0),
+                            hex = po.optBoolean("hex", false),
+                        )
                     },
                 )
             },

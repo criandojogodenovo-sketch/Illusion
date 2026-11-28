@@ -33,8 +33,17 @@ os registos vivem no docs/RELATORIO-1.1.0.md e no CHANGELOG.md;
   direção de arte até ACEITE — «Interstellar-grade, credible game
   engine mark»; o hub usa o asset como PEÇA CENTRAL 236dp; o olho
   isolado da 1.0.0 REMOVIDO; o gate projects_ui recalibrado ao asset
-  novo COM a mesma intenção). SEGUEM: o layout do editor, os diálogos
-  de criação e o Inspector por componente (a UI Compose).
+  novo COM a mesma intenção). O ESPAÇO DE
+  TRABALHO + A DESCOBERTA FECHADOS (o layout RESPONSIVO: largos ≥700dp
+  com hierarquia/viewport/inspector DOCKADOS E SIMULTÂNEOS + o conjunto
+  de baixo em ABAS, tudo COLAPSÁVEL e AJUSTÁVEL pelas pegas; estreitos
+  com drawers; o offset da janela nos toques do viewport; a toolbar
+  completa com undo/redo/guardar/snap/play/gizmos/painéis/UI clássica; a
+  hierarquia com pesquisa+colapso+duplicar+reparent; o Inspector com a
+  EDIÇÃO REAL por componente (secções colapsáveis, campos com limites e
+  validação, o − com confirmação, o + pela DESCOBERTA do catálogo); o
+  browser com a ÁRVORE de pastas + a data nos metadados). FALTA: os docs
+  da 1.1.0 + o version bump + o CI + o APK assinado.
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
   reconstruída em Kotlin + Compose (o 1.º run do CI apanhou 39 erros
   Kotlin — corrigidos; +2 owners da lifecycle 2.8 no 53a5c30) — o

@@ -203,7 +203,7 @@ fun AnimationPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
 
         val insp = snap.inspector
         val anim = insp?.components?.firstOrNull {
-            it.type == "AnimationPlayer"
+            it.name == "AnimationPlayer"
         }
         if (insp == null) {
             EmptyState(
@@ -216,7 +216,7 @@ fun AnimationPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
             EmptyState(
                 icon = IllusionIcons.timeline,
                 title = "«${insp.name}» sem AnimationPlayer",
-                hint = "O componente adiciona-se no editor C++ (Etapa 5 do ROADMAP)",
+                hint = "Adicione o componente no Inspector (+ componente)",
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         } else {

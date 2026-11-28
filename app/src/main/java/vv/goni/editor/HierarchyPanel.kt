@@ -1,13 +1,17 @@
 package vv.goni.editor
 
-// ILLUSION 1.0.0 (STAGE 1) — A HIERARQUIA (a árvore de TICs).
+// ILLUSION 1.1.0 (STAGE 1.1) — A HIERARQUIA (a árvore de TICs).
 //
 // A unidade é o TIC (o vocabulário da casa — nunca Node/GameObject). A
-// árvore vem do SNAPSHOT (a engine publica; a UI nunca adivinha): cada
-// linha seleciona (bridge select), o olho alterna a visibilidade
-// (setTicVisible), o ⋮ abre as ações (renomear/apagar com CONFIRMAÇÃO —
-// o delete da engine é undoável, o mesmo caminho do menu C++), o +
-// cria pelos PRESETS da engine (o mesmo menu «+» do editor C++).
+// árvore vem do SNAPSHOT (a engine publica; a UI nunca adivinha):
+//   · a PESQUISA filtra por nome (os pais dos achados ficam abertos);
+//   · o COLAPSO por nó (a seta — a árvore grande deixa de ser um muro);
+//   · cada linha seleciona (select), o OLHO alterna a visibilidade, o ⋮
+//     abre as ações (renomear/duplicar/apagar COM CONFIRMAÇÃO/reparent
+//     à raiz — tudo pela bridge, tudo undoável na engine);
+//   · o + abre o DIÁLOGO DE CRIAÇÃO — os presets vêm do CATÁLOGO DA
+//     ENGINE (a 1.0.0 hardcodava 11 dos 14 e o «Camera» estava PARTIDO;
+//     agora a descoberta é real: pesquisa, categorias, descrições).
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,10 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable as clickableDep
 
-/** O painel da hierarquia (o drawer esquerdo). */
+/** o painel da hierarquia (o dock esquerdo / o drawer do estreito). */
 @Composable
 fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     var actionTic by remember { mutableStateOf<TicNode?>(null) }
@@ -48,14 +53,18 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     var renaming by remember { mutableStateOf<TicNode?>(null) }
     var renameText by remember { mutableStateOf("") }
     var showPresets by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    // os nós COLAPSADOS (a árvore aberta por defeito; o conjunto de
+    // handles fechados sobrevive à recomposição)
+    val collapsed = remember { mutableStateOf(setOf<Long>()) }
 
     Column(modifier) {
-        // o cabeçalho
+        // o cabeçalho + o + DA CRIAÇÃO (o catálogo da engine)
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(IllusionDims.rowH)
-                .padding(horizontal = 12.dp),
+                .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -76,6 +85,25 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
             }
         }
 
+        // a pesquisa (os nomes da cena à mão)
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            label = { Text("pesquisar TIC") },
+            leadingIcon = {
+                Icon(
+                    IllusionIcons.search,
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp),
+                )
+            },
+            textStyle = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+        )
+
         HorizontalDividerColor()
 
         // a árvore (ou o vazio honesto)
@@ -87,12 +115,24 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                 modifier = Modifier.weight(1f),
             )
         } else {
+            val flat = remember(snap.hierarchy, query, collapsed.value) {
+                flattenTree(snap.hierarchy, query, collapsed.value)
+            }
             LazyColumn(Modifier.weight(1f)) {
-                items(snap.hierarchy, key = { it.handle }) { tic ->
+                items(flat, key = { it.node.handle }) { row ->
                     TicRow(
-                        tic = tic,
-                        depth = 0,
+                        row = row,
                         selectedHandle = snap.selection,
+                        hasChildren = row.node.children.isNotEmpty(),
+                        collapsed = collapsed.value.contains(row.node.handle),
+                        onToggleCollapse = {
+                            collapsed.value =
+                                if (collapsed.value.contains(row.node.handle)) {
+                                    collapsed.value - row.node.handle
+                                } else {
+                                    collapsed.value + row.node.handle
+                                }
+                        },
                         onSelect = {
                             EditorClient.send("select", "handle" to it)
                         },
@@ -101,14 +141,14 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                                 "setTicVisible", "handle" to it, "visible" to null,
                             )
                         },
-                        onAction = { actionTic = ticOf(snap, it) },
+                        onAction = { actionTic = row.node },
                     )
                 }
             }
         }
     }
 
-    // as ações do TIC (renomear/apagar)
+    // as ações do TIC (renomear/duplicar/reparent à raiz/apagar)
     actionTic?.let { tic ->
         AlertDialog(
             onDismissRequest = { actionTic = null },
@@ -123,10 +163,27 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                 }) { Text("Renomear") }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    confirmDelete = tic
-                    actionTic = null
-                }) { Text("Apagar", color = IllusionTokens.danger) }
+                Column {
+                    TextButton(onClick = {
+                        EditorClient.send("duplicateTic", "handle" to tic.handle)
+                        actionTic = null
+                    }) { Text("Duplicar") }
+                    if (hasParent(snap.hierarchy, tic.handle)) {
+                        TextButton(onClick = {
+                            // o reparent À RAIZ (o drop no vazio do editor C++)
+                            EditorClient.send(
+                                "reparentTic",
+                                "handle" to tic.handle,
+                                "parent" to 0L,
+                            )
+                            actionTic = null
+                        }) { Text("Mover para a raiz") }
+                    }
+                    TextButton(onClick = {
+                        confirmDelete = tic
+                        actionTic = null
+                    }) { Text("Apagar", color = IllusionTokens.danger) }
+                }
             },
         )
     }
@@ -181,147 +238,152 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
         )
     }
 
-    // o menu «+» — os PRESETS da engine (o mesmo do editor C++)
+    // o DIÁLOGO DE CRIAÇÃO — os presets do CATÁLOGO DA ENGINE (1.1.0)
     if (showPresets) {
-        AlertDialog(
-            onDismissRequest = { showPresets = false },
-            containerColor = IllusionTokens.elevated,
-            title = { Text("Criar TIC") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    presetList().forEach { (label, preset, icon) ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(CircleShape)
-                                .clickableDep {
-                                    EditorClient.send("createTic", "preset" to preset)
-                                    showPresets = false
-                                }
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                icon,
-                                contentDescription = label,
-                                tint = IllusionTokens.sapphire,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(label)
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showPresets = false }) { Text("Cancelar") }
-            },
+        CreateTicDialog(
+            presets = snap.catalogPresets,
+            onDismiss = { showPresets = false },
         )
     }
 }
 
-private fun ticOf(snap: EditorSnapshot, handle: Long): TicNode? {
-    fun find(list: List<TicNode>): TicNode? {
-        for (t in list) {
-            if (t.handle == handle) return t
-            find(t.children)?.let { return it }
+// ---- a árvore achatada (a LazyColumn com a profundidade) ----------------
+
+private data class FlatRow(val node: TicNode, val depth: Int)
+
+private fun flattenTree(
+    roots: List<TicNode>,
+    query: String,
+    collapsed: Set<Long>,
+): List<FlatRow> {
+    val out = ArrayList<FlatRow>()
+    fun walk(list: List<TicNode>, depth: Int) {
+        for (n in list) {
+            // SEM pesquisa: a árvore inteira, os nós colapsados dobram os
+            // filhos. COM pesquisa: só o que casa + os PAIS do achado (os
+            // filhos do pai seguem abertos — o achado nunca fica escondido)
+            val selfHit = query.isEmpty() || n.name.contains(query, true)
+            val subHit = query.isNotEmpty() && anyDescendant(n, query)
+            if (selfHit || subHit) {
+                out.add(FlatRow(n, depth))
+            }
+            if (query.isEmpty()) {
+                if (!collapsed.contains(n.handle)) walk(n.children, depth + 1)
+            } else if (subHit) {
+                walk(n.children, depth + 1)
+            }
         }
-        return null
     }
-    return find(snap.hierarchy)
+    walk(roots, 0)
+    return out
 }
 
-/** Os presets da engine (PresetKind — o MESMO menu «+» do editor C++). */
-private fun presetList() = listOf(
-    Triple("Malha (cubo)", "Mesh", IllusionIcons.mesh),
-    Triple("Corpo 3D", "RigidBody3D", IllusionIcons.body),
-    Triple("Câmara", "Camera", IllusionIcons.camera),
-    Triple("Áudio", "Audio", IllusionIcons.audio),
-    Triple("WorldEnvironment", "WorldEnvironment", IllusionIcons.light),
-    Triple("Emissor de partículas", "ParticleEmitter", IllusionIcons.particles),
-    Triple("Vento", "Wind", IllusionIcons.wind),
-    Triple("Chuva", "Rain", IllusionIcons.weather),
-    Triple("Neve", "Snow", IllusionIcons.weather),
-    Triple("Trovoada", "Storm", IllusionIcons.weather),
-    Triple("WeatherController", "WeatherController", IllusionIcons.weather),
-)
+private fun anyDescendant(n: TicNode, query: String): Boolean {
+    for (c in n.children) {
+        if (c.name.contains(query, ignoreCase = true) || anyDescendant(c, query)) {
+            return true
+        }
+    }
+    return false
+}
 
-/** Uma linha da árvore (recursiva — os filhos indentam). */
+private fun hasParent(roots: List<TicNode>, handle: Long): Boolean {
+    // o reparent à raiz só faz sentido a quem TEM pai (a profundidade > 0)
+    fun depthOf(list: List<TicNode>, depth: Int): Int {
+        for (n in list) {
+            if (n.handle == handle) return depth
+            val d = depthOf(n.children, depth + 1)
+            if (d >= 0) return d
+        }
+        return -1
+    }
+    return depthOf(roots, 0) > 0
+}
+
+/** Uma linha da árvore (achatada — a profundidade indenta). */
 @Composable
 private fun TicRow(
-    tic: TicNode,
-    depth: Int,
+    row: FlatRow,
     selectedHandle: Long,
+    hasChildren: Boolean,
+    collapsed: Boolean,
+    onToggleCollapse: () -> Unit,
     onSelect: (Long) -> Unit,
     onToggleVisible: (Long) -> Unit,
     onAction: (Long) -> Unit,
 ) {
+    val tic = row.node
     val selected = tic.handle == selectedHandle
-    Column {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(IllusionDims.rowH)
-                .background(
-                    if (selected) {
-                        IllusionTokens.sapphire.copy(alpha = 0.16f)
-                    } else {
-                        androidx.compose.ui.graphics.Color.Transparent
-                    },
-                )
-                .clickable { onSelect(tic.handle) }
-                .padding(start = (10 + depth * 16).dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                kindIcon(tic.kind),
-                contentDescription = tic.kind,
-                tint = if (selected) IllusionTokens.sapphireSoft
-                else IllusionTokens.textSecondary,
-                modifier = Modifier.size(17.dp),
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(IllusionDims.rowH)
+            .background(
+                if (selected) {
+                    IllusionTokens.sapphire.copy(alpha = 0.16f)
+                } else {
+                    androidx.compose.ui.graphics.Color.Transparent
+                },
             )
-            Text(
-                tic.name,
-                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                color = if (selected) IllusionTokens.textPrimary
-                else IllusionTokens.textPrimary.copy(alpha = 0.86f),
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
+            .clickable { onSelect(tic.handle) }
+            .padding(start = (6 + row.depth * 14).dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        // a seta do colapso (os filhos dobram; o nó sem filhos alinha)
+        if (hasChildren) {
             Icon(
-                if (tic.visible) IllusionIcons.eye else IllusionIcons.eyeOff,
-                contentDescription = "visivel",
-                tint = if (tic.visible) IllusionTokens.textSecondary
-                else IllusionTokens.textDisabled,
+                IllusionIcons.chevronDown,
+                contentDescription = if (collapsed) "expandir" else "colapsar",
+                tint = IllusionTokens.textSecondary,
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(26.dp)
                     .clip(CircleShape)
-                    .clickableDep { onToggleVisible(tic.handle) }
-                    .padding(6.dp),
+                    .clickableDep { onToggleCollapse() }
+                    .padding(6.dp)
+                    .graphicsLayer {
+                        rotationZ = if (collapsed) -90f else 0f
+                    },
             )
-            Box(
-                Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .clickableDep { onAction(tic.handle) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "⋮",
-                    color = IllusionTokens.textSecondary,
-                )
-            }
+        } else {
+            Box(Modifier.size(26.dp))
         }
-        tic.children.forEach { child ->
-            TicRow(
-                tic = child,
-                depth = depth + 1,
-                selectedHandle = selectedHandle,
-                onSelect = onSelect,
-                onToggleVisible = onToggleVisible,
-                onAction = onAction,
+        Icon(
+            kindIcon(tic.kind),
+            contentDescription = tic.kind,
+            tint = if (selected) IllusionTokens.sapphireSoft
+            else IllusionTokens.textSecondary,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            tic.name,
+            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+            color = if (selected) IllusionTokens.textPrimary
+            else IllusionTokens.textPrimary.copy(alpha = 0.86f),
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            if (tic.visible) IllusionIcons.eye else IllusionIcons.eyeOff,
+            contentDescription = "visível",
+            tint = if (tic.visible) IllusionTokens.textSecondary
+            else IllusionTokens.textDisabled,
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .clickableDep { onToggleVisible(tic.handle) }
+                .padding(6.dp),
+        )
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .clickableDep { onAction(tic.handle) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "⋮",
+                color = IllusionTokens.textSecondary,
             )
         }
     }
@@ -329,7 +391,7 @@ private fun TicRow(
 
 /** O ícone por tipo de TIC (o espelho do hierIconFor do C++). */
 @Composable
-private fun kindIcon(kind: String) = when (kind) {
+fun kindIcon(kind: String) = when (kind) {
     "camera" -> IllusionIcons.camera
     "mesh" -> IllusionIcons.mesh
     "script" -> IllusionIcons.script

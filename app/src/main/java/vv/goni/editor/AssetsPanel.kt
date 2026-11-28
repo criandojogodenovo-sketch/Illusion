@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,6 +42,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items as listItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -101,12 +103,27 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
 
     // correlação dos resultados fs por reqId
     var lastReq by remember { mutableStateOf(0L) }
+    // a ÁRVORE LATERAL (1.1.0): as pastas da RAIZ (buscadas 1×) + os
+    // subdiretórios da pasta ATUAL — a hierarquia REAL do storage (o SAF
+    // não enumera diretórios: as pastas canónicas chegam pelo probe da
+    // bridge — o MESMO dado do breadcrumb, agora em árvore)
+    var rootDirs by remember { mutableStateOf<List<FsEntry>>(emptyList()) }
+    var rootReq by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        rootReq = EditorClient.sendFs("fsList", "dir" to "")
+    }
 
     // (re)lista quando a pasta muda ou chega resultado novo
     LaunchedEffect(dir) {
         loading = true
         error = null
         lastReq = EditorClient.sendFs("fsList", "dir" to dir)
+    }
+    LaunchedEffect(snap.fsResults) {
+        val root = snap.fsResults.lastOrNull { it.reqId == rootReq }
+        if (root != null && root.ok) {
+            rootDirs = root.entries.filter { it.isDir }
+        }
     }
     LaunchedEffect(snap.fsResults) {
         val r = snap.fsResults.lastOrNull { it.reqId == lastReq } ?: return@LaunchedEffect
@@ -246,68 +263,60 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
 
         HorizontalDividerColor()
 
-        // ---- o conteúdo: loading / erro / vazio / lista -----------------
-        when {
-            loading && entries == null -> {
-                EmptyState(
-                    icon = IllusionIcons.assets,
-                    title = "a carregar…",
-                    hint = dir.ifEmpty { "raiz do projeto" },
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                )
-            }
-            error != null -> {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            "erro: $error",
-                            color = IllusionTokens.danger,
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+        HorizontalDividerColor()
+
+        // ---- o conteúdo: a ÁRVORE de pastas (nos ecrãs com espaço) +
+        // o loading/erro/vazio/lista de sempre --------------------------------
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            if (maxWidth >= 560.dp) {
+                Row(Modifier.fillMaxSize()) {
+                    FolderTree(
+                        rootDirs = rootDirs,
+                        currentDirs = entries?.filter { it.isDir } ?: emptyList(),
+                        dir = dir,
+                        onNavigate = { dir = it },
+                        modifier = Modifier
+                            .width(158.dp)
+                            .fillMaxHeight(),
+                    )
+                    Box(
+                        Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(IllusionTokens.border),
+                    )
+                    Box(Modifier.weight(1f)) {
+                        AssetsContent(
+                            loading = loading,
+                            entries = entries,
+                            error = error,
+                            query = query,
+                            typeFilter = typeFilter,
+                            sortMode = sortMode,
+                            viewMode = viewMode,
+                            dir = dir,
+                            onRetry = { refresh() },
+                            onDir = { newDir -> dir = newDir },
+                            onAction = { e -> actionEntry = e },
                         )
-                        TextButton(onClick = { refresh() }) { Text("tentar de novo") }
                     }
                 }
-            }
-            filtered(entries, query, typeFilter, sortMode).isEmpty() -> {
-                EmptyState(
-                    icon = IllusionIcons.folder,
-                    title = if (query.isEmpty() && typeFilter == null) {
-                        "pasta vazia"
-                    } else {
-                        "sem resultados"
-                    },
-                    hint = if (query.isEmpty() && typeFilter == null) {
-                        "Importe um ficheiro ou crie uma pasta"
-                    } else {
-                        "Ajuste a pesquisa ou o filtro"
-                    },
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+            } else {
+                AssetsContent(
+                    loading = loading,
+                    entries = entries,
+                    error = error,
+                    query = query,
+                    typeFilter = typeFilter,
+                    sortMode = sortMode,
+                    viewMode = viewMode,
+                    dir = dir,
+                    onRetry = { refresh() },
+                    onDir = { newDir -> dir = newDir },
+                    onAction = { e -> actionEntry = e },
                 )
-            }
-            viewMode == ViewMode.GRID -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(IllusionDims.thumbSize + 16.dp),
-                    modifier = Modifier.weight(1f),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
-                ) {
-                    items(filtered(entries, query, typeFilter, sortMode),
-                        key = { it.rel }) { e ->
-                        AssetGridCell(e) { actionEntry = it }
-                    }
-                }
-            }
-            else -> {
-                LazyColumn(Modifier.weight(1f)) {
-                    listItems(filtered(entries, query, typeFilter, sortMode),
-                        key = { it.rel }) { e ->
-                        AssetListRow(e, dir, { newDir ->
-                            dir = newDir
-                        }) { actionEntry = it }
-                    }
-                }
             }
         }
     }
@@ -326,6 +335,13 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                         "tipo: ${kindLabel(e.kind)}",
                         style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                     )
+                    if (e.mtime >= 0) {
+                        Text(
+                            "modificado: ${formatDate(e.mtime)}",
+                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                            color = IllusionTokens.textSecondary,
+                        )
+                    }
                     Text(
                         "caminho: ${e.rel}",
                         style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
@@ -495,10 +511,180 @@ private fun kindLabel(kind: String) = when (kind) {
     else -> "ficheiro"
 }
 
+private fun formatDate(epoch: Double): String {
+    if (epoch <= 0) return "—"
+    val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT)
+    return sdf.format(java.util.Date((epoch * 1000).toLong()))
+}
+
 private fun formatBytes(b: Long): String = when {
     b >= 1024 * 1024 -> "%.1f MB".format(b / (1024.0 * 1024.0))
     b >= 1024 -> "%.1f KB".format(b / 1024.0)
     else -> "$b B"
+}
+
+
+/** o CONTEÚDO do browser (loading/erro/vazio/grelha/lista) — extraído para
+ *  viver AO LADO da árvore de pastas nos ecrãs largos (a 1.1.0). */
+@Composable
+private fun AssetsContent(
+    loading: Boolean,
+    entries: List<FsEntry>?,
+    error: String?,
+    query: String,
+    typeFilter: String?,
+    sortMode: SortMode,
+    viewMode: ViewMode,
+    dir: String,
+    onRetry: () -> Unit,
+    onDir: (String) -> Unit,
+    onAction: (FsEntry) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        when {
+            loading && entries == null -> {
+                EmptyState(
+                    icon = IllusionIcons.assets,
+                    title = "a carregar…",
+                    hint = dir.ifEmpty { "raiz do projeto" },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
+            error != null -> {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            "erro: $error",
+                            color = IllusionTokens.danger,
+                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = { onRetry() }) { Text("tentar de novo") }
+                    }
+                }
+            }
+            filtered(entries, query, typeFilter, sortMode).isEmpty() -> {
+                EmptyState(
+                    icon = IllusionIcons.folder,
+                    title = if (query.isEmpty() && typeFilter == null) {
+                        "pasta vazia"
+                    } else {
+                        "sem resultados"
+                    },
+                    hint = if (query.isEmpty() && typeFilter == null) {
+                        "Importe um ficheiro ou crie uma pasta"
+                    } else {
+                        "Ajuste a pesquisa ou o filtro"
+                    },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
+            viewMode == ViewMode.GRID -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(IllusionDims.thumbSize + 16.dp),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
+                ) {
+                    items(filtered(entries, query, typeFilter, sortMode),
+                        key = { it.rel }) { e ->
+                        AssetGridCell(e) { onAction(it) }
+                    }
+                }
+            }
+            else -> {
+                LazyColumn(Modifier.weight(1f)) {
+                    listItems(filtered(entries, query, typeFilter, sortMode),
+                        key = { it.rel }) { e ->
+                        AssetListRow(e, dir, { newDir ->
+                            onDir(newDir)
+                        }) { onAction(it) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** a ÁRVORE de pastas (a raiz canónica + os filhos da pasta atual — o
+ *  dado REAL do storage; as pastas ausentes NÃO aparecem: honesto). */
+@Composable
+private fun FolderTree(
+    rootDirs: List<FsEntry>,
+    currentDirs: List<FsEntry>,
+    dir: String,
+    onNavigate: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .background(IllusionTokens.panelAlt)
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 4.dp),
+    ) {
+        TreeRow(
+            label = "raiz",
+            depth = 0,
+            selected = dir.isEmpty(),
+            onClick = { onNavigate("") },
+        )
+        rootDirs.forEach { d ->
+            TreeRow(
+                label = d.name,
+                depth = 1,
+                selected = dir == d.rel,
+                onClick = { onNavigate(d.rel) },
+            )
+            if (dir == d.rel) {
+                currentDirs.forEach { sub ->
+                    TreeRow(
+                        label = sub.name,
+                        depth = 2,
+                        selected = false,
+                        onClick = { onNavigate(sub.rel) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TreeRow(
+    label: String,
+    depth: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .background(
+                if (selected) IllusionTokens.sapphire.copy(alpha = 0.16f)
+                else androidx.compose.ui.graphics.Color.Transparent,
+            )
+            .clickable(onClick = onClick)
+            .padding(start = (8 + depth * 12).dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            IllusionIcons.folder,
+            contentDescription = null,
+            tint = if (selected) IllusionTokens.sapphireSoft
+            else IllusionTokens.textSecondary,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            label,
+            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+            color = if (selected) IllusionTokens.textPrimary
+            else IllusionTokens.textSecondary,
+            maxLines = 1,
+        )
+    }
 }
 
 /** O breadcrumb clicável («raiz / meshes / …»). */

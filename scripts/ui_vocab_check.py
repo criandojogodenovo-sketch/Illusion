@@ -94,6 +94,9 @@ TARGETS = [
     ("app/src/main/java/vv/goni/editor/EditorTopBar.kt", []),
     ("app/src/main/java/vv/goni/editor/ConsolePanel.kt", []),
     ("app/src/main/java/vv/goni/editor/EditorOverlay.kt", []),
+    # 1.1.0: os diálogos da descoberta (a criação de TICs e o add-component)
+    ("app/src/main/java/vv/goni/editor/CreateTicDialog.kt", []),
+    ("app/src/main/java/vv/goni/editor/AddComponentDialog.kt", []),
 ]
 
 # as exceções por ficheiro (allowlist explícita — cada uma documentada)

@@ -347,4 +347,64 @@ object IllusionIcons {
         moveTo(3.5f, 12f); lineTo(6.8f, 12f)
         moveTo(17.2f, 12f); lineTo(20.5f, 12f)
     }
+    val redo: ImageVector get() = icon("redo") {
+        // o REFazer (o espelho do undo)
+        moveTo(16f, 7f); lineTo(20f, 11f); lineTo(16f, 15f)
+        moveTo(20f, 11f); lineTo(9f, 11f)
+        curveTo(5.5f, 11f, 4f, 13f, 4f, 15.5f)
+        curveTo(4f, 17.5f, 5f, 19f, 6.5f, 20f)
+    }
+    val save: ImageVector get() = icon("save") {
+        // o guardar (a disquete — o universal)
+        moveTo(5f, 5f); lineTo(17f, 5f); lineTo(19f, 7f); lineTo(19f, 19f)
+        lineTo(5f, 19f); close()
+        moveTo(8.5f, 5f); lineTo(8.5f, 10f); lineTo(15.5f, 10f)
+        lineTo(15.5f, 5f)
+        moveTo(8f, 19f); lineTo(8f, 14.5f); lineTo(16f, 14.5f)
+        lineTo(16f, 19f)
+    }
+    val snap: ImageVector get() = icon("snap") {
+        // o ÍMAN de posição (o chip [snap: N] da barra C++)
+        moveTo(6f, 4f); lineTo(6f, 9f); curveTo(6f, 11.5f, 8f, 12.5f, 9.5f, 13f)
+        curveTo(8f, 13.5f, 6f, 14.5f, 6f, 17f); lineTo(6f, 20f)
+        moveTo(18f, 4f); lineTo(18f, 9f); curveTo(18f, 11.5f, 16f, 12.5f, 14.5f, 13f)
+        curveTo(16f, 13.5f, 18f, 14.5f, 18f, 17f); lineTo(18f, 20f)
+        moveTo(9.5f, 13f); lineTo(14.5f, 13f)
+    }
+    val classicUi: ImageVector get() = icon("classic_ui") {
+        // a UI CLÁSSICA C++ (o fallback: a janela com a moldura)
+        moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 19f); lineTo(4f, 19f); close()
+        moveTo(4f, 8.5f); lineTo(20f, 8.5f)
+        moveTo(7f, 7f); lineTo(7.6f, 7f)
+        moveTo(9.4f, 7f); lineTo(10f, 7f)
+        moveTo(6.5f, 11f); lineTo(10.5f, 11f); lineTo(10.5f, 16f); lineTo(6.5f, 16f); close()
+    }
+    val collapse: ImageVector get() = icon("collapse") {
+        // o colapso de secção (a seta para baixo; o expand roda 180°)
+        moveTo(7f, 10f); lineTo(12f, 14.5f); lineTo(17f, 10f)
+    }
+    val duplicate: ImageVector get() = icon("duplicate") {
+        // o duplicar (os dois retângulos)
+        moveTo(8f, 8f); lineTo(8f, 4.5f); lineTo(19.5f, 4.5f)
+        lineTo(19.5f, 16f); lineTo(16f, 16f)
+        moveTo(4.5f, 8f); lineTo(16f, 8f); lineTo(16f, 19.5f)
+        lineTo(4.5f, 19.5f); close()
+    }
+    val check: ImageVector get() = icon("check") {
+        moveTo(5f, 12.5f); lineTo(10f, 17f); lineTo(19f, 7f)
+    }
+    val lock: ImageVector get() = icon("lock") {
+        moveTo(7f, 11f); lineTo(7f, 8.5f)
+        curveTo(7f, 5.5f, 9f, 4f, 12f, 4f)
+        curveTo(15f, 4f, 17f, 5.5f, 17f, 8.5f); lineTo(17f, 11f)
+        moveTo(5.5f, 11f); lineTo(18.5f, 11f); lineTo(18.5f, 20f)
+        lineTo(5.5f, 20f); close()
+    }
+    val addTo: ImageVector get() = icon("add_to") {
+        // o «adicionar componente» (o + DENTRO da caixa)
+        moveTo(4.5f, 5f); lineTo(19.5f, 5f); lineTo(19.5f, 19f)
+        lineTo(4.5f, 19f); close()
+        moveTo(12f, 8.8f); lineTo(12f, 15.2f)
+        moveTo(8.8f, 12f); lineTo(15.2f, 12f)
+    }
 }

@@ -1,18 +1,19 @@
 package vv.goni.editor
 
-// ILLUSION 1.0.0 (STAGE 1) — A TOOLBAR E A BARRA DE ESTADO DO EDITOR.
+// ILLUSION 1.1.0 (STAGE 1.1) — A TOOLBAR E A BARRA DE ESTADO DO EDITOR.
 //
-// A TOOLBAR (46dp): [☰ hub] [ILLUSION · projeto/cena] | [mover/rodar/
-// escalar] [repor câmara] | [▶︎/⏸/■] | [hierarquia] [inspector] [assets]
-// [consola] [animação] | [sair]. CADA botão tem AÇÃO REAL (a regra da
-// casa: nenhum botão decorativo — play/pause/stop e os gizmos falam com
-// a engine pela bridge; os painéis alternam; sair volta ao hub).
+// A TOOLBAR (a regra da casa: nenhum botão decorativo — TODOS falam com a
+// engine pela bridge ou com o layout):
+//   [☰ hub] [ILLUSION · projeto/cena (+ o ● do dirty)] | [undo] [redo]
+//   [guardar] | [▶︎/⏸/■] | [mover/rodar/escalar] [snap] [repor câmara] |
+//   [hierarquia] [inspector] [consola/assets/animação] | [UI clássica]
 //
-// A BARRA DE ESTADO (22dp): fps · TICs · verts · draw calls · instâncias —
-// a FONTE ÚNICA DrawStats da engine (os MESMOS números da barra C++).
+// A BARRA DE ESTADO: fps · TICs · verts · draw calls · instâncias — a
+// FONTE ÚNICA DrawStats da engine (os MESMOS números da barra C++).
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +24,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -40,42 +41,55 @@ import androidx.compose.ui.unit.dp
 fun EditorTopBar(
     snap: EditorSnapshot,
     bridgeOk: Boolean,
-    side: SidePanel,
-    bottom: BottomPanel,
-    onToggleSide: (SidePanel) -> Unit,
-    onToggleBottom: (BottomPanel) -> Unit,
+    layout: EditorLayoutState,
+    wide: Boolean,
     onExitEditor: () -> Unit,
+    onClassicUi: () -> Unit,
 ) {
     Column(
         Modifier
             .fillMaxWidth()
-            .background(IllusionTokens.panel.copy(alpha = 0.98f))
+            .background(IllusionTokens.panel.copy(alpha = 0.99f))
             .statusBarsPadding(),
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(IllusionDims.topBarH)
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 4.dp)
+                .horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             // [☰] sair para o hub
-            IconButton(onClick = onExitEditor, modifier = Modifier.size(40.dp)) {
-                Icon(IllusionIcons.home, contentDescription = "projetos")
+            ToolIcon(IllusionIcons.home, "projetos", tint = IllusionTokens.textPrimary) {
+                onExitEditor()
             }
 
-            // a marca + o projeto/cena
+            // a marca + o projeto/cena + o DIRTY (o «•» acende ao trabalho
+            // não guardado — o contrato do título do editor de sempre)
             Column(
                 Modifier
-                    .weight(1f)
-                    .padding(horizontal = 8.dp),
+                    .width(if (wide) 196.dp else 128.dp)
+                    .padding(horizontal = 6.dp),
             ) {
-                Text(
-                    text = "ILLUSION",
-                    style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                    color = IllusionTokens.sapphire,
-                    maxLines = 1,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "ILLUSION",
+                        style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                        color = IllusionTokens.sapphire,
+                        maxLines = 1,
+                    )
+                    if (snap.dirty) {
+                        Box(
+                            Modifier
+                                .padding(start = 5.dp)
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(IllusionTokens.warn),
+                        )
+                    }
+                }
                 Text(
                     text = projectLine(snap),
                     style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
@@ -85,10 +99,150 @@ fun EditorTopBar(
                 )
             }
 
+            ToolDivider()
+
+            // o UNDO/REDO (o g_undo da engine — o estado vem do snapshot)
+            ToolIcon(
+                IllusionIcons.undo, "desfazer",
+                tint = if (snap.editor.canUndo) IllusionTokens.textPrimary
+                else IllusionTokens.textDisabled,
+            ) {
+                if (snap.editor.canUndo) EditorClient.send("undo")
+            }
+            ToolIcon(
+                IllusionIcons.redo, "refazer",
+                tint = if (snap.editor.canRedo) IllusionTokens.textPrimary
+                else IllusionTokens.textDisabled,
+            ) {
+                if (snap.editor.canRedo) EditorClient.send("redo")
+            }
+
+            // o GUARDAR (o saveActiveScene+manifesto do main)
+            ToolIcon(
+                IllusionIcons.save, "guardar",
+                tint = if (snap.dirty) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                EditorClient.send("saveScene")
+            }
+
+            ToolDivider()
+
+            // play / pause / stop (os MESMOS modos da engine)
+            PlayControls(snap)
+
+            ToolDivider()
+
+            // os gizmos (mover/rodar/escalar) — o modo vive NA ENGINE
+            ToolIcon(
+                IllusionIcons.gizmoMove, "mover",
+                tint = if (snap.gizmoMode == 0) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                EditorClient.send("setGizmoMode", "mode" to 0)
+            }
+            ToolIcon(
+                IllusionIcons.gizmoRotate, "rodar",
+                tint = if (snap.gizmoMode == 1) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                EditorClient.send("setGizmoMode", "mode" to 1)
+            }
+            ToolIcon(
+                IllusionIcons.gizmoScale, "escalar",
+                tint = if (snap.gizmoMode == 2) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                EditorClient.send("setGizmoMode", "mode" to 2)
+            }
+
+            // o SNAP (o chip [snap: N] da barra C++ — o valor real da engine)
+            ToolIcon(
+                IllusionIcons.snap, "íman de posição",
+                tint = if (snap.editor.snap > 0f) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                EditorClient.send(
+                    "setSnap",
+                    "value" to if (snap.editor.snap > 0f) 0.0 else 0.5,
+                )
+            }
+            if (snap.editor.snap > 0f) {
+                Text(
+                    snap.editor.snap.toString(),
+                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                    color = IllusionTokens.textSecondary,
+                )
+            }
+
+            // repor câmara (o «Repor câmara» da 0.12-Z2 F2)
+            ToolIcon(IllusionIcons.resetCam, "repor câmara") {
+                EditorClient.send("resetCamera")
+            }
+
+            ToolDivider()
+
+            // os PAINÉIS (os toggles do layout — no estreito, um lado
+            // fecha o outro: o espaço do viewport é sagrado)
+            ToolIcon(
+                IllusionIcons.hierarchy, "hierarquia",
+                tint = if (layout.hierarchyOpen) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                if (wide) {
+                    layout.hierarchyOpen = !layout.hierarchyOpen
+                } else {
+                    layout.hierarchyOpen = !layout.hierarchyOpen
+                    if (layout.hierarchyOpen) layout.inspectorOpen = false
+                }
+            }
+            ToolIcon(
+                IllusionIcons.inspector, "inspector",
+                tint = if (layout.inspectorOpen) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                if (wide) {
+                    layout.inspectorOpen = !layout.inspectorOpen
+                } else {
+                    layout.inspectorOpen = !layout.inspectorOpen
+                    if (layout.inspectorOpen) layout.hierarchyOpen = false
+                }
+            }
+            // as abas de baixo (Consola | Assets | Animação)
+            ToolIcon(
+                IllusionIcons.console, "consola",
+                tint = if (layout.bottomTab == BottomTab.CONSOLE) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                layout.bottomTab =
+                    if (layout.bottomTab == BottomTab.CONSOLE) BottomTab.NONE
+                    else BottomTab.CONSOLE
+            }
+            ToolIcon(
+                IllusionIcons.assets, "assets",
+                tint = if (layout.bottomTab == BottomTab.ASSETS) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                layout.bottomTab =
+                    if (layout.bottomTab == BottomTab.ASSETS) BottomTab.NONE
+                    else BottomTab.ASSETS
+            }
+            ToolIcon(
+                IllusionIcons.timeline, "animação",
+                tint = if (layout.bottomTab == BottomTab.ANIMATION) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                layout.bottomTab =
+                    if (layout.bottomTab == BottomTab.ANIMATION) BottomTab.NONE
+                    else BottomTab.ANIMATION
+            }
+
+            ToolDivider()
+
             // o indicador da bridge (o honesto: verde/âmbar — nunca verde falso)
             Box(
                 Modifier
-                    .padding(end = 6.dp)
+                    .padding(horizontal = 4.dp)
                     .size(8.dp)
                     .clip(CircleShape)
                     .background(
@@ -100,59 +254,9 @@ fun EditorTopBar(
                     ),
             )
 
-            // os gizmos (mover/rodar/escalar) — o modo vive NA ENGINE
-            GizmoButton(IllusionIcons.gizmoMove, "mover", snap.gizmoMode == 0) {
-                EditorClient.send("setGizmoMode", "mode" to 0)
-            }
-            GizmoButton(IllusionIcons.gizmoRotate, "rodar", snap.gizmoMode == 1) {
-                EditorClient.send("setGizmoMode", "mode" to 1)
-            }
-            GizmoButton(IllusionIcons.gizmoScale, "escalar", snap.gizmoMode == 2) {
-                EditorClient.send("setGizmoMode", "mode" to 2)
-            }
-            IconButton(
-                onClick = { EditorClient.send("resetCamera") },
-                modifier = Modifier.size(40.dp),
-            ) {
-                Icon(IllusionIcons.resetCam, contentDescription = "repor camara")
-            }
-
-            // o separador sutil
-            Box(
-                Modifier
-                    .padding(horizontal = 4.dp)
-                    .width(1.dp)
-                    .height(22.dp)
-                    .background(IllusionTokens.border),
-            )
-
-            // play / pause / stop (os MESMOS modos da engine)
-            PlayControls(snap)
-
-            // o separador sutil
-            Box(
-                Modifier
-                    .padding(horizontal = 4.dp)
-                    .width(1.dp)
-                    .height(22.dp)
-                    .background(IllusionTokens.border),
-            )
-
-            // os painéis
-            PanelButton(IllusionIcons.hierarchy, "hierarquia", side == SidePanel.HIERARCHY) {
-                onToggleSide(SidePanel.HIERARCHY)
-            }
-            PanelButton(IllusionIcons.inspector, "inspector", side == SidePanel.INSPECTOR) {
-                onToggleSide(SidePanel.INSPECTOR)
-            }
-            PanelButton(IllusionIcons.assets, "assets", bottom == BottomPanel.ASSETS) {
-                onToggleBottom(BottomPanel.ASSETS)
-            }
-            PanelButton(IllusionIcons.console, "consola", bottom == BottomPanel.CONSOLE) {
-                onToggleBottom(BottomPanel.CONSOLE)
-            }
-            PanelButton(IllusionIcons.timeline, "animacao", bottom == BottomPanel.ANIMATION) {
-                onToggleBottom(BottomPanel.ANIMATION)
+            // o FALLBACK: a UI clássica C++ (intacta por contrato)
+            ToolIcon(IllusionIcons.classicUi, "UI clássica C++") {
+                onClassicUi()
             }
         }
     }
@@ -168,29 +272,22 @@ private fun projectLine(snap: EditorSnapshot): String {
 }
 
 @Composable
-private fun GizmoButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit,
-) {
-    Icon(
-        imageVector = icon,
-        contentDescription = label,
-        modifier = Modifier
-            .size(40.dp)
-            .clip(androidx.compose.foundation.shape.CircleShape)
-            .clickable(onClick = onClick)
-            .padding(9.dp),
-        tint = if (active) IllusionTokens.sapphire else IllusionTokens.textSecondary,
+private fun ToolDivider() {
+    Box(
+        Modifier
+            .padding(horizontal = 4.dp)
+            .width(1.dp)
+            .height(22.dp)
+            .background(IllusionTokens.border),
     )
 }
 
+/** Um botão-ícone da toolbar (44dp de alvo — a lei do toque da casa). */
 @Composable
-private fun PanelButton(
+private fun ToolIcon(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
-    active: Boolean,
+    tint: Color = IllusionTokens.textSecondary,
     onClick: () -> Unit,
 ) {
     Icon(
@@ -198,10 +295,10 @@ private fun PanelButton(
         contentDescription = label,
         modifier = Modifier
             .size(40.dp)
-            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clip(CircleShape)
             .clickable(onClick = onClick)
             .padding(9.dp),
-        tint = if (active) IllusionTokens.sapphire else IllusionTokens.textSecondary,
+        tint = tint,
     )
 }
 
@@ -209,36 +306,19 @@ private fun PanelButton(
 @Composable
 private fun PlayControls(snap: EditorSnapshot) {
     if (!snap.play.mode) {
-        IconButton(
-            onClick = { EditorClient.send("play") },
-            modifier = Modifier.size(40.dp),
-        ) {
-            Icon(
-                IllusionIcons.play,
-                contentDescription = "play",
-                tint = IllusionTokens.ok,
-            )
+        ToolIcon(IllusionIcons.play, "play", tint = IllusionTokens.ok) {
+            EditorClient.send("play")
         }
     } else {
-        IconButton(
-            onClick = { EditorClient.send("pause") },
-            modifier = Modifier.size(40.dp),
+        ToolIcon(
+            if (snap.play.paused) IllusionIcons.play else IllusionIcons.pause,
+            if (snap.play.paused) "retomar" else "pausa",
+            tint = IllusionTokens.warn,
         ) {
-            Icon(
-                if (snap.play.paused) IllusionIcons.play else IllusionIcons.pause,
-                contentDescription = if (snap.play.paused) "retomar" else "pausa",
-                tint = IllusionTokens.warn,
-            )
+            EditorClient.send("pause")
         }
-        IconButton(
-            onClick = { EditorClient.send("stop") },
-            modifier = Modifier.size(40.dp),
-        ) {
-            Icon(
-                IllusionIcons.stop,
-                contentDescription = "stop",
-                tint = IllusionTokens.danger,
-            )
+        ToolIcon(IllusionIcons.stop, "stop", tint = IllusionTokens.danger) {
+            EditorClient.send("stop")
         }
     }
 }
@@ -267,6 +347,13 @@ fun StatusBar(snap: EditorSnapshot) {
                 if (snap.play.paused) "EM PAUSA" else "A CORRER",
                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                 color = if (snap.play.paused) IllusionTokens.warn else IllusionTokens.ok,
+            )
+        }
+        if (snap.dirty) {
+            Text(
+                "não guardado",
+                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                color = IllusionTokens.warn,
             )
         }
     }
