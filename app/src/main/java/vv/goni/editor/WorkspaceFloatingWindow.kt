@@ -73,8 +73,13 @@ internal fun WorkspaceFloatingWindow(
                         WorkspaceWindow.ASSETS -> {
                             AssetsPanel(snap, Modifier.weight(1f).fillMaxWidth())
                             AssetResizeGrip { dx, dy ->
+                                // Read the last saved drag sample, not the dimensions
+                                // captured by the last composition.
+                                val width = assetWidth.takeIf { it > 0f } ?: size.width
+                                val height = assetHeight.takeIf { it > 0f } ?: size.height
+                                val current = workspaceSize(window, available, WorkspaceSize(width, height))
                                 val next = workspaceSize(window, available,
-                                    WorkspaceSize(size.width + dx, size.height + dy))
+                                    WorkspaceSize(current.width + dx, current.height + dy))
                                 assetWidth = next.width
                                 assetHeight = next.height
                             }

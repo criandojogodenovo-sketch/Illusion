@@ -1,7 +1,7 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 147 · 1.2.2 RC5: janelas de ferramentas,
-Inspector adaptável e resposta de componentes. Validação física e visual
+Atualizado: 2026-11-29 · vc: 148 · 1.2.2 RC6: estado do Transform no
+catálogo, ajuste da janela de Assets e campo de filtro da Consola. Validação física e visual
 por realizar (RELATORIO-1.2.2.md).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.

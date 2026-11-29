@@ -140,3 +140,15 @@ estático e confirmar seleção, duplicação e remoção na mesma cena.
 
 O capturador de crashes continua no APK. Não há screenshots desta build
 nem resultados dos 17 componentes obtidos no aparelho.
+
+## RC6 — `versionCode 148` — revisão antes do ensaio no aparelho
+
+O catálogo indica `Transform3D` como presente quando `inspector.t`
+contém o transform do TIC; num TIC sem Transform, os nove campos não
+são mostrados com valores de fallback. A ação de adicionar e as secções de
+componentes ficam antes dos nove campos para reduzir o scroll necessário.
+A alça de Assets acumula os deslocamentos sem depender da cadência de
+recomposição. O filtro da Consola deixa de ser comprimido a 38 dp.
+
+O plano de capturas da RC5 vale também para a RC6. O ensaio no aparelho,
+incluindo os 17 resultados físicos, não está verificado.

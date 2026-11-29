@@ -1026,6 +1026,30 @@ TEST(bridge_attach_catalogo_completo_com_eco_e_inspector) {
             : jFindStr(*components, "name", comp->string.c_str()) != nullptr;
         EXPECT_MSG(shown == allowed->boolean,
                    "O Inspector não reflete a regra para %s", comp->string.c_str());
+        if (comp->string == "BodyComp" || comp->string == "InputMap") {
+            const Json* section = jFindStr(*components, "name", comp->string.c_str());
+            const Json* props = section ? section->find("props") : nullptr;
+            ASSERT(props);
+            const auto checkField = [&](const char* id, const char* label, const char* type,
+                                        bool writable) {
+                const Json* field = jFindStr(*props, "id", id);
+                ASSERT(field);
+                const Json* caption = field->find("k");
+                const Json* kind = field->find("t");
+                const Json* write = field->find("w");
+                EXPECT(caption && caption->string == label);
+                EXPECT(kind && kind->string == type);
+                EXPECT(write && write->type == Json::Type::Bool && write->boolean == writable);
+            };
+            if (comp->string == "BodyComp") {
+                checkField("shape", "forma", "s", true);
+                checkField("velx", "vel x", "n", false);
+                checkField("vely", "vel y", "n", false);
+                checkField("grounded", "no chão", "b", false);
+            } else {
+                checkField("source", "fonte", "s", false);
+            }
+        }
         const Json* reason = entry.find("reason");
         if (allowed->boolean) {
             ++added;

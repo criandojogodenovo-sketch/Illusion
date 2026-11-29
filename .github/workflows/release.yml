@@ -8,6 +8,7 @@ on:
       - diagnostics/c33-touch
       - diagnostics/c33-tic-keys
       - diagnostics/c33-editor-panels
+      - diagnostics/c33-editor-panels-review
   workflow_dispatch:
     inputs:
       store_pw:

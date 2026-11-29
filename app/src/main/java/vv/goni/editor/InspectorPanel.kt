@@ -165,19 +165,8 @@ private fun InspectorContents(
         }
     }
 
-    // O Transform conserva os nove campos e o commit individual.
-    SectionTitle("Transform")
-    TransformFields("posição", listOf(
-        "px" to insp.px, "py" to insp.py, "pz" to insp.pz,
-    ), insp.handle)
-    TransformFields("rotação °", listOf(
-        "rx" to insp.rx, "ry" to insp.ry, "rz" to insp.rz,
-    ), insp.handle)
-    TransformFields("escala", listOf(
-        "sx" to insp.sx, "sy" to insp.sy, "sz" to insp.sz,
-    ), insp.handle)
-
     SectionTitle("Componentes")
+    AddComponentAction(insp, catalog)
     insp.components.forEach { comp ->
         key(comp.name) {
             ComponentSection(
@@ -192,6 +181,24 @@ private fun InspectorContents(
         }
     }
 
+    // O motor publica o Transform em inspector.t, fora da lista de componentes.
+    // Um TIC sem Transform não oferece a edição de valores de fallback.
+    if (insp.hasTransform) {
+        SectionTitle("Transform")
+        TransformFields("posição", listOf(
+            "px" to insp.px, "py" to insp.py, "pz" to insp.pz,
+        ), insp.handle)
+        TransformFields("rotação °", listOf(
+            "rx" to insp.rx, "ry" to insp.ry, "rz" to insp.rz,
+        ), insp.handle)
+        TransformFields("escala", listOf(
+            "sx" to insp.sx, "sy" to insp.sy, "sz" to insp.sz,
+        ), insp.handle)
+    }
+}
+
+@Composable
+private fun AddComponentAction(insp: InspectorState, catalog: List<CompInfo>) {
     // O catálogo continua com as regras de descoberta da engine.
     var openAdd by remember { mutableStateOf(false) }
     TextButton(
@@ -214,7 +221,10 @@ private fun InspectorContents(
     if (openAdd) {
         AddComponentDialog(
             catalog = catalog,
-            present = insp.components.map { it.name }.toSet(),
+            present = buildSet {
+                insp.components.forEach { add(it.name) }
+                if (insp.hasTransform) add("Transform3D")
+            },
             handle = insp.handle,
             onDismiss = { openAdd = false },
         )
