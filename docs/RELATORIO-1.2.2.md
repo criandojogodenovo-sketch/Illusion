@@ -172,3 +172,14 @@ Os callbacks e operações do Hub passam por `runCatching`. Cancelamento
 não é engolido; erros fatais de composição ou Android mantêm o caminho
 para `CrashCaptureApplication`. A presença de uma build ou testes
 estruturais não comprova o layout num Realme C33 físico.
+
+## RC8 — `versionCode 150` — criar a partir de modelo
+
+Capturas reais da RC7 no emulador Android 13 (x86_64, 1600×720,
+320 dpi) mostraram o título, os quatro painéis, o olhar com a pupila
+contraída, o regresso ao centro e os separadores de Projetos com scroll.
+Com a barra de navegação do Android visível, a captura do formulário de
+modelo mostrou as ações abaixo da área visível. A RC8 separa a escolha
+do modelo da edição de nome e põe «Voltar» e «Escolher pasta» fora do
+scroll do campo, para não depender da altura livre ao abrir o teclado.
+Não houve ensaio no Realme C33 físico.

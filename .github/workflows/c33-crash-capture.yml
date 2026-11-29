@@ -44,7 +44,7 @@ jobs:
           mkdir -p app/keystore app/src/main/assets
           trap 'rm -f app/keystore/vv-release.jks' EXIT
           printf '%s' "$VV_KEYSTORE" | base64 -d > app/keystore/vv-release.jks
-          printf 'version=1.2.2\nversionCode=149\ngit=%s\nvariant=c33-prerelease\n' "$GITHUB_SHA" > app/src/main/assets/build_info.txt
+          printf 'version=1.2.2\nversionCode=150\ngit=%s\nvariant=c33-prerelease\n' "$GITHUB_SHA" > app/src/main/assets/build_info.txt
           ./gradlew assembleRelease --stacktrace --no-daemon
       - name: Validar APK final para Android 13
         run: |
@@ -61,7 +61,7 @@ jobs:
           "$tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > evidence/manifest.txt
           grep -F 'vv.goni.CrashCaptureApplication' evidence/manifest.txt
           "$tools/aapt2" dump badging "$apk" > evidence/badging.txt
-          grep -F "versionCode='149' versionName='1.2.2'" evidence/badging.txt
+          grep -F "versionCode='150' versionName='1.2.2'" evidence/badging.txt
           (cd evidence && sha256sum "$(basename "$apk")" > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
@@ -85,7 +85,7 @@ jobs:
         run: |
           set -euo pipefail
           (cd release && sha256sum -c SHA256SUMS)
-          gh release create "v1.2.2-rc.7-illusion" release/*.apk release/SHA256SUMS \
+          gh release create "v1.2.2-rc.8-illusion" release/*.apk release/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "ILLUSION 1.2.2 RC7 — Hub de entrada" \
+            --title "ILLUSION 1.2.2 RC8 — Hub de entrada" \
             --notes "Hub de entrada interactivo. Capturador mantido. A validação física no Realme C33 é separada das capturas do emulador."

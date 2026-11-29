@@ -494,25 +494,43 @@ private fun ProjectHubScreen(
 @Composable
 private fun CreateProjectPanel(onCreate: (String, VvProjects.StarterModel) -> Unit) {
     var mode by rememberSaveable { mutableStateOf(0) }
-    var model by rememberSaveable { mutableStateOf(VvProjects.StarterModel.BASIC) }
+    var model by rememberSaveable { mutableStateOf(VvProjects.StarterModel.EMPTY) }
     var name by rememberSaveable { mutableStateOf("") }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        if (mode == 0) {
-            HubPill("Novo projeto", IllusionIcons.plus, modifier = Modifier.fillMaxWidth()) { mode = 1 }
-            HubPill("A partir de modelo", IllusionIcons.folder, modifier = Modifier.fillMaxWidth()) { mode = 2 }
-        } else {
-            if (mode == 2) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HubPill("Básico", active = model == VvProjects.StarterModel.BASIC, modifier = Modifier.weight(1f), role = Role.Tab) { model = VvProjects.StarterModel.BASIC }
-                    HubPill("Plataforma", active = model == VvProjects.StarterModel.PLATFORM, modifier = Modifier.weight(1f), role = Role.Tab) { model = VvProjects.StarterModel.PLATFORM }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        when (mode) {
+            0 -> {
+                HubPill("Novo projeto", IllusionIcons.plus, modifier = Modifier.fillMaxWidth()) {
+                    model = VvProjects.StarterModel.EMPTY
+                    mode = 1
                 }
+                HubPill("A partir de modelo", IllusionIcons.folder, modifier = Modifier.fillMaxWidth()) { mode = 2 }
             }
-            OutlinedTextField(name, { name = it }, singleLine = true,
-                label = { HubLabel("Nome do projeto") }, modifier = Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                HubPill("Voltar", modifier = Modifier.weight(1f)) { mode = 0 }
-                HubPill("Escolher pasta", modifier = Modifier.weight(1.45f), enabled = name.isNotBlank()) {
-                    onCreate(name.trim(), if (mode == 1) VvProjects.StarterModel.EMPTY else model)
+            2 -> {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    HubPill("Básico", modifier = Modifier.weight(1f)) {
+                        model = VvProjects.StarterModel.BASIC
+                        mode = 1
+                    }
+                    HubPill("Plataforma", modifier = Modifier.weight(1f)) {
+                        model = VvProjects.StarterModel.PLATFORM
+                        mode = 1
+                    }
+                }
+                HubPill("Voltar", modifier = Modifier.fillMaxWidth()) { mode = 0 }
+            }
+            else -> {
+                // Only the input may scroll with the keyboard. Keep the action row visible.
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(name, { name = it }, singleLine = true,
+                        label = { HubLabel("Nome do projeto") }, modifier = Modifier.fillMaxWidth())
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    HubPill("Voltar", modifier = Modifier.weight(1f)) {
+                        mode = if (model == VvProjects.StarterModel.EMPTY) 0 else 2
+                    }
+                    HubPill("Escolher pasta", modifier = Modifier.weight(1.45f), enabled = name.isNotBlank()) {
+                        onCreate(name.trim(), model)
+                    }
                 }
             }
         }
