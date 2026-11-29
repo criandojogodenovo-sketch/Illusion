@@ -248,9 +248,39 @@ release.
 
 ## §9 O VEREDICTO DO CI
 
-O run deste push (core-tests + c33-virtual + build-release com o APK
-assinado) dispara com este commit; o veredicto inteiro é colado AQUI
-pelo commit documental seguinte — a regra da casa desde a 1.1.0.
+**O run 46242812635 (o commit 2307b43) — VERDE inteiro**
+(https://github.com/criandojogodenovo-sketch/Illusion/actions/runs/46242812635):
+
+- **core-tests VERDE** — os gates TODOS: scope-check · docs-lint ·
+  STATE.md · docs de formato · ui-vocab · theme-hex · hierarchy-check ·
+  medidas do gizmo · a suíte `test_core` inteira (com os pins ×3 da
+  bridge viewportRect e o pin `ctx_state_vc_bate` 142) · check_main ·
+  link_parity 125 TUs · jni_parity · os testes JVM (ProjectsFormat,
+  ReloadGate) · reload-concurrency · acentos · **o gate NOVO
+  `overlay_layout_check` VERDE** (a janela + o modelo + a cadeia + o
+  hub do briefing §4/§5);
+- **c33-virtual VERDE** — o replay da sessão real no dispositivo
+  virtual (1536×720 + insets) + as sentinelas JVM + os gates de padrões
+  proibidos/crash, e o `viewport USADO` vivo no engine.log do
+  dispositivo (o log novo em acção já na engine);
+- **build-release VERDE** — `BUILD SUCCESSFUL in 1m51s`; o
+  **artifact `goni-vv-1.2.1-release-signed` (13,5 MB)** publicado; o
+  apksigner VERDE com o certificado da casa:
+  `Signer #1 certificate DN: CN=ILLUSION, OU=ILLUSION,
+  O=criandojogodenovo-sketch, L=Luanda, ST=Luanda, C=AO` (o MESMO da
+  §1 do docs/SIGNING.md); o gate release-identity VERDE (1.2.1 · 142 ·
+  RELATORIO-1.2.1.md);
+- **verify-entry-symbols VERDE** (ANativeActivity_onCreate /
+  android_main na lib).
+
+O CAMINHO até ao verde (a história honesta): o 1.º push (8700cc9) era
+verde nos testes e REBENTOU no kotlinc — `Unresolved reference
+'IllusionEditorOverlay'`: os estilos com PONTO geram o campo do R com
+UNDERSCORE (`R.style.Illusion_EditorOverlay`) — o sandbox sem SDK não
+compila Kotlin e o CI É o compilador desta camada; curado no commit
+2307b43 (com a lição no STATE.md). O §7 segue verdadeiro na mesma: o CI
+compila e afere, mas NÃO TEM ECRÃ — a verificação VISUAL continua a ser
+do dono.
 
 ## §10 A ENTREGA CLASSIFICADA (a Parte H)
 
