@@ -6,7 +6,9 @@
 #include "TestFramework.h"
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <sys/stat.h>
+#include <unistd.h>
 #include "components/MeshRenderer.h"
 #include "components/Transform3D.h"
 #include "core/FsStorage.h"
@@ -100,6 +102,56 @@ TEST(fs_recusa_traversal_e_absoluto) {
     struct stat probe{};
     EXPECT(::stat("/tmp/fuga.goni", &probe) != 0);
     wipeRoot();
+}
+
+TEST(fs_project_preserva_limite_com_symlinks) {
+    char temp[] = "/tmp/illusion-storage-project-XXXXXX";
+    const char* dir = ::mkdtemp(temp);
+    ASSERT(dir);
+    const std::string base(dir);
+    FsStorage st(base + "/project");
+    FsStorage other(base + "/outside");
+    EXPECT(other.writeText("secret.voni", "fora"));
+    EXPECT(st.makeDirs("interior"));
+    EXPECT(st.writeText("dentro.voni", "dentro"));
+    EXPECT(::symlink("../outside", (st.root() + "/escape").c_str()) == 0);
+    EXPECT(::symlink("../outside/secret.voni", (st.root() + "/alias.voni").c_str()) == 0);
+
+    std::vector<ProjectDirEntry> entries;
+    EXPECT(st.listDirEntries("", entries));
+    ASSERT(entries.size() == 2);
+    EXPECT(entries[0].name == "dentro.voni" && !entries[0].isDir);
+    EXPECT(entries[1].name == "interior" && entries[1].isDir);
+    EXPECT(!st.listDirEntries("escape", entries));
+    EXPECT(!st.listDirEntries("escape/deep", entries));
+    EXPECT(!st.listDirEntries("/", entries));
+    EXPECT(!st.listDirEntries("..", entries));
+    EXPECT(!FsStorage("").listDirEntries("", entries));
+    EXPECT(!FsStorage("/").listDirEntries("", entries));
+    EXPECT(!FsStorage("/.").listDirEntries("", entries));
+    EXPECT(!FsStorage("/tmp/..").listDirEntries("", entries));
+    EXPECT(!FsStorage(st.root() + "/escape/").listDirEntries("", entries));
+    EXPECT(!st.makeDirs("escape/created"));
+    EXPECT(!st.writeText("escape/secret.voni", "mudou"));
+    EXPECT(!st.writeText("alias.voni", "mudou"));
+    EXPECT(!st.writeNewText("alias.voni", "mudou"));
+    EXPECT(!st.writeNewText("dentro.voni", "mudou"));
+    EXPECT(st.writeNewText("novo.voni", "novo"));
+    EXPECT(!st.rename("dentro.voni", "escape/renamed.voni"));
+    EXPECT(!st.rename("dentro.voni", "alias.voni"));
+    EXPECT(!st.remove("escape/secret.voni"));
+    EXPECT(!st.exists("alias.voni"));
+    EXPECT(st.probe("alias.voni") == Presence::Unknown);
+    EXPECT(!st.exists(std::string("dentro.voni\0suffix", 18)));
+    std::string back, err;
+    int fd = -1;
+    EXPECT(!st.openReadFd("alias.voni", &fd, err));
+    EXPECT(!st.readText("escape/secret.voni", back));
+    EXPECT(!st.readText("alias.voni", back));
+    EXPECT(other.readText("secret.voni", back) && back == "fora");
+    EXPECT(!other.exists("created") && !other.exists("renamed.voni"));
+    EXPECT(st.readText("dentro.voni", back) && back == "dentro");
+    std::filesystem::remove_all(base);
 }
 
 TEST(fs_reabrir_projeto_e2e_do_disco) {

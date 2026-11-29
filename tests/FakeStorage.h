@@ -13,6 +13,7 @@
 #endif
 #include <unistd.h>
 extern "C" int memfd_create(const char* name, unsigned int flags);
+#include <algorithm>
 #include <map>
 #include <set>
 #include <string>
@@ -28,6 +29,7 @@ struct FakeStorage final : public vv::ProjectStorage {
     bool failWrites = false;   // writeText/writeBytes → false
 
     std::string root() const override { return rootPath; }
+    const char* storageKind() const override { return "Fake"; }
     bool makeDirs(const std::string& relDir) override {
         if (!vv::validRelPath(relDir)) return false;
         dirs.insert(relDir);
@@ -60,6 +62,9 @@ struct FakeStorage final : public vv::ProjectStorage {
         files[relPath] = text;
         return true;
     }
+    bool writeNewText(const std::string& relPath, const std::string& text) override {
+        return !exists(relPath) && writeText(relPath, text);
+    }
     bool readText(const std::string& relPath, std::string& out) const override {
         if (!vv::validRelPath(relPath)) return false;
         const auto it = files.find(relPath);
@@ -83,18 +88,29 @@ struct FakeStorage final : public vv::ProjectStorage {
         if (!vv::validRelPath(relPath)) return false;
         return files.erase(relPath) != 0;
     }
-    bool listDir(const std::string& relDir,
-                 std::vector<std::string>& outFiles) const override {
-        if (!vv::validRelPath(relDir) || dirs.count(relDir) == 0) return false;
-        outFiles.clear();
-        const std::string prefix = relDir + "/";
-        for (const auto& kv : files) {
-            if (kv.first.compare(0, prefix.size(), prefix) == 0 &&
-                kv.first.find('/', prefix.size()) == std::string::npos) {
-                outFiles.push_back(kv.first.substr(prefix.size()));
-            }
+    bool listDirEntries(const std::string& relDir,
+                        std::vector<vv::ProjectDirEntry>& out) const override {
+        out.clear();
+        if (!relDir.empty() && (!vv::validRelPath(relDir) || dirs.count(relDir) == 0)) {
+            return false;
         }
+        const std::string prefix = relDir.empty() ? "" : relDir + "/";
+        const auto append = [&](const std::string& path, bool isDir) {
+            if (path.compare(0, prefix.size(), prefix) == 0 &&
+                path.find('/', prefix.size()) == std::string::npos) {
+                out.push_back({path.substr(prefix.size()), isDir});
+            }
+        };
+        for (const auto& path : dirs) append(path, true);
+        for (const auto& kv : files) {
+            append(kv.first, false);
+        }
+        std::sort(out.begin(), out.end(),
+                  [](const auto& a, const auto& b) { return a.name < b.name; });
         return true;
+    }
+    bool listDir(const std::string& relDir, std::vector<std::string>& out) const override {
+        return listDirFiles(relDir, out);
     }
 
     // 0.9.6 (G6 · R-017): bytes em MEMÓRIA (o harness MEDE o projeto dele

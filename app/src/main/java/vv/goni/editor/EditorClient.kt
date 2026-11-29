@@ -20,6 +20,8 @@ package vv.goni.editor
 // A UI Compose NUNCA toca no JNI diretamente: tudo passa por aqui (a
 // ponte é a única superfície — jni_parity afere os 4 nativos).
 
+import android.content.Context
+import android.util.Log
 import android.util.LruCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,8 +31,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import vv.goni.ProjectStorageDiagnostics
 
 /** Um TIC da hierarquia (a unidade é TIC — o vocabulário da casa). */
 data class TicNode(
@@ -285,6 +290,25 @@ object EditorClient {
         val reqId = reqCounter++
         send(op, *args, "reqId" to reqId)
         return reqId
+    }
+
+    /** Caminho relativo: "" significa a pasta do projeto, nunca "/". */
+    fun listProject(context: Context, source: String, dir: String): Long {
+        val req = sendFs("fsList", "source" to source, "dir" to dir)
+        scope.launch {
+            runCatching { ProjectStorageDiagnostics.logBrowser(context, source, dir) }
+                .onFailure { Log.w("ILLUSION/FILES", "$source: req=$req diagnóstico falhou", it) }
+        }
+        return req
+    }
+
+    suspend fun awaitFs(req: Long): FsResult? = withTimeoutOrNull(10_000L) {
+        var result: FsResult? = null
+        snapshot.first { snap ->
+            result = snap.fsResults.firstOrNull { it.reqId == req }
+            result != null
+        }
+        result
     }
 
     /**

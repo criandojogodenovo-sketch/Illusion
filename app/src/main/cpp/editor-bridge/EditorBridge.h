@@ -16,6 +16,9 @@
 //     (o MESMO caminho SAF/Fs do editor C++ — scoped storage respeitado
 //     por construção; uma operação que falhou devolve false e a CAUSA no
 //     fsResults do snapshot — nunca um sucesso fingido);
+//     fsList: {dir, source?}, com "" = raiz do projeto e rel paths nos
+//     filhos; fsReadScript: {rel} → data.text; fsSaveScript/fsCreateScript:
+//     {rel, text} → confirmação (.voni e no máximo 256 KiB).
 //   · Miniaturas: o frameTick materializa até kThumbBudget PNGs por frame
 //     (ThumbIndex — o MESMO índice do browser C++) num registo de blobs
 //     limitado (LRU); o JNI copia os bytes sob mutex — decode fica no lado

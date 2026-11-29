@@ -7,12 +7,8 @@ package vv.goni.editor
 // do baixo ficavam FORA DO ECRÃ no fim do scroll: o dono não tinha onde
 // abrir a hierarquia nem o conjunto de baixo):
 //
-//   A TOOLBAR DE TOPO = o GLOBAL: [☰] [ILLUSION · projeto/cena (+ o ●
-//   dirty) — LARGURA FLEXÍVEL, nunca truncada à má sorte] | [hierarquia]
-//   [inspector] [consola] [assets] [animação] | [undo] [redo] [guardar]
-//   | [o indicador da bridge] [a UI CLÁSSICA C++] — os PAINÉIS vêm CEDO
-//   (a lesão da 1.1.0 nunca volta) e a barra CABE num ecrã de 700dp SEM
-//   scroll (o scroll fica só como rede de segurança do estreito).
+//   A TOOLBAR DE TOPO conserva as ações principais e tem um menu …
+//   fixo para Consola, Animação e a UI clássica C++.
 //
 //   A TOOLBAR DO VIEWPORT (ViewportToolbar, NOVA) = as FERRAMENTAS DA
 //   VISTA, flutuando na borda de CIMA do buraco (o padrão dos editores
@@ -37,9 +33,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,155 +68,135 @@ fun EditorTopBar(
             Modifier
                 .fillMaxWidth()
                 .height(IllusionDims.topBarH)
-                .padding(horizontal = 4.dp)
-                .horizontalScroll(rememberScrollState()),
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            // [☰] sair para o hub
-            ToolIcon(IllusionIcons.home, "projetos", tint = IllusionTokens.textPrimary) {
-                onExitEditor()
-            }
-
-            // a marca + o projeto/cena + o DIRTY — a largura GENEROSA no
-            // largo (a 1.1.0 truncava num bloco FIXO de 196dp mesmo com o
-            // ecrã a sobrar; o scroll da barra fica como rede de segurança
-            // do estreito — os TOGGLES DOS PAINÉIS vêm logo a seguir)
-            Column(
-                Modifier
-                    .width(if (wide) 260.dp else 140.dp)
-                    .padding(horizontal = 6.dp),
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "ILLUSION",
-                        style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                        color = IllusionTokens.sapphire,
-                        maxLines = 1,
-                    )
-                    if (snap.dirty) {
-                        Box(
-                            Modifier
-                                .padding(start = 5.dp)
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(IllusionTokens.warn),
+                // [☰] sair para o hub
+                ToolIcon(IllusionIcons.home, "projetos", tint = IllusionTokens.textPrimary) {
+                    onExitEditor()
+                }
+
+                // a marca + o projeto/cena + o DIRTY — a largura GENEROSA no
+                // largo (a 1.1.0 truncava num bloco FIXO de 196dp mesmo com o
+                // ecrã a sobrar; o scroll da barra fica como rede de segurança
+                // do estreito — os TOGGLES DOS PAINÉIS vêm logo a seguir)
+                Column(
+                    Modifier
+                        .width(if (wide) 260.dp else 140.dp)
+                        .padding(horizontal = 6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "ILLUSION",
+                            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                            color = IllusionTokens.sapphire,
+                            maxLines = 1,
                         )
+                        if (snap.dirty) {
+                            Box(
+                                Modifier
+                                    .padding(start = 5.dp)
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(IllusionTokens.warn),
+                            )
+                        }
+                    }
+                    Text(
+                        text = projectLine(snap),
+                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                        color = IllusionTokens.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                // ---- OS PAINÉIS PRIMEIRO (a cura da 1.1.0: os toggles CEDO,
+                //      sempre à vista — nunca mais no fim de um scroll) ------
+                ToolDivider()
+
+                ToolIcon(
+                    IllusionIcons.hierarchy, "hierarquia",
+                    tint = if (layout.hierarchyOpen) IllusionTokens.sapphire
+                    else IllusionTokens.textSecondary,
+                ) {
+                    if (wide) {
+                        layout.hierarchyOpen = !layout.hierarchyOpen
+                    } else {
+                        layout.hierarchyOpen = !layout.hierarchyOpen
+                        if (layout.hierarchyOpen) layout.inspectorOpen = false
                     }
                 }
-                Text(
-                    text = projectLine(snap),
-                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                    color = IllusionTokens.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                ToolIcon(
+                    IllusionIcons.inspector, "inspector",
+                    tint = if (layout.inspectorOpen) IllusionTokens.sapphire
+                    else IllusionTokens.textSecondary,
+                ) {
+                    if (wide) {
+                        layout.inspectorOpen = !layout.inspectorOpen
+                    } else {
+                        layout.inspectorOpen = !layout.inspectorOpen
+                        if (layout.inspectorOpen) layout.hierarchyOpen = false
+                    }
+                }
+                ToolIcon(
+                    IllusionIcons.assets, "assets",
+                    tint = if (layout.bottomTab == BottomTab.ASSETS) IllusionTokens.sapphire
+                    else IllusionTokens.textSecondary,
+                ) {
+                    layout.bottomTab =
+                        if (layout.bottomTab == BottomTab.ASSETS) BottomTab.NONE
+                        else BottomTab.ASSETS
+                }
+
+                // ---- o histórico + o guardar -----------------------------------
+                ToolDivider()
+
+                ToolIcon(
+                    IllusionIcons.undo, "desfazer",
+                    tint = if (snap.editor.canUndo) IllusionTokens.textPrimary
+                    else IllusionTokens.textDisabled,
+                ) {
+                    if (snap.editor.canUndo) EditorClient.send("undo")
+                }
+                ToolIcon(
+                    IllusionIcons.redo, "refazer",
+                    tint = if (snap.editor.canRedo) IllusionTokens.textPrimary
+                    else IllusionTokens.textDisabled,
+                ) {
+                    if (snap.editor.canRedo) EditorClient.send("redo")
+                }
+                ToolIcon(
+                    IllusionIcons.save, "guardar",
+                    tint = if (snap.dirty) IllusionTokens.sapphire
+                    else IllusionTokens.textSecondary,
+                ) {
+                    EditorClient.send("saveScene")
+                }
+
+                ToolDivider()
+
+                // o indicador da bridge (o honesto: verde/âmbar — nunca verde falso)
+                Box(
+                    Modifier
+                        .padding(horizontal = 4.dp)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                !bridgeOk -> IllusionTokens.warn
+                                snap.consoleErrors > 0 -> IllusionTokens.danger
+                                else -> IllusionTokens.ok
+                            },
+                        ),
                 )
             }
-
-            // ---- OS PAINÉIS PRIMEIRO (a cura da 1.1.0: os toggles CEDO,
-            //      sempre à vista — nunca mais no fim de um scroll) ------
-            ToolDivider()
-
-            ToolIcon(
-                IllusionIcons.hierarchy, "hierarquia",
-                tint = if (layout.hierarchyOpen) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                if (wide) {
-                    layout.hierarchyOpen = !layout.hierarchyOpen
-                } else {
-                    layout.hierarchyOpen = !layout.hierarchyOpen
-                    if (layout.hierarchyOpen) layout.inspectorOpen = false
-                }
-            }
-            ToolIcon(
-                IllusionIcons.inspector, "inspector",
-                tint = if (layout.inspectorOpen) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                if (wide) {
-                    layout.inspectorOpen = !layout.inspectorOpen
-                } else {
-                    layout.inspectorOpen = !layout.inspectorOpen
-                    if (layout.inspectorOpen) layout.hierarchyOpen = false
-                }
-            }
-            // as abas de baixo (Consola | Assets | Animação) — também no
-            // CABEÇALHO da própria região de baixo (o caminho curto)
-            ToolIcon(
-                IllusionIcons.console, "consola",
-                tint = if (layout.bottomTab == BottomTab.CONSOLE) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                layout.bottomTab =
-                    if (layout.bottomTab == BottomTab.CONSOLE) BottomTab.NONE
-                    else BottomTab.CONSOLE
-            }
-            ToolIcon(
-                IllusionIcons.assets, "assets",
-                tint = if (layout.bottomTab == BottomTab.ASSETS) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                layout.bottomTab =
-                    if (layout.bottomTab == BottomTab.ASSETS) BottomTab.NONE
-                    else BottomTab.ASSETS
-            }
-            ToolIcon(
-                IllusionIcons.timeline, "animação",
-                tint = if (layout.bottomTab == BottomTab.ANIMATION) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                layout.bottomTab =
-                    if (layout.bottomTab == BottomTab.ANIMATION) BottomTab.NONE
-                    else BottomTab.ANIMATION
-            }
-
-            // ---- o histórico + o guardar -----------------------------------
-            ToolDivider()
-
-            ToolIcon(
-                IllusionIcons.undo, "desfazer",
-                tint = if (snap.editor.canUndo) IllusionTokens.textPrimary
-                else IllusionTokens.textDisabled,
-            ) {
-                if (snap.editor.canUndo) EditorClient.send("undo")
-            }
-            ToolIcon(
-                IllusionIcons.redo, "refazer",
-                tint = if (snap.editor.canRedo) IllusionTokens.textPrimary
-                else IllusionTokens.textDisabled,
-            ) {
-                if (snap.editor.canRedo) EditorClient.send("redo")
-            }
-            ToolIcon(
-                IllusionIcons.save, "guardar",
-                tint = if (snap.dirty) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                EditorClient.send("saveScene")
-            }
-
-            ToolDivider()
-
-            // o indicador da bridge (o honesto: verde/âmbar — nunca verde falso)
-            Box(
-                Modifier
-                    .padding(horizontal = 4.dp)
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(
-                        when {
-                            !bridgeOk -> IllusionTokens.warn
-                            snap.consoleErrors > 0 -> IllusionTokens.danger
-                            else -> IllusionTokens.ok
-                        },
-                    ),
-            )
-
-            // o FALLBACK: a UI clássica C++ (intacta por contrato)
-            ToolIcon(IllusionIcons.classicUi, "UI clássica C++") {
-                onClassicUi()
-            }
+            EditorOverflowMenu(layout, onClassicUi)
         }
 
         // O DIVISOR DA REGIÃO (a 1.1.0 fundia a toolbar com o painel de
@@ -226,6 +208,43 @@ fun EditorTopBar(
                 .height(1.dp)
                 .background(IllusionTokens.borderActive.copy(alpha = 0.35f)),
         )
+    }
+}
+
+@Composable
+private fun EditorOverflowMenu(layout: EditorLayoutState, onClassicUi: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        ToolIcon(IllusionIcons.more, "Mais ações") { expanded = true }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for ((tab, icon, label) in listOf(
+                Triple(BottomTab.CONSOLE, IllusionIcons.console, "Consola"),
+                Triple(BottomTab.ANIMATION, IllusionIcons.timeline, "Animação"),
+            )) {
+                val active = layout.bottomTab == tab
+                DropdownMenuItem(
+                    text = { Text(if (active) "Fechar $label" else label) },
+                    leadingIcon = {
+                        Icon(
+                            icon, contentDescription = null,
+                            tint = if (active) IllusionTokens.sapphire else IllusionTokens.textSecondary,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        layout.bottomTab = if (active) BottomTab.NONE else tab
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text("UI clássica C++") },
+                leadingIcon = { Icon(IllusionIcons.classicUi, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onClassicUi()
+                },
+            )
+        }
     }
 }
 

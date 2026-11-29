@@ -3,7 +3,6 @@ package vv.goni;
 import android.app.NativeActivity;
 import android.content.ContentValues;
 import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -74,6 +73,8 @@ import android.widget.FrameLayout;        // 0.9.1: layout 1x1 do host
 public class VvActivity extends NativeActivity {
     // DEVE espelhar platform/StoragePerm.h (vv::storage::kReqAllFiles)
     static final int REQ_ALL_FILES = 4301;
+    private static final int REQ_PROJECT_IMPORT = 4302;
+    private ProjectImportCallback projectImportCallback;
 
     static {
         // F5.4 — CARREGAMENTO DA LIB NO JAVA (fix do UnsatisfiedLinkError do
@@ -216,6 +217,8 @@ public class VvActivity extends NativeActivity {
         Intent it = getIntent();
         final String treeUri = it != null ? it.getStringExtra(VvProjects.EXTRA_PROJECT_URI) : null;
         final String name = it != null ? it.getStringExtra(VvProjects.EXTRA_PROJECT_NAME) : null;
+        Log.i(ProjectStorageDiagnostics.TAG,
+                "editor-open received project=" + ProjectStorageDiagnostics.value(treeUri));
         if (treeUri != null && !treeUri.isEmpty()) {
             Log.i("GONI", "java: onCreate → nativeOpenProject ('"
                     + ((name != null && !name.isEmpty()) ? name : "projeto") + "')");
@@ -226,6 +229,9 @@ public class VvActivity extends NativeActivity {
                 Log.e("GONI", "java: nativeOpenProject FALHOU (ponte?)", t);
             }
         }
+        // Keep resolver queries off the startup/UI path; native receives the
+        // unchanged URI before any diagnostic performs provider I/O.
+        ProjectStorageDiagnostics.probeOpenedProject(this, treeUri);
     }
 
     @Override
@@ -254,13 +260,18 @@ public class VvActivity extends NativeActivity {
     protected void onPause() {
         super.onPause();
         try {
-            vv.goni.editor.OverlayHost.detach(this);
+            if (projectImportCallback != null) {
+                vv.goni.editor.OverlayHost.pauseForExternalPicker(this);
+            } else {
+                vv.goni.editor.OverlayHost.detach(this);
+            }
         } catch (Throwable ignored) {
         }
     }
 
     @Override
     protected void onDestroy() {
+        projectImportCallback = null;
         super.onDestroy();
         try {
             vv.goni.editor.OverlayHost.destroy(this);
@@ -273,7 +284,82 @@ public class VvActivity extends NativeActivity {
         super.onActivityResult(requestCode, resultCode, data);
         Uri uri = (data != null) ? data.getData() : null;
         int flags = (data != null) ? data.getFlags() : 0;
+        if (requestCode == REQ_PROJECT_IMPORT) {
+            finishProjectImportPick(resultCode, uri, flags);
+            return;
+        }
         nativeOnActivityResult(requestCode, resultCode, uri, flags);
+    }
+
+    /** Result on the main thread: path + name = success; all null = cancellation. */
+    @FunctionalInterface
+    public interface ProjectImportCallback {
+        void onResult(String path, String name, String error);
+    }
+
+    /** Pick a single SAF file and give the engine a real, app-private cache path. */
+    public void pickProjectImport(ProjectImportCallback callback) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed() || projectImportCallback != null) {
+                deliverProjectImport(callback, null, null, ProjectImport.ERROR);
+                return;
+            }
+            projectImportCallback = callback;
+            try {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivityForResult(intent, REQ_PROJECT_IMPORT);
+            } catch (Exception e) {
+                projectImportCallback = null;
+                Log.e(ProjectImport.LOG, "Assets/import picker launch failed", e);
+                deliverProjectImport(callback, null, null, ProjectImport.ERROR);
+            }
+        });
+    }
+
+    private void finishProjectImportPick(int resultCode, Uri uri, int flags) {
+        ProjectImportCallback callback = projectImportCallback;
+        projectImportCallback = null;
+        Log.i(ProjectImport.LOG, "Assets/import picker result=" + resultCode
+                + " uri=" + uri + " flags=0x" + Integer.toHexString(flags));
+        if (callback == null) return; // activity was recreated while the system picker was open
+        if (resultCode != RESULT_OK) {
+            deliverProjectImport(callback, null, null, null);
+        } else if (uri == null) {
+            deliverProjectImport(callback, null, null, ProjectImport.ERROR);
+        } else {
+            final android.content.Context context = getApplicationContext();
+            ProjectImport.IO.execute(() -> {
+                try {
+                    java.io.File staged = ProjectImport.stage(context, uri);
+                    runOnUiThread(() -> {
+                        if (!isDestroyed() && !isFinishing()) {
+                            deliverProjectImport(callback, staged.getAbsolutePath(), staged.getName(), null);
+                        }
+                    });
+                } catch (Exception e) {
+                    Log.e(ProjectImport.LOG, "Assets/import could not read " + uri, e);
+                    String error = e instanceof ProjectImport.NotEnoughSpace
+                            ? ProjectImport.NO_SPACE : ProjectImport.ERROR;
+                    runOnUiThread(() -> {
+                        if (!isDestroyed() && !isFinishing()) {
+                            deliverProjectImport(callback, null, null, error);
+                        }
+                    });
+                }
+            });
+        }
+    }
+
+    private static void deliverProjectImport(
+            ProjectImportCallback callback, String path, String name, String error) {
+        try {
+            callback.onResult(path, name, error);
+        } catch (Throwable t) {
+            Log.e(ProjectImport.LOG, "Assets/import callback failed", t);
+        }
     }
 
     // F5.2 — abre a janela de permissões DO APP (All Files Access).
@@ -754,15 +840,14 @@ public class VvActivity extends NativeActivity {
     // gestor). O import/export de assets soltos continua pelo fluxo All
     // Files Access (openAllFilesSettings acima) — as duas coisas coexistem.
 
-    /** tree URI → URI de DOCUMENTO da raiz (o único salto tree→doc) */
+    /** Project URI → document URI, retaining the granted tree even for subfolders. */
     String bridgeRootDoc(String treeUri) {
         try {
-            Uri tree = Uri.parse(treeUri);
-            Uri doc = DocumentsContract.buildDocumentUriUsingTree(tree,
-                    DocumentsContract.getTreeDocumentId(tree));
-            return doc != null ? doc.toString() : null;
+            Uri doc = ProjectDocuments.rootDocument(Uri.parse(treeUri));
+            Log.i(ProjectStorageDiagnostics.TAG, "bridgeRootDoc received=" + treeUri + " document=" + doc);
+            return doc.toString();
         } catch (Exception e) {
-            Log.e("GONI", "bridgeRootDoc FALHOU (" + treeUri + ")", e);
+            Log.e(ProjectStorageDiagnostics.TAG, "bridgeRootDoc invalid project=" + treeUri, e);
             return null;
         }
     }
@@ -788,30 +873,21 @@ public class VvActivity extends NativeActivity {
     /** filhos de um diretório — flat [uri0,name0,mime0,uri1,…]; null = falha */
     String[] bridgeList(String dirDocUri) {
         try {
-            Uri dir = Uri.parse(dirDocUri);
-            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(dir,
-                    DocumentsContract.getDocumentId(dir));
-            java.util.ArrayList<String> out = new java.util.ArrayList<>();
-            Cursor c = getContentResolver().query(children,
-                    new String[]{
-                            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                            DocumentsContract.Document.COLUMN_MIME_TYPE},
-                    null, null, null);
-            if (c == null) {
-                return null;
+            java.util.List<ProjectDocuments.Child> children =
+                    ProjectDocuments.list(getContentResolver(), Uri.parse(dirDocUri));
+            String[] out = new String[children.size() * 3];
+            int i = 0;
+            for (ProjectDocuments.Child child : children) {
+                out[i++] = child.uri.toString();
+                out[i++] = child.name;
+                out[i++] = child.mime;
             }
-            while (c.moveToNext()) {
-                Uri child = DocumentsContract.buildDocumentUriUsingTree(
-                        dir, c.getString(0));
-                out.add(child != null ? child.toString() : "");
-                out.add(c.getString(1));
-                out.add(c.getString(2));
-            }
-            c.close();
-            return out.toArray(new String[0]);
+            Log.i(ProjectStorageDiagnostics.TAG, "bridgeList document=" + dirDocUri
+                    + " listFiles=" + children.size());
+            return out;
         } catch (Exception e) {
-            Log.e("GONI", "bridgeList FALHOU (" + dirDocUri + ")", e);
+            Log.e(ProjectStorageDiagnostics.TAG, "bridgeList document=" + dirDocUri
+                    + " listFiles=" + (e instanceof SecurityException ? "permission-denied" : "failed"), e);
             return null;
         }
     }
@@ -819,9 +895,8 @@ public class VvActivity extends NativeActivity {
     /** cria documento (ficheiro/pasta) num pai; devolve o URI ou null */
     String bridgeCreate(String parentDocUri, String mime, String name) {
         try {
-            Uri created = DocumentsContract.createDocument(getContentResolver(),
-                    Uri.parse(parentDocUri), mime, name);
-            return created != null ? created.toString() : null;
+            return ProjectDocuments.create(getContentResolver(),
+                    Uri.parse(parentDocUri), mime, name).toString();
         } catch (Exception e) {
             Log.e("GONI", "bridgeCreate FALHOU (" + parentDocUri + ", "
                     + mime + ", " + name + ")", e);
@@ -853,38 +928,12 @@ public class VvActivity extends NativeActivity {
      */
     String bridgeFindFile(String dirDocUri, String name) {
         try {
-            Uri dir = Uri.parse(dirDocUri);
-            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
-                    dir, DocumentsContract.getDocumentId(dir));
-            Cursor c = getContentResolver().query(children,
-                    new String[]{
-                            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                            DocumentsContract.Document.COLUMN_DISPLAY_NAME},
-                    null, null, null);
-            if (c == null) {
-                return null;   // query recusada → indecidido
-            }
-            String exact = null;
-            String compat = null;
-            final String compatName = name + ".json";
-            while (c.moveToNext()) {
-                String n = c.getString(1);
-                if (n == null) {
-                    continue;
-                }
-                if (n.equals(name)) {
-                    exact = DocumentsContract.buildDocumentUriUsingTree(
-                            dir, c.getString(0)).toString();
-                    break;   // exato ganha sempre — pode sair cedo
-                }
-                if (compat == null && n.equals(compatName)) {
-                    compat = DocumentsContract.buildDocumentUriUsingTree(
-                            dir, c.getString(0)).toString();
-                }
-            }
-            c.close();
-            String out = (exact != null) ? exact : compat;
-            return (out != null) ? out : "";   // "" = ausência confirmada
+            java.util.List<ProjectDocuments.Child> children =
+                    ProjectDocuments.list(getContentResolver(), Uri.parse(dirDocUri));
+            ProjectDocuments.Child exact = ProjectDocuments.find(children, name);
+            if (exact != null) return exact.uri.toString();
+            ProjectDocuments.Child compat = ProjectDocuments.find(children, name + ".json");
+            return compat != null ? compat.uri.toString() : "";   // "" = ausência confirmada
         } catch (Exception e) {
             Log.e("GONI", "bridgeFindFile FALHOU (" + dirDocUri + ", " + name + ")", e);
             return null;   // exceção → indecidido

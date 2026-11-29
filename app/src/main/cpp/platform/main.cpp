@@ -3340,6 +3340,7 @@ bool importJobStart(const fileapi::DirEntry& e) {
     // 0.10-M (EXT) — o modo do import capturado NO LANÇAMENTO (o setting
     // pode mudar durante o job; o job corre com o que o dono escolheu)
     const bool expandNodes = g_expandNodes;
+    g_importJob.err.clear();
     g_importJob.worker = std::thread([st, pipe, srcPath, srcName,
                                       expandNodes]() {
         // cópia do estado do job para o LOCAL (o g_importJob fica estável
@@ -3354,7 +3355,6 @@ bool importJobStart(const fileapi::DirEntry& e) {
         g_importJob.err = std::move(err);
         g_importJob.done.store(true);
     });
-    g_importJob.err.clear();
     elog::info("import: job iniciado '%s' (thread própria — progresso no "
                "overlay)", e.path.c_str());
     return true;
@@ -3364,9 +3364,9 @@ bool importJobStart(const fileapi::DirEntry& e) {
 // RAR: sem unrar vendido (licença) → erro LEGÍVEL "usa .zip" (a tabela de
 // decisões vive no RELATÓRIO 0.8.10). ZIP: extrai STREAMING para
 // extracted/<nome>/ no projeto — nada é convertido neste passo.
-void browserExtractArchive(const fileapi::DirEntry& e) {
+bool browserExtractArchive(const fileapi::DirEntry& e) {
     if (!g_storage || e.isDir) {
-        return;
+        return false;
     }
     const size_t dot = e.name.rfind('.');
     std::string ext = dot == std::string::npos ? "" : e.name.substr(dot + 1);
@@ -3382,16 +3382,16 @@ void browserExtractArchive(const fileapi::DirEntry& e) {
         showToast(msg);
         elog::warn("archive: '%s' — RAR sem decoder (licenca unrar); usa "
                    ".zip (a decisao esta no relatorio)", e.path.c_str());
-        return;
+        return false;
     }
     if (g_importJob.active.load()) {
         showToast("import ja em curso...");
-        return;
+        return false;
     }
     // 0.10-M HOTFIX P0 (a cura (d)): o extract também respeita o expand
     if (g_expandJob.active) {
         showToast("expansao em curso — espera ou cancela no overlay");
-        return;
+        return false;
     }
     std::string safe = e.name;
     for (char& ch : safe) {
@@ -3422,6 +3422,7 @@ void browserExtractArchive(const fileapi::DirEntry& e) {
     elog::info("archive: job de extracao iniciado '%s' → %s (thread "
                "propria; NADA converte neste passo)", e.path.c_str(),
                dest.c_str());
+    return true;
 }
 
 // ---- 0.10-M HOTFIX P0 · O CICLO DE VIDA DO JOB DO EXPAND -------------------
@@ -3837,9 +3838,9 @@ void importJobFinish() {
 // 0.8.11 — IMPORT DE ÁUDIO pelo navegador: fonte → .gi em audio/ + a
 // pergunta "aplicar ao TIC?" quando há AudioPlayer selecionado; o clip
 // entra no catálogo (Inspector + workspace ÁUDIO)
-void browserImportAudio(const fileapi::DirEntry& e) {
+bool browserImportAudio(const fileapi::DirEntry& e) {
     if (!g_storage || e.isDir) {
-        return;
+        return false;
     }
     // guarda de TAMANHO: o decode do áudio é em RAM (o streaming de 500 MB
     // é para GEOMETRIA); um "áudio" de centenas de MB é lixo/corrompido
@@ -3848,14 +3849,14 @@ void browserImportAudio(const fileapi::DirEntry& e) {
         showToast("audio demasiado grande (max 256 MB)");
         elog::error("audio: import de '%s' recusado (%llu B > 256 MB)",
                     e.path.c_str(), static_cast<unsigned long long>(srcBytes));
-        return;
+        return false;
     }
     std::vector<u8> bytes;
     if (!fileapi::readAll(e.path.c_str(), bytes) || bytes.empty()) {
         showToast("leitura falhou (causa no engine.log)");
         elog::error("audio: leitura de '%s' FALHOU — %s", e.path.c_str(),
                     fileapi::errnoText().c_str());
-        return;
+        return false;
     }
     GiImportOut out;
     std::string err;
@@ -3865,7 +3866,7 @@ void browserImportAudio(const fileapi::DirEntry& e) {
         showToast(msg);
         elog::error("audio: import de '%s' FALHOU — %s", e.path.c_str(),
                     err.c_str());
-        return;
+        return false;
     }
     g_storage->makeDirs("audio");
     std::string safe = convert::sanitizeName(e.name);
@@ -3874,7 +3875,7 @@ void browserImportAudio(const fileapi::DirEntry& e) {
     if (!g_storage->writeBytes(rel, out.gi.data(), out.gi.size())) {
         showToast("falha ao gravar o clip no projeto");
         elog::error("audio: gravacao de %s FALHOU", rel.c_str());
-        return;
+        return false;
     }
     // o RÁCIO no log (a linha exigida pelo prompt)
     const double ratio = out.gi.size() > 0
@@ -3902,6 +3903,7 @@ void browserImportAudio(const fileapi::DirEntry& e) {
         elog::info("audio: dialogo 'aplicar ao TIC?' aberto (%s → '%s')",
                    rel.c_str(), tsel->name.c_str());
     }
+    return true;
 }
 
 // o toque no ficheiro escolhido: lança o JOB (streaming + conversão).
@@ -10921,14 +10923,17 @@ void android_main(android_app* app) {
             if (!g_storage || !absPath || !absPath[0] || !safeName) {
                 return false;
             }
-            // o MESMO job do browser C++ (thread própria + progresso +
-            // finalize por frame — o contrato do g_importJob)
+            // O browser clássico devolve "pode fechar", mesmo se não
+            // importou. A bridge precisa do resultado do arranque real.
             fileapi::DirEntry e;
             e.name = safeName;
             e.path = absPath;
             e.isDir = false;
             e.kind = fileapi::kindOfExtension(absPath);
-            return browserImportFile(e);
+            if (!fileapi::isFile(e.path)) return false;
+            if (e.kind == 'a') return browserExtractArchive(e);
+            if (e.kind == 's') return browserImportAudio(e);
+            return e.kind != 0 && importJobStart(e);
         };
         bh.refreshCatalog = [] { refreshCatalog(); };
         bh.touchDown = [](f32 x, f32 y, i32 pid) {

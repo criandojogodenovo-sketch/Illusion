@@ -35,8 +35,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -148,24 +151,50 @@ class ProjectManagerActivity : ComponentActivity() {
 
     /** O pick de pasta SAF para CRIAR (a permissão persistente fica). */
     private val createPick =
-        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            uri ?: return@registerForActivityResult
-            onCreateProjectPicked(uri)
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            projectTreeWithPermission("create", result)?.let(::onCreateProjectPicked)
         }
 
     /** O pick de pasta SAF para ABRIR/IMPORTAR um projeto existente. */
     private val openPick =
-        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            uri ?: return@registerForActivityResult
-            onOpenProjectPicked(uri)
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            projectTreeWithPermission("open", result)?.let(::onOpenProjectPicked)
         }
 
     /** O pick da pasta PAI que recebe a CÓPIA (o duplicar da tela clássica). */
     private val dupPick =
-        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            uri ?: return@registerForActivityResult
-            onDuplicateParentPicked(uri)
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            projectTreeWithPermission("duplicate", result)?.let(::onDuplicateParentPicked)
         }
+
+    private val treeModes = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+    private fun treePicker() = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+        treeModes or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
+    )
+
+    private fun projectTreeWithPermission(action: String, result: ActivityResult): Uri? {
+        if (result.resultCode != Activity.RESULT_OK) return null
+        val uri = result.data?.data
+        val flags = result.data?.flags ?: 0
+        Log.i(ProjectStorageDiagnostics.TAG, "manager-$action picker uri=$uri flags=0x${flags.toString(16)}")
+        return runCatching {
+            requireNotNull(uri)
+            ProjectDocuments.rootDocument(uri)
+            val modes = flags and treeModes
+            if (modes != treeModes) throw SecurityException("Project picker did not grant read/write")
+            contentResolver.takePersistableUriPermission(uri, modes)
+            uri
+        }.onFailure {
+            Log.w(ProjectStorageDiagnostics.TAG, "manager-$action failed to retain project access uri=$uri", it)
+            showStorageError()
+        }.getOrNull()
+    }
+
+    private fun showStorageError() {
+        Toast.makeText(this, "Não foi possível aceder à pasta. Escolhe a pasta novamente.", Toast.LENGTH_LONG).show()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -173,11 +202,11 @@ class ProjectManagerActivity : ComponentActivity() {
         setContent {
             IllusionTheme {
                 ProjectHubScreen(
-                    onPickCreate = { createPick.launch(null) },
-                    onPickOpen = { openPick.launch(null) },
+                    onPickCreate = { createPick.launch(treePicker()) },
+                    onPickOpen = { openPick.launch(treePicker()) },
                     onDuplicate = { e ->
                         ProjectManagerActivity.setPendingDuplicate(e)
-                        dupPick.launch(null)
+                        dupPick.launch(treePicker())
                     },
                 )
             }
@@ -185,18 +214,15 @@ class ProjectManagerActivity : ComponentActivity() {
     }
 
     private fun onCreateProjectPicked(uri: Uri) {
-        // a permissão PERSISTENTE (o mesmo fluxo da tela clássica)
-        contentResolver.takePersistableUriPermission(
-            uri,
-            Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-        )
         pendingCreateName?.let { name ->
             // a estrutura do projeto (scenes/meshes/textures) — o MESMO
             // VvProjects de sempre (o formato .goni não muda); o load/save
             // despachados (o IO NUNCA na main thread — o contrato R-005)
             ioScope.launch {
-                VvProjects.createStructure(this@ProjectManagerActivity, uri)
+                if (!VvProjects.createStructure(this@ProjectManagerActivity, uri)) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { showStorageError() }
+                    return@launch
+                }
                 val entry = VvProjects.Entry(
                     name, uri.toString(), System.currentTimeMillis(),
                 )
@@ -215,25 +241,17 @@ class ProjectManagerActivity : ComponentActivity() {
 
     private fun onDuplicateParentPicked(parent: Uri) {
         val src = pendingDup ?: return
-        contentResolver.takePersistableUriPermission(
-            parent,
-            Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-        )
         // a cópia RECURSIVA é o VvProjects.copyTreeInto de sempre (cenas,
         // meshes, texturas, áudio — tudo o projeto tem) para a subpasta
         // «<nome> copia» da pasta pai escolhida
         val folderName = src.name + " copia"
         ioScope.launch {
-            val ok = VvProjects.copyTreeInto(
+            val newTree = VvProjects.copyTreeInto(
                 this@ProjectManagerActivity,
                 Uri.parse(src.uri), parent, folderName, null,
             )
-            val newTree = if (ok) {
-                VvProjects.subfolderTreeUri(parent, folderName)
-            } else null
             var fresh: List<VvProjects.Entry>? = null
-            if (ok && newTree != null) {
+            if (newTree != null) {
                 VvProjects.addEntry(this@ProjectManagerActivity, folderName, newTree)
                 // a lista da UI renasce do projects.json (a fonte única —
                 // lida AQUI no IO, publicada pelo sinal na Main)
@@ -243,6 +261,8 @@ class ProjectManagerActivity : ComponentActivity() {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 if (result != null) {
                     entriesSignal.value = result
+                } else {
+                    showStorageError()
                 }
             }
             pendingDup = null
@@ -250,11 +270,6 @@ class ProjectManagerActivity : ComponentActivity() {
     }
 
     private fun onOpenProjectPicked(uri: Uri) {
-        contentResolver.takePersistableUriPermission(
-            uri,
-            Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-        )
         // o projeto aberto por pasta: entra na lista (se ainda não está) e
         // lança o editor — a engine deteta o manifesto na pasta escolhida
         // (o load/save despachados — o contrato R-005; o displayName é
@@ -980,7 +995,7 @@ private fun ProjectCard(
             thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 try {
                     val uri = VvProjects.thumbUri(context, Uri.parse(entry.uri))
-                    if (uri != null && VvProjects.hasThumb(context, Uri.parse(entry.uri))) {
+                    if (uri != null) {
                         context.contentResolver.openInputStream(uri)?.use { input ->
                             android.graphics.BitmapFactory.decodeStream(input)
                         }?.also { HubThumbCache.put(entry.uri, it) }

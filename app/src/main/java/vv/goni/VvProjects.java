@@ -14,6 +14,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -144,60 +145,35 @@ public final class VvProjects {
     }
 
     /** cria scenes/ meshes/ textures/ na pasta escolhida (respeita os que já existem) */
-    public static void createStructure(Context c, Uri treeUri) {
+    public static boolean createStructure(Context c, Uri treeUri) {
         try {
-            Uri root = DocumentsContract.buildDocumentUriUsingTree(treeUri,
-                    DocumentsContract.getTreeDocumentId(treeUri));
+            Uri root = ProjectDocuments.rootDocument(treeUri);
             String[] dirs = {"scenes", "meshes", "textures"};
             for (String dir : dirs) {
-                if (childExists(c, root, dir)) {
-                    continue;
-                }
-                try {
-                    DocumentsContract.createDocument(c.getContentResolver(),
-                            root,
-                            DocumentsContract.Document.MIME_TYPE_DIR,
-                            dir);
-                    Log.i(TAG, "projetos: pasta criada na escolha: " + dir);
-                } catch (Exception e) {
-                    Log.e(TAG, "projetos: criar " + dir + " falhou", e);
-                }
+                ensureChildDir(c, root, dir);
             }
+            return true;
         } catch (Exception e) {
-            Log.e(TAG, "projetos: createStructure FALHOU", e);
+            Log.e(TAG, "projetos: createStructure FALHOU (" + treeUri + ")", e);
+            return false;
         }
     }
 
-    private static boolean childExists(Context c, Uri parentDocUri, String name) {
-        try {
-            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
-                    parentDocUri, DocumentsContract.getDocumentId(parentDocUri));
-            Cursor cur = c.getContentResolver().query(children,
-                    new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},
-                    null, null, null);
-            if (cur == null) {
-                return false;
-            }
-            boolean found = false;
-            while (cur.moveToNext()) {
-                if (name.equals(cur.getString(0))) {
-                    found = true;
-                    break;
-                }
-            }
-            cur.close();
-            return found;
-        } catch (Exception e) {
-            return false;
+    private static Uri ensureChildDir(Context c, Uri parent, String name) throws IOException {
+        ProjectDocuments.Child child = ProjectDocuments.find(c.getContentResolver(), parent, name);
+        if (child != null) {
+            if (!child.isDirectory()) throw new IOException("Not a directory: " + name);
+            return child.uri;
         }
+        return ProjectDocuments.create(c.getContentResolver(), parent,
+                DocumentsContract.Document.MIME_TYPE_DIR, name);
     }
 
     /** nome da pasta escolhida (best-effort — preenche o diálogo) */
     public static String folderDisplayName(Context c, Uri treeUri) {
         Cursor cur = null;
         try {
-            Uri doc = DocumentsContract.buildDocumentUriUsingTree(treeUri,
-                    DocumentsContract.getTreeDocumentId(treeUri));
+            Uri doc = ProjectDocuments.rootDocument(treeUri);
             cur = c.getContentResolver().query(doc,
                     new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},
                     null, null, null);
@@ -231,6 +207,8 @@ public final class VvProjects {
         Intent it = new Intent(a, VvActivity.class);
         it.putExtra(EXTRA_PROJECT_URI, e.uri);
         it.putExtra(EXTRA_PROJECT_NAME, e.name);
+        Log.i(ProjectStorageDiagnostics.TAG, "manager-launch project="
+                + ProjectStorageDiagnostics.value(e.uri));
         a.startActivity(it);
     }
 
@@ -256,9 +234,7 @@ public final class VvProjects {
         //    createStructure)
         boolean folderGone = false;
         try {
-            Uri tree = Uri.parse(e.uri);
-            Uri root = DocumentsContract.buildDocumentUriUsingTree(tree,
-                    DocumentsContract.getTreeDocumentId(tree));
+            Uri root = ProjectDocuments.rootDocument(Uri.parse(e.uri));
             folderGone = DocumentsContract.deleteDocument(
                     c.getContentResolver(), root);
         } catch (Exception ex) {
@@ -282,18 +258,14 @@ public final class VvProjects {
      *  escreve-o a CADA GUARDAR — captura da viewport; o Java lê e faz cache) */
     public static final String THUMB_FILE = "thumb.png";
 
-    /** URI de documento do thumb.png (content://…/tree/…/document/…:thumb.png) */
+    /** Resolve thumb.png by display name; provider IDs are not filenames. */
     public static Uri thumbUri(Context c, Uri treeUri) {
-        return DocumentsContract.buildDocumentUriUsingTree(treeUri,
-                DocumentsContract.getTreeDocumentId(treeUri) + ":" + THUMB_FILE);
-    }
-
-    /** o thumb.png EXISTE na pasta do projeto? (em falta → card default) */
-    public static boolean hasThumb(Context c, Uri treeUri) {
         try {
-            return queryExists(c, thumbUri(c, treeUri));
+            ProjectDocuments.Child child = ProjectDocuments.find(c.getContentResolver(),
+                    ProjectDocuments.rootDocument(treeUri), THUMB_FILE);
+            return child != null && !child.isDirectory() ? child.uri : null;
         } catch (Exception e) {
-            return false;
+            return null;
         }
     }
 
@@ -301,8 +273,7 @@ public final class VvProjects {
      *  "projeto em falta" — pasta apagada fora da app → card de estado) */
     public static boolean projectFolderExists(Context c, Uri treeUri) {
         try {
-            Uri root = DocumentsContract.buildDocumentUriUsingTree(treeUri,
-                    DocumentsContract.getTreeDocumentId(treeUri));
+            Uri root = ProjectDocuments.rootDocument(treeUri);
             return queryExists(c, root);
         } catch (Exception e) {
             return false;
@@ -339,9 +310,7 @@ public final class VvProjects {
         }
         // renomear a PASTA (best-effort)
         try {
-            Uri tree = Uri.parse(e.uri);
-            Uri root = DocumentsContract.buildDocumentUriUsingTree(tree,
-                    DocumentsContract.getTreeDocumentId(tree));
+            Uri root = ProjectDocuments.rootDocument(Uri.parse(e.uri));
             DocumentsContract.renameDocument(c.getContentResolver(), root,
                     newName);
         } catch (Exception ex) {
@@ -363,158 +332,69 @@ public final class VvProjects {
         void onProgress(int done, int total);
     }
 
-    /** copia a árvore de `src` para DENTRO de `dstTree` (sub-pasta `folderName`) */
-    public static boolean copyTreeInto(Context c, Uri srcTree, Uri dstTree,
-                                       String folderName, CopyProgress prog) {
+    /** Copy into a new folder and return its provider-issued URI under the granted tree. */
+    public static Uri copyTreeInto(Context c, Uri srcTree, Uri dstTree,
+                                  String folderName, CopyProgress prog) {
         try {
-            Uri srcRoot = DocumentsContract.buildDocumentUriUsingTree(srcTree,
-                    DocumentsContract.getTreeDocumentId(srcTree));
-            Uri dstRoot = DocumentsContract.buildDocumentUriUsingTree(dstTree,
-                    DocumentsContract.getTreeDocumentId(dstTree));
-            // conta primeiro (para o progresso)
-            java.util.List<Uri> files = listTreeDeep(c, srcRoot);
-            int done = 0;
-            // cria a pasta destino
-            Uri dst = ensureChildDir(c, dstRoot, folderName);
-            if (dst == null) {
-                return false;
-            }
-            copyDirDeep(c, srcRoot, dst, files, new int[]{done}, prog);
-            return true;
+            Uri srcRoot = ProjectDocuments.rootDocument(srcTree);
+            Uri dstRoot = ProjectDocuments.rootDocument(dstTree);
+            int[] total = {0};
+            // Snapshot before creating the destination: the chosen parent can
+            // be inside the source tree, and the new folder must not be copied into itself.
+            List<CopyNode> source = snapshot(c, srcRoot, total);
+            Uri dst = ProjectDocuments.create(c.getContentResolver(), dstRoot,
+                    DocumentsContract.Document.MIME_TYPE_DIR, folderName);
+            copyChildren(c, source, dst, new int[]{0}, total[0], prog);
+            return dst;
         } catch (Exception e) {
             Log.e(TAG, "projetos: duplicar falhou", e);
-            return false;
-        }
-    }
-
-    private static java.util.List<Uri> listTreeDeep(Context c, Uri rootDoc)
-            throws Exception {
-        java.util.List<Uri> out = new ArrayList<>();
-        collectFiles(c, rootDoc, out);
-        return out;
-    }
-
-    private static void collectFiles(Context c, Uri dirDoc,
-                                     java.util.List<Uri> out) throws Exception {
-        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
-                dirDoc, DocumentsContract.getDocumentId(dirDoc));
-        Cursor cur = c.getContentResolver().query(children, new String[]{
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_MIME_TYPE}, null, null, null);
-        if (cur == null) {
-            return;
-        }
-        java.util.List<Uri> subDirs = new ArrayList<>();
-        while (cur.moveToNext()) {
-            String id = cur.getString(0);
-            String mime = cur.getString(1);
-            Uri doc = DocumentsContract.buildDocumentUriUsingTree(dirDoc, id);
-            if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                subDirs.add(doc);
-            } else {
-                out.add(doc);
-            }
-        }
-        cur.close();
-        for (Uri sd : subDirs) {
-            collectFiles(c, sd, out);
-        }
-    }
-
-    private static Uri ensureChildDir(Context c, Uri parentDoc, String name)
-            throws Exception {
-        if (childExists(c, parentDoc, name)) {
-            return findChild(c, parentDoc, name);
-        }
-        return DocumentsContract.createDocument(c.getContentResolver(), parentDoc,
-                DocumentsContract.Document.MIME_TYPE_DIR, name);
-    }
-
-    private static Uri findChild(Context c, Uri parentDoc, String name) {
-        try {
-            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
-                    parentDoc, DocumentsContract.getDocumentId(parentDoc));
-            Cursor cur = c.getContentResolver().query(children, new String[]{
-                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null);
-            if (cur == null) {
-                return null;
-            }
-            Uri found = null;
-            while (cur.moveToNext()) {
-                if (name.equals(cur.getString(1))) {
-                    found = DocumentsContract.buildDocumentUriUsingTree(
-                            parentDoc, cur.getString(0));
-                    break;
-                }
-            }
-            cur.close();
-            return found;
-        } catch (Exception e) {
             return null;
         }
     }
 
-    private static void copyDirDeep(Context c, Uri srcDir, Uri dstDir,
-                                    java.util.List<Uri> allFiles, int[] done,
-                                    CopyProgress prog) throws Exception {
-        // copia os ficheiros DIRETOS de srcDir para dstDir
-        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(
-                srcDir, DocumentsContract.getDocumentId(srcDir));
-        Cursor cur = c.getContentResolver().query(children, new String[]{
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null);
-        if (cur == null) {
-            return;
+    private static final class CopyNode {
+        final ProjectDocuments.Child document;
+        final List<CopyNode> children;
+
+        CopyNode(ProjectDocuments.Child document, List<CopyNode> children) {
+            this.document = document;
+            this.children = children;
         }
-        java.util.List<Uri> subSrc = new ArrayList<>();
-        java.util.List<String> subNames = new ArrayList<>();
-        while (cur.moveToNext()) {
-            String id = cur.getString(0);
-            String mime = cur.getString(1);
-            String name = cur.getString(2);
-            Uri doc = DocumentsContract.buildDocumentUriUsingTree(srcDir, id);
-            if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                subSrc.add(doc);
-                subNames.add(name);
+    }
+
+    private static List<CopyNode> snapshot(Context c, Uri source, int[] total) throws IOException {
+        List<CopyNode> out = new ArrayList<>();
+        for (ProjectDocuments.Child child : ProjectDocuments.list(c.getContentResolver(), source)) {
+            List<CopyNode> children = child.isDirectory() ? snapshot(c, child.uri, total) : null;
+            if (children == null) total[0]++;
+            out.add(new CopyNode(child, children));
+        }
+        return out;
+    }
+
+    private static void copyChildren(Context c, List<CopyNode> source, Uri destination,
+                                     int[] done, int total, CopyProgress prog) throws IOException {
+        for (CopyNode node : source) {
+            Uri dst = ProjectDocuments.create(c.getContentResolver(), destination,
+                    node.document.mime, node.document.name);
+            if (node.children != null) {
+                copyChildren(c, node.children, dst, done, total, prog);
             } else {
-                Uri dstFile = DocumentsContract.createDocument(
-                        c.getContentResolver(), dstDir,
-                        mime != null ? mime : "application/octet-stream", name);
-                if (dstFile != null) {
-                    copyFile(c, doc, dstFile);
-                    done[0]++;
-                    if (prog != null) {
-                        prog.onProgress(done[0], allFiles.size());
-                    }
-                }
-            }
-        }
-        cur.close();
-        for (int i = 0; i < subSrc.size(); i++) {
-            Uri subDst = ensureChildDir(c, dstDir, subNames.get(i));
-            if (subDst != null) {
-                copyDirDeep(c, subSrc.get(i), subDst, allFiles, done, prog);
+                copyFile(c, node.document.uri, dst);
+                done[0]++;
+                if (prog != null) prog.onProgress(done[0], total);
             }
         }
     }
 
-    private static void copyFile(Context c, Uri src, Uri dst) throws Exception {
-        java.io.InputStream in = c.getContentResolver().openInputStream(src);
-        java.io.OutputStream out = c.getContentResolver().openOutputStream(dst, "w");
-        if (in == null || out == null) {
-            if (in != null) in.close();
-            if (out != null) out.close();
-            throw new java.io.IOException("stream nulo ao copiar");
+    private static void copyFile(Context c, Uri src, Uri dst) throws IOException {
+        try (java.io.InputStream in = c.getContentResolver().openInputStream(src);
+             java.io.OutputStream out = c.getContentResolver().openOutputStream(dst, "w")) {
+            if (in == null || out == null) throw new IOException("stream nulo ao copiar");
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
         }
-        byte[] buf = new byte[64 * 1024];
-        int n;
-        while ((n = in.read(buf)) > 0) {
-            out.write(buf, 0, n);
-        }
-        in.close();
-        out.close();
     }
 
     /** adiciona a entrada duplicada à lista (mesma pasta de destino) */
@@ -531,26 +411,4 @@ public final class VvProjects {
         return e;
     }
 
-    /**
-     * URI de ÁRVORE sintética para uma SUBPASTA da árvore concedida (o
-     * duplicar cria "<nome> copia" DENTRO da pasta pai escolhida). O grant
-     * do picker cobre TODA a subárvore — o URI sintético apenas RE-ENRAÍZA
-     * o segmento /tree/ no id do documento da subpasta, e TODA a File API
-     * da engine (bridgeRootDoc → getTreeDocumentId) resolve a partir dele.
-     */
-    public static Uri subfolderTreeUri(Uri parentTree, String folderName) {
-        String parentDoc = DocumentsContract.getTreeDocumentId(parentTree);
-        String childDoc = parentDoc + ":" + folderName;
-        String s = parentTree.toString();
-        int i = s.indexOf("/tree/") + "/tree/".length();
-        if (i < "/tree/".length()) {
-            return parentTree;   // uri inesperado — devolve intacto
-        }
-        int j = s.indexOf('/', i);
-        if (j < 0) {
-            j = s.length();
-        }
-        return Uri.parse(s.substring(0, i) + Uri.encode(childDoc)
-                + s.substring(j));
-    }
 }

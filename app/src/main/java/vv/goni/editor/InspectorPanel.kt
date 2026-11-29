@@ -280,7 +280,7 @@ private fun ComponentSection(
 
     // a remoção COM CONFIRMAÇÃO (a regra da casa)
     if (confirmRemove) {
-        androidx.compose.material3.AlertDialog(
+        EditorAlertDialog(
             onDismissRequest = { confirmRemove = false },
             containerColor = IllusionTokens.elevated,
             title = { Text("Remover «${comp.label}»?") },

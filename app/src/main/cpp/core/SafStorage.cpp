@@ -234,6 +234,44 @@ bool SafStorage::writeText(const std::string& relPath, const std::string& text) 
     return writeBytes(relPath, text.data(), text.size());
 }
 
+bool SafStorage::writeNewText(const std::string& relPath, const std::string& text) {
+    if (!io_ || !validRelPath(relPath)) return false;
+    const auto slash = relPath.rfind('/');
+    const std::string parent = slash == std::string::npos ? "" : relPath.substr(0, slash);
+    const std::string name = slash == std::string::npos ? relPath : relPath.substr(slash + 1);
+    // Query fresca; não confiar no cache (outro app pode ter criado o ficheiro).
+    std::string err, parentUri, uri;
+    bool found = false;
+    if (!resolveDir(parent, true, parentUri, err) ||
+        !io_->resolveChild(parentUri, name.c_str(), found, uri, err) || found ||
+        !io_->create(parentUri, mimeForName(name), name.c_str(), uri, err)) {
+        elog::warn("saf: create %.160s recusado — %.160s", relPath.c_str(),
+                   found ? "já existe" : err.c_str());
+        return false;
+    }
+    // Num conflito entre a query e o create, o provider cria com sufixo.
+    // Só escrevemos no URI NOVO se o nome exato estiver associado a ele.
+    std::string exact;
+    int fd = -1;
+    if (io_->resolveChild(parentUri, name.c_str(), found, exact, err) &&
+        found && exact == uri && io_->openFd(uri, "wt", &fd, err) && fd >= 0) {
+        const bool wrote = writeAllFd(fd, text.data(), text.size());
+        const bool closed = ::close(fd) == 0;
+        if (wrote && closed) {
+            fileUris_[relPath] = uri;
+            elog::info("saf: create %.160s — %zu bytes", relPath.c_str(), text.size());
+            return true;
+        }
+        err = "escrita do novo documento falhou";
+    }
+    elog::warn("saf: create %.160s falhou — %.160s", relPath.c_str(),
+               err.empty() ? "nome exato indisponível" : err.c_str());
+    if (!io_->remove(uri, err)) {
+        elog::error("saf: limpar novo documento %.160s — %.160s", relPath.c_str(), err.c_str());
+    }
+    return false;
+}
+
 bool SafStorage::writeBytes(const std::string& relPath, const void* data,
                             size_t n) {
     if (!io_ || !validRelPath(relPath)) {
@@ -448,12 +486,13 @@ bool SafStorage::rename(const std::string& from, const std::string& to) {
     return true;
 }
 
-bool SafStorage::listDir(const std::string& relDir,
-                         std::vector<std::string>& outFiles) const {
-    outFiles.clear();
-    if (!io_ || !validRelPath(relDir)) {
+bool SafStorage::listDirEntries(const std::string& relDir,
+                                std::vector<ProjectDirEntry>& out) const {
+    out.clear();
+    if (!io_ || root_.empty() || (!relDir.empty() && !validRelPath(relDir))) {
         return false;
     }
+    const char* loggedDir = relDir.empty() ? "<root>" : relDir.c_str();
     std::string err, dirUri;
     bool absent = false;
     if (!resolveDir(relDir, false, dirUri, err, &absent)) {
@@ -461,25 +500,44 @@ bool SafStorage::listDir(const std::string& relDir,
         // audio/, por exemplo) é estado ESPERADO — I honesto, nunca o E
         // fantasma que sujava o diagnóstico do dono ao abrir o catálogo
         if (absent) {
-            elog::info("saf: listDir %s — pasta ausente (ok, lista vazia)",
-                       relDir.c_str());
+            elog::info("saf: list tree='%.256s' dir='%.160s' — pasta ausente",
+                       root_.c_str(), loggedDir);
         } else {
-            elog::error("saf: listDir %s — %s", relDir.c_str(), err.c_str());
+            elog::error("saf: resolve tree='%.256s' dir='%.160s' — %.160s",
+                        root_.c_str(), loggedDir, err.c_str());
         }
         return false;
     }
     std::vector<SafEntry> kids;
     if (!io_->list(dirUri, kids, err)) {
-        elog::error("saf: list %s — %s", relDir.c_str(), err.c_str());
+        elog::error("saf: list tree='%.256s' dir='%.160s' doc='%.256s' — %.160s",
+                    root_.c_str(), loggedDir, dirUri.c_str(), err.c_str());
         return false;
     }
-    // a interface devolve só FICHEIROS, ordenados (contrato da UI)
     for (const SafEntry& k : kids) {
-        if (k.mime != kSafDirMime) {
-            outFiles.push_back(k.name);
+        // DISPLAY_NAME é um único segmento, nunca um novo caminho.
+        if (validRelPath(k.name) && k.name.find('/') == std::string::npos) {
+            out.push_back({k.name, k.mime == kSafDirMime});
         }
     }
-    std::sort(outFiles.begin(), outFiles.end());
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+    // O protocolo endereça por nome relativo, não por id do provider.
+    // Nomes ambíguos não ganham uma entrada escolhida ao acaso, nem duas
+    // entradas com a mesma identidade na lista Compose.
+    size_t kept = 0;
+    for (size_t i = 0; i < out.size();) {
+        size_t end = i + 1;
+        while (end < out.size() && out[end].name == out[i].name) ++end;
+        if (end == i + 1) {
+            if (kept != i) out[kept] = std::move(out[i]);
+            ++kept;
+        } else {
+            elog::warn("saf: list dir='%.160s' — nome ambíguo omitido '%.120s' (%zu filhos)",
+                       loggedDir, out[i].name.c_str(), end - i);
+        }
+        i = end;
+    }
+    out.resize(kept);
     return true;
 }
 

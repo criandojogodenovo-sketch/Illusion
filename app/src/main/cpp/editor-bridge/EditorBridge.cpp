@@ -18,12 +18,14 @@
 #include "editor-bridge/EditorBridge.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstring>
 #include <deque>
 #include <map>
 #include <mutex>
 #include <strings.h>
+#include <unistd.h>
 
 #include "assets/ThumbIndex.h"
 #include "core/CameraUtil.h"    // 1.1.0: clearActiveCamera (detach de Câmara)
@@ -768,73 +770,91 @@ std::string assetKindOf(const std::string& name) {
     return "file";
 }
 
-// as pastas CANÓNICAS do projeto (convenção do Project/openOrCreate) + as
-// subpastas de assets/ — o SAF não enumera diretórios pela interface do
-// ProjectStorage; o listDir de cada pasta candidata decide o que é REAL
-// (uma pasta que lista = existe; ausente = não aparece — honesto)
-void probeKnownDirs(ProjectStorage& st, const std::string& relDir,
-                    std::vector<std::string>& out) {
-    static const char* kRootDirs[] = {
-        "scenes", "meshes", "textures", "audio", "thumbs", "source",
-        "extracted", "assets",
-    };
-    const bool root = relDir.empty();
-    const bool assets = relDir == "assets";
-    std::vector<std::string> candidates;
-    if (root) {
-        for (const char* d : kRootDirs) candidates.push_back(d);
-    } else if (assets) {
-        // as subpastas do import glTF (assets/<stem>/textures/) não são
-        // enumeráveis por convenção — o browser mostra os FICHEIROS de
-        // assets/ e os thumbs de cada um
-        return;
+// As origens vêm de chamadas Compose; nunca imprimir um rótulo arbitrário.
+const char* listSource(const Json& cmd) {
+    const Json* source = get(cmd, "source");
+    if (source && source->type == Json::Type::String) {
+        if (source->string == "Assets") return "Assets";
+        if (source->string == "Elegen Script") return "Elegen Script";
     }
-    for (const std::string& c : candidates) {
-        std::vector<std::string> probeFiles;
-        if (st.listDir(c, probeFiles)) {
-            out.push_back(c);
-        }
+    return "não informada";
+}
+
+std::string logPath(const std::string& path, size_t limit) {
+    std::string safe = path.substr(0, limit);
+    for (char& c : safe) {
+        if (static_cast<unsigned char>(c) < 0x20 || c == '\x7f' || c == '\'') c = '?';
     }
-    std::sort(out.begin(), out.end());
+    if (path.size() > limit) safe += "...";
+    return safe;
 }
 
 Json listDirJson(ProjectStorage& st, const std::string& relDir,
                  std::string& err) {
     Json entries = jarr();
-    std::vector<std::string> files;
-    if (!st.listDir(relDir, files)) {
-        err = "pasta inacessivel: " + (relDir.empty() ? std::string("/") : relDir);
+    std::vector<ProjectDirEntry> children;
+    if (!st.listDirEntries(relDir, children)) {
+        err = relDir.empty() ? "Não foi possível abrir a pasta do projeto."
+                             : "Não foi possível abrir esta pasta.";
         return entries;
     }
-    // pastas (probe das canónicas — ver nota da probeKnownDirs)
-    std::vector<std::string> dirs;
-    probeKnownDirs(st, relDir, dirs);
-    for (const std::string& d : dirs) {
-        Json e = jobj();
-        put(e, "name", jstr(d));
-        put(e, "rel", jstr(d));
-        put(e, "dir", jbool(true));
-        put(e, "kind", jstr("folder"));
-        entries.items.push_back(std::move(e));
-    }
-    // ficheiros (o listDir do storage devolve SÓ nomes; rel completo)
-    std::sort(files.begin(), files.end());
-    for (const std::string& f : files) {
-        const std::string rel = relDir.empty() ? f : (relDir + "/" + f);
-        Json e = jobj();
-        put(e, "name", jstr(f));
-        put(e, "rel", jstr(rel));
-        put(e, "dir", jbool(false));
-        put(e, "kind", jstr(assetKindOf(f)));
-        u64 bytes = 0;
-        if (st.statBytes(rel, bytes)) {
-            put(e, "bytes", jnum(static_cast<double>(bytes)));
+    // Preserva a ordem do contrato: pastas primeiro, depois ficheiros;
+    // cada grupo por nome. Nenhum caminho vem do armazenamento global.
+    for (const bool folders : {true, false}) {
+        for (const auto& child : children) {
+            const std::string& name = child.name;
+            if (child.isDir != folders || !validRelPath(name) ||
+                name.find('/') != std::string::npos) continue;
+            const std::string rel = relDir.empty() ? name : (relDir + "/" + name);
+            Json e = jobj();
+            put(e, "name", jstr(name));
+            put(e, "rel", jstr(rel));
+            put(e, "dir", jbool(folders));
+            put(e, "kind", jstr(folders ? "folder" : assetKindOf(name)));
+            if (!folders) {
+                u64 bytes = 0;
+                if (st.statBytes(rel, bytes)) put(e, "bytes", jnum(static_cast<double>(bytes)));
+                const f64 mt = st.modifiedTime(rel);
+                if (mt >= 0.0) put(e, "mtime", jnum(mt));
+            }
+            entries.items.push_back(std::move(e));
         }
-        const f64 mt = st.modifiedTime(rel);
-        if (mt >= 0.0) put(e, "mtime", jnum(mt));
-        entries.items.push_back(std::move(e));
     }
     return entries;
+}
+
+constexpr size_t kScriptEditorMaxBytes = 256 * 1024;
+
+bool readScript(ProjectStorage& st, const std::string& rel, std::string& out,
+                std::string& err) {
+    int fd = -1;
+    if (!st.openReadFd(rel, &fd, err) || fd < 0) {
+        elog::warn("bridge: fsReadScript '%s' — %s", logPath(rel, 160).c_str(),
+                   logPath(err, 160).c_str());
+        err = "Não foi possível abrir o script.";
+        return false;
+    }
+    out.clear();
+    char buf[4096];
+    while (out.size() <= kScriptEditorMaxBytes) {
+        // No máximo 1 byte além do limite distingue limite exato de excesso.
+        const size_t want = std::min(sizeof(buf), kScriptEditorMaxBytes + 1 - out.size());
+        const ssize_t n = ::read(fd, buf, want);
+        if (n == 0) {
+            ::close(fd);
+            return true;
+        }
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            ::close(fd);
+            err = "Não foi possível ler o script.";
+            return false;
+        }
+        out.append(buf, static_cast<size_t>(n));
+    }
+    ::close(fd);
+    err = "O script excede o limite de 256 KiB.";
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -1474,6 +1494,11 @@ void execCommand(const Json& cmd) {
     // ---- operações de ficheiro (resultado assíncrono por reqId) ----------
     ProjectStorage* stp = H.storage ? H.storage() : nullptr;
     if (!stp) {
+        if (op == "fsList") {
+            elog::warn("bridge: fsList source='%s' req=%llu dir='%s' — sem projeto aberto",
+                       listSource(cmd), static_cast<unsigned long long>(reqId),
+                       logPath(jsonStr(get(cmd, "dir"), "<ausente>"), 120).c_str());
+        }
         Json r; fsErr(r, reqId, "sem projeto aberto");
         std::lock_guard<std::mutex> lk(S.mtx);
         S.fsResults.push_back(std::move(r));
@@ -1484,19 +1509,64 @@ void execCommand(const Json& cmd) {
     Json result;
 
     if (op == "fsList") {
-        const std::string dir = jsonStr(get(cmd, "dir"));
-        if (!dir.empty() && !validRelPath(dir)) {
-            fsErr(result, reqId, "caminho invalido");
+        const Json* value = get(cmd, "dir");
+        const bool hasDir = value && value->type == Json::Type::String;
+        const std::string dir = hasDir ? value->string : "";
+        const char* loggedDir = hasDir ? (dir.empty() ? "<root>" : "relativo") : "<ausente/inválido>";
+        const auto safeDir = logPath(dir, 120);
+        const auto root = logPath(st.root(), 256);
+        const char* source = listSource(cmd);
+        const auto loggedReqId = static_cast<unsigned long long>(reqId);
+        if (!hasDir || (!dir.empty() && !validRelPath(dir))) {
+            elog::warn("bridge: fsList source='%s' req=%llu dir=%s '%s' storage=%s root='%s' — caminho recusado",
+                       source, loggedReqId, loggedDir, safeDir.c_str(), st.storageKind(), root.c_str());
+            fsErr(result, reqId, "Caminho fora da pasta do projeto ou inválido.");
         } else {
             std::string err;
             Json entries = listDirJson(st, dir, err);
             if (err.empty()) {
+                elog::info("bridge: fsList source='%s' req=%llu dir=%s '%s' storage=%s root='%s' — list ok (%zu)",
+                           source, loggedReqId, loggedDir, safeDir.c_str(), st.storageKind(), root.c_str(), entries.items.size());
                 Json payload = jobj();
                 put(payload, "dir", jstr(dir));
                 put(payload, "entries", std::move(entries));
                 fsOk(result, reqId, std::move(payload));
             } else {
+                elog::warn("bridge: fsList source='%s' req=%llu dir=%s '%s' storage=%s root='%s' — list falhou",
+                           source, loggedReqId, loggedDir, safeDir.c_str(), st.storageKind(), root.c_str());
                 fsErr(result, reqId, err);
+            }
+        }
+    } else if (op == "fsReadScript" || op == "fsSaveScript" || op == "fsCreateScript") {
+        const std::string rel = jsonStr(get(cmd, "rel"));
+        if (!validRelPath(rel) || assetKindOf(rel) != "script") {
+            fsErr(result, reqId, "Escolha um ficheiro .voni dentro do projeto.");
+        } else if (op == "fsReadScript") {
+            std::string text, err;
+            if (readScript(st, rel, text, err)) {
+                Json payload = jobj();
+                put(payload, "text", jstr(text));
+                fsOk(result, reqId, std::move(payload));
+            } else {
+                fsErr(result, reqId, err);
+            }
+        } else {
+            const Json* text = get(cmd, "text");
+            if (!text || text->type != Json::Type::String) {
+                fsErr(result, reqId, "Indique o texto do script.");
+            } else if (text->string.size() > kScriptEditorMaxBytes) {
+                fsErr(result, reqId, "O script excede o limite de 256 KiB.");
+            } else if (op == "fsSaveScript") {
+                if (st.probe(rel) != Presence::Present || !st.writeText(rel, text->string)) {
+                    fsErr(result, reqId, "Não foi possível guardar o script.");
+                } else {
+                    fsOk(result, reqId, jobj());
+                }
+            } else if (!st.writeNewText(rel, text->string)) {
+                fsErr(result, reqId, "Não foi possível criar o script. Verifique se o nome já existe.");
+            } else {
+                fsOk(result, reqId, jobj());
+                if (H.refreshCatalog) H.refreshCatalog();
             }
         }
     } else if (op == "fsMkdir") {
@@ -1581,10 +1651,15 @@ void execCommand(const Json& cmd) {
     } else if (op == "fsImport") {
         const std::string src = jsonStr(get(cmd, "src"));
         const std::string name = jsonStr(get(cmd, "name"));
-        if (H.startImport) {
-            fsOk(result, reqId, jbool(H.startImport(src.c_str(), name.c_str())));
+        if (!H.startImport) {
+            fsErr(result, reqId, "Importação indisponível.");
+        } else if (src.empty() || src.front() != '/' || src.find('\0') != std::string::npos ||
+                   !validRelPath(name) || name.find('/') != std::string::npos) {
+            fsErr(result, reqId, "Ficheiro de importação inválido.");
+        } else if (!H.startImport(src.c_str(), name.c_str())) {
+            fsErr(result, reqId, "Não foi possível iniciar a importação deste ficheiro.");
         } else {
-            fsErr(result, reqId, "import indisponivel");
+            fsOk(result, reqId, jbool(true));  // trabalho aceite, ainda nao concluido
         }
     } else if (op == "fsWriteText") {
         const std::string rel = jsonStr(get(cmd, "rel"));

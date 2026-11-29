@@ -23,6 +23,7 @@
 // único "+=" solto), contentHeight = fundo da última linha, e os testes de
 // CI aferem o MESMO plano + a geometria REAL dos glifos.
 #include "core/Types.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include "ui/Theme.h"      // 0.9.6.1 (PASSO 0): applyDensity() — R-018
@@ -1174,10 +1175,10 @@ constexpr u64 kUiEmptyPlusId = 6922;
 // entra nos insets), a LINHA 48dp do dono e a ordem vertical:
 // breadcrumb → pesquisa → raízes → subir → lista (o Subir FIXO fora do
 // scroll — a regra do dono).
-// FASE UI G (a ordem do dono): a altura MÁXIMA de TODAS as folhas é 85%
-// do ecrã (kSheetMaxPct) e o card do NAVEGADOR nunca desce POR BAIXO da
-// barra de baixo (bottomReserve — a reserva da barra entra no cálculo).
+// O navegador fica centrado entre o título do editor e a barra inferior
+// (bottomReserve). O seu teto é 80% da altura útil do ecrã.
 constexpr f32 kSheetMaxPct = 0.85f;
+constexpr f32 kBrowserSheetMaxPct = 0.80f;
 struct BrowserSheetLayout {
     f32 x, y, w, h;        // o card
     f32 rowH;              // 48dp — a linha do dono (raízes/subir/linhas)
@@ -1186,6 +1187,7 @@ struct BrowserSheetLayout {
     f32 rootsY;            // os atalhos (a linha de raízes)
     f32 upY;               // o Subir (FIXO — nunca desliza com a lista)
     f32 listTop;           // o topo da lista (dentro do card)
+    bool compactNavigation; // numa janela baixa, raízes e Subir lado a lado
 };
 inline BrowserSheetLayout browserSheetLayout(f32 sw, f32 sh, f32 safeL,
                                              f32 safeT, f32 safeR, f32 safeB,
@@ -1197,11 +1199,9 @@ inline BrowserSheetLayout browserSheetLayout(f32 sw, f32 sh, f32 safeL,
                                              f32 bottomReserve = 0.0f) {
     BrowserSheetLayout r;
     const f32 aw = sw - safeL - safeR;
-    // a área útil VERTICAL acima da barra (a ordem: nunca por baixo dela;
-    // 8dp de respiro)
-    const f32 ah = sh - safeT - safeB -
-                   (bottomReserve > 0.0f ? bottomReserve + theme::dp(8.0f)
-                                         : 0.0f);
+    const f32 top = safeT + theme::dp(safe::kTopBarH);
+    const f32 bottom = sh - safeB - bottomReserve;
+    const f32 ah = std::max(0.0f, bottom - top);
     const f32 rowH = theme::dp(48.0f);   // A LINHA do dono (~48dp)
     r.rowH = rowH;
     const f32 w = aw * 0.92f > theme::dp(900.0f) ? theme::dp(900.0f)
@@ -1214,29 +1214,25 @@ inline BrowserSheetLayout browserSheetLayout(f32 sw, f32 sh, f32 safeL,
                      rowH + theme::dp(4.0f) + rowH + theme::dp(4.0f);
     // no máx. 8 linhas VISÍVEIS (o scroll mostra as outras — o picker fica
     // COMPACTO mesmo numa pasta cheia)
-    const f32 shown = static_cast<f32>(nRows < 8u ? nRows : 8u);
-    const f32 maxH = ah - theme::dp(16.0f);
-    // FASE UI G: o TETO DE 85% DO ECRÃ (a regra das folhas — o menor manda)
-    const f32 teto85 = (sh - safeT - safeB) * kSheetMaxPct;
-    f32 h = fixH + shown * rowH;
-    if (h > maxH) {
-        h = maxH > fixH ? maxH : fixH;   // ecrã minúsculo: a lista é que cede
-    }
-    if (h > teto85) {
-        h = teto85 > fixH ? teto85 : fixH;
-    }
+    // Reserva também uma linha para a mensagem de estado vazio/erro.
+    const f32 shown = static_cast<f32>(std::clamp(nRows, 1u, 8u));
+    // O botão de fechar (48dp) é centrado no cabeçalho e pode ultrapassá-lo.
+    const f32 gap = std::max(theme::dp(8.0f), (rowH - hdrH) * 0.5f);
+    const f32 maxH = std::max(0.0f, std::min(
+        ah - 2.0f * gap, (sh - safeT - safeB) * kBrowserSheetMaxPct));
+    r.compactNavigation = maxH < fixH + rowH + theme::dp(8.0f);
+    const f32 contentH = fixH - (r.compactNavigation ? rowH + theme::dp(4.0f) : 0.0f);
+    const f32 h = std::min(contentH + shown * rowH + theme::dp(8.0f), maxH);
     r.w = w;
     r.h = h;
     r.x = safeL + (aw - w) * 0.5f;
-    r.y = safeT + (ah - h) * 0.5f > safeT + theme::dp(8.0f)
-              ? safeT + (ah - h) * 0.5f
-              : safeT + theme::dp(8.0f);
+    r.y = top + (ah - h) * 0.5f;
     r.crumbY = r.y + hdrH + theme::dp(6.0f);
     r.crumbH = theme::dp(30.0f);
     r.searchY = r.crumbY + r.crumbH + theme::dp(6.0f);
     r.searchH = theme::dp(40.0f);
     r.rootsY = r.searchY + r.searchH + theme::dp(6.0f);
-    r.upY = r.rootsY + rowH + theme::dp(4.0f);
+    r.upY = r.compactNavigation ? r.rootsY : r.rootsY + rowH + theme::dp(4.0f);
     r.listTop = r.upY + rowH + theme::dp(4.0f);
     return r;
 }

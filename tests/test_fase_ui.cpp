@@ -438,7 +438,7 @@ TEST(ui_sheets_conteudos) {
         // o Cabeçalho FIXO: o breadcrumb/pesquisa/raízes/subir têm yFixos
         // e a lista começa DEPOIS deles (a ordem vertical do C-4 intocada)
         EXPECT(lb.listTop > lb.upY);
-        EXPECT(lb.upY > lb.rootsY);
+        EXPECT(lb.compactNavigation ? lb.upY == lb.rootsY : lb.upY > lb.rootsY);
         EXPECT(lb.rootsY > lb.searchY);
         EXPECT(lb.searchY > lb.crumbY);
     }

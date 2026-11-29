@@ -20,14 +20,18 @@
 //     fila cheia (512) → descarta com E/.
 #include <atomic>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
+#include "FakeSafIo.h"
 #include "FakeStorage.h"
 #include "TestFramework.h"
 #include "core/ComponentStore.h"
+#include "core/FsStorage.h"
 #include "core/Json.h"
 #include "core/Presets.h"   // 1.1.0: o catálogo nasce do PresetKind REAL
+#include "core/SafStorage.h"
 #include "components/AmbientEnvironment.h"
 #include "components/AudioPlayer.h"
 #include "components/CameraComp.h"
@@ -50,12 +54,14 @@ namespace {
 struct TestHost {
     Scene scene;
     FakeStorage storage;
+    ProjectStorage* storageOverride = nullptr;
     Handle selected = Handle::invalid();
     bool playMode = false;
     bool paused = false;
     f32 fps = 60.0f;
     DrawStats stats{123, 4, 2};
     std::atomic<bool> importActive{false};
+    bool importAccepted = true;
     std::atomic<u64> importDone{0}, importTotal{0};
     // gravadores (os callbacks foram MESMO chamados?)
     int enterPlayCalls = 0, leavePlayCalls = 0, pauseCalls = 0;
@@ -80,7 +86,9 @@ inline bridge::Host TestHost::host() {
     g_th = this;
     bridge::Host h;
     h.scene = &scene;
-        h.storage = []() -> ProjectStorage* { return &g_th->storage; };
+        h.storage = []() -> ProjectStorage* {
+            return g_th->storageOverride ? g_th->storageOverride : &g_th->storage;
+        };
         h.selected = &selected;
         h.playMode = &playMode;
         h.paused = &paused;
@@ -108,7 +116,7 @@ inline bridge::Host TestHost::host() {
         t->name = n;
         return true;
         };
-        h.startImport = [](const char*, const char*) { return true; };
+        h.startImport = [](const char*, const char*) { return g_th->importAccepted; };
         h.refreshCatalog = [] { ++g_th->refreshCatalogCalls; };
         h.gizmoMode = [] { return 0; };
         h.setGizmoMode = [](int m) { g_th->gizmoModeSet = m; };
@@ -173,6 +181,21 @@ std::string tickForSnapshot(TestHost& th, const char* json) {
     EXPECT(sendCmd(json));
     bridge::frameTick(0.016f);
     return bridge::snapshotCopy();
+}
+
+Json fsReply(TestHost& th, const std::string& cmd, int id) {
+    const auto snapshot = tickForSnapshot(th, cmd.c_str());
+    Json root;
+    if (Json::parse(snapshot.c_str(), snapshot.size(), root)) {
+        if (const auto* results = root.find("fsResults")) {
+            for (const Json& r : results->items) {
+                const auto* req = r.find("reqId");
+                if (req && req->number == id) return r;
+            }
+        }
+    }
+    EXPECT_MSG(false, "sem fsResult para reqId=%d", id);
+    return {};
 }
 
 } // namespace
@@ -413,6 +436,124 @@ TEST(bridge_fs_ciclo_completo) {
     EXPECT(sErr.find("caminho invalido") != std::string::npos);
     // file-op chamou o refreshCatalog do Host (o catálogo segue os bytes)
     EXPECT(th.refreshCatalogCalls >= 4);
+    bridge::shutdown();
+}
+
+namespace {
+
+void checkProjectRoot(ProjectStorage& storage) {
+    bridge::shutdown();
+    TestHost th;
+    th.storageOverride = &storage;
+    bridge::install(th.host());
+    {
+        const auto r = fsReply(th, R"({"op":"fsList","dir":"","source":"Assets","reqId":100})", 100);
+        const auto* data = r.find("data");
+        ASSERT(data);
+        ASSERT(data->find("dir") && data->find("dir")->string.empty());
+        const auto* entries = data->find("entries");
+        ASSERT(entries && entries->items.size() == 2);
+        const auto& folder = entries->items[0];
+        ASSERT(folder.find("rel") && folder.find("dir"));
+        EXPECT(folder.find("rel")->string == "custom" && folder.find("dir")->boolean);
+        const auto& file = entries->items[1];
+        ASSERT(file.find("rel") && file.find("dir"));
+        EXPECT(file.find("rel")->string == "project.goni" && !file.find("dir")->boolean);
+    }
+    {
+        const auto r = fsReply(th, R"({"op":"fsList","dir":"custom","source":"Elegen Script","reqId":101})", 101);
+        const auto* data = r.find("data");
+        ASSERT(data);
+        const auto* entries = data->find("entries");
+        ASSERT(entries && entries->items.size() == 2);
+        EXPECT(entries->items[0].find("rel")->string == "custom/nested");
+        EXPECT(entries->items[1].find("rel")->string == "custom/hop.voni");
+        EXPECT(entries->items[1].find("kind")->string == "script");
+    }
+    {
+        const auto r = fsReply(th, R"({"op":"fsList","dir":"custom/nested","reqId":102})", 102);
+        const auto* data = r.find("data");
+        ASSERT(data && data->find("entries"));
+        EXPECT(data->find("entries")->items.empty());  // pasta vazia ≠ erro
+    }
+    int id = 103;
+    for (const std::string path : {R"("/")", R"("..")", R"("custom/../")", R"("custom\\nested")",
+                                  R"("pro\u0000ject")", R"("missing")", "null"}) {
+        const auto r = fsReply(th, "{\"op\":\"fsList\",\"dir\":" + path
+                                  + ",\"reqId\":" + std::to_string(id) + "}", id);
+        EXPECT(r.find("ok") && !r.find("ok")->boolean && r.find("err") && !r.find("data"));
+        ++id;
+    }
+    bridge::shutdown();
+}
+
+} // namespace
+
+TEST(bridge_fs_list_raiz_real_posix_e_saf) {
+    char temp[] = "/tmp/illusion-bridge-project-XXXXXX";
+    const char* parent = ::mkdtemp(temp);
+    ASSERT(parent);
+    const std::string base(parent);
+    FsStorage fs(base + "/project");
+    FsStorage other(base + "/outside");
+    EXPECT(other.writeText("not-in-project.voni", "fora"));
+    FakeSafIo io;
+    SafStorage saf(&io, "content://tree/projeto");
+    for (ProjectStorage* st : {static_cast<ProjectStorage*>(&fs), static_cast<ProjectStorage*>(&saf)}) {
+        EXPECT(st->makeDirs("custom/nested"));
+        EXPECT(st->writeText("project.goni", "{}"));
+        EXPECT(st->writeText("custom/hop.voni", ""));
+        if (st == &saf) io.flushWrites();
+        checkProjectRoot(*st);
+    }
+    std::filesystem::remove_all(base);
+}
+
+TEST(bridge_fs_script_criar_abrir_editar_sem_sobrescrever) {
+    bridge::shutdown();
+    TestHost th;
+    bridge::install(th.host());
+    auto exec = [&](const char* op, const std::string& rel, int id, const std::string& text = "") {
+        return fsReply(th, std::string("{\"op\":\"") + op + "\",\"rel\":\"" + rel
+                           + "\",\"reqId\":" + std::to_string(id) + text + "}", id);
+    };
+    const auto ok = [](const Json& r) { return r.find("ok") && r.find("ok")->boolean; };
+    const std::string name = "scripts/novo.voni";
+    EXPECT(ok(exec("fsCreateScript", name, 1, R"(,"text":"início\n")")));
+    EXPECT(!ok(exec("fsCreateScript", name, 2, R"(,"text":"não substituir")")));
+    auto r = exec("fsReadScript", name, 3);
+    ASSERT(ok(r) && r.find("data") && r.find("data")->find("text"));
+    EXPECT(r.find("data")->find("text")->string == "início\n");
+    EXPECT(ok(exec("fsSaveScript", name, 4, R"(,"text":"guardado")")));
+    EXPECT(th.storage.files.at(name) == "guardado");
+    EXPECT(!ok(exec("fsSaveScript", "scripts/ausente.voni", 5, R"(,"text":"x")")));
+    EXPECT(!ok(exec("fsCreateScript", "scripts/errado.txt", 6, R"(,"text":"x")")));
+    EXPECT(!ok(exec("fsReadScript", "../outside.voni", 7)));
+    const std::string bound(256 * 1024, 'x');
+    th.storage.files["grande.voni"] = bound;
+    r = exec("fsReadScript", "grande.voni", 8);
+    ASSERT(ok(r) && r.find("data") && r.find("data")->find("text"));
+    EXPECT(r.find("data")->find("text")->string == bound);
+    th.storage.files["grande.voni"] += 'x';
+    EXPECT(!ok(exec("fsReadScript", "grande.voni", 9)));
+    EXPECT(!ok(exec("fsSaveScript", name, 10, ",\"text\":\"" + bound + "x\"")));
+    EXPECT(th.storage.files.at(name) == "guardado");
+    th.storage.failWrites = true;
+    EXPECT(!ok(exec("fsSaveScript", name, 11, R"(,"text":"x")")));
+    EXPECT(!ok(exec("fsCreateScript", "scripts/novo2.voni", 12, R"(,"text":"x")")));
+    bridge::shutdown();
+}
+
+TEST(bridge_fs_import_recusa_do_host_vira_erro) {
+    bridge::shutdown();
+    TestHost th;
+    th.importAccepted = false;
+    bridge::install(th.host());
+    const auto failed = fsReply(th, R"({"op":"fsImport","src":"/tmp/staging/foo.obj","name":"foo.obj","reqId":1})", 1);
+    EXPECT(failed.find("ok") && !failed.find("ok")->boolean && failed.find("err"));
+    th.importAccepted = true;
+    const auto ok = fsReply(th, R"({"op":"fsImport","src":"/tmp/staging/foo.obj","name":"foo.obj","reqId":2})", 2);
+    EXPECT(ok.find("ok") && ok.find("ok")->boolean);
     bridge::shutdown();
 }
 

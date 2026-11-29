@@ -60,6 +60,11 @@ private fun androidx.compose.ui.graphics.vector.PathBuilder.circ(
 
 /** O acesso aos ícones (as chaves são o vocabulário — um por conceito). */
 object IllusionIcons {
+    val more: ImageVector get() = icon("more", fill = true) {
+        circ(5f, 12f, 1.6f)
+        circ(12f, 12f, 1.6f)
+        circ(19f, 12f, 1.6f)
+    }
     val play: ImageVector get() = icon("play", fill = true) {
         moveTo(8f, 5.5f); lineTo(18.5f, 12f); lineTo(8f, 18.5f); close()
     }

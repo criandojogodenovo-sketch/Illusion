@@ -32,12 +32,18 @@ enum class Presence : u8 {
     Present,   // verificação correu e o documento ESTÁ lá
 };
 
+struct ProjectDirEntry {
+    std::string name;   // um único segmento válido, não o caminho completo
+    bool isDir = false;
+};
+
 class ProjectStorage {
 public:
     virtual ~ProjectStorage() = default;
 
     // Raiz real (diagnóstico/telemetria — o engine não depende do valor).
     virtual std::string root() const = 0;
+    virtual const char* storageKind() const { return "ProjectStorage"; }
 
     // mkdir -p do diretório relativo (cria a raiz se preciso).
     virtual bool makeDirs(const std::string& relDir) = 0;
@@ -51,6 +57,8 @@ public:
 
     virtual bool writeText(const std::string& relPath, const std::string& text) = 0;
     virtual bool readText(const std::string& relPath, std::string& out) const = 0;
+    // Cria um ficheiro novo sem nunca escrever sobre um existente.
+    virtual bool writeNewText(const std::string& relPath, const std::string& text);
 
     virtual bool writeBytes(const std::string& relPath, const void* data, size_t n) = 0;
     virtual bool readBytes(const std::string& relPath, std::vector<u8>& out) const = 0;
@@ -72,8 +80,12 @@ public:
     // ("não suportado"); Fs/Saf implementam de verdade.
     virtual bool remove(const std::string& relPath);
 
-    // Nomes de FICHEIROS (não diretórios) dentro de relDir, ordenados.
-    // false se relDir não existe; lista vazia = diretório sem ficheiros.
+    // Filhos imediatos do diretório, ordenados por nome. Só nestes métodos
+    // de listagem, "" identifica a raiz; "/" nunca é um caminho válido.
+    // false = pasta ausente/inacessível/relDir inválido, não lista vazia.
+    virtual bool listDirEntries(const std::string& relDir,
+                               std::vector<ProjectDirEntry>& out) const;
+    // Vista dos catálogos existentes: apenas FICHEIROS.
     virtual bool listDir(const std::string& relDir,
                          std::vector<std::string>& outFiles) const = 0;
 
@@ -134,6 +146,10 @@ public:
     // remove (a interface SafIo não tem renameDocument — o degradado
     // honesto, UMA abertura por fd + UM create). DEFAULT: false.
     virtual bool rename(const std::string& from, const std::string& to);
+
+protected:
+    // Para backends que implementam listDirEntries de verdade.
+    bool listDirFiles(const std::string& relDir, std::vector<std::string>& outFiles) const;
 };
 
 // teto do DEFAULT acumulador de escrita streaming (implementações reais
@@ -141,7 +157,7 @@ public:
 constexpr size_t kStreamAccumMax = 256ull * 1024 * 1024;
 
 // Guarda de caminho: true se é um rel-path seguro ("scenes/main.goni").
-// Recusa: vazio, absoluto ('/'), "..", segmento vazio ("a//b") e '\\'.
+// Recusa: vazio, absoluto ('/'), ".", "..", segmento vazio, '\\' e controles.
 bool validRelPath(const std::string& rel);
 
 // Junta raiz + rel (para implementações com FS real); rel TEM de passar em
