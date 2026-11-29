@@ -194,7 +194,7 @@ class ProjectManagerActivity : ComponentActivity() {
         } catch (_: java.io.FileNotFoundException) {
             return
         } catch (error: java.io.IOException) {
-            android.util.Log.w("ILLUSION-CRASH", "Não foi possível ler o relatório", error)
+            runCatching { android.util.Log.w("ILLUSION-CRASH", "Não foi possível ler o relatório", error) }
             return
         }
         android.app.AlertDialog.Builder(this)

@@ -7,12 +7,9 @@ package vv.goni.editor
 // do baixo ficavam FORA DO ECRÃ no fim do scroll: o dono não tinha onde
 // abrir a hierarquia nem o conjunto de baixo):
 //
-//   A TOOLBAR DE TOPO = o GLOBAL: [☰] [ILLUSION · projeto/cena (+ o ●
-//   dirty) — LARGURA FLEXÍVEL, nunca truncada à má sorte] | [hierarquia]
-//   [inspector] [consola] [assets] [animação] | [undo] [redo] [guardar]
-//   | [o indicador da bridge] [a UI CLÁSSICA C++] — os PAINÉIS vêm CEDO
-//   (a lesão da 1.1.0 nunca volta) e a barra CABE num ecrã de 700dp SEM
-//   scroll (o scroll fica só como rede de segurança do estreito).
+//   A TOOLBAR DE TOPO é GLOBAL: as ações prioritárias ficam na barra e as
+//   restantes passam para «mais ações», sem scroll nem botões cortados.
+//   A largura é a que a raiz realmente oferece, já descontados os insets.
 //
 //   A TOOLBAR DO VIEWPORT (ViewportToolbar, NOVA) = as FERRAMENTAS DA
 //   VISTA, flutuando na borda de CIMA do buraco (o padrão dos editores
@@ -22,11 +19,13 @@ package vv.goni.editor
 // A BARRA DE ESTADO: fps · TICs · verts · draw calls · instâncias — a
 // FONTE ÚNICA DrawStats da engine (os MESMOS números da barra C++).
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,15 +36,40 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+private val topBarButtonSize = 40.dp
+private val topBarSpacing = 2.dp
+
+private class TopBarAction(
+    val icon: ImageVector,
+    val label: String,
+    val tint: Color = IllusionTokens.textSecondary,
+    val enabled: Boolean = true,
+    val onClick: () -> Unit,
+)
 
 /** A toolbar do editor — o GLOBAL (todas as ações são reais). */
 @Composable
@@ -57,175 +81,193 @@ fun EditorTopBar(
     onExitEditor: () -> Unit,
     onClassicUi: () -> Unit,
 ) {
+    fun activeTint(active: Boolean) =
+        if (active) IllusionTokens.sapphire else IllusionTokens.textSecondary
+    fun historyTint(enabled: Boolean) =
+        if (enabled) IllusionTokens.textPrimary else IllusionTokens.textDisabled
+    fun toggleTab(tab: BottomTab) {
+        layout.bottomTab = if (layout.bottomTab == tab) BottomTab.NONE else tab
+    }
+
+    val projects = TopBarAction(IllusionIcons.home, "projetos", IllusionTokens.textPrimary, onClick = onExitEditor)
+    // Ordem de prioridade: painéis principais e guardar, navegação e histórico,
+    // abas também disponíveis no painel inferior, e o fallback para a UI C++.
+    val actions = listOf(
+        TopBarAction(IllusionIcons.hierarchy, "hierarquia", activeTint(layout.hierarchyOpen)) {
+            layout.hierarchyOpen = !layout.hierarchyOpen
+            if (!wide && layout.hierarchyOpen) layout.inspectorOpen = false
+        },
+        TopBarAction(IllusionIcons.inspector, "inspector", activeTint(layout.inspectorOpen)) {
+            layout.inspectorOpen = !layout.inspectorOpen
+            if (!wide && layout.inspectorOpen) layout.hierarchyOpen = false
+        },
+        TopBarAction(IllusionIcons.save, "guardar", activeTint(snap.dirty)) {
+            EditorClient.send("saveScene")
+        },
+        projects,
+        TopBarAction(IllusionIcons.undo, "desfazer", historyTint(snap.editor.canUndo), snap.editor.canUndo) {
+            EditorClient.send("undo")
+        },
+        TopBarAction(IllusionIcons.redo, "refazer", historyTint(snap.editor.canRedo), snap.editor.canRedo) {
+            EditorClient.send("redo")
+        },
+        TopBarAction(IllusionIcons.console, "consola", activeTint(layout.bottomTab == BottomTab.CONSOLE)) {
+            toggleTab(BottomTab.CONSOLE)
+        },
+        TopBarAction(IllusionIcons.assets, "assets", activeTint(layout.bottomTab == BottomTab.ASSETS)) {
+            toggleTab(BottomTab.ASSETS)
+        },
+        TopBarAction(IllusionIcons.timeline, "animação", activeTint(layout.bottomTab == BottomTab.ANIMATION)) {
+            toggleTab(BottomTab.ANIMATION)
+        },
+        TopBarAction(IllusionIcons.classicUi, "UI clássica C++", onClick = onClassicUi),
+    )
+
     Column(
         Modifier
             .fillMaxWidth()
             .background(IllusionTokens.toolbarBg.copy(alpha = 0.99f)),
     ) {
-        Row(
+        BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
-                .height(IllusionDims.topBarH)
-                .padding(horizontal = 4.dp)
-                .horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                .height(IllusionDims.topBarH - 1.dp)
+                .padding(horizontal = 4.dp),
         ) {
-            // [☰] sair para o hub
-            ToolIcon(IllusionIcons.home, "projetos", tint = IllusionTokens.textPrimary) {
-                onExitEditor()
+            // Orçamento em pixels com o mesmo arredondamento usado pelo Row.
+            // O título cede espaço num ecrã muito estreito, mas nunca tira
+            // espaço ao botão de overflow. Cada slot inclui o seu espaçamento
+            // porque o título é mais um filho do Row.
+            val availablePx = constraints.maxWidth
+            val density = LocalDensity.current
+            val slotPx = with(density) { topBarButtonSize.roundToPx() + topBarSpacing.roundToPx() }
+            val minTitlePx = with(density) { 20.dp.roundToPx() }
+            val preferredTitlePx = with(density) { 112.dp.roundToPx() }
+            val showTitle = availablePx >= slotPx + minTitlePx
+            val slots = if (showTitle) {
+                // Dá preferência a três slots (dois atalhos e o menu)
+                // quando o título e todos os atalhos não cabem juntos.
+                val titlePx = (availablePx - 3 * slotPx).coerceIn(minTitlePx, preferredTitlePx)
+                (availablePx - titlePx) / slotPx
+            } else {
+                1 // Só o menu cabe.
             }
+            val directCount = if (slots >= actions.size) actions.size else slots - 1
+            val direct = actions.take(directCount)
+            val overflow = actions.drop(directCount)
 
-            // a marca + o projeto/cena + o DIRTY — a largura GENEROSA no
-            // largo (a 1.1.0 truncava num bloco FIXO de 196dp mesmo com o
-            // ecrã a sobrar; o scroll da barra fica como rede de segurança
-            // do estreito — os TOGGLES DOS PAINÉIS vêm logo a seguir)
-            Column(
-                Modifier
-                    .width(if (wide) 260.dp else 140.dp)
-                    .padding(horizontal = 6.dp),
+            Row(
+                Modifier.fillMaxWidth().height(IllusionDims.topBarH - 1.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(topBarSpacing),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "ILLUSION",
-                        style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                        color = IllusionTokens.sapphire,
-                        maxLines = 1,
-                    )
-                    if (snap.dirty) {
-                        Box(
-                            Modifier
-                                .padding(start = 5.dp)
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(IllusionTokens.warn),
-                        )
-                    }
+                // O atalho para os projetos mantém a sua posição à esquerda.
+                if (projects in direct) TopBarButton(projects)
+                if (showTitle) {
+                    TopBarIdentity(snap, bridgeOk, Modifier.weight(1f))
                 }
-                Text(
-                    text = projectLine(snap),
-                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                    color = IllusionTokens.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            // ---- OS PAINÉIS PRIMEIRO (a cura da 1.1.0: os toggles CEDO,
-            //      sempre à vista — nunca mais no fim de um scroll) ------
-            ToolDivider()
-
-            ToolIcon(
-                IllusionIcons.hierarchy, "hierarquia",
-                tint = if (layout.hierarchyOpen) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                if (wide) {
-                    layout.hierarchyOpen = !layout.hierarchyOpen
-                } else {
-                    layout.hierarchyOpen = !layout.hierarchyOpen
-                    if (layout.hierarchyOpen) layout.inspectorOpen = false
+                direct.forEach { action ->
+                    if (action !== projects) TopBarButton(action)
                 }
-            }
-            ToolIcon(
-                IllusionIcons.inspector, "inspector",
-                tint = if (layout.inspectorOpen) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                if (wide) {
-                    layout.inspectorOpen = !layout.inspectorOpen
-                } else {
-                    layout.inspectorOpen = !layout.inspectorOpen
-                    if (layout.inspectorOpen) layout.hierarchyOpen = false
-                }
-            }
-            // as abas de baixo (Consola | Assets | Animação) — também no
-            // CABEÇALHO da própria região de baixo (o caminho curto)
-            ToolIcon(
-                IllusionIcons.console, "consola",
-                tint = if (layout.bottomTab == BottomTab.CONSOLE) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                layout.bottomTab =
-                    if (layout.bottomTab == BottomTab.CONSOLE) BottomTab.NONE
-                    else BottomTab.CONSOLE
-            }
-            ToolIcon(
-                IllusionIcons.assets, "assets",
-                tint = if (layout.bottomTab == BottomTab.ASSETS) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                layout.bottomTab =
-                    if (layout.bottomTab == BottomTab.ASSETS) BottomTab.NONE
-                    else BottomTab.ASSETS
-            }
-            ToolIcon(
-                IllusionIcons.timeline, "animação",
-                tint = if (layout.bottomTab == BottomTab.ANIMATION) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                layout.bottomTab =
-                    if (layout.bottomTab == BottomTab.ANIMATION) BottomTab.NONE
-                    else BottomTab.ANIMATION
-            }
-
-            // ---- o histórico + o guardar -----------------------------------
-            ToolDivider()
-
-            ToolIcon(
-                IllusionIcons.undo, "desfazer",
-                tint = if (snap.editor.canUndo) IllusionTokens.textPrimary
-                else IllusionTokens.textDisabled,
-            ) {
-                if (snap.editor.canUndo) EditorClient.send("undo")
-            }
-            ToolIcon(
-                IllusionIcons.redo, "refazer",
-                tint = if (snap.editor.canRedo) IllusionTokens.textPrimary
-                else IllusionTokens.textDisabled,
-            ) {
-                if (snap.editor.canRedo) EditorClient.send("redo")
-            }
-            ToolIcon(
-                IllusionIcons.save, "guardar",
-                tint = if (snap.dirty) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                EditorClient.send("saveScene")
-            }
-
-            ToolDivider()
-
-            // o indicador da bridge (o honesto: verde/âmbar — nunca verde falso)
-            Box(
-                Modifier
-                    .padding(horizontal = 4.dp)
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(
-                        when {
-                            !bridgeOk -> IllusionTokens.warn
-                            snap.consoleErrors > 0 -> IllusionTokens.danger
-                            else -> IllusionTokens.ok
-                        },
-                    ),
-            )
-
-            // o FALLBACK: a UI clássica C++ (intacta por contrato)
-            ToolIcon(IllusionIcons.classicUi, "UI clássica C++") {
-                onClassicUi()
+                if (overflow.isNotEmpty()) TopBarOverflow(overflow)
             }
         }
 
-        // O DIVISOR DA REGIÃO (a 1.1.0 fundia a toolbar com o painel de
-        // baixo — a mesma cor de painel sem fronteira lia-se como um
-        // bloco único: «toolbar e inspector fundidos»)
+        // O divisor distingue a toolbar dos painéis logo abaixo.
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(1.dp)
                 .background(IllusionTokens.borderActive.copy(alpha = 0.35f)),
         )
+    }
+}
+
+@Composable
+private fun TopBarIdentity(snap: EditorSnapshot, bridgeOk: Boolean, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "ILLUSION",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = IllusionTokens.sapphire,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (snap.dirty) {
+                    Box(
+                        Modifier
+                            .padding(start = 5.dp)
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(IllusionTokens.warn),
+                    )
+                }
+            }
+            Text(
+                text = projectLine(snap),
+                style = MaterialTheme.typography.labelSmall,
+                color = IllusionTokens.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        // O indicador da bridge nunca usa verde quando a bridge não responde.
+        Box(
+            Modifier
+                .padding(end = 4.dp)
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(
+                    when {
+                        !bridgeOk -> IllusionTokens.warn
+                        snap.consoleErrors > 0 -> IllusionTokens.danger
+                        else -> IllusionTokens.ok
+                    },
+                ),
+        )
+    }
+}
+
+@Composable
+private fun TopBarButton(action: TopBarAction) {
+    ToolIcon(action.icon, action.label, action.tint, enabled = action.enabled, onClick = action.onClick)
+}
+
+@Composable
+private fun TopBarOverflow(actions: List<TopBarAction>) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Canvas(
+            Modifier
+                .size(topBarButtonSize)
+                .clip(CircleShape)
+                .clickable(role = Role.Button) { expanded = true }
+                .semantics { contentDescription = "mais ações" },
+        ) {
+            for (dot in -1..1) {
+                drawCircle(
+                    IllusionTokens.textPrimary,
+                    radius = 1.5.dp.toPx(),
+                    center = center + Offset(0f, dot * 6.dp.toPx()),
+                )
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            actions.forEach { action ->
+                DropdownMenuItem(
+                    text = { Text(action.label) },
+                    leadingIcon = { Icon(action.icon, contentDescription = null, tint = action.tint) },
+                    enabled = action.enabled,
+                    onClick = {
+                        expanded = false
+                        action.onClick()
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -333,10 +375,11 @@ private fun ToolDivider() {
 /** Um botão-ícone (40dp de alvo por defeito — a lei do toque da casa). */
 @Composable
 private fun ToolIcon(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     tint: Color = IllusionTokens.textSecondary,
-    size: androidx.compose.ui.unit.Dp = 40.dp,
+    size: Dp = topBarButtonSize,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Icon(
@@ -345,7 +388,7 @@ private fun ToolIcon(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(8.dp),
         tint = tint,
     )

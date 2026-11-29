@@ -19,6 +19,7 @@ import android.content.pm.ActivityInfo;   // 0.9.1: setRequestedOrientation
 import android.graphics.Color;            // 0.9.1: EditText do IME transparente
 import android.text.InputType;            // 0.9.1: inputType multi-linha
 import android.view.KeyEvent;             // 0.9.1: teclas do IME
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;             // 0.9.1
 import android.view.inputmethod.InputConnection;        // 0.9.1
 import android.view.inputmethod.InputConnectionWrapper; // 0.9.1
@@ -154,6 +155,15 @@ public class VvActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // O Dialog é outra janela: o modo cutout dele não expande o EGL.
+        // Mantém o fitting do decor nativo para o contentRect da UI clássica.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            final WindowManager.LayoutParams attrs = getWindow().getAttributes();
+            attrs.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(attrs);
+        }
+        vv.goni.editor.OverlayHost.styleNavigationBar(getWindow());
         // 0.9.6.1 (PASSO 0 · R-018) — a IDENTIDADE DO ECRÃ no log do
         // arranque, do lado Java: a densidade EXATA do DisplayMetrics (a
         // mesma que o nativo deriva do AConfiguration) + a superfície em px
@@ -266,6 +276,29 @@ public class VvActivity extends NativeActivity {
             vv.goni.editor.OverlayHost.destroy(this);
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * Origem em px de ecrã da superfície EGL (thread UI), ou null antes do layout.
+     * NativeActivity toma a Surface da própria janela; o seu ContentView interno
+     * só determina o contentRect. Subtrair a posição no buffer evita aplicar
+     * os insets do contentRect duas vezes ao converter a partir do Dialog.
+     */
+    public int[] nativeContentOriginOnScreen() {
+        final View decor = getWindow().getDecorView();
+        if (!decor.isAttachedToWindow() || !decor.isLaidOut()) return null;
+        final int[] screen = new int[2];
+        final int[] surface = new int[2];
+        decor.getLocationOnScreen(screen);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            decor.getLocationInSurface(surface);
+        } else {
+            // APIs 24–28: usa a origem da janela fullscreen não-flutuante.
+            decor.getLocationInWindow(surface);
+        }
+        screen[0] -= surface[0];
+        screen[1] -= surface[1];
+        return screen;
     }
 
     @Override

@@ -4,6 +4,7 @@ on:
   push:
     branches-ignore:
       - diagnostics/c33-crash-capture
+      - diagnostics/c33-layout
   workflow_dispatch:
     inputs:
       store_pw:

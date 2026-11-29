@@ -36,9 +36,11 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -80,6 +82,24 @@ private val overlays = HashMap<Activity, Pair<OverlayLifecycleOwner, Dialog>>()
 
 object OverlayHost {
 
+    /** Mesma barra quando a janela em foco é o Dialog ou o editor clássico. */
+    @JvmStatic
+    @Suppress("DEPRECATION")
+    fun styleNavigationBar(window: Window) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
+        val color = IllusionTokens.panel.toArgb()
+        window.navigationBarColor = color
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.navigationBarDividerColor = color
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val decor = window.decorView
+            decor.systemUiVisibility = decor.systemUiVisibility and
+                View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+        }
+    }
+
     /** Mostra (ou mantém) o overlay do editor na activity dada. */
     @JvmStatic   // a VvActivity (Java) chama por nome estático
     fun attach(activity: Activity) {
@@ -116,10 +136,10 @@ object OverlayHost {
                     View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                     View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             }
-            // 1.2.1 — o CUTOUT até às bordas (API 27+): sem shortEdges o
+            // O CUTOUT até às bordas (API 28+): sem shortEdges o
             // WindowManager recua a janela do notch em landscape e nascem
-            // as «faixas pretas laterais» da 1.2.0
-            if (Build.VERSION.SDK_INT >= 27) {
+            // as faixas laterais. VvActivity aplica o mesmo modo ao EGL.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 w.attributes = w.attributes.apply {
                     layoutInDisplayCutoutMode =
                         WindowManager.LayoutParams
@@ -135,13 +155,15 @@ object OverlayHost {
                     View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
                     View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                     View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            styleNavigationBar(w)
             // 1.2.1 — A INSTRUMENTAÇÃO da janela (o diagnóstico com
             // evidência: o tamanho REAL + a origem + os layoutParams)
             runCatching {
                 val attrs = w.attributes
                 OverlayDiag.windowAttrs(
                     "attach", attrs.width, attrs.height, attrs.gravity,
-                    if (Build.VERSION.SDK_INT >= 27) attrs.layoutInDisplayCutoutMode else 0,
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+                        attrs.layoutInDisplayCutoutMode else 0,
                 )
             }
         }
@@ -149,6 +171,7 @@ object OverlayHost {
             setContent {
                 IllusionTheme {
                     EditorOverlayScreen(
+                        activity = activity,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

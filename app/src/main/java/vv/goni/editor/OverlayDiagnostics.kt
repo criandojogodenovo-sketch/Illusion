@@ -51,11 +51,19 @@ internal object OverlayDiag {
     private var lastSent = ""
     private var lastOrigin = ""
     private var lastEcho = ""
+    private var lastHeight = ""
 
     // Inclui recolha, formatação, deduplicação e emissão. Não relogar
     // a falha: até o próprio backend Android de Log pode ter falhado.
     private inline fun bestEffort(block: () -> Unit) {
         runCatching(block)
+    }
+
+    fun heightBudget(useful: Int, viewport: Int, bottom: Int, drawer: Boolean) = bestEffort {
+        val line = "altura: util=${useful}px viewport=${viewport}px painel=${bottom}px gaveta=$drawer"
+        if (line == lastHeight) return
+        lastHeight = line
+        Log.i(TAG, line)
     }
 
     /** 1. A JANELA: o tamanho REAL do decor + a origem NO ECRÃ. */

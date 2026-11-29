@@ -22,7 +22,6 @@ package vv.goni.editor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,32 +58,31 @@ import androidx.compose.foundation.clickable
 fun InspectorPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     val insp = snap.inspector
 
-    if (insp == null) {
-        Column(modifier) {
-            PanelHeader("Inspector")
+    // O viewport é a altura do dock/gaveta; tanto os campos como o vazio
+    // podem crescer e fazer scroll sem encolher com o painel.
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 12.dp),
+    ) {
+        PanelHeader("Inspector")
+        if (insp == null) {
             HorizontalDividerColor()
             EmptyState(
                 icon = IllusionIcons.inspector,
                 title = "Sem seleção",
                 hint = "Escolha um TIC na Hierarquia",
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 16.dp),
             )
+            return@Column
         }
-        return
-    }
 
-    var name by remember(insp.handle) { mutableStateOf(insp.name) }
-    // as secções de componente COLAPSADAS (por nome — sobrevive à seleção)
-    var collapsed by rememberSaveable { mutableStateOf(setOf<String>()) }
-
-    Column(
-        modifier
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 12.dp),
-    ) {
-        PanelHeader("Inspector")
+        var name by remember(insp.handle) { mutableStateOf(insp.name) }
+        // as secções de componente COLAPSADAS (por nome — sobrevive à seleção)
+        var collapsed by rememberSaveable { mutableStateOf(setOf<String>()) }
 
         // o NOME (editável — a engine renomeia de verdade)
         OutlinedTextField(

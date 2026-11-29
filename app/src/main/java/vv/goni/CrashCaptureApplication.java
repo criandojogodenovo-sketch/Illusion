@@ -10,7 +10,7 @@ import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
 
-/** Diagnostic build only: persist the uncaught JVM exception before Android terminates. */
+/** Persists the uncaught JVM exception before Android terminates. */
 public final class CrashCaptureApplication extends Application {
     static final String REPORT = "c33-last-java-crash.txt";
 
@@ -23,7 +23,11 @@ public final class CrashCaptureApplication extends Application {
             try {
                 save(report, thread, error);
             } catch (Throwable failure) {
-                Log.e("ILLUSION-CRASH", "Não foi possível gravar a exceção", failure);
+                try {
+                    Log.e("ILLUSION-CRASH", "Não foi possível gravar a exceção", failure);
+                } catch (Throwable ignored) {
+                    // Do not replace the original exception with a logging failure.
+                }
             } finally {
                 if (previous != null) {
                     previous.uncaughtException(thread, error);

@@ -71,6 +71,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
@@ -237,14 +240,31 @@ class EditorLayoutState(
  * (estreito), UMA decisão, UMA largura, UM sítio de insets.
  */
 @Composable
-fun EditorOverlayScreen(modifier: Modifier = Modifier) {
+fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Modifier) {
     val snap by EditorClient.snapshot.collectAsState()
     val bridgeOk by EditorClient.bridgeOk.collectAsState()
-    val view = LocalView.current
     val density = LocalDensity.current
     val layoutDir = LocalLayoutDirection.current
 
-    BoxWithConstraints(modifier = modifier.background(IllusionTokens.bg)) {
+    val insTop = WindowInsets.safeDrawing.getTop(density)
+    val insBottom = WindowInsets.safeDrawing.getBottom(density)
+    val insLeft = WindowInsets.safeDrawing.getLeft(density, layoutDir)
+    val insRight = WindowInsets.safeDrawing.getRight(density, layoutDir)
+    SideEffect { OverlayDiag.composeInsets("raiz", insTop, insBottom, insLeft, insRight) }
+    BoxWithConstraints(
+        modifier = modifier.drawBehind {
+            // Pinta só as faixas reservadas; o centro revela a superfície nativa.
+            val l = insLeft.toFloat().coerceIn(0f, size.width)
+            val r = insRight.toFloat().coerceIn(0f, size.width - l)
+            val t = insTop.toFloat().coerceIn(0f, size.height)
+            val b = insBottom.toFloat().coerceIn(0f, size.height - t)
+            val color = IllusionTokens.bg
+            drawRect(color, size = Size(l, size.height))
+            drawRect(color, Offset(size.width - r, 0f), Size(r, size.height))
+            drawRect(color, Offset(l, 0f), Size(size.width - l - r, t))
+            drawRect(color, Offset(l, size.height - b), Size(size.width - l - r, b))
+        }.windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
         // ---- O MODELO DE MEDIDA sobre o CORPO REAL ------------------------
         val maxW = maxWidth.value
         val maxH = maxHeight.value
@@ -288,45 +308,38 @@ fun EditorOverlayScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        // ---- O FRAME DO ESPAÇO DE TRABALHO ---------------------------------
-        // OS INSETS UMA VEZ SÓ (safeDrawing NUM sítio — a raiz; 1.2.1: a
-        // janela já NÃO os consome — OverlayHost): nenhum painel, gaveta
-        // ou barra volta a aplicá-los. A medida dos insets aplicados é
-        // LOGADA (a prova de que correm UMA vez, com os valores certos).
-        val insTop = WindowInsets.safeDrawing.getTop(density)
-        val insBottom = WindowInsets.safeDrawing.getBottom(density)
-        val insLeft = WindowInsets.safeDrawing.getLeft(density, layoutDir)
-        val insRight = WindowInsets.safeDrawing.getRight(density, layoutDir)
-        SideEffect {
-            OverlayDiag.composeInsets("raiz", insTop, insBottom, insLeft, insRight)
+        val usefulPx = with(density) { maxHeight.roundToPx() }
+        val budget = with(density) {
+            editorHeightBudget(usefulPx, IllusionDims.topBarH.roundToPx(), IllusionDims.statusH.roundToPx(),
+                120.dp.roundToPx(), layout.bottomHeight.dp.roundToPx(), layout.bottomTab != BottomTab.NONE)
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-        ) {
+        SideEffect {
+            OverlayDiag.heightBudget(usefulPx, usefulPx - budget.toolbar - budget.status - budget.docked,
+                budget.docked + budget.drawer, budget.drawer > 0)
+        }
+        Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 // ---- A TOOLBAR (a sua PRÓPRIA região, com o divisor) -----
-                EditorTopBar(
-                    snap = snap,
-                    bridgeOk = bridgeOk,
-                    layout = layout,
-                    wide = wide,
-                    onExitEditor = {
-                        (view.context as? android.app.Activity)?.finish()
-                    },
-                    onClassicUi = {
-                        // o FALLBACK da UI clássica C++ (o briefing: «do
-                        // not remove the classic editor fallback»): os painéis
-                        // C++ voltam e o overlay DESLIGA-SE (a janela morre
-                        // para os toques chegarem ao editor C++; voltar =
-                        // reabrir a app — o onResume religa)
-                        EditorClient.send("setOverlay", "on" to false)
-                        (view.context as? android.app.Activity)?.let { act ->
-                            OverlayHost.detach(act)
-                        }
-                    },
-                )
+                Box(Modifier.fillMaxWidth().height(with(density) { budget.toolbar.toDp() })) {
+                    EditorTopBar(
+                        snap = snap,
+                        bridgeOk = bridgeOk,
+                        layout = layout,
+                        wide = wide,
+                        onExitEditor = {
+                            activity.finish()
+                        },
+                        onClassicUi = {
+                            // o FALLBACK da UI clássica C++ (o briefing: «do
+                            // not remove the classic editor fallback»): os painéis
+                            // C++ voltam e o overlay DESLIGA-SE (a janela morre
+                            // para os toques chegarem ao editor C++; voltar =
+                            // reabrir a app — o onResume religa)
+                            EditorClient.send("setOverlay", "on" to false)
+                            OverlayHost.detach(activity)
+                        },
+                    )
+                }
 
                 // ---- O CORPO: dock OU gavetas, UMA decisão -----------------
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -355,7 +368,7 @@ fun EditorOverlayScreen(modifier: Modifier = Modifier) {
                         //    (weight 1f); o rect é PUBLICADO à engine e as
                         //    ferramentas flutuam na borda de CIMA do buraco
                         Box(Modifier.weight(1f).fillMaxHeight()) {
-                            ViewportHole(Modifier.fillMaxSize())
+                            ViewportHole(activity, Modifier.fillMaxSize())
                             ViewportToolbar(snap = snap)
                         }
 
@@ -415,43 +428,42 @@ fun EditorOverlayScreen(modifier: Modifier = Modifier) {
                             )
                         }
                     }
-                }
-
-                // ---- o CONJUNTO DE BAIXO (região PRÓPRIA com o cabeçalho) -
-                val maxBottomH = (maxH * 0.55f).coerceAtLeast(120f)
-                if (layout.bottomTab != BottomTab.NONE) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(layout.bottomHeight.coerceIn(120f, maxBottomH).dp)
-                            .background(IllusionTokens.panel),
-                    ) {
-                        HDragHandle { delta ->
-                            layout.bottomHeight =
-                                (layout.bottomHeight - delta).coerceIn(120f, maxBottomH)
-                        }
-                        BottomTabsHeader(layout)
-                        when (layout.bottomTab) {
-                            BottomTab.ASSETS -> AssetsPanel(
-                                snap = snap,
-                                modifier = Modifier.weight(1f),
-                            )
-                            BottomTab.CONSOLE -> ConsolePanel(
-                                snap = snap,
-                                modifier = Modifier.weight(1f),
-                            )
-                            BottomTab.ANIMATION -> AnimationPanel(
-                                snap = snap,
-                                modifier = Modifier.weight(1f),
-                            )
-                            BottomTab.NONE -> {}
-                        }
+                    if (budget.drawer > 0) {
+                        BottomWorkspace(snap, layout, null, Modifier.align(Alignment.BottomCenter)
+                            .height(with(density) { budget.drawer.toDp() })
+                            // Participa no hit-test por cima do ViewportHole.
+                            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } })
                     }
+                }
+                if (budget.docked > 0) {
+                    BottomWorkspace(snap, layout, { delta ->
+                        val visible = with(density) { budget.docked.toDp().value }
+                        layout.bottomHeight = (visible - delta).coerceAtLeast(0f)
+                    }, Modifier.height(with(density) { budget.docked.toDp() }))
                 }
 
                 // a BARRA DE ESTADO (a barra inferior fina do briefing)
-                StatusBar(snap = snap)
+                Box(Modifier.fillMaxWidth().height(with(density) { budget.status.toDp() })) {
+                    StatusBar(snap = snap)
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun BottomWorkspace(
+    snap: EditorSnapshot, layout: EditorLayoutState, onResize: ((Float) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth().background(IllusionTokens.panel)) {
+        if (onResize != null) HDragHandle(onResize)
+        BottomTabsHeader(layout)
+        when (layout.bottomTab) {
+            BottomTab.ASSETS -> AssetsPanel(snap, modifier = Modifier.weight(1f))
+            BottomTab.CONSOLE -> ConsolePanel(snap, modifier = Modifier.weight(1f))
+            BottomTab.ANIMATION -> AnimationPanel(snap, modifier = Modifier.weight(1f))
+            BottomTab.NONE -> Unit
         }
     }
 }
@@ -537,6 +549,7 @@ private fun VDragHandle(onDrag: (Float) -> Unit) {
 
 @Composable
 private fun HDragHandle(onDrag: (Float) -> Unit) {
+    val drag by rememberUpdatedState(onDrag)
     Box(
         Modifier
             .fillMaxWidth()
@@ -545,7 +558,7 @@ private fun HDragHandle(onDrag: (Float) -> Unit) {
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
-                    onDrag(dragAmount.y / density)
+                    drag(dragAmount.y / density)
                 }
             },
     ) {
@@ -574,12 +587,9 @@ private fun HDragHandle(onDrag: (Float) -> Unit) {
  *     evento (1.2.1 LOGA a origem — a prova de que a soma bate certo).
  */
 @Composable
-fun ViewportHole(modifier: Modifier = Modifier) {
+private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Modifier) {
     val view = LocalView.current
-    // a origem do buraco NO ECRÃ (a superfície da engine nasce em 0,0 —
-    // o ecrã É o espaço dela); o PUBLISH passa pelo ViewportGeometry (o
-    // dedup + o re-publish do eco vivem LÁ)
-    var originOnScreen by remember { mutableStateOf(Offset.Zero) }
+    var originInSurface by remember { mutableStateOf<Offset?>(null) }
 
     Box(
         modifier = modifier
@@ -591,7 +601,7 @@ fun ViewportHole(modifier: Modifier = Modifier) {
                 val viewOnScreen = IntArray(2)
                 view.getLocationInWindow(viewInWindow)
                 view.getLocationOnScreen(viewOnScreen)
-                originOnScreen = Offset(
+                val originOnScreen = Offset(
                     posInWindow.x - viewInWindow[0] + viewOnScreen[0],
                     posInWindow.y - viewInWindow[1] + viewOnScreen[1],
                 )
@@ -602,9 +612,13 @@ fun ViewportHole(modifier: Modifier = Modifier) {
                     viewOnScreen[0], viewOnScreen[1],
                     originOnScreen.x, originOnScreen.y,
                 )
+                val native = (activity as? vv.goni.VvActivity)?.nativeContentOriginOnScreen()
+                    ?: return@onGloballyPositioned
+                val surface = Offset(originOnScreen.x - native[0], originOnScreen.y - native[1])
+                originInSurface = surface
                 ViewportGeometry.publish(
-                    originOnScreen.x.roundToInt(),
-                    originOnScreen.y.roundToInt(),
+                    surface.x.roundToInt(),
+                    surface.y.roundToInt(),
                     coords.size.width,
                     coords.size.height,
                 )
@@ -613,9 +627,10 @@ fun ViewportHole(modifier: Modifier = Modifier) {
                 val slots = HashMap<PointerId, Int>()
                 awaitEachGesture {
                     val first = awaitFirstDown(requireUnconsumed = false)
+                    val origin = originInSurface ?: return@awaitEachGesture
                     val slot = slots.getOrPut(first.id) { slots.size % 8 }
-                    val ox = originOnScreen.x
-                    val oy = originOnScreen.y
+                    val ox = origin.x
+                    val oy = origin.y
                     EditorClient.send(
                         "touchDown",
                         "x" to first.position.x + ox,

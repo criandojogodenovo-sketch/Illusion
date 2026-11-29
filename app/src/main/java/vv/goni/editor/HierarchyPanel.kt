@@ -16,6 +16,7 @@ package vv.goni.editor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,6 +43,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable as clickableDep
 
@@ -57,103 +61,112 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     // os nós COLAPSADOS (a árvore aberta por defeito; o conjunto de
     // handles fechados sobrevive à recomposição)
     val collapsed = remember { mutableStateOf(setOf<Long>()) }
+    val flat = remember(snap.hierarchy, query, collapsed.value) {
+        flattenTree(snap.hierarchy, query, collapsed.value)
+    }
 
-    Column(modifier) {
-        // o cabeçalho + o + DA CRIAÇÃO (o catálogo da engine) — o estilo
-        // FORTE da 1.2.0 (a barra de acento partilhada com o Inspector)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(IllusionDims.rowH)
-                .background(IllusionTokens.panelAlt)
-                .padding(start = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
+    // Uma única área de scroll: mesmo numa gaveta baixa, a pesquisa e o +
+    // não ocupam todo o espaço disponível para a árvore.
+    LazyColumn(modifier.fillMaxSize()) {
+        item(key = "header") {
+            // o cabeçalho + o + DA CRIAÇÃO (o catálogo da engine)
+            Row(
                 Modifier
-                    .size(width = 3.dp, height = 16.dp)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
-                    .background(IllusionTokens.sapphire),
-            )
-            Text(
-                "HIERARQUIA",
-                style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                color = IllusionTokens.textPrimary,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 8.dp),
-            )
-            IconButton(
-                onClick = { showPresets = true },
-                modifier = Modifier.size(32.dp),
+                    .fillMaxWidth()
+                    .height(IllusionDims.rowH)
+                    .background(IllusionTokens.panelAlt)
+                    .padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    IllusionIcons.plus,
-                    contentDescription = "criar TIC",
-                    tint = IllusionTokens.sapphire,
+                Box(
+                    Modifier
+                        .size(width = 3.dp, height = 16.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                        .background(IllusionTokens.sapphire),
                 )
+                Text(
+                    "HIERARQUIA",
+                    style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                    color = IllusionTokens.textPrimary,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 8.dp),
+                )
+                IconButton(
+                    onClick = { showPresets = true },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        IllusionIcons.plus,
+                        contentDescription = "criar TIC",
+                        tint = IllusionTokens.sapphire,
+                    )
+                }
             }
         }
 
-        // a pesquisa (os nomes da cena à mão)
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            label = { Text("pesquisar TIC") },
-            leadingIcon = {
-                Icon(
-                    IllusionIcons.search,
-                    contentDescription = null,
-                    modifier = Modifier.size(17.dp),
-                )
-            },
-            textStyle = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 2.dp),
-        )
-
-        HorizontalDividerColor()
-
-        // a árvore (ou o vazio honesto)
-        if (snap.hierarchy.isEmpty()) {
-            EmptyState(
-                icon = IllusionIcons.hierarchy,
-                title = "Cena vazia",
-                hint = "Toque em + para criar o primeiro TIC",
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            val flat = remember(snap.hierarchy, query, collapsed.value) {
-                flattenTree(snap.hierarchy, query, collapsed.value)
-            }
-            LazyColumn(Modifier.weight(1f)) {
-                items(flat, key = { it.node.handle }) { row ->
-                    TicRow(
-                        row = row,
-                        selectedHandle = snap.selection,
-                        hasChildren = row.node.children.isNotEmpty(),
-                        collapsed = collapsed.value.contains(row.node.handle),
-                        onToggleCollapse = {
-                            collapsed.value =
-                                if (collapsed.value.contains(row.node.handle)) {
-                                    collapsed.value - row.node.handle
-                                } else {
-                                    collapsed.value + row.node.handle
-                                }
-                        },
-                        onSelect = {
-                            EditorClient.send("select", "handle" to it)
-                        },
-                        onToggleVisible = {
-                            EditorClient.send(
-                                "setTicVisible", "handle" to it, "visible" to null,
-                            )
-                        },
-                        onAction = { actionTic = row.node },
+        item(key = "search") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                placeholder = {
+                    Text("Pesquisar", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                leadingIcon = {
+                    Icon(
+                        IllusionIcons.search,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp),
                     )
-                }
+                },
+                textStyle = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 2.dp)
+                    .semantics { contentDescription = "Pesquisar TIC" },
+            )
+            HorizontalDividerColor()
+        }
+
+        if (flat.isEmpty()) {
+            item(key = "empty") {
+                val sceneEmpty = snap.hierarchy.isEmpty()
+                EmptyState(
+                    icon = IllusionIcons.hierarchy,
+                    title = if (sceneEmpty) "Cena vazia" else "Sem resultados",
+                    hint = if (sceneEmpty) "Toque em + para criar o primeiro TIC"
+                    else "Ajuste a pesquisa",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 16.dp),
+                )
+            }
+        } else {
+            items(flat, key = { it.node.handle }) { row ->
+                TicRow(
+                    row = row,
+                    selectedHandle = snap.selection,
+                    hasChildren = row.node.children.isNotEmpty(),
+                    collapsed = collapsed.value.contains(row.node.handle),
+                    onToggleCollapse = {
+                        collapsed.value =
+                            if (collapsed.value.contains(row.node.handle)) {
+                                collapsed.value - row.node.handle
+                            } else {
+                                collapsed.value + row.node.handle
+                            }
+                    },
+                    onSelect = {
+                        EditorClient.send("select", "handle" to it)
+                    },
+                    onToggleVisible = {
+                        EditorClient.send(
+                            "setTicVisible", "handle" to it, "visible" to null,
+                        )
+                    },
+                    onAction = { actionTic = row.node },
+                )
             }
         }
     }

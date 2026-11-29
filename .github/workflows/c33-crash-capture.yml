@@ -2,7 +2,7 @@ name: C33 — pré-lançamento 1.2.2
 
 on:
   push:
-    branches: [diagnostics/c33-crash-capture]
+    branches: [diagnostics/c33-layout]
 
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
           mkdir -p app/keystore app/src/main/assets
           trap 'rm -f app/keystore/vv-release.jks' EXIT
           printf '%s' "$VV_KEYSTORE" | base64 -d > app/keystore/vv-release.jks
-          printf 'version=1.2.2\nversionCode=143\ngit=%s\nvariant=c33-prerelease\n' "$GITHUB_SHA" > app/src/main/assets/build_info.txt
+          printf 'version=1.2.2\nversionCode=144\ngit=%s\nvariant=c33-prerelease\n' "$GITHUB_SHA" > app/src/main/assets/build_info.txt
           ./gradlew assembleRelease --stacktrace --no-daemon
       - name: Validar APK final para Android 13
         run: |
@@ -57,7 +57,7 @@ jobs:
           "$tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > evidence/manifest.txt
           grep -F 'vv.goni.CrashCaptureApplication' evidence/manifest.txt
           "$tools/aapt2" dump badging "$apk" > evidence/badging.txt
-          grep -F "versionCode='143' versionName='1.2.2'" evidence/badging.txt
+          grep -F "versionCode='144' versionName='1.2.2'" evidence/badging.txt
           (cd evidence && sha256sum "$(basename "$apk")" > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
@@ -81,7 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           (cd release && sha256sum -c SHA256SUMS)
-          gh release create "v1.2.2-rc.1-illusion" release/*.apk release/SHA256SUMS \
+          gh release create "v1.2.2-rc.2-illusion" release/*.apk release/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "ILLUSION 1.2.2 RC1 — validação do primeiro layout no C33" \
-            --notes "O capturador no C33 identificou IllegalFormatConversionException em OverlayDiag.viewportOrigin. A formatação foi substituída por interpolação e o diagnóstico foi protegido. Testes JVM e assinatura verificados pelo CI. A abertura do editor nesta build ainda não foi verificada no C33. Se ocorrer uma exceção fatal Java/Kotlin, reabre o Hub e usa Copiar."
+            --title "ILLUSION 1.2.2 RC2 — validação visual no C33" \
+            --notes "Ajustes de layout para validação física. O capturador permanece no Hub. Enviar screenshots reais do C33 com painel inferior fechado e aberto, e a saída de adb logcat -d -s ILLUSION/OVERLAY GONI. Nenhum ajuste visual considerou-se validado sem essas capturas."
