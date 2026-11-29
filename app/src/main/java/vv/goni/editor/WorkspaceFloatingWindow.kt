@@ -1,6 +1,7 @@
 package vv.goni.editor
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,22 +20,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import vv.goni.hub.HubIconButton
 
 /** A separate modal window; opening it never remeasures the underlying 3D viewport. */
 @Composable
 internal fun WorkspaceFloatingWindow(
     snap: EditorSnapshot, window: WorkspaceWindow, available: WorkspaceSize,
-    scripts: ScriptWorkspaceState, onClose: () -> Unit,
+    scripts: ScriptWorkspaceState, onClose: () -> Unit, onAnimation: () -> Unit,
 ) {
     var assetWidth by rememberSaveable { mutableFloatStateOf(0f) }
     var assetHeight by rememberSaveable { mutableFloatStateOf(0f) }
@@ -44,14 +48,19 @@ internal fun WorkspaceFloatingWindow(
         if (assetWidth > 0f && assetHeight > 0f) WorkspaceSize(assetWidth, assetHeight) else null)
     if (size.width <= 0f || size.height <= 0f) return
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val close = { runCatching(onClose); Unit }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect { runCatching { dialogWindow?.setDimAmount(.22f) } }
         Surface(
             modifier = Modifier.size(size.width.dp, size.height.dp),
-            shape = RoundedCornerShape(12.dp),
-            color = IllusionTokens.panel,
+            shape = RoundedCornerShape(14.dp),
+            color = IllusionTokens.glassStrong,
+            border = BorderStroke(1.dp, IllusionTokens.glassBorder),
         ) {
             if (window == WorkspaceWindow.INSPECTOR) {
-                InspectorPanel(snap, Modifier.fillMaxSize(), onCollapse = onClose, scripts = scripts)
+                InspectorPanel(snap, Modifier.fillMaxSize(), onCollapse = close, scripts = scripts,
+                    onAnimation = onAnimation)
             } else {
                 Column(Modifier.fillMaxSize()) {
                     val title = when (window) {
@@ -60,15 +69,12 @@ internal fun WorkspaceFloatingWindow(
                         else -> "Animação"
                     }
                     Row(
-                        Modifier.fillMaxWidth().height(44.dp).background(IllusionTokens.panelAlt),
+                        Modifier.fillMaxWidth().height(48.dp).background(IllusionTokens.glass),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(title, Modifier.weight(1f).padding(start = 14.dp),
                             style = MaterialTheme.typography.titleSmall, color = IllusionTokens.textPrimary)
-                        IconButton(onClick = onClose) {
-                            Icon(IllusionIcons.close, contentDescription = "Fechar $title",
-                                tint = IllusionTokens.textPrimary)
-                        }
+                        HubIconButton(IllusionIcons.close, "Fechar $title", onClick = close)
                     }
                     when (window) {
                         WorkspaceWindow.ASSETS -> {
@@ -105,8 +111,10 @@ private fun AssetResizeGrip(onResize: (Float, Float) -> Unit) {
                 .semantics { contentDescription = "Redimensionar a janela de Assets" }
                 .pointerInput(Unit) {
                     detectDragGestures { change, delta ->
-                        change.consume()
-                        resize(delta.x / density, delta.y / density)
+                        runCatching {
+                            change.consume()
+                            resize(delta.x / density, delta.y / density)
+                        }
                     }
                 },
             contentAlignment = Alignment.Center,

@@ -44,7 +44,7 @@ jobs:
           mkdir -p app/keystore app/src/main/assets
           trap 'rm -f app/keystore/vv-release.jks' EXIT
           printf '%s' "$VV_KEYSTORE" | base64 -d > app/keystore/vv-release.jks
-          printf 'version=1.2.2\nversionCode=152\ngit=%s\nvariant=c33-prerelease\n' "$GITHUB_SHA" > app/src/main/assets/build_info.txt
+          printf 'version=1.2.2\nversionCode=153\ngit=%s\nvariant=c33-prerelease\n' "$GITHUB_SHA" > app/src/main/assets/build_info.txt
           ./gradlew assembleRelease --stacktrace --no-daemon
       - name: Validar APK final para Android 13
         run: |
@@ -61,7 +61,7 @@ jobs:
           "$tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > evidence/manifest.txt
           grep -F 'vv.goni.CrashCaptureApplication' evidence/manifest.txt
           "$tools/aapt2" dump badging "$apk" > evidence/badging.txt
-          grep -F "versionCode='152' versionName='1.2.2'" evidence/badging.txt
+          grep -F "versionCode='153' versionName='1.2.2'" evidence/badging.txt
           (cd evidence && sha256sum "$(basename "$apk")" > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
@@ -85,7 +85,7 @@ jobs:
         run: |
           set -euo pipefail
           (cd release && sha256sum -c SHA256SUMS)
-          gh release create "v1.2.2-rc.10-illusion" release/*.apk release/SHA256SUMS \
+          gh release create "v1.2.2-rc.11-illusion" release/*.apk release/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "ILLUSION 1.2.2 RC10 — Editor de script" \
-            --notes "Fase 1 do editor. Capturador mantido. Ainda sem validação física no Realme C33."
+            --title "ILLUSION 1.2.2 RC11 — Inspector e timeline" \
+            --notes "Fases 1 e 2 do editor. Capturador mantido. Ainda sem validação física no Realme C33."

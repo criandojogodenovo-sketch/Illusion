@@ -273,6 +273,30 @@ void AnimationPlayer::advance(f32 dt) {
 
 // ---- 0.8.3 (F7): blending -----------------------------------------------------
 
+void AnimationPlayer::advancePreview(f32 dt, f32& cursor, i32& direction, bool& running) {
+    const auto savedTime = time;
+    const auto savedDir = dir_;
+    const auto savedPlaying = playing;
+    const auto savedBlend = blendClip;
+    time = cursor;
+    dir_ = direction;
+    playing = running;
+    blendClip = -1;
+    // The regular tick reflects at each bound. Whole cycles have no effect
+    // on a preview; drop them before advancing very short imported clips.
+    if (mode == Mode::PingPong && speed != 0.0f && duration() > 1e-6f) {
+        dt = std::fmod(dt, 2.0f * duration() / std::abs(speed));
+    }
+    advance(dt);
+    cursor = time;
+    direction = dir_;
+    running = playing;
+    time = savedTime;
+    dir_ = savedDir;
+    playing = savedPlaying;
+    blendClip = savedBlend;
+}
+
 void AnimationPlayer::setBlend(i32 clipIdx, f32 w) {
     if (clipIdx < 0 || static_cast<size_t>(clipIdx) >= clips.size() ||
         clipIdx == activeClip) {
@@ -306,6 +330,14 @@ void AnimationPlayer::stopBlend() {
 }
 
 void AnimationPlayer::apply(Scene& scene, const Tic& owner) const {
+    applyAt(scene, owner, time, false);
+}
+
+void AnimationPlayer::applyPreviewPose(Scene& scene, const Tic& owner, f32 cursor) const {
+    applyAt(scene, owner, cursor, true);
+}
+
+void AnimationPlayer::applyAt(Scene& scene, const Tic& owner, f32 cursor, bool preview3d) const {
     if (activeClip < 0 || static_cast<size_t>(activeClip) >= clips.size()) {
         return;
     }
@@ -321,7 +353,7 @@ void AnimationPlayer::apply(Scene& scene, const Tic& owner) const {
     SkeletonComp* sk = tic->getComponent<SkeletonComp>();   // 0.8.2
     // 0.8.3: clip de BLEND (mesmos alvos por track; o peso mistura)
     const AnimClip* blendClipPtr = nullptr;
-    if (blendClip >= 0 && blendWeight > 0.0f &&
+    if (!preview3d && blendClip >= 0 && blendWeight > 0.0f &&
         static_cast<size_t>(blendClip) < clips.size() &&
         blendClip != activeClip) {
         blendClipPtr = &clips[static_cast<size_t>(blendClip)];
@@ -330,7 +362,12 @@ void AnimationPlayer::apply(Scene& scene, const Tic& owner) const {
     f32 vA[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     f32 vB[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     for (const AnimTrack& track : clip.tracks) {
-        if (!evalTrack(track, time, vA)) {
+        if (preview3d && (track.target == AnimTarget::UiPos ||
+                          track.target == AnimTarget::UiColor ||
+                          track.target == AnimTarget::UiAlpha)) {
+            continue;  // Compose timeline previews the 3D viewport, not the UI canvas.
+        }
+        if (!evalTrack(track, cursor, vA)) {
             continue;   // track sem keys — nada a escrever
         }
         // 0.8.3: blending — procura o track CORRESPONDENTE no clip de

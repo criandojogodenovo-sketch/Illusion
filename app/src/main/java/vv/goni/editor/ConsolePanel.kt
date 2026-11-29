@@ -1,6 +1,6 @@
 package vv.goni.editor
 
-// ILLUSION 1.0.0 (STAGE 1) — A CONSOLA E A ANIMAÇÃO.
+// ILLUSION 1.0.0 (STAGE 1) — A CONSOLA.
 //
 // A CONSOLA é o engine.log REAL (o tail publicado pela bridge): níveis
 // I/W/E com cor própria, PESQUISA por texto, FILTRO por nível, o LIMPAR
@@ -8,11 +8,6 @@ package vv.goni.editor
 // contador segue honesto) e o VAZIO de arranque. As mensagens de erro são
 // as LEGÍVEIS da engine (a regra da casa: a causa chega ao dono).
 //
-// A ANIMAÇÃO mostra o estado REAL dos players do TIC selecionado (a
-// leitura da bridge — o AnimationPlayer do motor); a edição de keyframes
-// fica para a Etapa 5 do ROADMAP (sem timeline fingida, a regra: «Do not
-// implement a fake animation system»).
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,8 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -169,69 +162,6 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                         modifier = Modifier.padding(vertical = 1.dp),
                     )
                 }
-            }
-        }
-    }
-}
-
-/**
- * O painel de ANIMAÇÃO: o estado REAL do AnimationPlayer do TIC
- * selecionado (a leitura da bridge — os campos do motor). A TIMELINE de
- * edição de keyframes é a Etapa 5 do ROADMAP (nada de sistema fingido).
- */
-@Composable
-fun AnimationPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
-    Column(modifier) {
-
-        val insp = snap.inspector
-        val anim = insp?.components?.firstOrNull {
-            it.name == "AnimationPlayer"
-        }
-        if (insp == null) {
-            EmptyState(
-                icon = IllusionIcons.timeline,
-                title = "Sem seleção",
-                hint = "Escolha um TIC com AnimationPlayer",
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
-        } else if (anim == null) {
-            EmptyState(
-                icon = IllusionIcons.timeline,
-                title = "«${insp.name}» sem AnimationPlayer",
-                hint = "Adicione o componente no Inspector (+ componente)",
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-            )
-        } else {
-            // o estado REAL do player (a leitura da bridge)
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                anim.props.forEach { p ->
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(
-                            p.key,
-                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                            color = IllusionTokens.textSecondary,
-
-                        )
-                        Text(
-                            p.value,
-                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                            color = IllusionTokens.textPrimary,
-                        )
-                    }
-                }
-                Text(
-                    "A edição de keyframes chega na Etapa 5 do ROADMAP — " +
-                        "a timeline do editor C++ continua disponível (UI clássica).",
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                    color = IllusionTokens.textDisabled,
-                )
             }
         }
     }

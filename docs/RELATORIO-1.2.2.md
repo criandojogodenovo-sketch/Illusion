@@ -200,3 +200,14 @@ armazenamento do projeto através da ponte. Verificar a criação, a escolha
 por Assets, associação e reabertura, erros com linha, e a área de edição
 com teclado aberto em landscape. Capturas de emulador não equivalem ao
 Realme C33 físico.
+
+## RC11 — `versionCode 153` — fase 2: Inspector e timeline
+
+Assets, Consola e Animação usam janelas de vidro sem blur, com altura
+inicial de 85% da área útil. As janelas não participam do cálculo da
+altura da viewport. O Inspector usa scroll próprio, etiquetas por cima
+dos valores e campos à largura do painel. A timeline permite pré-visualizar
+clips e acrescentar ou mover chaves de posição, rotação e escala do TIC.
+Faixas de esqueleto/UI não são editáveis nesta timeline Compose. Ver
+`AUDITORIA-COMPONENTES-C33.md` para as 17 entradas do catálogo. O layout,
+os gestos e a legibilidade ainda precisam de validação física no C33.

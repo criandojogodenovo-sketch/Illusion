@@ -378,7 +378,8 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                                     .background(IllusionTokens.panel),
                             ) {
                                 InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize(),
-                                    onExpand = { layout.window = WorkspaceWindow.INSPECTOR }, scripts = scripts)
+                                    onExpand = { layout.window = WorkspaceWindow.INSPECTOR }, scripts = scripts,
+                                    onAnimation = { layout.window = WorkspaceWindow.ANIMATION })
                             }
                         }
                     }
@@ -412,7 +413,8 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                                 .background(IllusionTokens.panel),
                         ) {
                             InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize(),
-                                onExpand = { layout.window = WorkspaceWindow.INSPECTOR }, scripts = scripts)
+                                onExpand = { layout.window = WorkspaceWindow.INSPECTOR }, scripts = scripts,
+                                onAnimation = { layout.window = WorkspaceWindow.ANIMATION })
                             VerticalDivider(
                                 Modifier
                                     .align(Alignment.CenterStart)
@@ -427,9 +429,11 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                     StatusBar(snap = snap)
                 }
             }
-            WorkspaceFloatingWindow(snap, layout.window, WorkspaceSize(maxW, maxH), scripts) {
-                layout.window = WorkspaceWindow.NONE
-            }
+            WorkspaceFloatingWindow(
+                snap, layout.window, WorkspaceSize(maxW, maxH), scripts,
+                onClose = { layout.window = WorkspaceWindow.NONE },
+                onAnimation = { layout.window = WorkspaceWindow.ANIMATION },
+            )
             ScriptWorkspace(scripts)
         }
     }

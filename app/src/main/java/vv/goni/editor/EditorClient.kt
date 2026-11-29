@@ -211,6 +211,8 @@ data class EditorSnapshot(
     val fsResults: List<FsResult>,
     val importState: ImportState,
     val attachResults: List<AttachResult> = emptyList(),
+    val animation: AnimationState? = null,
+    val animationResults: Map<String, AnimationResult> = emptyMap(),
 )
 
 private fun emptySnapshot() = EditorSnapshot(
@@ -308,13 +310,12 @@ object EditorClient {
 
     /** Envia um comando (assíncrono — a engine drena no frame seguinte). */
     fun send(op: String, vararg args: Pair<String, Any?>) {
-        try {
-            nativeBridgeCommand(commandJson(op, *args))
-        } catch (_: Throwable) {
-            // sem ponte (editor C++ puro) — o comando cai silencioso; o
-            // snapshot/ping já reporta o estado à UI
-        }
+        sendChecked(op, *args)
     }
+
+    /** Aceitação da fila JNI; os comandos com resposta confirmam a mutação à parte. */
+    internal fun sendChecked(op: String, vararg args: Pair<String, Any?>): Boolean =
+        runCatching { nativeBridgeCommand(commandJson(op, *args)) }.getOrDefault(false)
 
     /** Envia um comando fs e devolve o reqId (a correlação do resultado). */
     fun sendFs(op: String, vararg args: Pair<String, Any?>): Long {
@@ -513,6 +514,8 @@ object EditorClient {
                     AttachResult(reqId, handle, component, success, r.opt("err") as? String)
                 }
             } ?: emptyList(),
+            animation = AnimationWire.state(o.optJSONObject("animation")),
+            animationResults = AnimationWire.results(o.optJSONArray("animationResults")),
         )
     }
 

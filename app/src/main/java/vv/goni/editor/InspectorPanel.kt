@@ -71,6 +71,7 @@ internal fun InspectorPanel(
     onExpand: (() -> Unit)? = null,
     onCollapse: (() -> Unit)? = null,
     scripts: ScriptWorkspaceState? = null,
+    onAnimation: (() -> Unit)? = null,
 ) {
     // As secções colapsadas (por nome) sobrevivem à seleção.
     var collapsed by rememberSaveable { mutableStateOf(setOf<String>()) }
@@ -82,7 +83,7 @@ internal fun InspectorPanel(
             "Inspector",
             action = if (action != null) {
                 {
-                    TextButton(onClick = action) {
+                    TextButton(onClick = { runCatching(action) }) {
                         Text(if (onCollapse != null) "Recolher" else "Expandir")
                     }
                 }
@@ -113,6 +114,7 @@ internal fun InspectorPanel(
                         catalog = snap.catalogComponents,
                         collapsed = collapsed,
                         scripts = scripts,
+                        onAnimation = onAnimation,
                         onToggleComponent = { name ->
                             collapsed = if (name in collapsed) collapsed - name else collapsed + name
                         },
@@ -129,6 +131,7 @@ private fun InspectorContents(
     catalog: List<CompInfo>,
     collapsed: Set<String>,
     scripts: ScriptWorkspaceState?,
+    onAnimation: (() -> Unit)?,
     onToggleComponent: (String) -> Unit,
 ) {
     var name by remember(insp.name) { mutableStateOf(insp.name) }
@@ -176,6 +179,7 @@ private fun InspectorContents(
                 comp = comp,
                 handle = insp.handle,
                 scripts = scripts,
+                onAnimation = onAnimation,
                 collapsed = comp.name in collapsed,
                 onToggle = { onToggleComponent(comp.name) },
                 onRemove = {
@@ -243,6 +247,7 @@ private fun ComponentSection(
     comp: TicComponent,
     handle: Long,
     scripts: ScriptWorkspaceState?,
+    onAnimation: (() -> Unit)?,
     collapsed: Boolean,
     onToggle: () -> Unit,
     onRemove: () -> Unit,
@@ -294,6 +299,12 @@ private fun ComponentSection(
         if (!collapsed) {
             if (comp.name == "Script" && scripts != null) {
                 ScriptInspectorActions(handle, comp, scripts)
+            }
+            if (comp.name == "AnimationPlayer" && onAnimation != null) {
+                OutlinedButton(
+                    onClick = { runCatching(onAnimation) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Abrir timeline") }
             }
             comp.props.forEach { p ->
                 key(p.id) { ComponentProperty(prop = p, handle = handle, comp = comp.name) }

@@ -100,6 +100,7 @@ static const char* hostDir();
 // + snapshots de estado (o contrato vive no header; a UI reconstruída fala
 // SÓ com ela, o ciclo de vida deste main.cpp segue intocado)
 #include "editor-bridge/EditorBridge.h"
+#include "editor-bridge/AnimationBridge.h"
 #include "render/BlockMesh.h"   // 0.10-M (PASSO 4): render por blocos
 #include "render/Camera.h"
 #include "render/Cube.h"
@@ -8340,8 +8341,10 @@ void frame() {
     DrawStats stGrid{};   // 0.12-W-1: a grelha desenha DENTRO do pass3D (o
                           // drawTics devolve as métricas por AQUI — a soma
                           // da statusLine/bench fica a de sempre)
-    const DrawStats st3d =
-        drawTics(vp, camEye, view, proj, partMinW, camFocus, &stGrid);
+    const DrawStats st3d = [&] {
+        const auto preview = bridge::animationPreviewDraw();
+        return drawTics(vp, camEye, view, proj, partMinW, camFocus, &stGrid);
+    }();
     g_st3dLast = st3d;   // ILLUSION 1.0.0: o frame atual às mãos da bridge
     // 0.10-M (PASSO 4) — o LOG das métricas reais (AQUI: editor E play — o
     // statusLine de baixo só vive em play; throttled 1×/s e só quando o nº

@@ -62,6 +62,8 @@ struct Tic;
 
 namespace bridge {
 
+namespace animation { class DrawPose; }
+
 // versão do CONTRATO da bridge (o ping do lado Kotlin confere; mudanças
 // incompatíveis no JSON sobem este número — a UI recusa falar com uma
 // bridge mais velha em vez de mentir com parse quebrado). 1.1.0: 1→2 (o
@@ -173,6 +175,9 @@ std::string ping();
 // drena a fila, executa, publica o snapshot (throttle interno) e serve
 // miniaturas. Chamado 1× por frame ANTES do draw da UI.
 void frameTick(f32 dt);
+
+// Engine thread: restrict the temporary editor pose to the 3D render pass.
+animation::DrawPose animationPreviewDraw();
 
 // liga/desliga o overlay Compose na engine: quando ON, o main.cpp deixa de
 // desenhar os painéis C++ (o viewport ganha o contentRect inteiro — o

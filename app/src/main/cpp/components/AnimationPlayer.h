@@ -188,6 +188,9 @@ public:
     // o sentido (dir interno). 0.8.3: o clip de BLEND avança em paralelo
     // (mesma velocidade) e o crossfade anima o peso até completar a troca.
     void advance(f32 dt);
+    // Editor preview: reuse the player's modes/speed without changing its
+    // gameplay clock, direction or blend. Pose sampling is separate.
+    void advancePreview(f32 dt, f32& cursor, i32& direction, bool& running);
     // duração do clip ativo (0 sem clip)
     f32 duration() const;
     // nome do modo (serializer + botão da timeline)
@@ -212,12 +215,14 @@ public:
     // são SALTADOS — nunca crasha. Retorna ao mundo 3D no MESMO frame.
     void apply(Scene& scene, const Tic& owner) const;
     void apply(Scene& scene, Handle owner) const;
+    void applyPreviewPose(Scene& scene, const Tic& owner, f32 cursor) const;
 
     // dir do ping-pong (runtime; 1 = frente, −1 = atrás)
     i32 dir() const { return dir_; }
     void resetDir() { dir_ = 1; }
 
 private:
+    void applyAt(Scene& scene, const Tic& owner, f32 cursor, bool preview3d) const;
     i32 dir_ = 1;   // sentido corrente do ping-pong (runtime)
 };
 

@@ -212,6 +212,7 @@ add_executable(test_core
         # consomem — a regra dos DOIS CMakeLists segue)
         ${CORE_DIR}/editor-bridge/EditorBridge.cpp
         ${CORE_DIR}/editor-bridge/ScriptBridge.cpp
+        ${CORE_DIR}/editor-bridge/AnimationBridge.cpp
         # GL-free (cubo e câmara são lógica pura — sem contexto OpenGL)
         ${CORE_DIR}/render/Cube.cpp
         ${CORE_DIR}/render/Primitives.cpp
@@ -390,6 +391,7 @@ add_executable(test_core
         # ILLUSION 1.0.0 (STAGE 1): os pins da PONTE editor↔engine
         # (fila/snapshot/fs/touch — ver o header do contrato)
         test_editor_bridge.cpp
+        test_animation_bridge.cpp
         test_sentinels.cpp)
 
 
@@ -466,6 +468,7 @@ set(GONI_CORE_SRCS
         # c33_virtual compila o main.cpp (que instala a bridge)
         ${CORE_DIR}/editor-bridge/EditorBridge.cpp
         ${CORE_DIR}/editor-bridge/ScriptBridge.cpp
+        ${CORE_DIR}/editor-bridge/AnimationBridge.cpp
         ${CORE_DIR}/render/Cube.cpp
         ${CORE_DIR}/render/Primitives.cpp
         ${CORE_DIR}/render/ThumbPng.cpp   # 0.9.0: miniatura do projeto (paridade com o test_core — o harness captura a thumb)

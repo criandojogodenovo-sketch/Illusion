@@ -16,6 +16,7 @@
 // main.cpp instala o Host e chama frameTick 1× por frame; o
 // StorageBridge.cpp expõe os 4 nativos JNI (a tabela jni_parity afere).
 #include "editor-bridge/EditorBridge.h"
+#include "editor-bridge/AnimationBridge.h"
 
 #include <algorithm>
 #include <charconv>
@@ -93,6 +94,8 @@ struct Shared {
     std::vector<Json> fsResults;
     // Ecos de attach separados de fs: operações de assets não os expulsam.
     std::deque<Json> attachResults;
+    animation::State animationState;
+    std::deque<Json> animationResults;
     // 1.1.0 — o DIRTY da cena (o «*» do título): mutação por comando OU
     // arrasto do gizmo (o transform do selecionado mudou sem comando da
     // bridge — o gizmo corre NA engine pelos toques injetados). O save bem
@@ -1220,6 +1223,25 @@ void execCommand(const Json& cmd) {
     if (op == "ping") {
         return;   // o snapshot seguinte é a resposta
     }
+    if (op == "animation") {
+        Handle owner;
+        auto result = readHandle(cmd, "handle", owner)
+            ? animation::command(H, S.animationState, owner, cmd, S.overlay)
+            : animation::Result{false, "Identificador do TIC inválido."};
+        const std::string request = jsonStr(get(cmd, "animationReqId"));
+        if (!request.empty()) {
+            Json ack = jobj();
+            put(ack, "reqId", jstr(request));
+            put(ack, "ok", jbool(!result.error));
+            if (result.error) put(ack, "error", jstr(result.error));
+            S.animationResults.push_back(std::move(ack));
+            if (S.animationResults.size() > 16) S.animationResults.pop_front();
+        }
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        if (result.changed) S.dirty = true;
+        return;
+    }
     if (op == "setOverlay") {
         {
             std::lock_guard<std::mutex> lk(S.mtx);
@@ -1706,6 +1728,8 @@ void install(const Host& host) {
         g.consoleTail.clear();
         g.consoleTailIds.clear();
         g.attachResults.clear();
+        g.animationState = {};
+        g.animationResults.clear();
         g.snapshotLineCount = 0;
         g.dirty = false;          // 1.1.0: o boot é limpo (o baseline do autosave)
         g.lastSaveOk = false;
@@ -1729,6 +1753,8 @@ void shutdown() {
     g.thumbWanted.clear();
     g.fsResults.clear();
     g.attachResults.clear();
+    g.animationState = {};
+    g.animationResults.clear();
     g.overlay = false;
 }
 
@@ -1823,6 +1849,7 @@ void frameTick(f32 dt) {
                         c.size());
         }
     }
+    animation::tick(S.host, S.animationState, dt, S.overlay);
 
     // 2) miniaturas: materializa até kThumbBudget por frame (o MESMO
     //    ThumbIndex do browser C++ — render sob demanda, pico de RAM =
@@ -1900,6 +1927,12 @@ void frameTick(f32 dt) {
         put(root, "play", std::move(p));
     }
     put(root, "overlay", jbool(composeOverlayActive()));
+    put(root, "animation", animation::snapshot(H, S.animationState));
+    if (!S.animationResults.empty()) {
+        Json results = jarr();
+        for (const auto& result : S.animationResults) results.addItem(result);
+        put(root, "animationResults", std::move(results));
+    }
     // 1.2.0 — o ECO do rect do viewport (o par comando→eco: a UI confirma
     // que a engine ACEITOU o rect dela; o decode 1.1.0 ignora o campo —
     // aditivo, o protocolo segue 2). ok=false = ainda nenhum rect válido
@@ -2046,6 +2079,10 @@ void frameTick(f32 dt) {
     const std::string json = root.dump();
     std::lock_guard<std::mutex> lk(S.mtx);
     S.snapshot = json;
+}
+
+animation::DrawPose animationPreviewDraw() {
+    return animation::DrawPose(g.host, g.animationState);
 }
 
 } // namespace bridge

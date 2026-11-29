@@ -1,7 +1,7 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 152 · 1.2.2 RC10: fase 1, editor de
-script em Compose e acesso ao compilador e aos ficheiros do projeto.
+Atualizado: 2026-11-29 · vc: 153 · 1.2.2 RC11: fase 2, Inspector e
+painéis flutuantes em vidro, com edição de animação de Transform.
 Sem validação visual no Realme C33 físico (RELATORIO-1.2.2.md).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
