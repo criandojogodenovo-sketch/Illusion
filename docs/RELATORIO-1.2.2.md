@@ -235,3 +235,11 @@ No emulador a RC13 mostrou os símbolos completos, mas o próprio código
 continuou atrás do teclado. Quando a janela não recebe o inset esperado,
 a RC14 consulta a área visível do Android e combina os dois limites sem
 somar duas vezes o teclado ou a barra de navegação. Falta ensaio visual.
+
+## RC15 — `versionCode 157` — voltar nas Definições do editor
+
+O emulador abriu e editou o script curto com o teclado visível na RC14,
+mas reproduziu um crash ao abrir as Definições pelo editor.
+A janela da NativeActivity não fornecia o dispatcher AndroidX de voltar.
+A RC15 fornece esse dispatcher e liga-o à navegação da janela. Confirmar
+abertura, voltar e reabertura no Android. O capturador permanece ativo.

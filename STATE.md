@@ -1,7 +1,7 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 156 · 1.2.2 RC14: mede a área visível
-da janela de script quando o teclado cobre a janela.
+Atualizado: 2026-11-29 · vc: 157 · 1.2.2 RC15: as Definições do
+editor recebem o dispatcher de voltar da janela nativa.
 Sem validação visual no Realme C33 físico (RELATORIO-1.2.2.md).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.

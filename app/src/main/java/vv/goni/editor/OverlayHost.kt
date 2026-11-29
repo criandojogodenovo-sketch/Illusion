@@ -39,9 +39,13 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -57,11 +61,12 @@ import vv.goni.R
 
 /** Os owners que o Compose exige (o padrão do ComponentActivity, manual). */
 class OverlayLifecycleOwner : LifecycleOwner, SavedStateRegistryOwner,
-    ViewModelStoreOwner {
+    ViewModelStoreOwner, OnBackPressedDispatcherOwner {
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateRegistryController =
         SavedStateRegistryController.create(this)
     private val store = ViewModelStore()
+    override val onBackPressedDispatcher = OnBackPressedDispatcher()
 
     override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val savedStateRegistry: SavedStateRegistry
@@ -112,7 +117,21 @@ object OverlayHost {
         // setLayout passa a valer o ECRÃ INTEIRO (o tema por defeito da
         // 1.2.0 fazia a janela FLUTUANTE — apertada à largura-padrão dos
         // diálogos e com o decor a consumir os insets)
-        val dialog = Dialog(activity, R.style.Illusion_EditorOverlay)
+        val dialog = object : Dialog(activity, R.style.Illusion_EditorOverlay) {
+            override fun onCreate(savedInstanceState: Bundle?) {
+                super.onCreate(savedInstanceState)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    owner.onBackPressedDispatcher.setOnBackInvokedDispatcher(onBackInvokedDispatcher)
+                }
+            }
+
+            // NativeActivity does not supply a ComponentActivity dispatcher.
+            // The legacy system Back must reach the same in-overlay handlers.
+            @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+            override fun onBackPressed() {
+                owner.onBackPressedDispatcher.onBackPressed()
+            }
+        }
         dialog.window?.let { w ->
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             w.setLayout(
@@ -169,11 +188,13 @@ object OverlayHost {
         }
         val compose = ComposeView(activity).apply {
             setContent {
-                IllusionTheme {
-                    EditorOverlayScreen(
-                        activity = activity,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides owner) {
+                    IllusionTheme {
+                        EditorOverlayScreen(
+                            activity = activity,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }
