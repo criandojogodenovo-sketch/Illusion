@@ -500,11 +500,11 @@ bool SafStorage::listDirEntries(const std::string& relDir,
         // audio/, por exemplo) é estado ESPERADO — I honesto, nunca o E
         // fantasma que sujava o diagnóstico do dono ao abrir o catálogo
         if (absent) {
-            elog::info("saf: list tree='%.256s' dir='%.160s' — pasta ausente",
-                       root_.c_str(), loggedDir);
+            elog::info("saf: listDir %.160s — pasta ausente (ok, lista vazia) tree='%.256s'",
+                       loggedDir, root_.c_str());
         } else {
-            elog::error("saf: resolve tree='%.256s' dir='%.160s' — %.160s",
-                        root_.c_str(), loggedDir, err.c_str());
+            elog::error("saf: listDir %.160s — %.160s tree='%.256s'",
+                        loggedDir, err.c_str(), root_.c_str());
         }
         return false;
     }
