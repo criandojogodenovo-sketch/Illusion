@@ -33,3 +33,28 @@ do editor podia cobrir a superfície nativa inteira, embora o passe de
 céu e grelha continuasse em drawTics. O RC2 deixa o centro transparente
 e pinta apenas as faixas reservadas pelos insets. São achados de código;
 o efeito deve ser conferido por screenshot no C33.
+
+## RC3 — `versionCode 145`
+
+O Compose só registava o primeiro ponteiro e descartava os IDs ainda não
+registados no loop; não havia caminho para um segundo dedo entrar. O novo
+tracker regista cada transição de down e reserva um slot único até up ou
+cancel. O envio segue em píxeis EGL: local do Compose mais a origem da
+viewport, calculada com as origens de ecrã do Dialog e da superfície.
+O rect publicado usa a mesma origem inteira que os toques; o log nativo
+compara com o rect realmente escolhido pelo frame, incluindo fallback.
+
+Na 1.1.0 o editor clássico recebia os IDs de `AMotionEvent` pelo
+`AInputQueue`. O cálculo de órbita em X/Y, zoom por distância, pan pelo
+ponto médio, seleção e gizmo permanece nativo. A fila do Compose agora
+preserva os edges e a posição de release entre frames. A barra flutuante
+e os painéis conservam prioridade na sua área; não há filtro por eixo na
+área visível da viewport. O teste físico da RC3 ainda não foi realizado.
+
+No C33, abrir a mesma cena da RC2 e testar separadamente: órbita só em X,
+órbita só em Y, pinch sem deslocar o centro, pan de dois dedos mantendo
+a distância, tap para selecionar e drag de uma alça do gizmo. Confirmar
+também que usar a toolbar ou redimensionar um painel não move a câmara.
+Depois guardar `adb logcat -d -s ILLUSION/OVERLAY GONI_VV`; o Compose
+regista o espaço local e de superfície e o nativo indica `inside` e se
+usou o rect do Compose ou o fallback.

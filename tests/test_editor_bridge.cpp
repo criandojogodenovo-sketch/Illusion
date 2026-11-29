@@ -38,6 +38,8 @@
 #include "editor-bridge/EditorBridge.h"
 #include "math/Math.h"
 #include "platform/InputState.h"
+#include "render/Camera.h"
+#include "ui/EditorUi.h"
 
 using namespace vv;
 
@@ -156,8 +158,15 @@ inline bridge::Host TestHost::host() {
                                 std::to_string((int)y) + " " +
                                 std::to_string(p));
         };
-        h.touchUp = [](f32, f32, i32 p) {
-        g_th->touches.push_back("up " + std::to_string(p));
+        h.touchUp = [](f32 x, f32 y, i32 p) {
+        g_th->touches.push_back("up " + std::to_string((int)x) + "," +
+                                std::to_string((int)y) + " " +
+                                std::to_string(p));
+        };
+        h.touchCancel = [](f32 x, f32 y, i32 p) {
+        g_th->touches.push_back("cancel " + std::to_string((int)x) + "," +
+                                std::to_string((int)y) + " " +
+                                std::to_string(p));
         };
         return h;
 }
@@ -360,11 +369,86 @@ TEST(bridge_touch_forward) {
     bridge::install(th.host());
     tickForSnapshot(th, "{\"op\":\"touchDown\",\"x\":100,\"y\":200,\"pointerId\":0}");
     tickForSnapshot(th, "{\"op\":\"touchMove\",\"x\":140,\"y\":230,\"pointerId\":0}");
-    tickForSnapshot(th, "{\"op\":\"touchUp\",\"x\":140,\"y\":230,\"pointerId\":0}");
-    EXPECT(th.touches.size() == 3);
+    tickForSnapshot(th, "{\"op\":\"touchUp\",\"x\":142,\"y\":234,\"pointerId\":0}");
+    tickForSnapshot(th, "{\"op\":\"touchCancel\",\"x\":167,\"y\":251,\"pointerId\":1}");
+    tickForSnapshot(th, "{\"op\":\"touchDown\",\"x\":100,\"pointerId\":0}");
+    tickForSnapshot(th, "{\"op\":\"touchDown\",\"x\":100,\"y\":200,\"pointerId\":0.5}");
+    EXPECT(th.touches.size() == 4);
     EXPECT(th.touches[0] == "down 100,200 0");
-    EXPECT(th.touches[2] == "up 0");
+    EXPECT(th.touches[2] == "up 142,234 0");
+    EXPECT(th.touches[3] == "cancel 167,251 1");
     bridge::shutdown();
+}
+
+TEST(bridge_viewport_fast_touch_keeps_orbit_and_release_coordinates) {
+    using Action = ViewportTouchStream::Action;
+    ViewportTouchStream stream;
+    Camera cam;
+    editor::OrbitState orbit;
+    editor::EditorState editorState;
+    const UiRect view{404, 190, 720, 486};
+    const f32 yaw = cam.yaw, pitch = cam.pitch;
+    auto frame = [&] {
+        stream.advanceFrame();
+        editor::updateCameraOrbit(cam, orbit, stream.input(), view, 0, false);
+        return editor::viewportTapClearsSelection(editorState, stream.input(), view, 0);
+    };
+    // An entire drag arrived in one JNI/frameTick drain (no MOVE sent).
+    stream.enqueue(Action::Down, 0, 600, 360);
+    stream.enqueue(Action::Up, 0, 700, 405);
+    EXPECT(!frame());
+    EXPECT(stream.input().pressed(0) && stream.input().down(0));
+    EXPECT(cam.yaw == yaw && cam.pitch == pitch);
+    EXPECT(!frame());
+    EXPECT(cam.yaw != yaw && cam.pitch != pitch);
+    EXPECT(!frame());
+    EXPECT(stream.input().released(0) && !stream.input().down(0));
+    f32 x, y;
+    stream.input().pos(0, x, y);
+    EXPECT(x == 700 && y == 405);
+
+    // A fast tap is still a tap. A per-slot cancellation clears the arm
+    // and cannot click, even if another gesture immediately reuses slot 0.
+    stream.enqueue(Action::Down, 0, 700, 405);
+    stream.enqueue(Action::Up, 0, 700, 405);
+    EXPECT(!frame());
+    EXPECT(frame());
+    stream.enqueue(Action::Down, 0, 800, 405);
+    EXPECT(!frame());
+    EXPECT(editorState.deselectArm);
+    stream.enqueue(Action::Cancel, 0, 800, 405);
+    stream.enqueue(Action::Down, 0, 830, 405);
+    stream.enqueue(Action::Up, 0, 830, 405);
+    EXPECT(!frame());
+    EXPECT(!editorState.deselectArm && !stream.input().released(0));
+    EXPECT(!frame());
+    EXPECT(frame());
+}
+
+TEST(bridge_viewport_batched_two_finger_pan_and_pinch_do_not_pick) {
+    using Action = ViewportTouchStream::Action;
+    ViewportTouchStream stream;
+    Camera cam;
+    editor::OrbitState orbit;
+    editor::EditorState editorState;
+    const UiRect view{404, 190, 720, 486};
+    const f32 dist = cam.dist;
+    const Vec3 target = cam.target;
+    stream.enqueue(Action::Down, 0, 600, 300);
+    stream.enqueue(Action::Down, 1, 700, 300);
+    stream.enqueue(Action::Move, 0, 570, 320);
+    stream.enqueue(Action::Move, 1, 750, 320);
+    stream.enqueue(Action::Up, 1, 750, 320);
+    stream.enqueue(Action::Up, 0, 570, 320);
+    for (int i = 0; i < 4; ++i) {
+        stream.advanceFrame();
+        editor::updateCameraOrbit(cam, orbit, stream.input(), view, 0, false);
+        EXPECT(!editor::viewportTapClearsSelection(editorState, stream.input(), view, 0));
+    }
+    EXPECT(cam.dist < dist);
+    EXPECT(cam.target.x != target.x || cam.target.y != target.y ||
+           cam.target.z != target.z);
+    EXPECT(stream.input().activePointers() == 0);
 }
 
 // fs: o ciclo COMPLETO do asset browser no FakeStorage — lista, mkdir,

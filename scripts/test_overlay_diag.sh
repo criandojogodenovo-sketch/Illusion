@@ -12,5 +12,6 @@ if ! command -v "$compiler" >/dev/null; then
 fi
 "$compiler" app/src/main/java/vv/goni/editor/OverlayDiagnostics.kt \
     app/src/main/java/vv/goni/editor/EditorHeightBudget.kt \
+    app/src/main/java/vv/goni/editor/ViewportTouchTracker.kt \
     tests-java/overlay-diag/*.kt -include-runtime -d "$tmp/test.jar"
 java -jar "$tmp/test.jar"

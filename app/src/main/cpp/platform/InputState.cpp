@@ -112,4 +112,60 @@ u32 InputState::activePointers() const {
     return n;
 }
 
+void ViewportTouchStream::enqueue(Action action, u32 slot, f32 x, f32 y) {
+    if (slot >= kMaxPointerSlots) return;
+    if (pending_.size() >= 512) {
+        reset();  // bounded backlog: abandon the gesture rather than lose its up
+    }
+    if (action == Action::Move && !pending_.empty()) {
+        Event& tail = pending_.back();
+        if (tail.action == Action::Move && tail.slot == slot) {
+            tail.x = x;
+            tail.y = y;
+            return;
+        }
+    }
+    pending_.push_back({action, slot, x, y});
+}
+
+void ViewportTouchStream::advanceFrame() {
+    input_.clearEdges();
+    u32 moved = 0;
+    u32 cancelled = 0;
+    while (!pending_.empty()) {
+        const auto [action, slot, x, y] = pending_.front();
+        const u32 bit = 1u << slot;
+        if (action == Action::Cancel) {
+            input_.injectCancel(slot);
+            cancelled |= bit;
+        } else {
+            if ((cancelled & bit) || input_.pressed(slot) ||
+                input_.released(slot)) break;
+            if (action == Action::Down) {
+                if (!input_.down(slot)) input_.injectDown(slot, x, y);
+            } else if (input_.down(slot)) {
+                if (action == Action::Move) {
+                    input_.injectMove(slot, x, y);
+                    moved |= bit;
+                } else {
+                    f32 lastX, lastY;
+                    input_.pos(slot, lastX, lastY);
+                    if (x != lastX || y != lastY) {
+                        input_.injectMove(slot, x, y);
+                        moved |= bit;
+                    }
+                    if (moved & bit) break; // let orbit/gizmo consume final delta
+                    input_.injectUp(slot);
+                }
+            }
+        }
+        pending_.pop_front();
+    }
+}
+
+void ViewportTouchStream::reset() {
+    pending_.clear();
+    input_.resetAll();
+}
+
 } // namespace vv

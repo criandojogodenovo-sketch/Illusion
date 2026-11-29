@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <cstring>
 #include <deque>
 #include <map>
@@ -1278,13 +1279,24 @@ void execCommand(const Json& cmd) {
         S.snapshotDirty = true;
         return;
     }
-    if (op == "touchDown" || op == "touchMove" || op == "touchUp") {
-        const f32 x = static_cast<f32>(jsonNum(get(cmd, "x")));
-        const f32 y = static_cast<f32>(jsonNum(get(cmd, "y")));
-        const i32 pid = static_cast<i32>(jsonNum(get(cmd, "pointerId")));
-        if      (op == "touchDown" && H.touchDown) H.touchDown(x, y, pid);
-        else if (op == "touchMove" && H.touchMove) H.touchMove(x, y, pid);
-        else if (op == "touchUp"   && H.touchUp)   H.touchUp(x, y, pid);
+    if (op == "touchDown" || op == "touchMove" || op == "touchUp" ||
+        op == "touchCancel") {
+        const auto invalid = std::numeric_limits<double>::quiet_NaN();
+        const double x = jsonNum(get(cmd, "x"), invalid);
+        const double y = jsonNum(get(cmd, "y"), invalid);
+        const double id = jsonNum(get(cmd, "pointerId"), invalid);
+        const double maxCoord = std::numeric_limits<f32>::max();
+        if (!std::isfinite(x) || !std::isfinite(y) ||
+            std::abs(x) > maxCoord || std::abs(y) > maxCoord ||
+            !std::isfinite(id) || id < 0 ||
+            id > std::numeric_limits<i32>::max() || std::trunc(id) != id) {
+            return;
+        }
+        auto handler = op == "touchDown" ? H.touchDown :
+                       op == "touchMove" ? H.touchMove :
+                       op == "touchUp" ? H.touchUp : H.touchCancel;
+        if (handler) handler(static_cast<f32>(x), static_cast<f32>(y),
+                             static_cast<i32>(id));
         return;
     }
     if (op == "setGizmoMode") {

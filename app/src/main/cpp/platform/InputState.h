@@ -4,6 +4,7 @@
 // Edges (pressed/released) valem por um frame e são limpas em clearEdges()
 // ao fim do frame, depois que a UI as consome.
 #include "core/Types.h"
+#include <deque>
 
 struct AInputEvent;
 
@@ -67,6 +68,14 @@ public:
             released_[slot]   = true;
         }
     }
+    void injectCancel(u32 slot) {
+        slots_[slot] = PointerSlot{};
+        pressed_[slot] = false;
+        released_[slot] = false;   // never synthesize a click
+    }
+    bool isInjected(u32 slot) const {
+        return slots_[slot].id == 100 + static_cast<i32>(slot);
+    }
 
 private:
     i32  slotOfId(i32 id) const;
@@ -77,6 +86,28 @@ private:
     PointerSlot slots_[kMaxPointerSlots];
     bool pressed_[kMaxPointerSlots]  = {};
     bool released_[kMaxPointerSlots] = {};
+};
+
+// Compose sends position samples asynchronously; one bridge drain may see
+// the entire gesture. Keep press coordinates observable for one frame, then
+// coalesce moves, then expose the release. Different slots in a multi-touch
+// move can advance in the same frame.
+class ViewportTouchStream {
+public:
+    enum class Action { Down, Move, Up, Cancel };
+    void enqueue(Action action, u32 slot, f32 x, f32 y);
+    void advanceFrame();
+    void reset();
+    const InputState& input() const { return input_; }
+
+private:
+    struct Event {
+        Action action;
+        u32 slot;
+        f32 x, y;
+    };
+    std::deque<Event> pending_;
+    InputState input_;
 };
 
 } // namespace vv

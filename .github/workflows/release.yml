@@ -5,6 +5,7 @@ on:
     branches-ignore:
       - diagnostics/c33-crash-capture
       - diagnostics/c33-layout
+      - diagnostics/c33-touch
   workflow_dispatch:
     inputs:
       store_pw:

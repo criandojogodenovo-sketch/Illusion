@@ -1,7 +1,7 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 144 · 1.2.2 RC2: ajustes de layout e
-composição do editor; capturador mantido. Validação visual no C33 por
+Atualizado: 2026-11-29 · vc: 145 · 1.2.2 RC3: encaminhamento dos
+gestos da viewport e diagnóstico dos toques. Validação física por
 realizar (RELATORIO-1.2.2.md).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.

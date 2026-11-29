@@ -41,7 +41,6 @@ package vv.goni.editor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -75,7 +74,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -573,29 +571,29 @@ private fun HDragHandle(onDrag: (Float) -> Unit) {
 }
 
 /**
- * O BURACO do viewport: transparente, encaminha CADA evento de CADA
- * ponteiro à engine pela bridge (o InputState puro — o mesmo caminho do
- * AInputQueue; o orbit, o pinch e o gizmo funcionam por baixo). Os ids de
- * ponteiro do Compose mapeiam a slots 0..7 (o teto do InputState).
+ * O buraco transparente do viewport encaminha os ponteiros que começaram
+ * nele para a bridge. A fila nativa alimenta órbita, pinch, pick e gizmo
+ * com o mesmo modelo InputState do AInputQueue clássico. Os IDs Compose
+ * mapeiam a slots 0..7 enquanto cada ponteiro estiver ativo.
  *
  * O MODELO DE MEDIDA AUTORITATIVO em DOIS atos:
  *   · o RECT do buraco é PUBLICADO à engine (`viewportRect`, px, coords
  *     da SUPERFÍCIE) a CADA mudança de layout — a engine recorta o pass
  *     3D/o aspect/o gizmo/o orbit/o pick por ELE;
  *   · os TOQUES viajam em coords da SUPERFÍCIE: a posição do buraco NA
- *     JANELA + a origem da janela NO ECRÃ (getLocationOnScreen) a CADA
- *     evento (1.2.1 LOGA a origem — a prova de que a soma bate certo).
+ *     JANELA + a origem da janela NO ECRÃ, menos a origem da superfície
+ *     nativa. O rect e o toque usam a mesma origem inteira em px.
  */
 @Composable
 private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Modifier) {
     val view = LocalView.current
-    var originInSurface by remember { mutableStateOf<Offset?>(null) }
+    var rectInSurface by remember { mutableStateOf<ViewportTouchRect?>(null) }
 
     Box(
         modifier = modifier
             .onGloballyPositioned { coords ->
                 // a posição do buraco NA JANELA do diálogo + a origem do
-                // diálogo NO ECRÃ = a posição NO ECRÃ (o espaço da engine)
+                // diálogo NO ECRÃ = a posição do buraco NO ECRÃ
                 val posInWindow = coords.positionInWindow()
                 val viewInWindow = IntArray(2)
                 val viewOnScreen = IntArray(2)
@@ -605,7 +603,7 @@ private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Mo
                     posInWindow.x - viewInWindow[0] + viewOnScreen[0],
                     posInWindow.y - viewInWindow[1] + viewOnScreen[1],
                 )
-                // 1.2.1 — A ORIGEM LOGADA (a soma que produziu o rect)
+                // Regista a origem no ecrã antes da conversão para EGL.
                 OverlayDiag.viewportOrigin(
                     posInWindow.x, posInWindow.y,
                     viewInWindow[0], viewInWindow[1],
@@ -613,54 +611,43 @@ private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Mo
                     originOnScreen.x, originOnScreen.y,
                 )
                 val native = (activity as? vv.goni.VvActivity)?.nativeContentOriginOnScreen()
-                    ?: return@onGloballyPositioned
+                if (native == null || !originOnScreen.x.isFinite() || !originOnScreen.y.isFinite() ||
+                    coords.size.width <= 0 || coords.size.height <= 0) {
+                    rectInSurface = null
+                    return@onGloballyPositioned
+                }
                 val surface = Offset(originOnScreen.x - native[0], originOnScreen.y - native[1])
-                originInSurface = surface
-                ViewportGeometry.publish(
-                    surface.x.roundToInt(),
-                    surface.y.roundToInt(),
-                    coords.size.width,
-                    coords.size.height,
-                )
+                val rect = ViewportTouchRect(surface.x.roundToInt(), surface.y.roundToInt(),
+                    coords.size.width, coords.size.height)
+                rectInSurface = rect
+                ViewportGeometry.publish(rect.x, rect.y, rect.w, rect.h)
             }
             .pointerInput(Unit) {
-                val slots = HashMap<PointerId, Int>()
+                val tracker = ViewportTouchTracker()
+                fun forward(samples: List<ViewportTouch>, count: Int, rect: ViewportTouchRect?) {
+                    samples.forEach { t ->
+                        EditorClient.send(t.action.command, "x" to t.surfaceX, "y" to t.surfaceY,
+                            "pointerId" to t.slot, "pointerCount" to count)
+                    }
+                    runCatching {
+                        OverlayDiag.touchEvent(android.os.SystemClock.uptimeMillis(), count, rect, samples)
+                    }
+                }
                 awaitEachGesture {
-                    val first = awaitFirstDown(requireUnconsumed = false)
-                    val origin = originInSurface ?: return@awaitEachGesture
-                    val slot = slots.getOrPut(first.id) { slots.size % 8 }
-                    val ox = origin.x
-                    val oy = origin.y
-                    EditorClient.send(
-                        "touchDown",
-                        "x" to first.position.x + ox,
-                        "y" to first.position.y + oy,
-                        "pointerId" to slot,
-                    )
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        var anyPressed = false
-                        for (change in event.changes) {
-                            val s = slots[change.id] ?: continue
-                            if (change.pressed) {
-                                anyPressed = true
-                                EditorClient.send(
-                                    "touchMove",
-                                    "x" to change.position.x + ox,
-                                    "y" to change.position.y + oy,
-                                    "pointerId" to s,
-                                )
-                            } else if (slots.containsKey(change.id)) {
-                                EditorClient.send(
-                                    "touchUp",
-                                    "x" to change.position.x + ox,
-                                    "y" to change.position.y + oy,
-                                    "pointerId" to s,
-                                )
-                                slots.remove(change.id)
+                    try {
+                        do {
+                            val event = awaitPointerEvent()
+                            val rect = rectInSurface
+                            val samples = event.changes.mapNotNull { change ->
+                                tracker.change(change.id.value, change.previousPressed, change.pressed,
+                                    change.isConsumed, change.position.x, change.position.y, rect)
+                                    ?.also { change.consume() }
                             }
-                        }
-                        if (!anyPressed) break
+                            forward(samples, event.changes.count { it.pressed || it.previousPressed }, rect)
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        val cancelled = tracker.cancelAll()
+                        forward(cancelled, cancelled.size, rectInSurface)
                     }
                 }
             },

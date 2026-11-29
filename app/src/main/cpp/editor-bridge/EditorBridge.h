@@ -134,6 +134,7 @@ struct Host {
     void  (*touchDown)(f32 x, f32 y, i32 pointerId) = nullptr;
     void  (*touchMove)(f32 x, f32 y, i32 pointerId) = nullptr;
     void  (*touchUp)(f32 x, f32 y, i32 pointerId) = nullptr;
+    void  (*touchCancel)(f32 x, f32 y, i32 pointerId) = nullptr;
 };
 
 // instala/desinstala (android_main arranque/termo; idempotente)

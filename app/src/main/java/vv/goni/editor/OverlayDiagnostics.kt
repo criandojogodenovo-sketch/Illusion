@@ -52,6 +52,8 @@ internal object OverlayDiag {
     private var lastOrigin = ""
     private var lastEcho = ""
     private var lastHeight = ""
+    private var lastTouchMove = -1L
+    private var lastTouchEdge = -1L
 
     // Inclui recolha, formatação, deduplicação e emissão. Não relogar
     // a falha: até o próprio backend Android de Log pode ter falhado.
@@ -64,6 +66,20 @@ internal object OverlayDiag {
         if (line == lastHeight) return
         lastHeight = line
         Log.i(TAG, line)
+    }
+
+    fun touchEvent(timeMs: Long, count: Int, rect: ViewportTouchRect?, touches: List<ViewportTouch>) = bestEffort {
+        if (touches.isEmpty()) return
+        val edge = touches.any { it.action != ViewportTouchAction.Move }
+        val last = if (edge) lastTouchEdge else lastTouchMove
+        val interval = if (edge) 24L else 100L
+        if (last >= 0 && timeMs >= last && timeMs - last < interval) return
+        if (edge) lastTouchEdge = timeMs else lastTouchMove = timeMs
+        val samples = touches.joinToString(" ") {
+            "${it.action} id=${it.id}/${it.slot} local=(${it.localX},${it.localY})" +
+                " surface=(${it.surfaceX},${it.surfaceY})"
+        }
+        Log.i(TAG, "toque: n=$count rect=$rect $samples")
     }
 
     /** 1. A JANELA: o tamanho REAL do decor + a origem NO ECRÃ. */

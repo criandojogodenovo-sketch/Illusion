@@ -141,6 +141,17 @@ FontAtlas  g_font;
 FontAtlas  g_fontMono;   // FASE UI H: o 2.º atlas — o MONO do código
 UiContext  g_ui;
 InputState g_input;
+// A Compose pointer lives in the Dialog, not the native AInputQueue. Keep
+// its slots separate so a late cancellation cannot release classic input.
+ViewportTouchStream g_viewportTouches;
+using TouchAction = ViewportTouchStream::Action;
+struct ReceivedViewportTouch {
+    f32 x = 0, y = 0;
+    bool pending = false;
+    double lastLog = -1.0;
+};
+ReceivedViewportTouch g_receivedViewportTouch[kMaxPointerSlots][4];
+
 Scene      g_scene;
 Time       g_time;
 bool       g_ready = false;
@@ -286,6 +297,34 @@ void saveProjectSettings();
 // 0.6.8: estado do gesto de orbit ENTRE frames — extraído para editor::
 // (OrbitState puro, afervel no CI; a lógica vive em EditorUi.cpp)
 editor::OrbitState g_orbit;
+
+void handleTouch(TouchAction action, f32 x, f32 y, i32 pid) {
+    // Compose sends stable, dense slots while a pointer is down; never alias
+    // out-of-range IDs onto the last active pointer.
+    if (pid < 0 || pid >= static_cast<i32>(kMaxPointerSlots)) return;
+    const u32 slot = static_cast<u32>(pid);
+    auto& sample = g_receivedViewportTouch[slot][static_cast<u32>(action)];
+    sample.x = x;
+    sample.y = y;
+    sample.pending = true;
+    if (!bridge::composeOverlayActive()) return;
+    if (!g_editor.playMode && !g_editor.uiMode) {
+        g_viewportTouches.enqueue(action, slot, x, y);
+        return;
+    }
+    // The Dialog stays up in Play. Preserve its legacy route into the
+    // gameplay/2D input; only write slots owned by the bridge.
+    if (action == TouchAction::Down) {
+        if (!g_input.down(slot)) g_input.injectDown(slot, x, y);
+    } else if (g_input.isInjected(slot)) {
+        if (action == TouchAction::Cancel) {
+            g_input.injectCancel(slot);
+        } else {
+            g_input.injectMove(slot, x, y);
+            if (action == TouchAction::Up) g_input.injectUp(slot);
+        }
+    }
+}
 
 // ---- 0.6.9: gizmos de transformação ------------------------------------------
 // Só no TIC selecionado, SÓ EM EDITOR (nunca em PLAY). O hit-test 3D corre
@@ -659,7 +698,8 @@ void applyCamHandleDrag(const Mat4& vp, const gizmo::ViewBasis& basis,
 // origem de volta). O gate do press usa as coords de ECRÃ (o dedo é do
 // mundo; o rect é que é o mapa).
 u32 feedGizmo(const Mat4& vp, const Vec3& origin, f32 len,
-              const UiRect& view, const gizmo::ViewBasis& basis) {
+              const UiRect& view, const gizmo::ViewBasis& basis,
+              const InputState& input) {
     const f32 mw = view.w;
     const f32 mh = view.h;
     if (!gizmo::visible(g_editor.playMode, true)) {
@@ -673,9 +713,9 @@ u32 feedGizmo(const Mat4& vp, const Vec3& origin, f32 len,
     // 0.7.7 — drag de HANDLE do frustum em curso: segue o MESMO slot
     if (g_camHandle.active) {
         const u32 slot = g_camHandle.slot;
-        if (g_input.down(slot)) {
+        if (input.down(slot) && !input.pressed(slot)) {
             f32 px, py;
-            g_input.pos(slot, px, py);
+            input.pos(slot, px, py);
             applyCamHandleDrag(vp, basis, mw, mh, px - view.x, py - view.y);
             return 1u << slot;
         }
@@ -686,9 +726,9 @@ u32 feedGizmo(const Mat4& vp, const Vec3& origin, f32 len,
     // com o objeto — o drag não depende do dedo estar sobre ele)
     if (g_grab.valid()) {
         const u32 slot = static_cast<u32>(g_grab.slot);
-        if (g_input.down(slot)) {
+        if (input.down(slot) && !input.pressed(slot)) {
             f32 px, py;
-            g_input.pos(slot, px, py);
+            input.pos(slot, px, py);
             applyGizmoDrag(g_grab, basis, mw, mh, px - view.x, py - view.y);
             return 1u << slot;
         }
@@ -709,11 +749,11 @@ u32 feedGizmo(const Mat4& vp, const Vec3& origin, f32 len,
     // press edge → GRAB (hit-test com alvo GENEROSO, âncoras capturadas;
     // só se o gesto nasce no viewport central — em coords de ECRÃ)
     for (u32 slot = 0; slot < kMaxPointerSlots; ++slot) {
-        if (!g_input.pressed(slot)) {
+        if (!input.pressed(slot)) {
             continue;
         }
         f32 px, py;
-        g_input.pos(slot, px, py);
+        input.pos(slot, px, py);
         if (px < view.x || px >= view.x + view.w || py < view.y ||
             py >= view.y + view.h) {
             continue;   // nasceu fora do viewport (painéis/toolbar)
@@ -807,9 +847,9 @@ u32 feedGizmo(const Mat4& vp, const Vec3& origin, f32 len,
     // hover (sem press): destaque do alvo sob o dedo (feedback visual —
     // raio FINO, o alvo generoso é só do grab)
     for (u32 slot = 0; slot < kMaxPointerSlots; ++slot) {
-        if (g_input.down(slot)) {
+        if (input.down(slot)) {
             f32 px, py;
-            g_input.pos(slot, px, py);
+            input.pos(slot, px, py);
             g_gizmo.hovered = gizmo::pickAxis(g_gizmo.mode, vp, origin, len,
                                                mw, mh, px - view.x,
                                                py - view.y);
@@ -1671,6 +1711,7 @@ u32 feedCanvasPlay(f32 w, f32 h) {
         }
         g_playUi.armed = false;
     }
+    if (g_playUi.armed && !g_input.down(g_playUi.slot)) g_playUi.armed = false;
     return claimed;
 }
 
@@ -6103,7 +6144,7 @@ u32 feedTouchControls(f32 w, f32 h, bool& outDrawn, TouchControls** outTc) {
                 tc.touchMove(s, x - g_ui.safeLeft(), y - g_ui.safeTop());
                 claimed |= (1u << s);
             }
-            if (g_input.released(s)) {
+            if (g_input.released(s) || (!g_input.down(s) && tc.ownsSlot(s))) {
                 tc.touchEnd(s);
             }
         }
@@ -7707,6 +7748,12 @@ void frame() {
 
     // F4: TouchControls primeiro (só em modo Play) — os dedos que nasceram
     // nos controlos não vão para a câmara
+    const bool overlayActive = bridge::composeOverlayActive();
+    if (!overlayActive || (!g_editor.playMode && !g_editor.uiMode)) {
+        for (u32 slot = 0; slot < kMaxPointerSlots; ++slot) {
+            if (g_input.isInjected(slot)) g_input.injectCancel(slot);
+        }
+    }
     bool tcDrawn = false;
     TouchControls* tcDraw = nullptr;
     const f32 tcW = w - g_ui.safeLeft() - g_ui.safeRight();   // F4.2: área útil
@@ -7758,7 +7805,7 @@ void frame() {
     // Play, sem tocar no playMode — a coexistência do ROADMAP §5-3). Os
     // toques da zona chegam pela bridge (mesmo InputState, mesmo gizmo).
     const bool composeOn =
-        bridge::composeOverlayActive() && !g_editor.playMode && !g_editor.uiMode;
+        overlayActive && !g_editor.playMode && !g_editor.uiMode;
     // 1.2.0 — O RECT PUBLICADO PELA UI COMPOSE (o modelo de medida
     // AUTORITÁTIVO da Stage 1.2): a UI sabe onde está o BURACO do viewport
     // (hierarquia|viewport|inspector com as pegas DELA) e publica o rect em
@@ -7772,6 +7819,7 @@ void frame() {
     // (rect inválido/ausente — UI 1.1.0 ou bridge sem o comando) mantém o
     // panelsRect de sempre: a coexistição, nunca a rutura.
     UiRect viewRect;
+    bool composeRectUsed = false;
     if (composeOn) {
         f32 vr[4];
         if (bridge::composeViewportRect(vr) &&
@@ -7779,6 +7827,7 @@ void frame() {
                                            static_cast<f32>(w),
                                            static_cast<f32>(h), vr)) {
             viewRect = {vr[0], vr[1], vr[2], vr[3]};
+            composeRectUsed = true;
         } else {
             viewRect = safe::panelsRect(w, h, g_ui.safeArea(), 0.0f);
         }
@@ -7795,24 +7844,63 @@ void frame() {
     // mesma cláusula do log da bridge). Com o overlay Compose ativo, este
     // rect tem de COINCIDIR com o buraco publicado; o fallback de sempre
     // também fica visível no log).
+    const char* rectSource =
+        composeRectUsed ? ", compose" : composeOn ? ", compose fallback" : ", classic";
     {
         static f32 lastUsed[4] = {-1e9f, -1e9f, -1e9f, -1e9f};
+        static const char* lastSource = nullptr;
         if (viewRect.x != lastUsed[0] || viewRect.y != lastUsed[1] ||
-            viewRect.w != lastUsed[2] || viewRect.h != lastUsed[3]) {
+            viewRect.w != lastUsed[2] || viewRect.h != lastUsed[3] ||
+            rectSource != lastSource) {
             lastUsed[0] = viewRect.x; lastUsed[1] = viewRect.y;
             lastUsed[2] = viewRect.w; lastUsed[3] = viewRect.h;
+            lastSource = rectSource;
             try {
                 elog::info("viewport USADO %.0fx%.0f em (%.0f,%.0f) px "
                            "[content %.0fx%.0f%s]",
                            (double)viewRect.w, (double)viewRect.h,
                            (double)viewRect.x, (double)viewRect.y,
                            (double)w, (double)h,
-                           composeOn ? ", compose" : ", fallback");
+                           rectSource);
             } catch (...) {
                 // O log de diagnóstico não pode interromper o frame.
             }
         }
     }
+    // Report what arrived at handleTouch, BEFORE coalescing/replaying it.
+    // Use the exact half-open rect this frame's viewport hit-tests use.
+    const double touchLogTime = nowSeconds();
+    constexpr const char* kActionNames[] = {"down", "move", "up", "cancel"};
+    for (u32 slot = 0; slot < kMaxPointerSlots; ++slot) {
+        for (u32 action = 0; action < 4; ++action) {
+            auto& sample = g_receivedViewportTouch[slot][action];
+            if (!sample.pending) continue;
+            sample.pending = false;
+            if (sample.lastLog >= 0.0 && touchLogTime - sample.lastLog < 0.25) continue;
+            sample.lastLog = touchLogTime;
+            const bool inside = sample.x >= viewRect.x && sample.y >= viewRect.y &&
+                sample.x < viewRect.x + viewRect.w && sample.y < viewRect.y + viewRect.h;
+            try {
+                elog::info("viewport handleTouch %s slot=%u surfacePx=(%.1f,%.1f) "
+                           "inside=%s viewRect=(%.1f,%.1f %.1fx%.1f)%s",
+                           kActionNames[action], slot, (double)sample.x,
+                           (double)sample.y, inside ? "yes" : "no",
+                           (double)viewRect.x, (double)viewRect.y,
+                           (double)viewRect.w, (double)viewRect.h, rectSource);
+            } catch (...) {
+                // Best effort: diagnostic failure cannot interrupt input.
+            }
+        }
+    }
+    static bool previousComposeOn = false;
+    if (previousComposeOn != composeOn) {
+        previousComposeOn = composeOn;
+        g_editor.deselectArm = false;
+        g_orbit = editor::OrbitState{};
+    }
+    if (composeOn) g_viewportTouches.advanceFrame();
+    else g_viewportTouches.reset();
+    const InputState& viewportInput = composeOn ? g_viewportTouches.input() : g_input;
     (void)tlVisible;
     u32 gizmoClaimed = 0;
     Tic* gizmoTic = g_scene.get(g_editor.selected);
@@ -7836,7 +7924,8 @@ void frame() {
         // sincroniza o modo/snap da toolbar com o estado do gizmo
         g_gizmo.mode = static_cast<gizmo::Mode>(g_gizmoMode.mode);
         g_gizmo.snap = g_gizmoMode.snap;
-        gizmoClaimed = feedGizmo(gvp, gizmoPos, gizmoLen, viewRect, gbasis);
+        gizmoClaimed = feedGizmo(gvp, gizmoPos, gizmoLen, viewRect, gbasis,
+                                 viewportInput);
     } else {
         g_gizmo.active = gizmo::Axis::None;
         g_gizmo.hovered = gizmo::Axis::None;
@@ -7891,7 +7980,7 @@ void frame() {
     // 0.12-Y (3.Y-A): g_editor.panMode — a MÃOZINHA (1 dedo = pan em vez
     // de orbit; o pan de 2 dedos é LIVRE e vive dentro do updateCameraOrbit)
     editor::updateCameraOrbit(
-        g_camera, g_orbit, g_input, viewRect,
+        g_camera, g_orbit, viewportInput, viewRect,
         claimed | gizmoClaimed | canvasClaimed,
         g_editor.playMode || g_editor.uiMode || g_editor.audioMode ||
             // 0.9.6 (G1-3): overlay aberto = o toque pertence AO overlay —
@@ -7923,7 +8012,7 @@ void frame() {
     if (!g_editor.playMode && !g_editor.uiMode && !g_editor.audioMode &&
         !editor::anyOverlayOpen(g_editor)) {
         if (editor::viewportTapClearsSelection(
-                g_editor, g_input, viewRect,
+                g_editor, viewportInput, viewRect,
                 claimed | gizmoClaimed)) {
             // GRUPO D: o tap-de-seleção projeta com o ASPECTO DO RECT e o
             // pick corre RETO-LOCAL (consistente com o render/draw do 3D)
@@ -7931,7 +8020,7 @@ void frame() {
                 Mat4::mul(g_camera.proj(viewRect.w / viewRect.h),
                           g_camera.view());
             f32 px = 0.0f, py = 0.0f;
-            g_input.pos(0, px, py);
+            viewportInput.pos(0, px, py);
             const Handle hc = camgizmo::pickSceneTic(
                 g_scene, tapVp, viewRect.w, viewRect.h, px - viewRect.x,
                 py - viewRect.y);
@@ -10687,6 +10776,10 @@ void android_main(android_app* app) {
     g_primOwners.clear();   // 0.8.10: TERM_WINDOW já destruiu (ids=0, no-op)
     g_primGrave.clear();
     g_input.resetAll();
+    g_viewportTouches.reset();
+    for (auto& samples : g_receivedViewportTouch) {
+        for (auto& sample : samples) sample = {};
+    }
     g_project = Project{};
     g_projectReady = false;
     g_prevAssetMenu = 0;
@@ -10936,25 +11029,21 @@ void android_main(android_app* app) {
         };
         bh.refreshCatalog = [] { refreshCatalog(); };
         bh.touchDown = [](f32 x, f32 y, i32 pid) {
-            const u32 slot = pid < 0 ? 0 : (pid >= static_cast<i32>(kMaxPointerSlots)
-                                            ? kMaxPointerSlots - 1 : pid);
-            g_input.injectDown(slot, x, y);
+            handleTouch(TouchAction::Down, x, y, pid);
         };
         bh.touchMove = [](f32 x, f32 y, i32 pid) {
-            const u32 slot = pid < 0 ? 0 : (pid >= static_cast<i32>(kMaxPointerSlots)
-                                            ? kMaxPointerSlots - 1 : pid);
-            g_input.injectMove(slot, x, y);
+            handleTouch(TouchAction::Move, x, y, pid);
         };
         bh.touchUp = [](f32 x, f32 y, i32 pid) {
-            const u32 slot = pid < 0 ? 0 : (pid >= static_cast<i32>(kMaxPointerSlots)
-                                            ? kMaxPointerSlots - 1 : pid);
-            (void)x; (void)y;
-            g_input.injectUp(slot);
+            handleTouch(TouchAction::Up, x, y, pid);
         };
-        bh.gizmoMode = [] { return static_cast<int>(g_gizmo.mode); };
+        bh.touchCancel = [](f32 x, f32 y, i32 pid) {
+            handleTouch(TouchAction::Cancel, x, y, pid);
+        };
+        bh.gizmoMode = [] { return g_gizmoMode.mode; };
         bh.setGizmoMode = [](int m) {
             if (m >= 0 && m <= 2) {
-                g_gizmo.mode = static_cast<gizmo::Mode>(m);
+                g_gizmoMode.mode = m;
             }
         };
         bh.resetCamera = [] { cameraResetToDefault("bridge"); };

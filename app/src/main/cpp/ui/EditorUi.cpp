@@ -3743,6 +3743,18 @@ void drawTouchControls(UiContext& ui, const TouchControls& tc, f32 sw, f32 sh) {
 // mexeu além do limiar (tap ≠ drag de orbit/gizmo). Puro e afervel.
 bool viewportTapClearsSelection(EditorState& st, const InputState& in,
                                  const UiRect& view, u32 claimedMask) {
+    // A second finger makes this a camera gesture, not a pick. A cancelled
+    // slot disappears without a release edge and must not leave a tap armed.
+    for (u32 slot = 1; slot < kMaxPointerSlots; ++slot) {
+        if (in.down(slot) || in.pressed(slot) || in.released(slot)) {
+            st.deselectArm = false;
+            return false;
+        }
+    }
+    if ((claimedMask & 1u) || (!in.down(0) && !in.released(0))) {
+        st.deselectArm = false;
+        return false;
+    }
     // arm: press edge do slot 0 dentro do viewport, não reclamado (só se
     // ainda NÃO armado — um press edge persistente não re-arma com a pos
     // nova; o drag de orbit continua a ser drag)
