@@ -1,225 +1,233 @@
 package vv.goni.editor
 
-// ILLUSION 1.1.0 (STAGE 1.1) — O DIÁLOGO «ADICIONAR COMPONENTE».
-//
-// A DESCOBERTA REAL: a lista vem do CATÁLOGO publicado pela ENGINE (CADA
-// entrada do ComponentRegistry — 17 hoje; uma futura APARECE sozinha no
-// próximo snapshot), com as REGRAS DA PRÓPRIA ENGINE:
-//   · attachable=false → FORA DE AÇÃO com o MOTIVO visível (o UiCanvas
-//     deprecado, o Skeleton do import, a árvore de UI) — a UI não esconde,
-//     EXPLICA;
-//   · requires → a dependência (o TouchControls exige InputMap no MESMO
-//     TIC — o chip acende se falta e o attach continua POSSÍVEL pela
-//     engine que o RECUSA com o motivo na consola; a UI marca);
-//   · já presente no TIC → DESABILITADO (a unicidade é do storage; o
-//     attach duplicado é recusado pela engine — a UI previne).
-//
-// Tudo pela bridge (attachComponent) — NUNCA um componente só-de-UI.
-
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
 
-/**
- * O diálogo de DESCOBERTA de componentes: pesquisa + categorias + as
- * regras da engine (attachable/requires/presente) — alimentado pelo
- * catálogo do snapshot.
- */
+/** Pesquisa e regras do catálogo real. Só a engine decide se o attach foi aplicado. */
 @Composable
 fun AddComponentDialog(
     catalog: List<CompInfo>,
     present: Set<String>,
     handle: Long,
     onDismiss: () -> Unit,
-) {
+) = key(handle) {
     var query by remember { mutableStateOf("") }
-
-    val order = listOf(
-        "essencial", "render", "física", "gameplay", "cena",
-        "animação", "áudio", "ambiente", "efeitos", "ui", "outros",
-    )
-    val filtered = catalog.distinctBy { it.name }.filter { c ->
-        query.isEmpty() ||
-            c.name.contains(query, true) ||
-            c.label.contains(query, true) ||
-            c.desc.contains(query, true)
+    var pending by remember { mutableStateOf<String?>(null) }
+    var warning by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val groups = remember(catalog, query) {
+        val order = listOf(
+            "essencial", "render", "física", "gameplay", "cena",
+            "animação", "áudio", "ambiente", "efeitos", "ui", "outros",
+        )
+        val needle = query.trim()
+        catalog.distinctBy { it.name }.filter { c ->
+            c.name.contains(needle, true) || c.label.contains(needle, true) ||
+                c.desc.contains(needle, true)
+        }.groupBy { it.cat }.toList().sortedBy { (cat, _) ->
+            order.indexOf(cat).let { if (it < 0) order.size else it }
+        }
     }
-    val groups = filtered
-        .groupBy { it.cat }
-        .toList()
-        .sortedBy { (cat, _) -> order.indexOf(cat).let { if (it < 0) 99 else it } }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = IllusionTokens.elevated,
-        title = { Text("Adicionar componente") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    label = { Text("pesquisar (${catalog.size} no registo)") },
-                    leadingIcon = {
-                        Icon(
-                            IllusionIcons.search,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    },
-                    textStyle = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (filtered.isEmpty()) {
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        val focus = LocalFocusManager.current
+        Surface(
+            modifier = Modifier.widthIn(max = 620.dp)
+                .fillMaxWidth(.95f).fillMaxHeight(.92f),
+            shape = RoundedCornerShape(16.dp),
+            color = IllusionTokens.elevated,
+        ) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                // Em landscape, título e pesquisa partilham uma faixa para a lista
+                // receber quase toda a altura útil. Em ecrãs estreitos empilham.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    if (maxWidth >= 480.dp) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AddTitle(Modifier.weight(1f))
+                            ComponentSearch(query, { query = it }, catalog.size, Modifier.weight(1f))
+                            CloseComponentDialog(onDismiss)
+                        }
+                    } else {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AddTitle(Modifier.weight(1f))
+                                CloseComponentDialog(onDismiss)
+                            }
+                            ComponentSearch(query, { query = it }, catalog.size, Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+                val message = warning ?: pending?.let { "A aguardar confirmação: $it…" }
+                if (message != null) {
                     Text(
-                        "nenhum componente casa com «$query»",
-                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                        color = IllusionTokens.textDisabled,
-                        modifier = Modifier.padding(vertical = 16.dp),
+                        message,
+                        color = if (warning == null) IllusionTokens.textSecondary else IllusionTokens.warn,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                LazyColumn(
-                    Modifier
-                        .heightIn(max = 420.dp)
-                        .padding(top = 6.dp),
-                ) {
-                    groups.forEach { (cat, list) ->
+                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                    if (groups.isEmpty()) {
+                        item {
+                            Text(
+                                if (catalog.isEmpty()) "Catálogo indisponível."
+                                else "Nenhum componente encontrado.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
+                    groups.forEach { (cat, components) ->
                         item(key = EditorRowType.ComponentCategory.key(cat)) {
                             Text(
                                 cat.uppercase(),
-                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = IllusionTokens.textSecondary,
-                                modifier = Modifier.padding(
-                                    top = 10.dp, bottom = 2.dp, start = 2.dp,
-                                ),
+                                modifier = Modifier.padding(top = 8.dp, start = 8.dp),
                             )
                         }
-                        items(list, key = { EditorRowType.Component.key(it.name) }) { c ->
+                        items(components, key = { EditorRowType.Component.key(it.name) }) { c ->
                             CompRow(
                                 info = c,
-                                alreadyPresent = present.contains(c.name),
-                                depSatisfied = c.requires == null ||
-                                    present.contains(c.requires),
+                                alreadyPresent = c.name in present,
+                                missingDep = c.requires != null && c.requires !in present,
+                                pending = pending != null,
                                 onAdd = {
-                                    EditorClient.attachComponent(handle, c.name)
-                                    onDismiss()
+                                    if (pending == null) {
+                                        focus.clearFocus()
+                                        warning = null
+                                        pending = c.label
+                                        scope.launch {
+                                            val error = EditorClient.attachComponent(handle, c.name)
+                                            pending = null
+                                            if (error == null) onDismiss()
+                                            else warning = "${c.label}: $error"
+                                        }
+                                    }
                                 },
                             )
                         }
                     }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
-        },
-    )
-}
-
-/** Uma linha de componente (o nome + a descrição + as regras da engine). */
-@Composable
-private fun CompRow(
-    info: CompInfo,
-    alreadyPresent: Boolean,
-    depSatisfied: Boolean,
-    onAdd: () -> Unit,
-) {
-    val blocked = !info.attachable
-    val missingDep = !depSatisfied
-
-    // os três estados: ok (adiciona) · presente (desabilitado — a
-    // unicidade é do storage) · bloqueado (o motivo da engine)
-    val enabled = !blocked && !alreadyPresent
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onAdd)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(
-            if (alreadyPresent) IllusionIcons.check
-            else if (blocked) IllusionIcons.lock
-            else IllusionIcons.addTo,
-            contentDescription = info.name,
-            tint = when {
-                alreadyPresent -> IllusionTokens.ok
-                blocked -> IllusionTokens.textDisabled
-                else -> IllusionTokens.sapphire
-            },
-            modifier = Modifier.size(19.dp),
-        )
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    info.label,
-                    style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                    color = if (enabled) IllusionTokens.textPrimary
-                    else IllusionTokens.textDisabled,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // a DEPENDÊNCIA visível (o TouchControls→InputMap)
-                if (info.requires != null && enabled) {
-                    Text(
-                        " · requer ${depLabel(info.requires)}",
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                        color = if (missingDep) IllusionTokens.warn
-                        else IllusionTokens.textSecondary,
-                        maxLines = 1,
-                    )
-                }
-            }
-            Text(
-                when {
-                    alreadyPresent -> "já presente neste TIC"
-                    blocked -> (info.reason ?: "não attachable")
-                    else -> info.desc
-                },
-                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                color = if (enabled) IllusionTokens.textSecondary
-                else IllusionTokens.textDisabled,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
 
-/** o rótulo curto da dependência (o nome do registo → o da casa). */
-private fun depLabel(dep: String): String = when (dep) {
-    "InputMap" -> "Input"
-    else -> dep
+@Composable
+private fun AddTitle(modifier: Modifier) {
+    Text("Adicionar componente", style = MaterialTheme.typography.titleMedium, modifier = modifier)
 }
 
-// a dependência lê-se do PRESENT real (os componentes DO TIC — o snapshot
-// do inspector); a verificação FINAL é da engine, que recusa com o motivo
-// na consola (a defesa em camadas da casa: a UI previne, a engine garante)
+@Composable
+private fun CloseComponentDialog(onDismiss: () -> Unit) {
+    IconButton(onClick = onDismiss) {
+        Icon(IllusionIcons.close, contentDescription = "Fechar adicionar componente")
+    }
+}
+
+@Composable
+private fun ComponentSearch(query: String, onQuery: (String) -> Unit, count: Int, modifier: Modifier) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQuery,
+        singleLine = true,
+        label = { Text("Pesquisar ($count no registo)") },
+        leadingIcon = { Icon(IllusionIcons.search, contentDescription = null, Modifier.size(17.dp)) },
+        textStyle = MaterialTheme.typography.bodyMedium,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun CompRow(
+    info: CompInfo,
+    alreadyPresent: Boolean,
+    missingDep: Boolean,
+    pending: Boolean,
+    onAdd: () -> Unit,
+) {
+    val canAdd = info.attachable && !alreadyPresent
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = canAdd && !pending, role = Role.Button, onClick = onAdd)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            if (alreadyPresent) IllusionIcons.check
+            else if (!info.attachable) IllusionIcons.lock else IllusionIcons.addTo,
+            contentDescription = null,
+            tint = if (alreadyPresent) IllusionTokens.ok
+            else if (canAdd) IllusionTokens.sapphire else IllusionTokens.textSecondary,
+            modifier = Modifier.size(19.dp),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(info.label, style = MaterialTheme.typography.labelLarge, color = IllusionTokens.textPrimary)
+            val notes = when {
+                alreadyPresent -> "Já presente neste TIC."
+                !info.attachable -> info.reason ?: "Não pode ser adicionado manualmente."
+                missingDep -> "Requer ${depLabel(info.requires)} neste mesmo TIC. Adicione-o primeiro."
+                else -> info.desc
+            }
+            if (notes.isNotBlank()) {
+                Text(
+                    notes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (missingDep && canAdd) IllusionTokens.warn else IllusionTokens.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+private fun depLabel(dep: String?): String = when (dep) {
+    "InputMap" -> "Input"
+    else -> dep.orEmpty()
+}

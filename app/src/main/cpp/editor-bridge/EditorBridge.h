@@ -73,6 +73,9 @@ constexpr u32 kProtocol = 2;
 // e inspector.h são strings decimais do u64 (generation << 32 | index).
 // Comandos handle/parent aceitam esse formato ou um Number inteiro legado
 // em [0, 2^53-1]; "0" é a sentinela sem seleção/pai (não é um TIC).
+// attachComponent aceita uma string "attachReqId". O resultado real volta em
+// "attachResults" (últimos 32): {reqId, handle, component, ok, err?}, com
+// reqId/handle em strings. A aceitação na fila não confirma a mutação.
 
 // orçamento de miniaturas materializadas por frameTick (o browser pede;
 // a engine serve devagar — 2 por frame nunca rouba o orçamento do render)

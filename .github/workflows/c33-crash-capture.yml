@@ -2,7 +2,7 @@ name: C33 — pré-lançamento 1.2.2
 
 on:
   push:
-    branches: [diagnostics/c33-tic-keys]
+    branches: [diagnostics/c33-editor-panels]
 
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
           mkdir -p app/keystore app/src/main/assets
           trap 'rm -f app/keystore/vv-release.jks' EXIT
           printf '%s' "$VV_KEYSTORE" | base64 -d > app/keystore/vv-release.jks
-          printf 'version=1.2.2\nversionCode=146\ngit=%s\nvariant=c33-prerelease\n' "$GITHUB_SHA" > app/src/main/assets/build_info.txt
+          printf 'version=1.2.2\nversionCode=147\ngit=%s\nvariant=c33-prerelease\n' "$GITHUB_SHA" > app/src/main/assets/build_info.txt
           ./gradlew assembleRelease --stacktrace --no-daemon
       - name: Validar APK final para Android 13
         run: |
@@ -57,7 +57,7 @@ jobs:
           "$tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > evidence/manifest.txt
           grep -F 'vv.goni.CrashCaptureApplication' evidence/manifest.txt
           "$tools/aapt2" dump badging "$apk" > evidence/badging.txt
-          grep -F "versionCode='146' versionName='1.2.2'" evidence/badging.txt
+          grep -F "versionCode='147' versionName='1.2.2'" evidence/badging.txt
           (cd evidence && sha256sum "$(basename "$apk")" > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
@@ -81,7 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           (cd release && sha256sum -c SHA256SUMS)
-          gh release create "v1.2.2-rc.4-illusion" release/*.apk release/SHA256SUMS \
+          gh release create "v1.2.2-rc.5-illusion" release/*.apk release/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "ILLUSION 1.2.2 RC4 — IDs exatos na hierarquia" \
-            --notes "Build de teste da hierarquia. Criar vários TICs estáticos e Player, duplicar e apagar na mesma cena. Capturador mantido. Sem validação física nesta build."
+            --title "ILLUSION 1.2.2 RC5 — janelas, Inspector e componentes" \
+            --notes "Build de teste. Enviar capturas reais das janelas, do Inspector (Input) e da lista de componentes, e resultados dos 17 componentes. Capturador mantido. Sem validação física nesta build."

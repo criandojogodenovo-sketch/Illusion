@@ -953,6 +953,154 @@ TEST(bridge_attach_dependencia_touchcontrols) {
     bridge::shutdown();
 }
 
+namespace {
+std::string attachCmd(const std::string& req, const std::string& h, const std::string& comp) {
+    return "{\"op\":\"attachComponent\",\"attachReqId\":\"" + req +
+           "\",\"handle\":\"" + h + "\",\"component\":\"" + comp + "\"}";
+}
+std::string attachCmd(const std::string& req, Handle h, const std::string& comp) {
+    return attachCmd(req, std::to_string(rawOf(h)), comp);
+}
+bool readBridgeSnapshot(Json& root) {
+    const std::string snapshot = bridge::snapshotCopy();
+    return Json::parse(snapshot.c_str(), snapshot.size(), root);
+}
+const Json* findAttachEcho(const Json& root, const std::string& req) {
+    const Json* list = root.find("attachResults");
+    return list ? jFindStr(*list, "reqId", req.c_str()) : nullptr;
+}
+void expectAttachEcho(const Json& root, const std::string& req, const std::string& handle,
+                      const std::string& name, const std::string& error = {}) {
+    const Json* echo = findAttachEcho(root, req);
+    ASSERT(echo);
+    const Json* h = echo->find("handle");
+    const Json* c = echo->find("component");
+    const Json* ok = echo->find("ok");
+    const Json* err = echo->find("err");
+    EXPECT(h && h->type == Json::Type::String && h->string == handle);
+    EXPECT(c && c->type == Json::Type::String && c->string == name);
+    EXPECT(ok && ok->type == Json::Type::Bool && ok->boolean == error.empty());
+    EXPECT(error.empty() ? err == nullptr : err && err->string == error);
+}
+} // namespace
+
+TEST(bridge_attach_catalogo_completo_com_eco_e_inspector) {
+    bridge::shutdown();
+    TestHost th;
+    bridge::install(th.host());
+    bridge::frameTick(0.0f);
+    Json catalogue;
+    ASSERT(readBridgeSnapshot(catalogue));
+    const Json* cat = catalogue.find("catalog");
+    const Json* list = cat ? cat->find("components") : nullptr;
+    ASSERT(list && !list->items.empty());
+    EXPECT(list->items.size() == th.scene.components().registry().count());
+    std::set<std::string> names;
+    size_t added = 0;
+    size_t blocked = 0;
+    for (const Json& entry : list->items) {
+        const Json* comp = entry.find("name");
+        const Json* allowed = entry.find("attachable");
+        ASSERT(comp && !comp->string.empty() && allowed && allowed->type == Json::Type::Bool);
+        EXPECT(names.insert(comp->string).second);
+        th.selected = th.scene.create("Attach " + comp->string);
+        const std::string wireHandle = std::to_string(rawOf(th.selected));
+
+        // TICs normais já têm Transform; um TIC nu permite verificar a factory.
+        if (comp->string != "Transform3D") th.scene.components().add<Transform3D>(th.selected);
+        if (const Json* dep = entry.find("requires")) {
+            ASSERT(sendCmd(attachCmd("dep-" + comp->string, th.selected, dep->string).c_str()));
+        }
+        const std::string req = "entry-" + comp->string;
+        ASSERT(sendCmd(attachCmd(req, th.selected, comp->string).c_str()));
+        bridge::frameTick(0.0f);  // tanto o sucesso como a recusa sujam o snapshot
+        Json after;
+        ASSERT(readBridgeSnapshot(after));
+        const Json* inspector = after.find("inspector");
+        const Json* components = inspector ? inspector->find("components") : nullptr;
+        ASSERT(components);
+        EXPECT_MSG((jFindStr(*components, "name", comp->string.c_str()) != nullptr) == allowed->boolean,
+                   "O Inspector não reflete a regra para %s", comp->string.c_str());
+        const Json* reason = entry.find("reason");
+        if (allowed->boolean) {
+            ++added;
+            expectAttachEcho(after, req, wireHandle, comp->string);
+        } else {
+            ++blocked;
+            ASSERT(reason && !reason->string.empty());
+            expectAttachEcho(after, req, wireHandle, comp->string, reason->string);
+        }
+        std::printf("  attach host %-19s %s\n", comp->string.c_str(),
+                    allowed->boolean ? "anexado (eco + Inspector)" : "bloqueado pelo catálogo");
+    }
+    std::printf("  attach host total: %zu entradas, %zu anexadas, %zu bloqueadas\n",
+                list->items.size(), added, blocked);
+    bridge::shutdown();
+}
+
+TEST(bridge_attach_ecos_correlacionados_refusas_e_reinicio) {
+    bridge::shutdown();
+    TestHost th;
+    const Handle h = th.scene.create("Player");
+    const Handle other = th.scene.create("Outro");
+    const Handle stale = th.scene.create("Antigo");
+    EXPECT(th.scene.destroy(stale));
+    const Handle replacement = th.scene.create("Novo");
+    EXPECT(stale.index == replacement.index && stale.generation != replacement.generation);
+    th.selected = h;
+    th.scene.components().add<Transform3D>(h);
+    th.scene.components().add<InputMap>(other);   // não satisfaz a dependência noutro TIC
+    bridge::install(th.host());
+    bridge::frameTick(0.0f);
+    Json snap;
+    const std::string wireHandle = std::to_string(rawOf(h));
+
+    ASSERT(sendCmd(attachCmd("needs-input", h, "TouchControls").c_str()));
+    ASSERT(readBridgeSnapshot(snap));
+    EXPECT(!findAttachEcho(snap, "needs-input"));   // aceite na fila, ainda não aplicado
+    bridge::frameTick(0.0f);
+    ASSERT(readBridgeSnapshot(snap));
+    expectAttachEcho(snap, "needs-input", wireHandle, "TouchControls",
+                     "Requer Input neste mesmo TIC. Adicione-o primeiro.");
+    EXPECT(th.scene.components().touchControls().find(h) == nullptr);
+    const Json* dirty = snap.find("dirty");
+    EXPECT(dirty && !dirty->boolean);
+
+    ASSERT(sendCmd(attachCmd("input", h, "InputMap").c_str()));
+    ASSERT(sendCmd(attachCmd("touch", h, "TouchControls").c_str()));
+    ASSERT(sendCmd(attachCmd("duplicate", h, "TouchControls").c_str()));
+    ASSERT(sendCmd(attachCmd("transform", h, "Transform3D").c_str()));
+    ASSERT(sendCmd(attachCmd("stale", stale, "AudioPlayer").c_str()));
+    ASSERT(sendCmd(attachCmd("malformed", "4294967296.0", "AudioPlayer").c_str()));
+    ASSERT(sendCmd(attachCmd("unknown", h, "ComponentNeverRegistered").c_str()));
+    bridge::frameTick(0.0f);
+    ASSERT(readBridgeSnapshot(snap));
+    expectAttachEcho(snap, "input", wireHandle, "InputMap");
+    expectAttachEcho(snap, "touch", wireHandle, "TouchControls");
+    expectAttachEcho(snap, "duplicate", wireHandle, "TouchControls", "O TIC já tem este componente.");
+    expectAttachEcho(snap, "transform", wireHandle, "Transform3D", "O TIC já tem este componente.");
+    expectAttachEcho(snap, "stale", std::to_string(rawOf(stale)), "AudioPlayer",
+                     "O TIC já não existe na cena.");
+    expectAttachEcho(snap, "malformed", "0", "AudioPlayer", "Identificador do TIC inválido.");
+    expectAttachEcho(snap, "unknown", wireHandle, "ComponentNeverRegistered",
+                     "O componente não faz parte do registo da engine.");
+    EXPECT(th.scene.components().touchControls().find(h) != nullptr);
+    EXPECT(th.scene.components().audioPlayers().find(replacement) == nullptr);
+    dirty = snap.find("dirty");
+    EXPECT(dirty && dirty->boolean);
+
+    bridge::Host noScene = th.host();
+    noScene.scene = nullptr;
+    bridge::install(noScene);    // não volta a publicar pedidos da instalação anterior
+    ASSERT(sendCmd(attachCmd("no-scene", h, "AudioPlayer").c_str()));
+    bridge::frameTick(0.0f);
+    ASSERT(readBridgeSnapshot(snap));
+    EXPECT(!findAttachEcho(snap, "input"));
+    expectAttachEcho(snap, "no-scene", wireHandle, "AudioPlayer", "Não há uma cena ativa.");
+    bridge::shutdown();
+    EXPECT(!sendCmd(attachCmd("no-bridge", h, "AudioPlayer").c_str()));
+}
+
 // SETCOMPONENTPROP: a escrita REAL com as MESMAS clamps do Inspector C++
 // (fov 1..170, volume 0..1, direção do vento NORMALIZADA) + o clima
 // RE-APLICANDO ao emissor do MESMO TIC (a FONTE ÚNICA)

@@ -99,3 +99,44 @@ snapshot contra todos os handles ativos a cada criação de três
 instâncias de cada preset (incluindo Câmara), duplicação, remoção e
 reutilização de slot. No C33 ainda é preciso repetir a criação do TIC
 estático e confirmar seleção, duplicação e remoção na mesma cena.
+
+## RC5 — `versionCode 147` — alterações para ensaio no C33
+
+- A barra inferior fixa deixa de fazer parte do layout. Assets, Consola e
+  Animação abrem a partir da toolbar em diálogos separados com cabeçalho,
+  fechar e scroll no conteúdo. A altura inicial é 85% da área útil; Assets
+  é uma janela com alça de redimensionamento e limites próprios. Nenhum
+  diálogo entra no orçamento da viewport (altura útil menos as duas barras).
+- O Inspector mantém a alça no dock e tem ação para abrir uma vista expandida.
+  Os campos são empilhados e o conteúdo tem scroll vertical. `forma`,
+  `vel x`, `vel y` e `no chão` são campos de **Corpo 3D**; `fonte` pertence
+  a **Input**. A velocidade, o estado no chão e a fonte são só de leitura.
+- A RC4 fechava o diálogo logo após enfileirar o pedido de componente.
+  Não havia resposta correlacionada da engine para dizer se aplicou.
+  A RC5 envia uma identidade por pedido, aguarda o eco e apresenta o motivo
+  se recusado. O diálogo maior tem scroll próprio; a validação do toque
+  nesse diálogo no C33 permanece pendente.
+
+### Evidência a recolher no C33
+
+1. Na mesma cena, screenshot sem janelas e de cada uma das três janelas
+   abertas. Experimentar a alça de Assets e fechar; verificar que o rect
+   da viewport não perdeu altura.
+2. Selecionar um Player, fotografar o Inspector no dock e expandido,
+   percorrendo **Corpo 3D** e **Input** até mostrar todos os campos acima.
+3. Capturar o diálogo de componentes aberto e uma recusa visível
+   (`TouchControls` num TIC sem `InputMap`), depois adicionar `InputMap` e
+   repetir. Guardar `adb logcat -d -s EditorAttach GONI_VV ILLUSION/OVERLAY`.
+4. Numa cópia de teste da cena, registar o resultado no aparelho para os
+   17 nomes do catálogo: `Transform3D`, `MeshRenderer`, `InputMap`,
+   `BodyComp`, `TouchControls`, `UiCanvas`, `Camera`, `AnimationPlayer`,
+   `Skeleton`, `AudioPlayer`, `Script`, `Environment`, `Control`, `UIRoot`,
+   `ParticleEmitter`, `WindTIC`, `AmbientEnvironment`. Usar um TIC novo
+   por teste para não confundir duplicado com recusa; se necessário,
+   recomeçar a cena para a Câmara. `Transform3D` já vem normalmente no
+   TIC, e `UiCanvas`, `Skeleton`, `Control` e `UIRoot` não são de adição
+   manual pelo Inspector. `TouchControls` exige `InputMap` no mesmo TIC.
+   Anotar adicionado, já presente, recusa prevista ou falha inesperada.
+
+O capturador de crashes continua no APK. Não há screenshots desta build
+nem resultados dos 17 componentes obtidos no aparelho.

@@ -66,7 +66,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_vv_goni_VvActivity_nativeBridgePing(JNIEnv* env, jclass);
 extern "C" JNIEXPORT jstring JNICALL
 Java_vv_goni_VvActivity_nativeBridgeSnapshot(JNIEnv* env, jclass);
-extern "C" JNIEXPORT void JNICALL
+extern "C" JNIEXPORT jboolean JNICALL
 Java_vv_goni_VvActivity_nativeBridgeCommand(JNIEnv* env, jclass,
                                             jstring json);
 extern "C" JNIEXPORT jbyteArray JNICALL
@@ -262,7 +262,7 @@ const JNINativeMethod kNativeMethods[] = {
       const_cast<char*>("()Ljava/lang/String;"),
       reinterpret_cast<void*>(&Java_vv_goni_VvActivity_nativeBridgeSnapshot) },
     { const_cast<char*>("nativeBridgeCommand"),
-      const_cast<char*>("(Ljava/lang/String;)V"),
+      const_cast<char*>("(Ljava/lang/String;)Z"),
       reinterpret_cast<void*>(&Java_vv_goni_VvActivity_nativeBridgeCommand) },
     { const_cast<char*>("nativeBridgeBlob"),
       const_cast<char*>("(Ljava/lang/String;)[B"),
@@ -1403,24 +1403,26 @@ Java_vv_goni_VvActivity_nativeBridgeSnapshot(JNIEnv* env, jclass) {
     return out;
 }
 
-extern "C" JNIEXPORT void JNICALL
+extern "C" JNIEXPORT jboolean JNICALL
 Java_vv_goni_VvActivity_nativeBridgeCommand(JNIEnv* env, jclass,
                                             jstring json) {
     if (!json) {
         vv::elog::error("bridge-jni: comando nulo ignorado");
-        return;
+        return JNI_FALSE;
     }
+    bool queued = false;
     const char* c = env->GetStringUTFChars(json, nullptr);
     if (c) {
         // strlen (o stub do CI não expõe GetStringUTFLength — o contrato
         // da fila é (ptr, len) e o strlen chega: os comandos são 1 string
         // NUL-terminada do lado Java)
-        vv::bridge::enqueueCommand(c, static_cast<size_t>(std::strlen(c)));
+        queued = vv::bridge::enqueueCommand(c, static_cast<size_t>(std::strlen(c)));
         env->ReleaseStringUTFChars(json, c);
     }
     if (env->ExceptionCheck()) {
         env->ExceptionClear();
     }
+    return queued ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL

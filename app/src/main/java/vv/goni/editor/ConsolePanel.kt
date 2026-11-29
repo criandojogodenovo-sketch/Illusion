@@ -24,11 +24,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -82,10 +84,6 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                "Consola",
-                style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-            )
             if (snap.consoleErrors > 0) {
                 Text(
                     "${snap.consoleErrors} erro(s)",
@@ -93,7 +91,6 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                     color = IllusionTokens.danger,
                 )
             }
-            Box(Modifier.weight(1f))
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -107,7 +104,7 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                         modifier = Modifier.size(16.dp),
                     )
                 },
-                modifier = Modifier.width(170.dp),
+                modifier = Modifier.weight(1f),
             )
             // o ciclo de nível: tudo → I → W → E
             Box(
@@ -187,30 +184,6 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
 @Composable
 fun AnimationPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     Column(modifier) {
-        // o cabeçalho FORTE da 1.2.0 (o estilo partilhado — a barra de
-        // acento + o título em caixa; a 1.1.0 era o rótulo despido)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(IllusionDims.rowH)
-                .background(IllusionTokens.panelAlt)
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(width = 3.dp, height = 16.dp)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
-                    .background(IllusionTokens.sapphire),
-            )
-            Text(
-                "ANIMAÇÃO",
-                style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                color = IllusionTokens.textPrimary,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
-        HorizontalDividerColor()
 
         val insp = snap.inspector
         val anim = insp?.components?.firstOrNull {
@@ -234,17 +207,19 @@ fun AnimationPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
             // o estado REAL do player (a leitura da bridge)
             Column(
                 Modifier
+                    .weight(1f)
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 anim.props.forEach { p ->
-                    Row(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth()) {
                         Text(
                             p.key,
                             style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                             color = IllusionTokens.textSecondary,
-                            modifier = Modifier.padding(end = 12.dp),
+
                         )
                         Text(
                             p.value,

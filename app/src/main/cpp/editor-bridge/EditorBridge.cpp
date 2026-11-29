@@ -89,6 +89,8 @@ struct Shared {
     u64         useCounter = 0;
     // resultados assíncronos de fs (anel de 8, correlacionados por reqId)
     std::vector<Json> fsResults;
+    // Ecos de attach separados de fs: operações de assets não os expulsam.
+    std::deque<Json> attachResults;
     // 1.1.0 — o DIRTY da cena (o «*» do título): mutação por comando OU
     // arrasto do gizmo (o transform do selecionado mudou sem comando da
     // bridge — o gizmo corre NA engine pelos toques injetados). O save bem
@@ -1127,6 +1129,63 @@ bool hasComponentNamed(const Scene& s, Handle h, const std::string& name) {
     return false;
 }
 
+// A Scene (e não o snapshot anterior) decide se o attach é válido.
+const char* attachComponentError(const Host& host, const Json& cmd, Handle& h,
+                                 const std::string& comp, std::string& detail) {
+    if (!readHandle(cmd, "handle", h)) return "Identificador do TIC inválido.";
+    if (!host.scene) return "Não há uma cena ativa.";
+    if (!host.scene->get(h)) return "O TIC já não existe na cena.";
+
+    auto& store = host.scene->components();
+    const i32 typeId = store.registry().find(comp.c_str());
+    if (typeId < 0) return "O componente não faz parte do registo da engine.";
+    const CompMeta* meta = compMetaOf(comp.c_str());
+    if (meta && !meta->attachable) {
+        return meta->reason ? meta->reason : "O componente não pode ser adicionado manualmente.";
+    }
+    if (hasComponentNamed(*host.scene, h, comp)) return "O TIC já tem este componente.";
+    if (meta && meta->requires && !hasComponentNamed(*host.scene, h, meta->requires)) {
+        const CompMeta* dep = compMetaOf(meta->requires);
+        detail = "Requer ";
+        detail += dep ? dep->label : meta->requires;
+        detail += " neste mesmo TIC. Adicione-o primeiro.";
+        return detail.c_str();
+    }
+    if (!store.registry().create(static_cast<u32>(typeId), store, h)) {
+        return "A engine não conseguiu criar o componente.";
+    }
+    return nullptr;
+}
+
+void execAttachComponent(Shared& s, const Json& cmd) {
+    const std::string req = jsonStr(get(cmd, "attachReqId"));
+    const std::string comp = jsonStr(get(cmd, "component"));
+    Handle h = Handle::invalid();
+    std::string detail;
+    const char* error = attachComponentError(s.host, cmd, h, comp, detail);
+    const std::string wireHandle = std::to_string(h.valid() ? handleRaw(h) : 0);
+    if (error) {
+        elog::error("bridge: attachComponent req=%s handle=%s component=%s recusado: %s",
+                    req.c_str(), wireHandle.c_str(), comp.c_str(), error);
+    } else {
+        elog::info("bridge: attachComponent req=%s handle=%s component=%s aplicado",
+                   req.c_str(), wireHandle.c_str(), comp.c_str());
+    }
+    std::lock_guard<std::mutex> lk(s.mtx);
+    if (!req.empty()) {
+        Json r = jobj();
+        put(r, "reqId", jstr(req));
+        put(r, "handle", jstr(wireHandle));
+        put(r, "component", jstr(comp));
+        put(r, "ok", jbool(!error));
+        if (error) put(r, "err", jstr(error));
+        s.attachResults.push_back(std::move(r));
+        if (s.attachResults.size() > 32) s.attachResults.pop_front();
+    }
+    if (!error) s.dirty = true;
+    s.snapshotDirty = true;  // recusa também precisa voltar já no próximo snapshot
+}
+
 // ---------------------------------------------------------------------------
 // executa UM comando (thread da engine, dentro do frameTick). Erros de
 // SEMÂNTICA viram linha E/ na consola (a UI lê no próximo snapshot) e, nos
@@ -1418,50 +1477,7 @@ void execCommand(const Json& cmd) {
         return;
     }
     if (op == "attachComponent") {
-        if (!H.scene) return;
-        Handle h;
-        if (!readHandle(cmd, "handle", h)) return;
-        const std::string comp = jsonStr(get(cmd, "component"));
-        Tic* t = H.scene->get(h);
-        if (!t) {
-            elog::error("bridge: attach em TIC inexistente");
-            return;
-        }
-        // a regra de DEPENDÊNCIA real (o MESMO contrato do Inspector C++:
-        // o TouchControls só existe com InputMap no MESMO TIC)
-        const CompMeta* meta = compMetaOf(comp.c_str());
-        if (meta && !meta->attachable) {
-            elog::error("bridge: '%s' não é attachable (%s)", comp.c_str(),
-                        meta->reason ? meta->reason : "sem motivo");
-            return;
-        }
-        // a dependência lida DIRETO do storage do tipo exigido (hoje só o
-        // TouchControls exige — o InputMap; a regra vive no kCompMeta)
-        if (meta && meta->requires) {
-            const bool hasDep =
-                hasComponentNamed(*H.scene, h, meta->requires);
-            if (!hasDep) {
-                elog::error("bridge: '%s' requer '%s' no MESMO TIC "
-                            "(attach recusado)", comp.c_str(),
-                            meta->requires);
-                return;
-            }
-        }
-        // a FACTORY do registo (o MESMO caminho do serializer .goni): cria
-        // o default e RECUSA duplicado (a unicidade é do storage)
-        if (!H.scene->components().registry().create(
-                comp.c_str(), H.scene->components(), h)) {
-            elog::error("bridge: attach de '%s' falhou (já tem um?)",
-                        comp.c_str());
-            return;
-        }
-        elog::info("bridge: '%s' anexado a '%s'", comp.c_str(),
-                   t->name.c_str());
-        {
-            std::lock_guard<std::mutex> lk(S.mtx);
-            S.dirty = true;
-            S.snapshotDirty = true;
-        }
+        execAttachComponent(S, cmd);
         return;
     }
     if (op == "detachComponent") {
@@ -1667,6 +1683,7 @@ void install(const Host& host) {
         g.snapshot.clear();
         g.consoleTail.clear();
         g.consoleTailIds.clear();
+        g.attachResults.clear();
         g.snapshotLineCount = 0;
         g.dirty = false;          // 1.1.0: o boot é limpo (o baseline do autosave)
         g.lastSaveOk = false;
@@ -1689,6 +1706,7 @@ void shutdown() {
     g.blobUse.clear();
     g.thumbWanted.clear();
     g.fsResults.clear();
+    g.attachResults.clear();
     g.overlay = false;
 }
 
@@ -1982,6 +2000,14 @@ void frameTick(f32 dt) {
         Json arr = jarr();
         for (const Json& r : fsr) arr.items.push_back(r);
         put(root, "fsResults", std::move(arr));
+    }
+    {   // ecos de attach (anel de 32; strings para IDs sem arredondamento)
+        Json arr = jarr();
+        {
+            std::lock_guard<std::mutex> lk(S.mtx);
+            arr.items.assign(S.attachResults.begin(), S.attachResults.end());
+        }
+        put(root, "attachResults", std::move(arr));
     }
     {   // import job (atómicos — leitura segura da thread da engine)
         Json imp = jobj();

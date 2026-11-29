@@ -160,16 +160,11 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
                     .background(IllusionTokens.sapphire),
             )
-            Text(
-                "ASSETS",
-                style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                color = IllusionTokens.textPrimary,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
             // o breadcrumb (as pastas do caminho atual)
             Row(
                 Modifier
                     .weight(1f)
+                    .padding(start = 8.dp)
                     .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

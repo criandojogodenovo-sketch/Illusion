@@ -39,14 +39,12 @@ package vv.goni.editor
 // (adb logcat -s ILLUSION/OVERLAY).
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -82,9 +80,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-
-/** A aba do conjunto de baixo (NONE = recolhido). */
-enum class BottomTab { NONE, ASSETS, CONSOLE, ANIMATION }
 
 /** O MODELO DE MEDIDA 1.2.1 — os números do briefing, num sítio só. */
 object EditorMeasure {
@@ -192,18 +187,16 @@ internal object ViewportGeometry {
 class EditorLayoutState(
     hierarchyOpen: androidx.compose.runtime.MutableState<Boolean>,
     inspectorOpen: androidx.compose.runtime.MutableState<Boolean>,
-    bottomTab: androidx.compose.runtime.MutableState<BottomTab>,
+    window: androidx.compose.runtime.MutableState<WorkspaceWindow>,
     hierWidth: androidx.compose.runtime.MutableFloatState,
     inspWidth: androidx.compose.runtime.MutableFloatState,
-    bottomHeight: androidx.compose.runtime.MutableFloatState,
 ) {
     var hierarchyOpen by hierarchyOpen
     var inspectorOpen by inspectorOpen
-    var bottomTab by bottomTab
+    var window by window
     // as medidas ajustáveis pelas pegas (dp)
     var hierWidth by hierWidth
     var inspWidth by inspWidth
-    var bottomHeight by bottomHeight
 
     companion object {
         /**
@@ -217,15 +210,12 @@ class EditorLayoutState(
             return EditorLayoutState(
                 androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) },
                 androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(docked) },
-                androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(BottomTab.NONE) },
+                rememberSaveable { mutableStateOf(WorkspaceWindow.NONE) },
                 androidx.compose.runtime.saveable.rememberSaveable {
                     mutableFloatStateOf(EditorMeasure.hierDefault(bodyWidthDp))
                 },
                 androidx.compose.runtime.saveable.rememberSaveable {
                     mutableFloatStateOf(EditorMeasure.inspDefault(bodyWidthDp))
-                },
-                androidx.compose.runtime.saveable.rememberSaveable {
-                    mutableFloatStateOf(150f)
                 },
             )
         }
@@ -308,13 +298,9 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
 
         val usefulPx = with(density) { maxHeight.roundToPx() }
         val budget = with(density) {
-            editorHeightBudget(usefulPx, IllusionDims.topBarH.roundToPx(), IllusionDims.statusH.roundToPx(),
-                120.dp.roundToPx(), layout.bottomHeight.dp.roundToPx(), layout.bottomTab != BottomTab.NONE)
+            editorHeightBudget(usefulPx, IllusionDims.topBarH.roundToPx(), IllusionDims.statusH.roundToPx())
         }
-        SideEffect {
-            OverlayDiag.heightBudget(usefulPx, usefulPx - budget.toolbar - budget.status - budget.docked,
-                budget.docked + budget.drawer, budget.drawer > 0)
-        }
+        SideEffect { OverlayDiag.heightBudget(usefulPx, budget.viewport, layout.window.name) }
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 // ---- A TOOLBAR (a sua PRÓPRIA região, com o divisor) -----
@@ -366,7 +352,7 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                         //    (weight 1f); o rect é PUBLICADO à engine e as
                         //    ferramentas flutuam na borda de CIMA do buraco
                         Box(Modifier.weight(1f).fillMaxHeight()) {
-                            ViewportHole(activity, Modifier.fillMaxSize())
+                            ViewportHole(activity, Modifier.fillMaxSize(), enabled = layout.window == WorkspaceWindow.NONE)
                             ViewportToolbar(snap = snap)
                         }
 
@@ -385,7 +371,8 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                                     .fillMaxHeight()
                                     .background(IllusionTokens.panel),
                             ) {
-                                InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize())
+                                InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize(),
+                                    onExpand = { layout.window = WorkspaceWindow.INSPECTOR })
                             }
                         }
                     }
@@ -418,7 +405,8 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                                 .width(EditorMeasure.drawerInsp(maxW).dp)
                                 .background(IllusionTokens.panel),
                         ) {
-                            InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize())
+                            InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize(),
+                                onExpand = { layout.window = WorkspaceWindow.INSPECTOR })
                             VerticalDivider(
                                 Modifier
                                     .align(Alignment.CenterStart)
@@ -426,18 +414,6 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                             )
                         }
                     }
-                    if (budget.drawer > 0) {
-                        BottomWorkspace(snap, layout, null, Modifier.align(Alignment.BottomCenter)
-                            .height(with(density) { budget.drawer.toDp() })
-                            // Participa no hit-test por cima do ViewportHole.
-                            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } })
-                    }
-                }
-                if (budget.docked > 0) {
-                    BottomWorkspace(snap, layout, { delta ->
-                        val visible = with(density) { budget.docked.toDp().value }
-                        layout.bottomHeight = (visible - delta).coerceAtLeast(0f)
-                    }, Modifier.height(with(density) { budget.docked.toDp() }))
                 }
 
                 // a BARRA DE ESTADO (a barra inferior fina do briefing)
@@ -445,75 +421,11 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                     StatusBar(snap = snap)
                 }
             }
+            WorkspaceFloatingWindow(snap, layout.window, WorkspaceSize(maxW, maxH)) {
+                layout.window = WorkspaceWindow.NONE
+            }
         }
     }
-}
-
-@Composable
-private fun BottomWorkspace(
-    snap: EditorSnapshot, layout: EditorLayoutState, onResize: ((Float) -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier.fillMaxWidth().background(IllusionTokens.panel)) {
-        if (onResize != null) HDragHandle(onResize)
-        BottomTabsHeader(layout)
-        when (layout.bottomTab) {
-            BottomTab.ASSETS -> AssetsPanel(snap, modifier = Modifier.weight(1f))
-            BottomTab.CONSOLE -> ConsolePanel(snap, modifier = Modifier.weight(1f))
-            BottomTab.ANIMATION -> AnimationPanel(snap, modifier = Modifier.weight(1f))
-            BottomTab.NONE -> Unit
-        }
-    }
-}
-
-/**
- * O cabeçalho de abas do conjunto de baixo (o desenho da 1.2.0: a região
- * do baixo tem PRÓPRIO cabeçalho — Assets | Consola | Animação + o
- * fechar; a 1.1.0 só abria pelas toutras da toolbar, que no C33 ficavam
- * FORA do ecrã na barra scrollable).
- */
-@Composable
-private fun BottomTabsHeader(layout: EditorLayoutState) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(IllusionDims.rowH)
-            .background(IllusionTokens.panelAlt)
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TabLabel("Assets", layout.bottomTab == BottomTab.ASSETS) {
-            layout.bottomTab = BottomTab.ASSETS
-        }
-        TabLabel("Consola", layout.bottomTab == BottomTab.CONSOLE) {
-            layout.bottomTab = BottomTab.CONSOLE
-        }
-        TabLabel("Animação", layout.bottomTab == BottomTab.ANIMATION) {
-            layout.bottomTab = BottomTab.ANIMATION
-        }
-        Spacer(Modifier.weight(1f))
-        androidx.compose.material3.Icon(
-            IllusionIcons.classicUi,
-            contentDescription = "fechar o painel de baixo",
-            tint = IllusionTokens.textSecondary,
-            modifier = Modifier
-                .size(32.dp)
-                .clickable { layout.bottomTab = BottomTab.NONE }
-                .padding(6.dp),
-        )
-    }
-}
-
-@Composable
-private fun TabLabel(text: String, active: Boolean, onClick: () -> Unit) {
-    androidx.compose.material3.Text(
-        text,
-        style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-        color = if (active) IllusionTokens.sapphire else IllusionTokens.textSecondary,
-        modifier = Modifier
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    )
 }
 
 // ---------------------------------------------------------------------------
@@ -523,6 +435,7 @@ private fun TabLabel(text: String, active: Boolean, onClick: () -> Unit) {
 // ---------------------------------------------------------------------------
 @Composable
 private fun VDragHandle(onDrag: (Float) -> Unit) {
+    val drag by rememberUpdatedState(onDrag)
     Box(
         Modifier
             .width(10.dp)
@@ -531,7 +444,7 @@ private fun VDragHandle(onDrag: (Float) -> Unit) {
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
-                    onDrag(dragAmount.x / density)
+                    drag(dragAmount.x / density)
                 }
             },
     ) {
@@ -539,31 +452,6 @@ private fun VDragHandle(onDrag: (Float) -> Unit) {
             Modifier
                 .width(2.dp)
                 .height(44.dp)
-                .align(Alignment.Center)
-                .background(IllusionTokens.border),
-        )
-    }
-}
-
-@Composable
-private fun HDragHandle(onDrag: (Float) -> Unit) {
-    val drag by rememberUpdatedState(onDrag)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(10.dp)
-            .background(IllusionTokens.bg)
-            .pointerInput(Unit) {
-                detectDragGestures { change, dragAmount ->
-                    change.consume()
-                    drag(dragAmount.y / density)
-                }
-            },
-    ) {
-        Box(
-            Modifier
-                .width(44.dp)
-                .height(2.dp)
                 .align(Alignment.Center)
                 .background(IllusionTokens.border),
         )
@@ -585,7 +473,7 @@ private fun HDragHandle(onDrag: (Float) -> Unit) {
  *     nativa. O rect e o toque usam a mesma origem inteira em px.
  */
 @Composable
-private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Modifier) {
+private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Modifier, enabled: Boolean) {
     val view = LocalView.current
     var rectInSurface by remember { mutableStateOf<ViewportTouchRect?>(null) }
 
@@ -622,7 +510,7 @@ private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Mo
                 rectInSurface = rect
                 ViewportGeometry.publish(rect.x, rect.y, rect.w, rect.h)
             }
-            .pointerInput(Unit) {
+            .then(if (!enabled) Modifier else Modifier.pointerInput(Unit) {
                 val tracker = ViewportTouchTracker()
                 fun forward(samples: List<ViewportTouch>, count: Int, rect: ViewportTouchRect?) {
                     samples.forEach { t ->
@@ -650,6 +538,6 @@ private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Mo
                         forward(cancelled, cancelled.size, rectInSurface)
                     }
                 }
-            },
+            }),
     )
 }

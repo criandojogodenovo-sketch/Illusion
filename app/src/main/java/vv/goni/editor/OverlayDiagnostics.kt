@@ -68,8 +68,8 @@ internal object OverlayDiag {
         Log.i(TAG, "hierarquia: handle inválido ou repetido: ${raw.toString().take(32)}")
     }
 
-    fun heightBudget(useful: Int, viewport: Int, bottom: Int, drawer: Boolean) = bestEffort {
-        val line = "altura: util=${useful}px viewport=${viewport}px painel=${bottom}px gaveta=$drawer"
+    fun heightBudget(useful: Int, viewport: Int, window: String) = bestEffort {
+        val line = "altura: util=${useful}px viewport=${viewport}px janela=$window"
         if (line == lastHeight) return
         lastHeight = line
         Log.i(TAG, line)

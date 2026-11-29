@@ -249,6 +249,12 @@ object IllusionIcons {
         moveTo(4f, 12f); lineTo(20f, 12f)
         moveTo(4f, 18f); lineTo(20f, 18f)
     }
+    val resize: ImageVector get() = icon("resize") {
+        moveTo(5f, 19f); lineTo(19f, 5f)
+        moveTo(11f, 19f); lineTo(19f, 11f)
+        moveTo(17f, 19f); lineTo(19f, 17f)
+    }
+
     val sort: ImageVector get() = icon("sort") {
         moveTo(7f, 4f); lineTo(7f, 15f)
         moveTo(3.5f, 11.5f); lineTo(7f, 15f); lineTo(10.5f, 11.5f)

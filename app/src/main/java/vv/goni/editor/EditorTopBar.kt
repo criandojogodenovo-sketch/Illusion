@@ -85,13 +85,13 @@ fun EditorTopBar(
         if (active) IllusionTokens.sapphire else IllusionTokens.textSecondary
     fun historyTint(enabled: Boolean) =
         if (enabled) IllusionTokens.textPrimary else IllusionTokens.textDisabled
-    fun toggleTab(tab: BottomTab) {
-        layout.bottomTab = if (layout.bottomTab == tab) BottomTab.NONE else tab
+    fun toggleWindow(window: WorkspaceWindow) {
+        layout.window = if (layout.window == window) WorkspaceWindow.NONE else window
     }
 
     val projects = TopBarAction(IllusionIcons.home, "projetos", IllusionTokens.textPrimary, onClick = onExitEditor)
     // Ordem de prioridade: painéis principais e guardar, navegação e histórico,
-    // abas também disponíveis no painel inferior, e o fallback para a UI C++.
+    // janelas de ferramentas, e o fallback para a UI C++.
     val actions = listOf(
         TopBarAction(IllusionIcons.hierarchy, "hierarquia", activeTint(layout.hierarchyOpen)) {
             layout.hierarchyOpen = !layout.hierarchyOpen
@@ -111,14 +111,14 @@ fun EditorTopBar(
         TopBarAction(IllusionIcons.redo, "refazer", historyTint(snap.editor.canRedo), snap.editor.canRedo) {
             EditorClient.send("redo")
         },
-        TopBarAction(IllusionIcons.console, "consola", activeTint(layout.bottomTab == BottomTab.CONSOLE)) {
-            toggleTab(BottomTab.CONSOLE)
+        TopBarAction(IllusionIcons.console, "consola", activeTint(layout.window == WorkspaceWindow.CONSOLE)) {
+            toggleWindow(WorkspaceWindow.CONSOLE)
         },
-        TopBarAction(IllusionIcons.assets, "assets", activeTint(layout.bottomTab == BottomTab.ASSETS)) {
-            toggleTab(BottomTab.ASSETS)
+        TopBarAction(IllusionIcons.assets, "assets", activeTint(layout.window == WorkspaceWindow.ASSETS)) {
+            toggleWindow(WorkspaceWindow.ASSETS)
         },
-        TopBarAction(IllusionIcons.timeline, "animação", activeTint(layout.bottomTab == BottomTab.ANIMATION)) {
-            toggleTab(BottomTab.ANIMATION)
+        TopBarAction(IllusionIcons.timeline, "animação", activeTint(layout.window == WorkspaceWindow.ANIMATION)) {
+            toggleWindow(WorkspaceWindow.ANIMATION)
         },
         TopBarAction(IllusionIcons.classicUi, "UI clássica C++", onClick = onClassicUi),
     )

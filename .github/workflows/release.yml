@@ -7,6 +7,7 @@ on:
       - diagnostics/c33-layout
       - diagnostics/c33-touch
       - diagnostics/c33-tic-keys
+      - diagnostics/c33-editor-panels
   workflow_dispatch:
     inputs:
       store_pw:

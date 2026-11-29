@@ -125,7 +125,7 @@ public class VvActivity extends NativeActivity {
     // são os bytes de uma miniatura). A UI reconstruída é o ÚNICO chamador.
     private static native String nativeBridgePing();
     private static native String nativeBridgeSnapshot();
-    private static native void nativeBridgeCommand(String json);
+    private static native boolean nativeBridgeCommand(String json);
     private static native byte[] nativeBridgeBlob(String key);
 
     // os wrappers PÚBLICOS da bridge — o EditorClient (Kotlin, pacote
@@ -133,7 +133,7 @@ public class VvActivity extends NativeActivity {
     // (o RegisterNatives + o gate jni_parity afiram-na como a casa manda)
     public static String bridgePing() { return nativeBridgePing(); }
     public static String bridgeSnapshot() { return nativeBridgeSnapshot(); }
-    public static void bridgeCommand(String json) { nativeBridgeCommand(json); }
+    public static boolean bridgeCommand(String json) { return nativeBridgeCommand(json); }
     public static byte[] bridgeBlob(String key) { return nativeBridgeBlob(key); }
 
     // lê UMA linha "chave=valor" do assets/build_info.txt (vazio se ausente)

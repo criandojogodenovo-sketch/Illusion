@@ -20,15 +20,20 @@ package vv.goni.editor
 // A UI Compose NUNCA toca no JNI diretamente: tudo passa por aqui (a
 // ponte é a única superfície — jni_parity afere os 4 nativos).
 
+import android.util.Log
 import android.util.LruCache
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -151,6 +156,15 @@ data class FsResult(
     val data: JSONObject?,
 )
 
+/** Resposta da engine à solicitação de attach; distinta da aceitação na fila. */
+data class AttachResult(
+    val reqId: String,
+    val handle: Long,
+    val component: String,
+    val ok: Boolean,
+    val err: String?,
+)
+
 /** Uma linha da consola da engine. */
 data class ConsoleLine(val raw: String, val id: String) {
     val level: Char get() = if (raw.length > 11 && raw[11] == '/') raw[10] else '?'
@@ -183,6 +197,7 @@ data class EditorSnapshot(
     val consoleTail: List<ConsoleLine>,
     val fsResults: List<FsResult>,
     val importState: ImportState,
+    val attachResults: List<AttachResult> = emptyList(),
 )
 
 private fun emptySnapshot() = EditorSnapshot(
@@ -220,6 +235,8 @@ object EditorClient {
 
     private const val POLL_MS = 100L      // o mesmo ritmo de publicação
     private const val PROTOCOL = 2        // o kProtocol 1.1.0 do EditorBridge.h
+    private const val ATTACH_TIMEOUT_MS = 5_000L
+    private const val ATTACH_TAG = "EditorAttach"
 
     private val _snapshot = MutableStateFlow(emptySnapshot())
     val snapshot: StateFlow<EditorSnapshot> = _snapshot
@@ -265,18 +282,21 @@ object EditorClient {
         pollJob = null
     }
 
+    private fun commandJson(op: String, vararg args: Pair<String, Any?>): String {
+        val o = JSONObject().put("op", op)
+        for ((k, v) in args) {
+            val value = if ((k == "handle" || k == "parent") && v is Long) {
+                TicHandleWire.encode(v)
+            } else v
+            o.put(k, value ?: JSONObject.NULL)
+        }
+        return o.toString()
+    }
+
     /** Envia um comando (assíncrono — a engine drena no frame seguinte). */
     fun send(op: String, vararg args: Pair<String, Any?>) {
         try {
-            val o = JSONObject()
-            o.put("op", op)
-            for ((k, v) in args) {
-                val value = if ((k == "handle" || k == "parent") && v is Long) {
-                    TicHandleWire.encode(v)
-                } else v
-                o.put(k, value ?: JSONObject.NULL)
-            }
-            nativeBridgeCommand(o.toString())
+            nativeBridgeCommand(commandJson(op, *args))
         } catch (_: Throwable) {
             // sem ponte (editor C++ puro) — o comando cai silencioso; o
             // snapshot/ping já reporta o estado à UI
@@ -325,9 +345,39 @@ object EditorClient {
         )
     }
 
-    /** Anexa um componente pelo nome do registo (as regras vivem na engine). */
-    fun attachComponent(handle: Long, component: String) {
-        send("attachComponent", "handle" to handle, "component" to component)
+    /** null só após um eco de sucesso; caso contrário, a mensagem a mostrar. */
+    suspend fun attachComponent(handle: Long, component: String): String? {
+        val reqId = UUID.randomUUID().toString()
+        val trace = "req=$reqId handle=${TicHandleWire.encode(handle)} component=$component"
+        fun warn(reason: String, cause: Throwable? = null): String {
+            runCatching { Log.w(ATTACH_TAG, "$trace $reason", cause) }
+            return reason
+        }
+        val queued = runCatching {
+            runCatching { Log.i(ATTACH_TAG, "clique $trace") }
+            val command = commandJson(
+                "attachComponent", "handle" to handle, "component" to component,
+                "attachReqId" to reqId,
+            )
+            runCatching { Log.i(ATTACH_TAG, "comando $command") }
+            nativeBridgeCommand(command)
+        }.getOrElse {
+            return warn("Não foi possível enviar o pedido à engine.", it)
+        }
+        runCatching { Log.i(ATTACH_TAG, "fila $trace aceite=$queued") }
+        if (!queued) return warn("A ponte não aceitou o pedido (indisponível ou fila cheia).")
+
+        // Não bloquear a UI nem fechar só por a fila o ter aceite. Embora o
+        // poll possa saltar frames, o eco fica no anel por vários snapshots.
+        val reply = withTimeoutOrNull(ATTACH_TIMEOUT_MS) {
+            snapshot.mapNotNull { snap ->
+                snap.attachResults.lastOrNull {
+                    it.reqId == reqId && it.handle == handle && it.component == component
+                }
+            }.first()
+        } ?: return warn("A engine não confirmou a tempo. Verifique o Inspector antes de tentar novamente.")
+        runCatching { Log.i(ATTACH_TAG, "eco $trace aplicado=${reply.ok}") }
+        return if (reply.ok) null else warn(reply.err ?: "A engine recusou o pedido.")
     }
 
     /** Remove um componente (o Transform3D é recusado pela engine). */
@@ -426,6 +476,17 @@ object EditorClient {
                 imp?.optLong("bytesDone", 0) ?: 0,
                 imp?.optLong("bytesTotal", 0) ?: 0,
             ),
+            attachResults = o.optJSONArray("attachResults")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i ->
+                    val r = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val reqId = (r.opt("reqId") as? String)?.takeIf { it.isNotBlank() }
+                        ?: return@mapNotNull null
+                    val handle = TicHandleWire.decodeLive(r.opt("handle")) ?: return@mapNotNull null
+                    val component = r.opt("component") as? String ?: return@mapNotNull null
+                    val success = r.opt("ok") as? Boolean ?: return@mapNotNull null
+                    AttachResult(reqId, handle, component, success, r.opt("err") as? String)
+                }
+            } ?: emptyList(),
         )
     }
 

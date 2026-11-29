@@ -14,7 +14,7 @@ private fun exerciseAll(offset: Int) {
     OverlayDiag.viewportSent(94 + offset, 62, 1024, 530, again = false)
     OverlayDiag.viewportEcho(true, 94.25f + offset, 61.75f, 1024f, 530f)
     OverlayDiag.layout(800f + offset, 360f, true, 160f, 192f, 428f, true, false)
-    OverlayDiag.heightBudget(720 + offset, 360, 252, false)
+    OverlayDiag.heightBudget(720 + offset, 584, "ASSETS")
     OverlayDiag.touchEvent(1000L + offset * 200, 2, ViewportTouchRect(404, 190, 720, 486),
         listOf(ViewportTouch(7, 0, ViewportTouchAction.Down, 10f, 20f, 414f, 210f)))
     OverlayDiag.rejectedTicHandle(1000L + offset * 1200, "4294967300")

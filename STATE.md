@@ -1,8 +1,8 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 146 · 1.2.2 RC4: IDs exatos na ponte
-e chaves estáveis no editor. Validação física por realizar
-(RELATORIO-1.2.2.md).
+Atualizado: 2026-11-29 · vc: 147 · 1.2.2 RC5: janelas de ferramentas,
+Inspector adaptável e resposta de componentes. Validação física e visual
+por realizar (RELATORIO-1.2.2.md).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
