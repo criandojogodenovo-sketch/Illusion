@@ -208,9 +208,13 @@ class ProjectManagerActivity : ComponentActivity() {
         try {
             System.loadLibrary("goni_vv")
             Log.i("ILLUSION-NATIVE", "System.loadLibrary(goni_vv): OK")
+            // Se o load antecipado passar, ainda testamos o <clinit> do editor
+            // dentro do mesmo try; não lançamos a Activity para fazer a prova.
+            Class.forName("vv.goni.VvActivity", true, classLoader)
+            Log.i("ILLUSION-NATIVE", "VvActivity.<clinit>: OK")
         } catch (error: LinkageError) {
             nativeLoadError = error
-            Log.e("ILLUSION-NATIVE", "System.loadLibrary(goni_vv) falhou", error)
+            Log.e("ILLUSION-NATIVE", "Falha no load nativo ou no VvActivity.<clinit>", error)
         }
     }
 
