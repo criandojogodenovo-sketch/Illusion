@@ -1019,7 +1019,12 @@ TEST(bridge_attach_catalogo_completo_com_eco_e_inspector) {
         const Json* inspector = after.find("inspector");
         const Json* components = inspector ? inspector->find("components") : nullptr;
         ASSERT(components);
-        EXPECT_MSG((jFindStr(*components, "name", comp->string.c_str()) != nullptr) == allowed->boolean,
+        // Transform vive na seção própria do Inspector, não na lista genérica.
+        const Json* transform = inspector->find("t");
+        const bool shown = comp->string == "Transform3D"
+            ? th.scene.components().transforms().find(th.selected) && transform && transform->find("px")
+            : jFindStr(*components, "name", comp->string.c_str()) != nullptr;
+        EXPECT_MSG(shown == allowed->boolean,
                    "O Inspector não reflete a regra para %s", comp->string.c_str());
         const Json* reason = entry.find("reason");
         if (allowed->boolean) {
