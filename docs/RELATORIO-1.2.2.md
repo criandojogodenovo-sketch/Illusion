@@ -183,3 +183,10 @@ modelo mostrou as ações abaixo da área visível. A RC8 separa a escolha
 do modelo da edição de nome e põe «Voltar» e «Escolher pasta» fora do
 scroll do campo, para não depender da altura livre ao abrir o teclado.
 Não houve ensaio no Realme C33 físico.
+
+## RC9 — `versionCode 151` — teclado em landscape
+
+Na captura RC8 com o teclado aberto, o Android deslocava o painel para
+cima e escondia o campo. O Hub solicita redimensionamento pelo IME e
+reserva a altura restante ao campo e às ações enquanto se escreve.
+O botão Concluir do teclado termina a edição sem descartar o nome.

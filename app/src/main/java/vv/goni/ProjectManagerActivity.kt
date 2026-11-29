@@ -35,6 +35,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,6 +45,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -57,7 +60,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.Dispatchers
@@ -140,6 +145,7 @@ class ProjectManagerActivity : ComponentActivity() {
         logStartupMemory("onCreate")
         hubAttempt("instalar Hub") {
             WindowCompat.setDecorFitsSystemWindows(window, false)
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             window.navigationBarColor = android.graphics.Color.TRANSPARENT
             if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
             setContent {
@@ -493,6 +499,7 @@ private fun ProjectHubScreen(
 
 @Composable
 private fun CreateProjectPanel(onCreate: (String, VvProjects.StarterModel) -> Unit) {
+    val focus = LocalFocusManager.current
     var mode by rememberSaveable { mutableStateOf(0) }
     var model by rememberSaveable { mutableStateOf(VvProjects.StarterModel.EMPTY) }
     var name by rememberSaveable { mutableStateOf("") }
@@ -522,7 +529,9 @@ private fun CreateProjectPanel(onCreate: (String, VvProjects.StarterModel) -> Un
                 // Only the input may scroll with the keyboard. Keep the action row visible.
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     OutlinedTextField(name, { name = it }, singleLine = true,
-                        label = { HubLabel("Nome do projeto") }, modifier = Modifier.fillMaxWidth())
+                        label = { HubLabel("Nome do projeto") }, modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     HubPill("Voltar", modifier = Modifier.weight(1f)) {

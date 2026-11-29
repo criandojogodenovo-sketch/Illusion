@@ -94,7 +94,7 @@ internal fun HubPortal(
         ) {
             val wide = maxWidth >= 600.dp
             val horizontal = if (wide) 24.dp else 8.dp
-            Column(Modifier.fillMaxSize().padding(horizontal = horizontal, vertical = 8.dp)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = horizontal, vertical = if (typing) 2.dp else 8.dp)) {
                 if (!typing) Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.Center) {
                     Text(
                         "ILLUSION",
@@ -117,9 +117,9 @@ internal fun HubPortal(
                         Column(
                             Modifier.align(side).widthIn(max = if (selected == HubPage.PROJECTS) 354.dp else 310.dp)
                                 .fillMaxWidth().heightIn(max = minOf(maxPanelHeight, maxHeight))
-                                .hubGlass(strong = true).padding(start = 12.dp, end = 8.dp, bottom = 8.dp),
+                                .hubGlass(strong = true).padding(start = 12.dp, end = 8.dp, bottom = if (typing) 4.dp else 8.dp),
                         ) {
-                            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (!typing) Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                                 HubLabel(selected.title, Modifier.weight(1f), heading = true)
                                 HubIconButton(IllusionIcons.close, "Fechar ${selected.title}", onClick = { choose(null) })
                             }

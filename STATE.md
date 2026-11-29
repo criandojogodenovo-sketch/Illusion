@@ -1,6 +1,6 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 150 · 1.2.2 RC8: Hub de entrada, olho
+Atualizado: 2026-11-29 · vc: 151 · 1.2.2 RC9: Hub de entrada, olho
 interactivo, painéis de vidro e modelos de projeto. O ensaio no C33
 físico continua separado dos testes automatizados (RELATORIO-1.2.2.md).
 
