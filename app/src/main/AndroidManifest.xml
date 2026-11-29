@@ -44,6 +44,7 @@
          repo, como o docs/icon-gone-512.png da era VV). O package ID não
          muda — só a cara. -->
     <application
+        android:name=".CrashCaptureApplication"
         android:label="ILLUSION"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"

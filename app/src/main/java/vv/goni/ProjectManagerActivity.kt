@@ -182,6 +182,31 @@ class ProjectManagerActivity : ComponentActivity() {
                 )
             }
         }
+        if (savedInstanceState == null) showPreviousCrash()
+    }
+
+    private fun showPreviousCrash() {
+        val report = android.util.AtomicFile(
+            java.io.File(filesDir, CrashCaptureApplication.REPORT),
+        )
+        val stack = try {
+            String(report.readFully(), Charsets.UTF_8)
+        } catch (_: java.io.FileNotFoundException) {
+            return
+        } catch (error: java.io.IOException) {
+            android.util.Log.w("ILLUSION-CRASH", "Não foi possível ler o relatório", error)
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Crash anterior do ILLUSION")
+            .setMessage(stack)
+            .setPositiveButton("Copiar") { _, _ ->
+                getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText("ILLUSION crash", stack))
+            }
+            .setNeutralButton("Apagar") { _, _ -> report.delete() }
+            .setNegativeButton("Fechar", null)
+            .show()
     }
 
     private fun onCreateProjectPicked(uri: Uri) {
