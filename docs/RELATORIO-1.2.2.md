@@ -221,3 +221,10 @@ referência de 100% medida na mesma dimensão quando disponível. Ver
 `DEFINICOES-RENDER.md` para limites, fallback e opções que não são ligadas
 à renderização. O teste OpenGL em Linux não é captura de Android nem
 aprovação do Realme C33.
+
+## RC13 — `versionCode 155` — barra de símbolos e teclado
+
+A captura RC10 no emulador Android 13 a 1600×720 mostrou o cursor na
+linha de edição, mas o teclado cobriu parte da barra de símbolos. A
+barra passa para cima da área editável e a janela pede redimensionamento
+com o teclado. Validar ambos no emulador e no C33 físico.

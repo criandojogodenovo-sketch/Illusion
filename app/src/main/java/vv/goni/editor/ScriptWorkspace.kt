@@ -127,6 +127,7 @@ internal fun ScriptWorkspace(workspace: ScriptWorkspaceState) {
                 // Vidro: só a superfície translúcida, sem blur nem dim nativo por cima da cena.
                 (view.parent as? DialogWindowProvider)?.window?.let { window ->
                     window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
                     OverlayHost.styleNavigationBar(window)
                 }
             }
@@ -293,7 +294,6 @@ private fun ScriptCodeEditor(
     showDiagnostic: Boolean,
     compactStatus: String,
 ) {
-    val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -305,6 +305,27 @@ private fun ScriptCodeEditor(
     }
     val highlight = remember(query) { VisualTransformation { input -> scriptSyntax(input.text, query) } }
     Column(modifier) {
+        // Ancorada acima do código: nunca depende da última linha visível
+        // do diálogo, que pode ficar sob um teclado alto em landscape.
+        Row(
+            Modifier.fillMaxWidth().background(IllusionTokens.glassBorder)
+                .horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (symbol in listOf("{", "}", "(", ")", ";", "=", ".")) key(symbol) {
+                ScriptControl(symbol, modifier = Modifier.width(37.dp), label = "Inserir $symbol") {
+                    tab.insert(symbol)
+                    if (!focused) {
+                        focus.requestFocus()
+                        keyboard?.show()
+                    }
+                }
+            }
+            if (focused) ScriptControl("Ocultar teclado") { keyboard?.hide() }
+            if (compactStatus.isNotBlank()) {
+                Text(compactStatus, color = IllusionTokens.sapphireSoft, fontSize = 11.sp)
+            }
+        }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(IllusionTokens.glass)) {
             val density = LocalDensity.current
             val viewportHeight = maxHeight
@@ -360,26 +381,7 @@ private fun ScriptCodeEditor(
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().background(IllusionTokens.glassBorder)
-                .horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            for (symbol in listOf("{", "}", "(", ")", ";", "=", ".")) key(symbol) {
-                ScriptControl(symbol, modifier = Modifier.width(37.dp), label = "Inserir $symbol") {
-                    tab.insert(symbol)
-                    // O toque nas teclas não cria outro campo de texto. A operação usa a selecção do código.
-                    if (!focused) {
-                        focus.requestFocus()
-                        keyboard?.show()
-                    }
-                }
-            }
-            if (focused) ScriptControl("Ocultar teclado") { keyboard?.hide() }
-            if (compactStatus.isNotBlank()) {
-                Text(compactStatus, color = IllusionTokens.sapphireSoft, fontSize = 11.sp)
-            }
-        }
+
     }
 }
 

@@ -1,7 +1,7 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 154 · 1.2.2 RC12: fase 3, definições
-no Hub e no editor e escala de render no viewport 3D Compose.
+Atualizado: 2026-11-29 · vc: 155 · 1.2.2 RC13: correção de layout
+para o teclado em landscape no editor de script.
 Sem validação visual no Realme C33 físico (RELATORIO-1.2.2.md).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
