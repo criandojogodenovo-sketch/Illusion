@@ -1,0 +1,116 @@
+name: C33 native loader — APKs de teste
+
+on:
+  push:
+    branches: [diagnostics/c33-native-load]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [sem-delta-cpp, sem-host-tema, diagnostico, extracao-legacy]
+    env:
+      VARIANT: ${{ matrix.variant }}
+      GOOD: 92e3c6e0b48b542d1bdb3e3d5d903a49d7be812d
+      BAD: 2307b43991262e93d4b29577694cfc897904438c
+      CERT: 8a98047efc31d97d22958a5531fb15783da2649da9df7cd0c2e59cb220c1a494
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Preparar variante isolada
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$VARIANT" != diagnostico ]]; then
+            git restore --source="$BAD" -- app/src/main/java/vv/goni/{ProjectManagerActivity.kt,VvProjects.java}
+          fi
+          case "$VARIANT" in
+            sem-delta-cpp)
+              git restore --source="$GOOD" -- app/src/main/cpp/platform/main.cpp app/src/main/cpp/editor-bridge/EditorBridge{.cpp,.h}
+              ;;
+            sem-host-tema)
+              git restore --source="$GOOD" -- app/src/main/java/vv/goni/editor/OverlayHost.kt app/src/main/res/{values,values-v27}/styles.xml
+              ;;
+            extracao-legacy)
+              sed -i '/^android {$/a\    packaging { jniLibs { useLegacyPackaging = true } }' app/build.gradle
+              ;;
+            diagnostico) ;;
+            *) exit 1 ;;
+          esac
+          git diff --stat "$BAD" -- app
+          mkdir -p app/src/main/assets
+          printf 'version=1.2.1\nversionCode=142\ngit=%s\nvariant=%s\nbase=%s\n' \
+            "$GITHUB_SHA" "$VARIANT" "$BAD" > app/src/main/assets/build_info.txt
+      - name: Instalar SDK / NDK
+        run: sdkmanager --install "ndk;26.3.11579264" "cmake;3.22.1" "platforms;android-34" "build-tools;34.0.0" "build-tools;35.0.0"
+      - name: Compilar APK assinado
+        env:
+          VV_KEYSTORE: ${{ secrets.VV_KEYSTORE }}
+          VV_STORE_PW: ${{ secrets.VV_STORE_PW }}
+          VV_KEY_ALIAS: ${{ secrets.VV_KEY_ALIAS }}
+          VV_KEY_PW: ${{ secrets.VV_KEY_PW }}
+        run: |
+          set -euo pipefail
+          : "${VV_KEYSTORE:?}" "${VV_STORE_PW:?}" "${VV_KEY_ALIAS:?}" "${VV_KEY_PW:?}"
+          mkdir -p app/keystore
+          trap 'rm -f app/keystore/vv-release.jks' EXIT
+          printf '%s' "$VV_KEYSTORE" | base64 -d > app/keystore/vv-release.jks
+          ./gradlew assembleRelease --stacktrace --no-daemon
+      - name: Verificar assinatura e empacotamento do APK final
+        run: |
+          set -euo pipefail
+          SDK_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p evidence
+          APK="evidence/ILLUSION-1.2.1-C33-$VARIANT.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          "$SDK_TOOLS/apksigner" verify --print-certs "$APK" | tee evidence/signature.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" evidence/signature.txt
+          "$SDK_TOOLS/aapt2" dump xmltree "$APK" --file AndroidManifest.xml > evidence/manifest.txt
+          "$SDK_TOOLS/aapt2" dump badging "$APK" > evidence/badging.txt
+          unzip -v "$APK" 'lib/*' | tee evidence/native-zip.txt
+          unzip -p "$APK" lib/arm64-v8a/libgoni_vv.so > "$RUNNER_TEMP/libgoni_vv.so"
+          sha256sum "$APK" "$RUNNER_TEMP/libgoni_vv.so" > evidence/sha256.txt
+          readelf -lW "$RUNNER_TEMP/libgoni_vv.so" > evidence/elf-segments.txt
+          find app/.cxx -name build.ninja -exec grep 'LINK_FLAGS =' {} + > evidence/ninja-link-flags.txt
+          if [[ "$VARIANT" == extracao-legacy ]]; then
+            grep -E 'android:extractNativeLibs\([^)]*\)=true$' evidence/manifest.txt
+            grep -E 'Defl[^ ]* .*lib/arm64-v8a/libgoni_vv\.so$' evidence/native-zip.txt
+          else
+            python3 scripts/native_apk_check.py "$SDK_TOOLS" "$APK"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: C33-${{ matrix.variant }}-signed
+          path: evidence/
+          if-no-files-found: error
+
+  prerelease:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: C33-*-signed
+          path: apks
+      - name: Publicar pré-lançamento experimental
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "c33-loader-test-${GITHUB_SHA:0:8}" apks/*/*.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "ILLUSION 1.2.1 — teste C33 (bisect e extração legacy)" \
+            --notes "Apenas diagnóstico, não é correção confirmada. Todos os APKs têm o mesmo package e assinatura de release. Testar um de cada vez, começando por sem-delta-cpp e sem-host-tema. diagnostico testa o loader ainda no hub e mostra a exceção. extracao-legacy muda apenas a configuração de empacotamento/extracção em relação à base 1.2.1. Reportar para cada APK se o mesmo projeto abriu no Realme C33."

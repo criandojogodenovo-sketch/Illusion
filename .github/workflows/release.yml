@@ -2,8 +2,8 @@ name: release
 
 on:
   push:
-    branches:
-      - '**'
+    branches-ignore:
+      - diagnostics/c33-native-load
   workflow_dispatch:
     inputs:
       store_pw:

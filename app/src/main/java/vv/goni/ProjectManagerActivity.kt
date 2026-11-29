@@ -35,6 +35,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.util.Log
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -140,6 +142,8 @@ private val templates = listOf(
  */
 class ProjectManagerActivity : ComponentActivity() {
 
+    private var nativeLoadError: LinkageError? = null
+
     // o scope do IO da activity (o contrato R-005: TODO o projects.json
     // corre despachado — nunca na main thread)
     private val ioScope = kotlinx.coroutines.CoroutineScope(
@@ -170,6 +174,7 @@ class ProjectManagerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         logStartupMemory("onCreate")
+        diagnoseNativeLoad()
         setContent {
             IllusionTheme {
                 ProjectHubScreen(
@@ -182,6 +187,41 @@ class ProjectManagerActivity : ComponentActivity() {
                 )
             }
         }
+        allowEditorLaunch()
+    }
+
+    private fun diagnoseNativeLoad() {
+        val app = applicationInfo
+        // primaryCpuAbi não é API pública. Se o Android bloquear a leitura,
+        // `adb shell dumpsys package vv.goni` dá o valor real do PackageManager.
+        val primaryAbi = runCatching {
+            android.content.pm.ApplicationInfo::class.java.getField("primaryCpuAbi").get(app)
+        }.getOrElse { "indisponível (${it.javaClass.simpleName}); ver dumpsys package" }
+        val files = app.nativeLibraryDir?.let { path ->
+            runCatching { File(path).list()?.sorted() ?: "diretório inexistente/inacessível" }
+                .getOrElse { it.toString() }
+        }
+        Log.i("ILLUSION-NATIVE", "nativeLibraryDir=${app.nativeLibraryDir}; files=$files")
+        Log.i("ILLUSION-NATIVE", "primaryCpuAbi=$primaryAbi; is64Bit=${android.os.Process.is64Bit()}; SUPPORTED_ABIS=${Build.SUPPORTED_ABIS.contentToString()}")
+        Log.i("ILLUSION-NATIVE", "sourceDir=${app.sourceDir}; splitSourceDirs=${app.splitSourceDirs.contentToString()}")
+        Log.i("ILLUSION-NATIVE", "classLoader=$classLoader")
+        try {
+            System.loadLibrary("goni_vv")
+            Log.i("ILLUSION-NATIVE", "System.loadLibrary(goni_vv): OK")
+        } catch (error: LinkageError) {
+            nativeLoadError = error
+            Log.e("ILLUSION-NATIVE", "System.loadLibrary(goni_vv) falhou", error)
+        }
+    }
+
+    fun allowEditorLaunch(): Boolean {
+        val error = nativeLoadError ?: return true
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Não foi possível carregar o editor")
+            .setMessage(error.stackTraceToString())
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+        return false
     }
 
     private fun onCreateProjectPicked(uri: Uri) {

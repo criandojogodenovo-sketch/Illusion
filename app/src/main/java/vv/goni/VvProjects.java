@@ -222,6 +222,8 @@ public final class VvProjects {
      * editar/abrir refresca a linha sem tocar na pasta do projeto).
      */
     public static void launchEditor(Activity a, Entry e) {
+        if (a instanceof ProjectManagerActivity &&
+                !((ProjectManagerActivity) a).allowEditorLaunch()) return;
         List<Entry> ps = load(a);
         int i = indexOfUri(ps, e.uri);
         if (i >= 0) {
