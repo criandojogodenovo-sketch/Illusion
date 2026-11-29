@@ -1,7 +1,7 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 155 · 1.2.2 RC13: correção de layout
-para o teclado em landscape no editor de script.
+Atualizado: 2026-11-29 · vc: 156 · 1.2.2 RC14: mede a área visível
+da janela de script quando o teclado cobre a janela.
 Sem validação visual no Realme C33 físico (RELATORIO-1.2.2.md).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.

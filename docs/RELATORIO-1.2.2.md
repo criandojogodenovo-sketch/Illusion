@@ -228,3 +228,10 @@ A captura RC10 no emulador Android 13 a 1600×720 mostrou o cursor na
 linha de edição, mas o teclado cobriu parte da barra de símbolos. A
 barra passa para cima da área editável e a janela pede redimensionamento
 com o teclado. Validar ambos no emulador e no C33 físico.
+
+## RC14 — `versionCode 156` — área visível com teclado
+
+No emulador a RC13 mostrou os símbolos completos, mas o próprio código
+continuou atrás do teclado. Quando a janela não recebe o inset esperado,
+a RC14 consulta a área visível do Android e combina os dois limites sem
+somar duas vezes o teclado ou a barra de navegação. Falta ensaio visual.

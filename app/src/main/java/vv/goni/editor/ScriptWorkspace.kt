@@ -1,6 +1,8 @@
 package vv.goni.editor
 
+import android.graphics.Rect
 import android.util.Log
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,11 +38,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -121,7 +126,9 @@ internal fun ScriptWorkspace(workspace: ScriptWorkspaceState) {
     ) {
         val view = LocalView.current
         val density = LocalDensity.current
-        val imeVisible = WindowInsets.ime.getBottom(density) > 0
+        val visibleBottomInset = rememberDialogOcclusion()
+        val imeVisible = WindowInsets.ime.getBottom(density) > 0 ||
+            visibleBottomInset > WindowInsets.safeDrawing.getBottom(density)
         SideEffect {
             scriptEvent {
                 // Vidro: só a superfície translúcida, sem blur nem dim nativo por cima da cena.
@@ -133,7 +140,9 @@ internal fun ScriptWorkspace(workspace: ScriptWorkspaceState) {
             }
         }
         BoxWithConstraints(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 7.dp),
+            Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets(bottom = visibleBottomInset)))
+                .padding(horizontal = 7.dp),
             contentAlignment = Alignment.Center,
         ) {
             val compact = imeVisible || maxHeight < 196.dp
@@ -148,6 +157,40 @@ internal fun ScriptWorkspace(workspace: ScriptWorkspaceState) {
             }
         }
     }
+}
+
+/**
+ * Some API 33 IMEs cover an edge-to-edge Dialog without publishing
+ * the matching Compose IME inset. Read the Android window's visible
+ * bottom relative to this view, so an already resized view pays no
+ * second keyboard inset. The union above also avoids counting nav twice.
+ */
+@Composable
+private fun rememberDialogOcclusion(): Int {
+    val view = LocalView.current
+    var bottom by remember(view) { mutableIntStateOf(0) }
+    DisposableEffect(view) {
+        val frame = Rect()
+        val origin = IntArray(2)
+        val observer = view.viewTreeObserver
+        val listener = ViewTreeObserver.OnPreDrawListener {
+            scriptEvent {
+                if (view.height > 0 && view.isAttachedToWindow) {
+                    view.getWindowVisibleDisplayFrame(frame)
+                    view.getLocationOnScreen(origin)
+                    if (!frame.isEmpty) bottom = (origin[1] + view.height - frame.bottom)
+                        .coerceIn(0, view.height)
+                }
+            }
+            true
+        }
+        observer.addOnPreDrawListener(listener)
+        onDispose {
+            if (observer.isAlive) observer.removeOnPreDrawListener(listener)
+            else view.viewTreeObserver.removeOnPreDrawListener(listener)
+        }
+    }
+    return bottom
 }
 
 @Composable
