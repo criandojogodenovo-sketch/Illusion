@@ -211,3 +211,13 @@ clips e acrescentar ou mover chaves de posição, rotação e escala do TIC.
 Faixas de esqueleto/UI não são editáveis nesta timeline Compose. Ver
 `AUDITORIA-COMPONENTES-C33.md` para as 17 entradas do catálogo. O layout,
 os gestos e a legibilidade ainda precisam de validação física no C33.
+
+## RC12 — `versionCode 154` — fase 3: Definições
+
+O Hub e o editor partilham a preferência persistida da resolução do
+viewport 3D Compose. Modos escalados desenham num FBO; 100% usa a
+superfície nativa. A página mostra os pixels e FPS apresentados, com
+referência de 100% medida na mesma dimensão quando disponível. Ver
+`DEFINICOES-RENDER.md` para limites, fallback e opções que não são ligadas
+à renderização. O teste OpenGL em Linux não é captura de Android nem
+aprovação do Realme C33.

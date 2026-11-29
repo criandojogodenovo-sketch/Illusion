@@ -55,6 +55,7 @@
 #include "render/DrawStats.h"
 
 namespace vv {
+namespace scene_scale { struct Meter; }
 
 class Scene;
 class VoniSystem;
@@ -101,6 +102,8 @@ struct Host {
     const bool*     playMode = nullptr;    // &g_editor.playMode
     const bool*     paused = nullptr;      // &g_editor.paused
     const f32*      fps = nullptr;         // o fps do status line
+    int*            viewportRenderMode = nullptr;
+    const scene_scale::Meter* viewportRenderMeter = nullptr;
     const DrawStats* drawStats = nullptr;  // os contadores da FONTE ÚNICA
     const char*     (*projectName)() = nullptr;   // nome do projeto aberto
     const char*     (*activeScene)() = nullptr;   // cena ativa do manifesto

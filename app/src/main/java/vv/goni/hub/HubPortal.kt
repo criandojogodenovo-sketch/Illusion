@@ -65,6 +65,7 @@ internal fun HubPortal(
     selected: HubPage?,
     reducedMotion: Boolean,
     onSelect: (HubPage?) -> Unit,
+    settingsPage: @Composable (() -> Unit) -> Unit,
     panel: @Composable ColumnScope.(HubPage) -> Unit,
 ) {
     val context = LocalContext.current
@@ -92,6 +93,10 @@ internal fun HubPortal(
         BoxWithConstraints(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
+            if (selected == HubPage.SETTINGS) {
+                settingsPage { choose(null) }
+                return@BoxWithConstraints
+            }
             val wide = maxWidth >= 600.dp
             val horizontal = if (wide) 24.dp else 8.dp
             Column(Modifier.fillMaxSize().padding(horizontal = horizontal, vertical = if (typing) 2.dp else 8.dp)) {

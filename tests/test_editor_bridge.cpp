@@ -45,11 +45,47 @@
 #include "math/Math.h"
 #include "platform/InputState.h"
 #include "render/Camera.h"
+#include "render/SceneScale.h"
 #include "ui/EditorUi.h"
 #include "ui/ScriptEditor.h"
 #include "ui/UiEditor.h"
 
 using namespace vv;
+
+TEST(bridge_render_resolution_request_and_presented_echo) {
+    int mode = 100;
+    scene_scale::Meter meter;
+    bridge::Host host;
+    host.viewportRenderMode = &mode;
+    host.viewportRenderMeter = &meter;
+    bridge::install(host);
+    const auto enqueue = [](const std::string& command) {
+        return bridge::enqueueCommand(command.data(), command.size());
+    };
+
+    EXPECT(enqueue(R"({"op":"setViewportRenderMode","mode":-1440})"));
+    EXPECT(mode == 100); // only the engine thread consumes the queued request
+    bridge::frameTick(0.2f);
+    EXPECT(mode == -1440);
+    EXPECT(bridge::snapshotCopy().find("\"requested\":-1440") != std::string::npos);
+    EXPECT(bridge::snapshotCopy().find("\"width\":0") != std::string::npos);
+
+    for (const char* bad : {"-1440.5", "1440", "null", "\"-1080\""}) {
+        EXPECT(enqueue(std::string(R"({"op":"setViewportRenderMode","mode":)") + bad + "}"));
+    }
+    bridge::frameTick(0.2f);
+    EXPECT(mode == -1440);
+
+    meter.frame = {-1440, {880, 500}, {2534, 1440}, true};
+    for (int i = 0; i <= 32; ++i) meter.present(5.0 + i / 60.0);
+    bridge::frameTick(0.2f);
+    const std::string json = bridge::snapshotCopy();
+    EXPECT(json.find("\"mode\":-1440") != std::string::npos);
+    EXPECT(json.find("\"offscreen\":true") != std::string::npos);
+    EXPECT(json.find("\"width\":2534") != std::string::npos);
+    EXPECT(json.find("\"fps\":60") != std::string::npos);
+    bridge::shutdown();
+}
 
 namespace {
 

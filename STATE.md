@@ -1,7 +1,7 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 153 · 1.2.2 RC11: fase 2, Inspector e
-painéis flutuantes em vidro, com edição de animação de Transform.
+Atualizado: 2026-11-29 · vc: 154 · 1.2.2 RC12: fase 3, definições
+no Hub e no editor e escala de render no viewport 3D Compose.
 Sem validação visual no Realme C33 físico (RELATORIO-1.2.2.md).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.

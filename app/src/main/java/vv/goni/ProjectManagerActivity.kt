@@ -22,8 +22,8 @@ package vv.goni
 //     RECUPERAÇÃO, renomear, duplicar e APAGAR COM CONFIRMAÇÃO;
 //   · IMPORTAR: a pasta de um projeto existente (o mesmo SAF pick — o
 //     manifesto/project.goni é detetado pela engine ao abrir);
-//   · DEFINIÇÕES: o estado do armazenamento + o acesso a todos os
-//     ficheiros (a janela do sistema — a exceção SAF da casa).
+//   · DEFINIÇÕES: página partilhada com o editor, com preferências de
+//     render, movimento e acesso a ficheiros.
 //
 // A busca e a ordenação da lista seguem (a pesquisa por nome; ordenar
 // por nome/data). Os estados vazios têm SEMPRE uma ação real.
@@ -33,8 +33,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.provider.Settings
+
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -72,6 +71,8 @@ import vv.goni.editor.IllusionIcons
 import vv.goni.editor.IllusionTheme
 import vv.goni.editor.IllusionTokens
 import vv.goni.hub.*
+import vv.goni.settings.SettingsPage
+import vv.goni.settings.rememberAppSettings
 
 /**
  * A memória do arranque no log (o Problema 3 da casa: o Gestor E o editor
@@ -356,13 +357,15 @@ private fun ProjectHubScreen(
     fun reload() { scope.launch { load() } }
 
     var page by rememberSaveable { mutableStateOf<HubPage?>(null) }
-    var reducedMotion by remember { mutableStateOf(hubAttempt("ler movimento reduzido") { HubMotion.reduced(context) }.getOrDefault(true)) }
+    val appSettings by rememberAppSettings()
     var actionEntry by remember { mutableStateOf<VvProjects.Entry?>(null) }
     var confirmDelete by remember { mutableStateOf<VvProjects.Entry?>(null) }
     var renameEntry by remember { mutableStateOf<VvProjects.Entry?>(null) }
     var renameText by remember { mutableStateOf("") }
 
-    HubPortal(page, reducedMotion, onSelect = { page = it }) { active ->
+    HubPortal(page, appSettings.reduced, onSelect = { page = it }, settingsPage = { close ->
+        SettingsPage(onClose = close, modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp))
+    }) { active ->
         when (active) {
             HubPage.CREATE -> CreateProjectPanel { name, model ->
                 ProjectManagerActivity.setPendingCreate(name, model)
@@ -376,10 +379,7 @@ private fun ProjectHubScreen(
                 onCreate = { page = HubPage.CREATE },
                 onOpen = { e -> (context as? Activity)?.let { VvProjects.launchEditor(it, e) } },
                 onAction = { actionEntry = it })
-            HubPage.SETTINGS -> SettingsPanel(reducedMotion) { enabled ->
-                HubMotion.setReduced(context, enabled)
-                reducedMotion = enabled
-            }
+            HubPage.SETTINGS -> Unit // a dedicated page, not a small portal panel
         }
     }
 
@@ -592,24 +592,6 @@ private fun ColumnScope.ProjectsPanel(
     }
 }
 
-@Composable
-private fun SettingsPanel(reducedMotion: Boolean, onReducedMotion: (Boolean) -> Unit) {
-    val context = LocalContext.current
-    val allFiles = hubAttempt("estado do armazenamento") {
-        Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
-    }.getOrDefault(false)
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        HubLabel("Animação reduzida")
-        HubPill(if (reducedMotion) "Ativada" else "Desativada", active = reducedMotion,
-            role = Role.Switch, modifier = Modifier.fillMaxWidth()) { onReducedMotion(!reducedMotion) }
-        if (Build.VERSION.SDK_INT >= 30) {
-            HubLabel(if (allFiles) "Acesso a ficheiros concedido" else "Acesso a ficheiros desativado")
-            HubPill("Acesso a ficheiros…", modifier = Modifier.fillMaxWidth()) {
-                context.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + context.packageName)))
-            }
-        }
-    }
-}
 
 @Composable
 private fun ProjectRow(entry: VvProjects.Entry, onOpen: () -> Unit, onAction: () -> Unit) {

@@ -66,6 +66,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import vv.goni.settings.EditorSettingsWindow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -232,6 +233,7 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
     val snap by EditorClient.snapshot.collectAsState()
     val bridgeOk by EditorClient.bridgeOk.collectAsState()
     val scripts = rememberScriptWorkspace()
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val density = LocalDensity.current
     val layoutDir = LocalLayoutDirection.current
 
@@ -316,6 +318,7 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                                 android.util.Log.e("ILLUSION-SCRIPT", "Abrir editor pela barra", it)
                             }
                         },
+                        onSettings = { settingsOpen = true },
                         onExitEditor = {
                             activity.finish()
                         },
@@ -435,6 +438,9 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                 onAnimation = { layout.window = WorkspaceWindow.ANIMATION },
             )
             ScriptWorkspace(scripts)
+            if (settingsOpen) {
+                EditorSettingsWindow(onClose = { settingsOpen = false })
+            }
         }
     }
 }

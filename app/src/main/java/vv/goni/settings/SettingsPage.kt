@@ -1,0 +1,229 @@
+package vv.goni.settings
+
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.util.Locale
+import vv.goni.editor.EditorClient
+import vv.goni.editor.IllusionIcons
+import vv.goni.editor.IllusionTokens as Tokens
+import vv.goni.editor.ViewportRender
+import vv.goni.hub.HubMotion
+import vv.goni.hub.HubPill
+import vv.goni.hub.hubAttempt
+import vv.goni.hub.hubFailure
+import vv.goni.hub.hubGlass
+
+/** Open as the last child of the editor's root Box, above the workspace. */
+@Composable
+fun EditorSettingsWindow(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val snapshot by EditorClient.snapshot.collectAsState()
+    val bridgeOk by EditorClient.bridgeOk.collectAsState()
+    fun close() {
+        hubAttempt("fechar definições", onClose).onFailure { hubFailure(context) }
+    }
+    BackHandler(onBack = ::close)
+    // Same Android window and measure path: no dialog-induced inset changes,
+    // and the workspace rect continues to be published behind the settings.
+    Box(
+        Modifier.fillMaxSize().background(Tokens.hubScrimFade)
+            .semantics { paneTitle = "Definições" }
+            .pointerInput(Unit) {
+                // Occupy this z-layer's hit path without consuming child controls.
+                awaitPointerEventScope { while (true) awaitPointerEvent() }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        SettingsPage(onClose = ::close, inEditor = true, telemetry = snapshot.viewportRender
+            .takeIf { bridgeOk && snapshot.ok && snapshot.overlay && !snapshot.play.mode },
+            modifier = Modifier.padding(8.dp).widthIn(max = 760.dp).fillMaxWidth(0.96f).fillMaxHeight(0.94f))
+    }
+}
+
+@Composable
+internal fun SettingsPage(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    inEditor: Boolean = false,
+    telemetry: ViewportRender? = null,
+) {
+    val context = LocalContext.current
+    val state by rememberAppSettings()
+    val weakDevice = remember(context) {
+        hubAttempt("ler classe de memória") {
+            val am = context.getSystemService(ActivityManager::class.java) ?: return@hubAttempt false
+            val mi = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            am.isLowRamDevice || mi.totalMem in 1L..(3L * 1024 * 1024 * 1024)
+        }.getOrDefault(false)
+    }
+    Column(modifier.hubGlass(strong = true).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Definições", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = Tokens.textPrimary)
+            HubPill("Fechar", IllusionIcons.close, onClick = onClose)
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            val wide = maxWidth >= 610.dp
+            if (wide) {
+                Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RenderSettings(state.render, inEditor, telemetry, weakDevice)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        QualitySettings()
+                        GeneralSettings(state.reduced)
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RenderSettings(state.render, inEditor, telemetry, weakDevice)
+                    QualitySettings()
+                    GeneralSettings(state.reduced)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenderSettings(render: RenderMode, inEditor: Boolean, telemetry: ViewportRender?, weak: Boolean) {
+    val context = LocalContext.current
+    Section("Resolução de render")
+    Note("Apenas a cena 3D da viewport do editor. 1K = 1080 px e 2K = 1440 px de altura alvo.")
+    RenderMode.entries.chunked(4).forEach { modes ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            modes.forEach { mode ->
+                key(mode.wire) {
+                    HubPill(mode.label, active = mode == render, modifier = Modifier.weight(1f)) {
+                        AppSettingsStore.setRender(context, mode)
+                    }
+                }
+            }
+        }
+    }
+    val current = telemetry?.takeIf {
+        it.requested == render.wire && it.mode == render.wire && it.width > 0 && it.height > 0
+    }
+    when {
+        !inEditor -> Note("Resolução efetiva e FPS: abra um projeto para medir na viewport.")
+        current == null -> Note("A aguardar a viewport e uma amostra do motor…")
+        else -> {
+            val destArea = current.viewportW.toDouble() * current.viewportH
+            val pixelRatio = if (destArea > 0) (current.width.toDouble() * current.height / destArea) else 1.0
+            val path = if (current.offscreen) "FBO" else "superfície"
+            Note("Efetiva: ${current.width} × ${current.height} px · $path · ${decimal(pixelRatio)}× píxeis",
+                prominent = true)
+            if (current.fallback) {
+                Note("FBO indisponível: a cena foi desenhada diretamente à resolução da viewport.", warning = true)
+            } else if (current.limited) {
+                Note("Escala limitada pelo orçamento de memória ou pela GPU.", warning = true)
+            }
+            Note(if (current.fps > 0) "FPS observado: ${decimal(current.fps.toDouble())}" else "FPS: a medir…",
+                prominent = true)
+            if (current.fps > 0 && current.baseline > 0 && render != RenderMode.NATIVE && !current.fallback) {
+                val delta = current.fps - current.baseline
+                val sign = if (delta >= 0) "+" else ""
+                Note("$sign${decimal(delta.toDouble())} FPS vs. medição recente a 100% (não é um benchmark).")
+            } else if (render != RenderMode.NATIVE && !current.fallback) {
+                Note("Para comparar, meça primeiro a 100% com a mesma viewport.")
+            }
+        }
+    }
+    if (weak || (current?.fps?.let { it > 0 && it < 30 } == true)) {
+        Note("Dispositivo com pouca memória ou FPS baixo: experimente 50% ou 75%.", warning = true)
+    } else {
+        Note("Escalas acima de 100% podem baixar o FPS e aumentar o uso de memória.")
+    }
+}
+
+@Composable
+private fun QualitySettings() {
+    Section("Qualidade · em breve")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf("Baixa", "Média", "Alta").forEach { preset ->
+            key(preset) {
+                HubPill(preset, enabled = false, modifier = Modifier.weight(1f), onClick = {})
+            }
+        }
+    }
+    Note("Sombras · em breve")
+    Note("Anti-aliasing · em breve")
+    Note("Distância de desenho · em breve")
+    Note("O motor ajusta o alcance da câmara à cena; não tem um controlo de qualidade global.")
+}
+
+@Composable
+private fun GeneralSettings(reduced: Boolean) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val systemReduced = HubMotion.systemReduced()
+    var allFiles by remember { mutableStateOf<Boolean?>(null) }
+    if (Build.VERSION.SDK_INT >= 30) {
+        DisposableEffect(lifecycleOwner) {
+            fun refresh() {
+                allFiles = hubAttempt("estado do armazenamento") { Environment.isExternalStorageManager() }.getOrNull()
+            }
+            val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) refresh() }
+            hubAttempt("observar armazenamento") { lifecycleOwner.lifecycle.addObserver(observer) }
+            refresh()
+            onDispose { hubAttempt("parar de observar armazenamento") { lifecycleOwner.lifecycle.removeObserver(observer) } }
+        }
+    }
+    Section("Geral")
+    HubPill("Animação reduzida: ${if (reduced) "ativada" else "desativada"}", active = reduced,
+        role = Role.Switch, modifier = Modifier.fillMaxWidth()) { HubMotion.setReduced(context, !reduced) }
+    if (systemReduced) Note("A redução de movimento do Android também está ativa.")
+    Note("A preferência aplica-se às animações do Hub; não altera a animação da cena.")
+    if (Build.VERSION.SDK_INT >= 30) {
+        HubPill("Acesso a ficheiros…", modifier = Modifier.fillMaxWidth()) {
+            context.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:" + context.packageName)))
+        }
+        Note(when (allFiles) {
+            true -> "Acesso a todos os ficheiros concedido."
+            false -> "Acesso a todos os ficheiros desativado."
+            null -> "Estado da permissão indisponível."
+        })
+    }
+}
+
+private fun decimal(value: Double): String = String.format(Locale.getDefault(), "%.1f", value)
+
+@Composable
+private fun Section(label: String) {
+    Text(label, style = MaterialTheme.typography.titleMedium, color = Tokens.sapphireSoft)
+}
+
+@Composable
+private fun Note(label: String, prominent: Boolean = false, warning: Boolean = false) {
+    Text(label, style = MaterialTheme.typography.bodySmall,
+        color = if (warning) Tokens.warn else if (prominent) Tokens.textPrimary else Tokens.textSecondary)
+}

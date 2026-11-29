@@ -79,6 +79,7 @@ fun EditorTopBar(
     layout: EditorLayoutState,
     wide: Boolean,
     onScriptEditor: () -> Unit,
+    onSettings: () -> Unit,
     onExitEditor: () -> Unit,
     onClassicUi: () -> Unit,
 ) {
@@ -106,6 +107,7 @@ fun EditorTopBar(
             EditorClient.send("saveScene")
         },
         TopBarAction(IllusionIcons.script, "editor de script", onClick = onScriptEditor),
+        TopBarAction(IllusionIcons.settings, "definições", onClick = { runCatching(onSettings) }),
         projects,
         TopBarAction(IllusionIcons.undo, "desfazer", historyTint(snap.editor.canUndo), snap.editor.canUndo) {
             EditorClient.send("undo")

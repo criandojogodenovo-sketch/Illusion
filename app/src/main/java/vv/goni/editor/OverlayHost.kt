@@ -218,7 +218,7 @@ object OverlayHost {
         overlays[activity] = owner to dialog
 
         // a ponte acorda com o overlay (o poll + o primeiro snapshot)
-        EditorClient.start()
+        EditorClient.start(activity)
         // os painéis C++ cedem o lugar à UI reconstruída (o fallback devolve)
         EditorClient.send("setOverlay", "on" to true)
     }

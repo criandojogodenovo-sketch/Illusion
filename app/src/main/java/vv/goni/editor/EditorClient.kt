@@ -20,6 +20,8 @@ package vv.goni.editor
 // A UI Compose NUNCA toca no JNI diretamente: tudo passa por aqui (a
 // ponte é a única superfície — jni_parity afere os 4 nativos).
 
+import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import java.util.UUID
@@ -37,6 +39,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import vv.goni.settings.AppSettingsStore
+import vv.goni.hub.hubAttempt
 
 /** Um TIC da hierarquia (a unidade é TIC — o vocabulário da casa). */
 data class TicNode(
@@ -129,6 +133,14 @@ data class ViewportEcho(
     val x: Float, val y: Float, val w: Float, val h: Float,
 )
 
+/** Actual output of the last presented scene frame, distinct from the request. */
+data class ViewportRender(
+    val requested: Int, val mode: Int,
+    val width: Int, val height: Int, val viewportW: Int, val viewportH: Int,
+    val offscreen: Boolean, val limited: Boolean, val fallback: Boolean,
+    val fps: Float, val baseline: Float,
+)
+
 /** 1.1.0 — o estado do EDITOR (undo/redo/snap/save/dirty). */
 data class EditorState(
     val canUndo: Boolean,
@@ -213,6 +225,7 @@ data class EditorSnapshot(
     val attachResults: List<AttachResult> = emptyList(),
     val animation: AnimationState? = null,
     val animationResults: Map<String, AnimationResult> = emptyMap(),
+    val viewportRender: ViewportRender? = null,
 )
 
 private fun emptySnapshot() = EditorSnapshot(
@@ -268,9 +281,12 @@ object EditorClient {
     /** O último ack de erro (o «vermelho honesto» da consola). */
     private val pendingThumbReq = HashSet<String>()
 
-    fun start() {
+    fun start(context: Context) {
         if (pollJob?.isActive == true) return
+        val appContext = context.applicationContext
         pollJob = scope.launch {
+            var lastRenderRequestAt = -1_000L
+            var lastRenderRequest: Int? = null
             while (isActive) {
                 try {
                     val ping = nativeBridgePing()
@@ -279,7 +295,24 @@ object EditorClient {
                     if (ok) {
                         val raw = nativeBridgeSnapshot()
                         if (raw.isNotEmpty()) {
-                            _snapshot.value = decode(JSONObject(raw))
+                            val next = decode(JSONObject(raw))
+                            _snapshot.value = next
+                            // Compare with engine acknowledgement, so activity/context
+                            // recreation or a full command queue cannot lose a preference.
+                            val ack = next.viewportRender
+                            if (ack != null) {
+                                hubAttempt("sincronizar resolução da viewport") {
+                                    val mode = AppSettingsStore.renderMode(appContext).wire
+                                    val now = SystemClock.elapsedRealtime()
+                                    if (ack.requested != mode &&
+                                        (lastRenderRequest != mode || now - lastRenderRequestAt >= 500)
+                                    ) {
+                                        nativeBridgeCommand(commandJson("setViewportRenderMode", "mode" to mode))
+                                        lastRenderRequest = mode
+                                        lastRenderRequestAt = now
+                                    }
+                                }
+                            }
                         }
                     }
                 } catch (t: Throwable) {
@@ -441,6 +474,14 @@ object EditorClient {
                     h = vp.optDouble("h", 0.0).toFloat(),
                 )
             } ?: ViewportEcho(false, 0f, 0f, 0f, 0f),
+            viewportRender = o.optJSONObject("viewportRender")?.let { r ->
+                ViewportRender(
+                    r.optInt("requested"), r.optInt("mode"),
+                    r.optInt("width"), r.optInt("height"), r.optInt("viewportW"), r.optInt("viewportH"),
+                    r.optBoolean("offscreen"), r.optBoolean("limited"), r.optBoolean("fallback"),
+                    r.optDouble("fps", 0.0).toFloat(), r.optDouble("baseline", 0.0).toFloat(),
+                )
+            },
             gizmoMode = o.optInt("gizmoMode", 0),
             editor = EditorState(
                 canUndo = ed?.optBoolean("canUndo", false) ?: false,

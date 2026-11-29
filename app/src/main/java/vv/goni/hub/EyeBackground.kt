@@ -49,15 +49,13 @@ import vv.goni.editor.IllusionTokens
 
 /** A preferência do Hub persiste entre sessões. */
 object HubMotion {
-    private const val PREFS = "illusion_hub"
-    private const val KEY_REDUCED = "movimento_reduzido"
-
     fun reduced(ctx: Context): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_REDUCED, false)
+        vv.goni.settings.AppSettingsStore.prefs(ctx)
+            .getBoolean(vv.goni.settings.AppSettingsStore.MOTION_KEY, false)
 
     fun setReduced(ctx: Context, v: Boolean) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY_REDUCED, v).apply()
+        vv.goni.settings.AppSettingsStore.prefs(ctx)
+            .edit().putBoolean(vv.goni.settings.AppSettingsStore.MOTION_KEY, v).apply()
     }
 
     /** O Compose acompanha a escala de animação do sistema (zero = desativada). */

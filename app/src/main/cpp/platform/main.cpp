@@ -68,6 +68,7 @@
 #include <EGL/egl.h>   // 0.12-Z F3: as sondas (eglGetCurrentContext/surface)
 #include "render/GlDebug.h"   // 0.12-Z F0: o diagnóstico do contexto GL
 #include "render/GlResources.h"  // 0.12-Z F1: o GLResourceManager
+#include "render/ViewportFbo.h"
 #include "platform/FileApi.h"
 #include "platform/InputState.h"
 #include "platform/BlackBox.h"   // F4-Z2: a caixa negra
@@ -1104,6 +1105,9 @@ static bool layerRecreateParticles(void*) {
     return g_particles.init();
 }
 GLResourceManager g_glResources;   // o registo corre UMA vez no arranque
+ViewportFbo g_viewportFbo;
+int g_viewportRenderMode = 100;
+scene_scale::Meter g_viewportRenderMeter;
 
 // 0.12-Z F1: o REGISTO das camadas (a ORDEM da 0.6.7 — o term corre
 // nesta ordem com o contexto AINDA corrente; a partícula que FALTAVA na
@@ -1137,6 +1141,11 @@ void glResourcesRegister() {
     g_glResources.registerLayer("renderer", nullptr,
                                 layerInvalidateRenderer,
                                 layerRecreateRenderer);
+    g_glResources.registerLayer("viewport-fbo", nullptr, [](void*) {
+        g_viewportFbo.invalidate();
+        g_viewportRenderMeter.reset();
+        return true;
+    }, nullptr); // lazily reallocate for the first genuine measured viewport
     elog::info("glresources: %u camadas registadas (a recriação do "
                "contexto tem DONO)",
                static_cast<unsigned>(g_glResources.count()));
@@ -6085,8 +6094,10 @@ void contextEnsureAlive() {
 // construção — a recuperação parcial deixaria um swap morto em loop).
 void swapAndWatch() {
     if (g_egl.swap()) {
+        g_viewportRenderMeter.present(nowSeconds());
         return;
     }
+    g_viewportRenderMeter.reset();
     const EGLint err = g_egl.lastSwapError();
     elog::warn("gldebug: o swap FALHOU (0x%x) — %s", err,
                err == EGL_CONTEXT_LOST ? "CONTEXTO PERDIDO" : "surface");
@@ -8159,6 +8170,12 @@ void frame() {
     // cortado: a câmara vê a janela INTEIRA com o FOV dela); o beginUiPass
     // repõe o viewport CHEIO para a UI (a fronteira 0.7.8)
     bool scissor3d = false;
+    // Keep the projection, interaction and final compositor at the original
+    // viewport size. Only the scene pass changes its rendering resolution.
+    auto& renderSample = g_viewportRenderMeter.frame;
+    renderSample = {};
+    if (!composeRectUsed || g_viewportRenderMode == 100) g_viewportFbo.release();
+    int renderX = 0, renderY = 0;
     if (!g_editor.playMode) {
         const UiRect& vp3d = viewRect;   // a fonte ÚNICA (gizmo/orbit/tap idem)
         if (vp3d.w > 1.0f && vp3d.h > 1.0f) {
@@ -8174,14 +8191,31 @@ void frame() {
                 viewRect, g_editor.uiMode, uiPanelRight, w, h,
                 g_ui.safeArea(), currentDrawerH(), g_editor.hierW,
                 g_editor.inspW);
-            glViewport(static_cast<i32>(vp3d.x),
-                       static_cast<i32>(h - vp3d.y - vp3d.h),
-                       static_cast<i32>(vp3d.w), static_cast<i32>(vp3d.h));
-            glEnable(GL_SCISSOR_TEST);
-            glScissor(static_cast<i32>(sc3d.x),
-                      static_cast<i32>(h - sc3d.y - sc3d.h),
-                      static_cast<i32>(sc3d.w), static_cast<i32>(sc3d.h));
-            scissor3d = true;
+            renderX = static_cast<i32>(vp3d.x);
+            renderY = static_cast<i32>(h - vp3d.y - vp3d.h);
+            const scene_scale::Size viewport{static_cast<i32>(vp3d.w),
+                                             static_cast<i32>(vp3d.h)};
+            if (composeRectUsed) {
+                renderSample = {g_viewportRenderMode, viewport, viewport};
+                if (g_viewportRenderMode != 100) {
+                    const auto target = g_viewportFbo.plan(viewport, g_viewportRenderMode);
+                    renderSample.limited = target.limited;
+                    if (g_viewportFbo.begin(target.size)) {
+                        renderSample.rendered = target.size;
+                        renderSample.offscreen = true;
+                    } else {
+                        renderSample.fallback = true;
+                    }
+                }
+            }
+            if (!renderSample.offscreen) {
+                glViewport(renderX, renderY, viewport.width, viewport.height);
+                glEnable(GL_SCISSOR_TEST);
+                glScissor(static_cast<i32>(sc3d.x),
+                          static_cast<i32>(h - sc3d.y - sc3d.h),
+                          static_cast<i32>(sc3d.w), static_cast<i32>(sc3d.h));
+                scissor3d = true;
+            }
             // 0.9.6.12 (GRUPO J3 · R-024) — O LOG DE DIAGNÓSTICO DO RECT: a
             // spec J3 pede «JNI: viewport set to (x, y, w, h)» — a
             // arquitetura REAL não tem esse salto JNI (o glViewport vive no
@@ -8321,7 +8355,8 @@ void frame() {
     // fica 1) usa minWorldOrtho com a meia-altura do CameraComp.
     f32 partMinW = 0.0f;
     {
-        const f32 viewHPx = (viewRect.h > 1.0f) ? viewRect.h : f32(h);
+        const f32 viewHPx = renderSample.offscreen ? f32(renderSample.rendered.height)
+                           : (viewRect.h > 1.0f) ? viewRect.h : f32(h);
         f32 tanHalf = 0.0f;
         if (gameCamTr && gameCamComp) {
             if (gameCamComp->projection == CameraComp::Projection::Orthographic) {
@@ -8345,6 +8380,9 @@ void frame() {
         const auto preview = bridge::animationPreviewDraw();
         return drawTics(vp, camEye, view, proj, partMinW, camFocus, &stGrid);
     }();
+    if (renderSample.offscreen) {
+        g_viewportFbo.present(renderX, renderY, renderSample.viewport);
+    }
     g_st3dLast = st3d;   // ILLUSION 1.0.0: o frame atual às mãos da bridge
     // 0.10-M (PASSO 4) — o LOG das métricas reais (AQUI: editor E play — o
     // statusLine de baixo só vive em play; throttled 1×/s e só quando o nº
@@ -10940,6 +10978,9 @@ void android_main(android_app* app) {
         bh.playMode = &g_editor.playMode;
         bh.paused = &g_editor.paused;
         bh.fps = &g_fps;
+        g_viewportRenderMode = 100; // the active app preferences are synced by the bridge
+        bh.viewportRenderMode = &g_viewportRenderMode;
+        bh.viewportRenderMeter = &g_viewportRenderMeter;
         bh.drawStats = &g_st3dLast;
         bh.projectName = [] { return g_project.name.c_str(); };
         bh.activeScene = [] {

@@ -40,6 +40,7 @@
 #include "platform/EngineLog.h"
 #include "platform/FileApi.h"   // ILLUSION 1.0.0: o fsListPublic (o import)
 #include "physics/Shapes.h"    // 1.1.0: os defaults dos shapes do BodyComp
+#include "render/SceneScale.h"
 
 // componentes lidos pelo inspector da bridge (os MESMOS campos do C++)
 #include "components/AmbientEnvironment.h"
@@ -1242,6 +1243,15 @@ void execCommand(const Json& cmd) {
         if (result.changed) S.dirty = true;
         return;
     }
+    if (op == "setViewportRenderMode") {
+        const Json* raw = get(cmd, "mode");
+        if (H.viewportRenderMode && raw && raw->type == Json::Type::Number &&
+            scene_scale::valid(raw->number)) {
+            *H.viewportRenderMode = static_cast<int>(raw->number);
+        }
+
+        return;
+    }
     if (op == "setOverlay") {
         {
             std::lock_guard<std::mutex> lk(S.mtx);
@@ -1932,6 +1942,24 @@ void frameTick(f32 dt) {
         Json results = jarr();
         for (const auto& result : S.animationResults) results.addItem(result);
         put(root, "animationResults", std::move(results));
+    }
+    if (H.viewportRenderMode && H.viewportRenderMeter) {
+        const auto& m = *H.viewportRenderMeter;
+        const auto& f = m.presented;
+        Json render = jobj();
+        put(render, "requested", jnum(*H.viewportRenderMode));
+        put(render, "mode", jnum(f.mode));
+        put(render, "width", jnum(f.rendered.width));
+        put(render, "height", jnum(f.rendered.height));
+        put(render, "viewportW", jnum(f.viewport.width));
+        put(render, "viewportH", jnum(f.viewport.height));
+        put(render, "offscreen", jbool(f.offscreen));
+        put(render, "limited", jbool(f.limited));
+        put(render, "fallback", jbool(f.fallback));
+        put(render, "fps", jnum(m.fps));
+        put(render, "baseline", jnum(m.baseline));
+        put(root, "viewportRender", std::move(render));
+
     }
     // 1.2.0 — o ECO do rect do viewport (o par comando→eco: a UI confirma
     // que a engine ACEITOU o rect dela; o decode 1.1.0 ignora o campo —

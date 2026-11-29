@@ -201,6 +201,21 @@ typedef intptr_t      GLintptr;      // 0.11-S: o offset do glBufferSubData
 #define GL_DEPTH_TEST 0x0B71
 #define GL_DEPTH_FUNC 0x0B74
 #define GL_FRAMEBUFFER_BINDING 0x8CA6
+#define GL_FRAMEBUFFER 0x8D40
+#define GL_DRAW_FRAMEBUFFER 0x8CA9
+#define GL_RENDERBUFFER 0x8D41
+#define GL_COLOR_ATTACHMENT0 0x8CE0
+#define GL_DEPTH_ATTACHMENT 0x8D00
+#define GL_FRAMEBUFFER_COMPLETE 0x8CD5
+#define GL_FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE 0x8211
+#define GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING 0x8210
+#define GL_UNSIGNED_NORMALIZED 0x8C17
+#define GL_BACK 0x0405
+#define GL_RGBA8 0x8058
+#define GL_DEPTH_COMPONENT24 0x81A6
+#define GL_MAX_RENDERBUFFER_SIZE 0x84E8
+#define GL_MAX_VIEWPORT_DIMS 0x0D3A
+#define GL_SAMPLES 0x80A9
 #define GL_NO_ERROR 0
 #define GL_NEVER 0x0200
 #define GL_ALWAYS 0x0207
@@ -255,6 +270,19 @@ inline const GLubyte* glGetString(GLenum name) {
     return reinterpret_cast<const GLubyte*>("");
 }
 inline void glGetIntegerv(GLenum p, GLint* v) { if (v) *v = 0; }
+// Scaled offscreen raster validation uses Mesa's real EGL/GLES, not the CPU
+// fixed-pipeline pixel stub. Compiled engine tests default to direct render.
+inline void glGenFramebuffers(GLsizei n, GLuint* ids) { for (GLsizei i = 0; i < n; ++i) ids[i] = 0; }
+inline void glGenRenderbuffers(GLsizei n, GLuint* ids) { for (GLsizei i = 0; i < n; ++i) ids[i] = 0; }
+inline void glBindFramebuffer(GLenum, GLuint) {}
+inline void glBindRenderbuffer(GLenum, GLuint) {}
+inline void glRenderbufferStorage(GLenum, GLenum, GLsizei, GLsizei) {}
+inline void glFramebufferRenderbuffer(GLenum, GLenum, GLenum, GLuint) {}
+inline GLenum glCheckFramebufferStatus(GLenum) { return 0; }
+inline void glGetFramebufferAttachmentParameteriv(GLenum, GLenum, GLenum, GLint* value) { *value = 0; }
+inline void glDeleteRenderbuffers(GLsizei, const GLuint*) {}
+inline void glDeleteFramebuffers(GLsizei, const GLuint*) {}
+inline void glBlitFramebuffer(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, unsigned int, GLenum) {}
 inline GLboolean glIsEnabled(GLenum) { return GL_FALSE; }   // 0.12-Z F0
 // 0.12-Z F3: as sondas do contexto (o device pergunta ao driver; o
 // hospedeiro responde "vivo" para qualquer nome != 0 — o shape é o mesmo)
