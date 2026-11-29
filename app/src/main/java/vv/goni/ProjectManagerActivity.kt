@@ -54,19 +54,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -374,14 +376,37 @@ private fun ProjectHubScreen(
         (context as? Activity)?.let { VvProjects.launchEditor(it, e) }
     }
 
-    // 1.2.0 — A HIERARQUIA VISUAL NOVA: o OLHO ANIMADO é o FUNDO (a
-    // identidade VIVA em ecrã inteiro) e a UI vive POR CIMA em PAINÉIS DE
-    // VIDRO (o contraste vem do degrau de alpha + a borda fina — NUNCA de
-    // blur caro por frame; a legibilidade manda sobre o efeito)
+    // 1.2.1 — O HUB EM DUAS COLUNAS (o visual de engine — Unity Hub/Godot):
+    // o OLHO REDUZIDO e CENTRADO ao fundo (a íris INTEIRA visível, sem o
+    // corte agressivo da 1.2.0 — o EyeBackground 1.2.1), o SCRIM escuro
+    // por baixo do TEXTO (a legibilidade) e a UI em cima: À ESQUERDA a
+    // marca + as acções (o Criar MANDA em cheio — a hierarquia do hub de
+    // engine); À DIREITA a lista de projectos com o SCROLL PRÓPRIO (a
+    // LazyVerticalGrid limitada pela ALTURA do painel — a 1.2.0 usava um
+    // .height() calculado dentro dum verticalScroll e a lista CORTAVA em
+    // baixo no C33; agora o painel é que limita e a grelha faz o scroll)
     Box(Modifier.fillMaxSize()) {
         EyeBackground(
             modifier = Modifier.fillMaxSize(),
             reducedMotion = reducedMotion,
+        )
+
+        // o SCRIM da legibilidade (o gradiente HORIZONTAL: SÓLIDO na
+        // coluna da marca/acções, a ABRIR para o lado da lista — o texto
+        // ganha contraste, o olho respira por trás do vidro)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        listOf(
+                            IllusionTokens.hubScrimSolid,
+                            IllusionTokens.hubScrimSolid,
+                            IllusionTokens.hubScrimFade,
+                            IllusionTokens.hubScrimClear,
+                        ),
+                    ),
+                ),
         )
 
         // a entrada ESCALONADA (gentle opacity+slide — a cortesia do hub)
@@ -389,24 +414,28 @@ private fun ProjectHubScreen(
             MutableTransitionState(false).apply { targetState = true }
         }
 
-        Column(
+        Row(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(start = 22.dp, top = 14.dp, end = 22.dp, bottom = 12.dp),
         ) {
-            Spacer(Modifier.height(18.dp))
+            // ---- A COLUNA DA ESQUERDA: a marca + as acções (o lado
+            //      PRIMÁRIO do hub de engine) -----------------------------
+            Column(
+                Modifier
+                    .weight(0.40f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
 
-            // ---- A MARCA (1.2.0): o OLHO É O FUNDO — o wordmark + a tagline
-            //      por CIMA (a peça central estática saiu; a identidade AGORA
-            //      é viva) --------------------------------------------
+            // ---- A MARCA (o wordmark + a tagline sobre o SCRIM) ---------
             AnimatedVisibility(
                 visibleState = entrance,
                 enter = fadeIn(tween(600)) +
                     slideInVertically(tween(500)) { -it / 3 },
             ) {
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -430,10 +459,9 @@ private fun ProjectHubScreen(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-
-            // ---- as ações principais (no VIDRO — a hierarquia: o Criar
-            //      MANDA em cheio, o Importar/Definições em contorno) ------
+            // ---- as ações principais (no VIDRO — a hierarquia de engine:
+            //      o Criar MANDA em cheio e ocupa a LINHA INTEIRA, o
+            //      Importar/Definições em contorno por baixo) ------------
             AnimatedVisibility(
                 visibleState = entrance,
                 enter = fadeIn(tween(700, delayMillis = 90)) +
@@ -442,44 +470,103 @@ private fun ProjectHubScreen(
                 val iiCreate = remember { MutableInteractionSource() }
                 val iiImport = remember { MutableInteractionSource() }
                 val iiSettings = remember { MutableInteractionSource() }
-                Row(
+                Column(
                     Modifier
                         .fillMaxWidth()
                         .glassPanel()
                         .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Button(
                         onClick = { createOpen = true },
                         interactionSource = iiCreate,
-                        modifier = Modifier.weight(1.4f).pressScale(iiCreate),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .pressScale(iiCreate),
                     ) { Text("Criar projeto") }
                     OutlinedButton(
                         onClick = onPickOpen,
                         interactionSource = iiImport,
-                        modifier = Modifier.weight(1f).pressScale(iiImport),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pressScale(iiImport),
                     ) { Text("Importar") }
                     OutlinedButton(
                         onClick = { settingsOpen = true },
                         interactionSource = iiSettings,
-                        modifier = Modifier.weight(0.7f).pressScale(iiSettings),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pressScale(iiSettings),
                     ) { Text("Definições") }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            // o rodapé da marca (no fundo da coluna — o Spacer empurra)
+            Spacer(Modifier.weight(1f))
+            Text(
+                "ILLUSION — o núcleo, a linguagem Elegen Script e os formatos " +
+                    "«.goni»/«.gmesh» seguem exatamente como sempre",
+                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                color = IllusionTokens.textDisabled,
+            )
+            }   // fim da coluna da ESQUERDA
 
-            // ---- a pesquisa + a ordenação (no MESMO vidro das ações) ------
+            Spacer(Modifier.width(20.dp))
+
+            // o filtro/ordenação ANTES do painel (o cabeçalho conta os
+            // VISÍVEIS — a pesquisa reage no rótulo também)
+            val shown = entries
+                .filter { query.isEmpty() || it.name.contains(query, ignoreCase = true) }
+                .sortedWith(
+                    if (sortNewest) {
+                        compareByDescending<VvProjects.Entry> { it.editedAt }
+                    } else {
+                        compareBy { it.name.lowercase() }
+                    },
+                )
+
+            // ---- A COLUNA DA DIREITA: a lista com o SCROLL PRÓPRIO (o
+            //      lado de TRABALHO do hub de engine) --------------------
+            Column(
+                Modifier
+                    .weight(0.60f)
+                    .fillMaxHeight(),
+            ) {
             AnimatedVisibility(
                 visibleState = entrance,
                 enter = fadeIn(tween(700, delayMillis = 150)) +
-                    slideInVertically(tween(550, delayMillis = 150)) { it / 4 },
+                    slideInVertically(tween(550, delayMillis = 150)) { it / 5 },
             ) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .glassPanel()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    // o cabeçalho do painel (o rótulo de engine + a contagem)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "PROJETOS",
+                            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                            color = IllusionTokens.textPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "${shown.size}",
+                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                            color = IllusionTokens.textSecondary,
+                        )
+                    }
+
+            // ---- a pesquisa + a ordenação (no MESMO vidro da lista) ------
                 Row(
                     Modifier
-                        .fillMaxWidth()
-                        .glassPanel()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -501,27 +588,9 @@ private fun ProjectHubScreen(
                         Text(if (sortNewest) "recentes" else "A-Z")
                     }
                 }
-            }
 
-            Spacer(Modifier.height(12.dp))
-
-            // ---- A LISTA (no vidro; a entrada por último) ------------------
-            val shown = entries
-                .filter { query.isEmpty() || it.name.contains(query, ignoreCase = true) }
-                .sortedWith(
-                    if (sortNewest) {
-                        compareByDescending<VvProjects.Entry> { it.editedAt }
-                    } else {
-                        compareBy { it.name.lowercase() }
-                    },
-                )
-
-            AnimatedVisibility(
-                visibleState = entrance,
-                enter = fadeIn(tween(750, delayMillis = 220)) +
-                    slideInVertically(tween(550, delayMillis = 220)) { it / 5 },
-            ) {
-                Column(Modifier.fillMaxWidth().glassPanel().padding(12.dp)) {
+            // ---- A LISTA (o scroll é DA GRELHA: o painel é que limita a
+            //      altura — nunca mais cortada em baixo no C33) -----------
                     if (entries.isEmpty()) {
                         // o VAZIO com AÇÃO (a regra 0.12-C C-4: o convite é
                         // o botão REAL) — o eco da marca no vidro
@@ -561,8 +630,8 @@ private fun ProjectHubScreen(
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(220.dp),
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(((shown.size + 1) / 2 * 150).dp),
+                                .weight(1f)
+                                .fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -579,15 +648,7 @@ private fun ProjectHubScreen(
                     }
                 }
             }
-
-            Spacer(Modifier.height(20.dp))
-            Text(
-                "ILLUSION — o núcleo, a linguagem Elegen Script e os formatos " +
-                    "«.goni»/«.gmesh» seguem exatamente como sempre",
-                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                color = IllusionTokens.textDisabled,
-                modifier = Modifier.padding(bottom = 18.dp),
-            )
+            }   // fim da coluna da DIREITA
         }
     }
 

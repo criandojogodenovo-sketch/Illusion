@@ -1,6 +1,15 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-11-29 · vc: 141
+Atualizado: 2026-11-29 · vc: 142
+
+> 1.2.1: A REPARAÇÃO DO OVERLAY NO C33 REAL — o OverlayDiagnostics.kt
+> (a instrumentação da cadeia de medida no logcat ILLUSION/OVERLAY), o
+> tema NÃO-flutuante da janela do overlay (app/src/main/res/values*/
+> styles.xml + o decorFitsSystemWindows(false) do OverlayHost.kt), o
+> MODELO DE MEDIDA EditorMeasure (hier 20%/160dp · insp 24%/280dp ·
+> viewport NUNCA <50%; gavetas sem scrim) e o hub em DUAS COLUNAS com o
+> olho 1,8× a dimensão menor (a íris inteira); o gate
+> scripts/overlay_layout_check.py aferra o contrato no CI.
 
 > 1.2.0 (STAGE 1.2): o MODELO DE MEDIDA AUTORITÁTIVO do espaço de
 > trabalho — a UI Compose publica o rect do buraco do viewport pela
@@ -40,6 +49,11 @@ Atualizado: 2026-11-29 · vc: 141
 |---|---|---|
 | mexer na PONTE do editor Compose | app/src/main/cpp/editor-bridge/ (o EditorBridge.h é o contrato) | `bridge::install` / `frameTick` / `enqueueCommand` / `viewportRect` |
 | mexer na UI COMPOSE (o hub/os painéis) | app/src/main/java/vv/goni/editor/ + vv/goni/hub/ + ProjectManagerActivity.kt | `EditorClient` / `EditorOverlayScreen` / `EyeBackground` |
+| A INSTRUMENTAÇÃO do overlay (os logs de medida) | app/src/main/java/vv/goni/editor/OverlayDiagnostics.kt | `OverlayDiag` (janela/insets/origem/enviado/eco; tag ILLUSION/OVERLAY) |
+| A JANELA do overlay (fullscreen/transparente) | app/src/main/java/vv/goni/editor/OverlayHost.kt + app/src/main/res/values*/styles.xml | `Illusion.EditorOverlay` / `setDecorFitsSystemWindows(false)` |
+| O MODELO DE MEDIDA do espaço de trabalho (1.2.1) | app/src/main/java/vv/goni/editor/EditorOverlay.kt | `EditorMeasure` (hier 20%/160 · insp 24%/280 · viewport ≥50%) |
+| o rect USADO pela engine (o log pós-clamp) | app/src/main/cpp/platform/main.cpp | `viewport USADO` (on-change) |
+| o gate do contrato do overlay no CI | scripts/overlay_layout_check.py | a janela + o modelo + a cadeia + o hub |
 | mexer no OLHO ANIMADO do hub | app/src/main/java/vv/goni/hub/EyeBackground.kt + scripts/illusion_eye_hub_gen.py | `EyeBackground` / `HubMotion` |
 | mexer no ÍCONE da app | scripts/ils_icon_gen.py (o ILS) — o y0_gen_icons.py é história | `build_foreground` / `build_monochrome` |
 | mexer no editor de script | app/src/main/cpp/ui/ScriptEditor.cpp | (UI da 0.9.2) |

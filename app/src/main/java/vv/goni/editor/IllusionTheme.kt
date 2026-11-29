@@ -63,8 +63,9 @@ object IllusionTokens {
     // a TOOLBAR ganha SUPERFÍCIE PRÓPRIA + divisor (a 1.1.0 fundia a barra
     // com o inspector — a mesma cor de painel sem fronteira nenhuma)
     val toolbarBg = Color(0xFF16161A)
-    // o SCRIM dos drawers do estreito (o fundo escurece 55% — o toque
-    // fora fecha; o viewport é sagrado)
+    // o SCRIM dos drawers da 1.2.0 (RETIADO do layout 1.2.1: NENHUM scrim
+    // por cima da viewport 3D — o toque na zona é da engine; o token fica
+    // pela história das gavetas da 1.2.0)
     val scrim = Color(0xFF000000).copy(alpha = 0.55f)
     // o VIDRO do hub (Parte D: os painéis translúcidos sobre o olho — o
     // contraste vem do border fino + o degrau de alpha, NUNCA de blur
@@ -72,6 +73,17 @@ object IllusionTokens {
     val glass = Color(0xFF121215).copy(alpha = 0.72f)
     val glassBorder = Color(0xFF3E7BFA).copy(alpha = 0.22f)
     val glassStrong = Color(0xFF0B0B0D).copy(alpha = 0.88f)
+
+    // ---- os tokens da 1.2.1 (o scrim do hub — a legibilidade sob o texto)
+    // o gradiente HORIZONTAL do hub: SOLIDO na coluna da marca/acções e a
+    // ABRIR para o lado da lista (o olho respira por trás do vidro). A
+    // íris vive por trás — o texto ganha sempre o contraste de leitura.
+    val hubScrimSolid = Color(0xFF05060A).copy(alpha = 0.82f)
+    val hubScrimFade = Color(0xFF05060A).copy(alpha = 0.42f)
+    val hubScrimClear = Color(0xFF05060A).copy(alpha = 0.10f)
+    // o FUNDO por baixo do olho do modo reduzido (o quadrado do olho não
+    // cobre o ecrã — as margens são desta cor da escada)
+    val hubEyeBack = Color(0xFF07080C)
 }
 
 /** O esquema material3 ILLUSION (dark, grafite + safira). */

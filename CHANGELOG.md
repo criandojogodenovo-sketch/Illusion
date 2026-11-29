@@ -8,6 +8,59 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.1] — 2026-11-29 — a reparação do overlay no C33 real + o hub em duas colunas
+
+O dono testou a 1.2.0 no Realme C33 (1600×720, landscape) e ela FALHOU:
+o Inspector solto no centro, a viewport em fatia de ~64px, faixas pretas
+laterais e a hierarquia escura. A 1.2.1 instrumenta a cadeia de medida
+INTEIRA em runtime, cura a janela do overlay (o par
+usePlatformDefaultWidth/decorFitsSystemWindows que faltava), aferra o
+modelo de medida do briefing num gate novo do CI e refaz o hub ao estilo
+Unity Hub/Godot (o briefing completo, o audit com ficheiro:linha e o
+NÃO VERIFICADO declarado: RELATORIO-1.2.1.md).
+
+### Feito
+- A INSTRUMENTAÇÃO (o passo 1 do dono): o OverlayDiagnostics.kt NOVO
+  publica no logcat ILLUSION/OVERLAY — sempre NA MUDANÇA — o tamanho
+  REAL da janela do Dialog (decor + origem + layoutParams), os insets
+  que o decor VÊ e os que a raiz APLICA, as larguras REAIS de
+  Hierarquia/Inspector/viewport com a decisão dock/gaveta, a ORIGEM que
+  produz o rect, o rect ENVIADO e o ECO; o main.cpp ganhou o «viewport
+  USADO» (o rect pós-clamp, on-change) — a cadeia enviada→recebida→eco→
+  usada inteira num `adb logcat -s ILLUSION/OVERLAY GONI`.
+- A JANELA (a causa nº1): o Dialog deixou o tema por defeito
+  (FLUTUANTE — apertável + o decor a consumir os insets = o
+  double-inset) e ganhou o tema NÃO-flutuante translúcido
+  (res/values/styles.xml + cutout shortEdges em values-v27) +
+  setDecorFitsSystemWindows(false) (flags LAYOUT_* pré-30): o
+  MATCH_PARENT vale o ECRÃ INTEIRO e os insets são aplicados UMA vez,
+  na raiz Compose.
+- O MODELO DE MEDIDA (a causa nº2/3): o EditorMeasure NOVO — hierarquia
+  ~20% do corpo com piso 160dp, inspector ~24% com teto 280dp, viewport
+  NUNCA <50% da largura (os tetos dinâmicos das pegas clampeiam o
+  arrasto), gavetas SEM SCRIM quando o dock não cabe (nenhum composable
+  opaco sobre o buraco; o toque na zona 3D é da engine) e UMA só fonte
+  de largura para defaults E decisão (a divergência cfg.screenWidthDp ×
+  maxWidth do diálogo morreu).
+- O HUB: duas colunas (a marca + as acções à esquerda com o Criar a
+  ocupar a linha; a lista de projectos à direita com o SCROLL PRÓPRIO —
+  o hack .height(((shown.size+1)/2*150).dp) que CORTAVA a lista em
+  baixo foi removido), o olho REDUZIDO e CENTRADO com a ÍRIS INTEIRA
+  (1,8× a dimensão menor em vez de 1,15× a maior) e o SCRIM de
+  legibilidade (o gradiente horizontal com os tokens hubScrim* no
+  IllusionTheme.kt).
+- O GATE NOVO scripts/overlay_layout_check.py no job core-tests: a
+  janela, o modelo, a cadeia de medida e o hub aferrados
+  ESTRUTURALMENTE no fonte (o CI sem ecrã; a verificação VISUAL é do
+  dono — o §7 do relatório com o passo-a-passo do logcat).
+
+### Verificação
+test_core 0 falhas (GONI_SKIP=os 2 pesados da sandbox) · check_main/
+link_parity VERDES · os gates Python TODOS VERDES (incl. o novo
+overlay_layout_check) · **NÃO VERIFICADO em ecrã real** — sem SDK/
+emulador no sandbox/CI; as screenshots e os valores do logcat são do
+dono (RELATORIO-1.2.1.md §1/§7).
+
 ## [ILLUSION-1.2.0] — 2026-11-29 — a STAGE 1.2: o repair do workspace landscape + o olho animado + o ícone ILS
 
 O dono reportou a regressão de landscape da 1.1.0 (os painéis a tapar

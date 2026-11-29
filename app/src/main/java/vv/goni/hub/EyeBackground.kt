@@ -43,6 +43,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -104,35 +105,47 @@ private fun blinkEase(x: Float): Float {
 }
 
 /**
- * O fundo animado do hub — o OLHO ocupa quase o ecrã inteiro (o quadrado
- * das camadas cobre 1.15× a dimensão MAIOR: a íris corta nas bordas, a
- * escala que o dono pediu) e a UI do hub vive POR CIMA (os painéis de
- * vidro do ProjectManagerActivity).
+ * O fundo animado do hub (1.2.1 — o olho REDUZIDO e CENTRADO: a íris
+ * INTEIRA visível, sem corte agressivo). O quadrado das camadas nasce
+ * de `eyeScale` × a dimensão MENOR do ecrã (1.8× por defeito): a íris
+ * ocupa ~44% do quadrado do asset (medido: 287..736 de 1024 — o gerador
+ * illusion_eye_hub_gen.py), logo 1.8×360dp ≈ 648dp de quadrado põe a
+ * íris a ~285dp — INTEIRA numa tela de 360dp, com margem para o
+ * paralaxe. A 1.2.0 usava 1.15× a dimensão MAIOR (920dp de quadrado): a
+ * íris cortava nas bordas. A UI do hub vive POR CIMA (duas colunas + o
+ * scrim de legibilidade no ProjectManagerActivity).
  */
 @Composable
 fun EyeBackground(
     modifier: Modifier = Modifier,
     reducedMotion: Boolean = HubMotion.reduced(LocalContext.current),
+    eyeScale: Float = 1.8f,
 ) {
-    Box(modifier.fillMaxSize().clipToBounds()) {
+    Box(modifier.fillMaxSize().clipToBounds().background(IllusionTokens.hubEyeBack)) {
         if (reducedMotion) {
             // o modo LOW-POWER: o composto estático (UM asset, zero loop)
+            // no MESMO quadrado do olho vivo — a íris INTEIRA também aqui
+            val cfgS = androidx.compose.ui.platform.LocalConfiguration.current
+            val squareS = (minOf(cfgS.screenWidthDp, cfgS.screenHeightDp) * eyeScale)
             Image(
                 painter = painterResource(R.drawable.hub_eye_static),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(squareS.dp),
             )
             return@Box
         }
 
         val context = LocalContext.current
         val density = LocalDensity.current
-        // o quadrado das camadas: 1.15× a dimensão maior do ecrã (a íris
-        // corta nas bordas — o olho ENORME do pedido)
+        // o quadrado das camadas: eyeScale × a dimensão MENOR (1.8× por
+        // defeito — a íris inteira com margem; o corte agressivo da 1.2.0
+        // era 1.15× a MAIOR)
         val cfg = androidx.compose.ui.platform.LocalConfiguration.current
         val squareDp: Dp = with(density) {
-            (maxOf(cfg.screenWidthDp, cfg.screenHeightDp) * 1.15f).dp
+            (minOf(cfg.screenWidthDp, cfg.screenHeightDp) * eyeScale).dp
         }
 
         // ---- O ESTADO da animação (só a FASE DE DESENHO lê) ---------------

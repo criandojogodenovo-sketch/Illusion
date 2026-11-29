@@ -1,47 +1,50 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 141 · Último commit: a STAGE 1.2 — o
-REPAIR do workspace + o OLHO ANIMADO + o ILS (RELATORIO-1.2.0.md);
+Atualizado: 2026-11-29 · vc: 142 · Último commit: a 1.2.1 — a
+REPARAÇÃO do overlay no C33 real + o hub em duas colunas
+(RELATORIO-1.2.1.md);
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
-## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a STAGE 1.1 e a STAGE 1.2
+## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2 e a 1.2.1
 FECHADAS
 
-- **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: (a) O
-  REPAIR DO WORKSPACE LANDSCAPE (o dono viu a 1.1.0 com os painéis a
-  tapar o viewport no C33 800dp): o audit achou a causa raiz (a engine
-  desenhava o 3D no rect LEGADO do editor C++ — barra 40dp + tab 32dp
-  que já não existem; larguras FIXAS 264/300dp; a toolbar scrollable
-  com os toggles fora do ecrã; toques em coords da janela do diálogo) e
-  a cura é o MODELO DE MEDIDA AUTORITÁTIVO: o comando bridge
-  `viewportRect` (protocolo 2 aditivo, com o eco no snapshot; pins ×3)
-  + os insets UMA vez na raiz + as larguras PROPORCIONAIS + a toolbar
-  com a SUA região (os toggles cedo) + a TOOLBAR DO VIEWPORT flutuante
-  (o molde do vpchrome C++) + os cabeçalhos de painel FORTES + os
-  toques em COORDS DO ECRÃ; (b) O OLHO HIPER-REALISTA ANIMADO do hub:
-  as 9 camadas assadas pelo scripts/illusion_eye_hub_gen.py (a íris com
-  os DOIS planos musculares + o colarete + os criptos + o limbo nítido;
-  a pupila-horizonte com o anel de fótons em lãmina — perfil provado
-  5×; as correntes em 3 profundidades; os reflexos de 3 atos; a
-  pálpebra com a penumbra; o fundo com a órbita + o anel quente
-  PRESERVADO) após 3 rondas de crítica VLM até ACCEPT, e o
-  vv/goni/hub/EyeBackground.kt com as 7 animações A..G (a rotação lenta
-  + as correntes + a pulsação + o piscar irregular + o paralaxe
-  dedo/giroscópio + as partículas pré-alocadas + o bloom cozido) a
-  escrever SÓ em FloatState lido na fase de desenho (zero bitmap por
-  frame; o loop PARA no ON_PAUSE; o modo de movimento reduzido
-  persistido); o hub nos PAINÉIS DE VIDRO com a entrada escalonada; os
-  gates projects_ui/theme_hex recalibrados COM A MESMA INTENÇÃO; (c) O
-  ÍCONE «ILS» (o scripts/ils_icon_gen.py: o monograma safira→elétrico +
-  o bisel + a LÂMINA do horizonte; o fundo #05060A; o MONOCROMÁTICO
-  Android 13+; o legacy 48..192) após 5 rondas de crítica VLM até
-  ACCEPT com a prova numérica (0 px dourado/verde — o bug do over()
-  uint8 curado); os pins do ícone recalibrados com nota (a janela do
-  ILS: o sólido [51..55]% do canvas, o claro [36..41]% do lado, o
-  conjunto exato de 4, o fundo #05060A).
+- **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
+  (RELATORIO-1.2.1.md)**: o dono viu a 1.2.0 FALHAR no Realme C33
+  (Inspector solto no centro, viewport em fatia de ~64px, faixas pretas,
+  hierarquia escura). O AUDIT achou a CADEIA: a JANELA do Dialog nascia
+  com o tema POR DEFEITO (FLUTUANTE e apertada + o decor a CONSUMIR os
+  insets, que a raiz Compose aplicava UMA SEGUNDA vez — os painéis
+  desancorados), os DEFAULTS liam cfg.screenWidthDp enquanto a decisão
+  media o maxWidth do diálogo (defaults «largo» em layout de GAVETAS: o
+  scrim da 1.2.0 cobria a hierarquia) e o INVARIANTE da viewport não
+  existia. A CURA: o tema NÃO-flutuante translúcido (res/values*/
+  styles.xml + cutout shortEdges) + decorFitsSystemWindows(false) +
+  insets UMA vez; o MODELO DE MEDIDA EditorMeasure (hier ~20%/160dp ·
+  insp ~24%/280dp · viewport NUNCA <50% — gavetas SEM scrim se não
+  couber); a INSTRUMENTAÇÃO OverlayDiagnostics.kt (janela+insets+
+  origem+enviado+eco on-change no logcat ILLUSION/OVERLAY + o «viewport
+  USADO» pós-clamp do main.cpp); o HUB em DUAS COLUNAS (marca+acções |
+  lista com o SCROLL PRÓPRIO — nunca mais cortada) com o olho REDUZIDO
+  CENTRADO (íris INTEIRA: 1.8× a dimensão menor) + o SCRIM de
+  legibilidade (tokens hubScrim*); o gate overlay_layout_check.py NOVO
+  no CI. **NÃO VERIFICADO em ecrã real** (sandbox/CI sem SDK/emulador —
+  as screenshots e o logcat são do dono; §5 do relatório).
+
+- **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: (a) o
+  REPAIR DO WORKSPACE LANDSCAPE com o MODELO DE MEDIDA AUTORITATIVO (o
+  comando bridge `viewportRect` com o eco no snapshot, pins ×3; os
+  insets UMA vez; as larguras proporcionais; a toolbar com a SUA região
+  + os toggles cedo; a TOOLBAR DO VIEWPORT flutuante; os toques em
+  coords do ecrã) — os sintomas que o dono ainda viu no C33 são curados
+  pela 1.2.1 (a janela FLUTUANTE e o double-inset eram invisíveis ao
+  audit da 1.2.0, que só via o dispositivo virtual); (b) O OLHO
+  HIPER-REALISTA ANIMADO do hub (as 9 camadas + as 7 animações A..G em
+  FloatState — zero bitmap por frame) e o hub em PAINÉIS DE VIDRO; (c)
+  O ÍCONE «ILS» (monograma safira→elétrico + monochrome Android 13+;
+  o bug do over() uint8 curado com prova numérica).
 
 - **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a PONTE
   1.1.0 (o CATÁLOGO publicado PELA ENGINE — 13 PresetKind + a Camera
@@ -52,13 +55,10 @@ FECHADAS
   1.0.0 curado; pins ×7) · a IDENTIDADE «buraco negro + olho» (a
   pupila=horizonte com o anel de fótons + o fosso, a íris de fibras em
   espiral de acreção, o disco com doppler extremo, o arco da lente; 7
-  rondas de crítica até ACCEPT; o hub com a peça central; o gate
-  projects_ui recalibrado com a mesma intenção) · o LAYOUT responsivo
-  (largos ≥700dp: hierarquia-esq + viewport-centro + inspector-dir
-  DOCKADOS E SIMULTÂNEOS + o baixo em abas, colapsáveis/ajustáveis;
-  estreitos: drawers; o offset da janela nos toques; a toolbar com
-  undo/redo/guardar/snap/UI-clássica; o Inspector com a edição real; o
-  browser com a árvore) — pendências no §9 do RELATORIO.
+  rondas de crítica até ACCEPT; o hub com a peça central) · o LAYOUT
+  responsivo (largos: hierarquia-esq + viewport-centro + inspector-dir
+  DOCKADOS + o baixo em abas; estreitos: drawers; o offset da janela
+  nos toques) — pendências no §9 do RELATORIO.
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
   reconstruída em Kotlin + Compose (o hub + o overlay do editor pela
   PONTE cpp/editor-bridge/ — comandos assíncronos + snapshots ≤10 Hz;

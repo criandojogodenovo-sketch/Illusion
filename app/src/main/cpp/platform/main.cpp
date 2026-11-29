@@ -7788,6 +7788,27 @@ void frame() {
             g_editor.hierW, g_editor.inspW,
             !g_editor.uiMode && editor::inspectorCollapsed(g_editor));
     }
+    // 1.2.1 — A PROVA DO RECT USADO (a cadeia de medida da instrumentação:
+    // o «viewport-enviado» no Compose + o «bridge: viewport Compose» da
+    // bridge dizem o que CHEGou; AQUI fica o que a engine REALMENTE usa
+    // DEPOIS do clamp ao content — só na MUDANÇA, nunca por frame (a
+    // mesma cláusula do log da bridge). Com o overlay Compose ativo, este
+    // rect tem de COINCIDIR com o buraco publicado; o fallback de sempre
+    // também fica visível no log).
+    {
+        static f32 lastUsed[4] = {-1e9f, -1e9f, -1e9f, -1e9f};
+        if (viewRect.x != lastUsed[0] || viewRect.y != lastUsed[1] ||
+            viewRect.w != lastUsed[2] || viewRect.h != lastUsed[3]) {
+            lastUsed[0] = viewRect.x; lastUsed[1] = viewRect.y;
+            lastUsed[2] = viewRect.w; lastUsed[3] = viewRect.h;
+            elog::info("viewport USADO %.0fx%.0f em (%.0f,%.0f) px "
+                       "[content %.0fx%.0f%s]",
+                       (double)viewRect.w, (double)viewRect.h,
+                       (double)viewRect.x, (double)viewRect.y,
+                       (double)w, (double)h,
+                       composeOn ? ", compose" : ", fallback");
+        }
+    }
     (void)tlVisible;
     u32 gizmoClaimed = 0;
     Tic* gizmoTic = g_scene.get(g_editor.selected);

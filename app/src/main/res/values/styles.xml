@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ILLUSION 1.2.1 — O TEMA DA JANELA DO OVERLAY DO EDITOR.
+     A CAUSA RAIZ nº1 da falha 1.2.0 no C33 (o dono viu o Inspector solto
+     no centro, faixas pretas de 64px e a viewport em fatia): o overlay
+     vivia num Dialog com o tema POR DEFEITO da plataforma — uma janela
+     FLUTUANTE, que o WindowManager pode APERTAR à largura-padrão dos
+     diálogos e cujo decor CONSOME os insets do sistema (aplicados UMA
+     segunda vez pela raiz Compose). O equivalente EXATO do par Compose
+     DialogProperties(usePlatformDefaultWidth=false,
+     decorFitsSystemWindows=false): um tema NÃO-flutuante, translúcido,
+     de fundo transparente e sem dim — o MATCH_PARENT do setLayout passa
+     a valer o ECRÃ INTEIRO, e os insets são aplicados UMA vez, pela raiz
+     Compose (windowInsetsPadding(safeDrawing) do EditorOverlayScreen).
+     O cutout (shortEdges, values-v27) impede a janela de recuar das
+     margens do notch em landscape — as «faixas pretas» da 1.2.0. -->
+<resources>
+    <style name="Illusion.EditorOverlay" parent="@android:style/Theme.Material.NoActionBar">
+        <!-- NÃO-flutuante: a janela não é apertada à largura-padrão dos
+             diálogos (o usePlatformDefaultWidth=false da casa Compose) -->
+        <item name="android:windowIsFloating">false</item>
+        <!-- translúcida + fundo transparente: o surface 3D da engine
+             continua VISÍVEL por baixo (zero scrim por defeito) -->
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
+</resources>

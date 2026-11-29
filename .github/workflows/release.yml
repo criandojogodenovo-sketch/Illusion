@@ -186,6 +186,15 @@ jobs:
       - name: Estrutura da tela de projetos (check)
         run: python3 scripts/projects_ui_check.py
 
+      # 1.2.1 — GATE DO MODELO DE MEDIDA DO OVERLAY + HUB: o briefing do
+      # dono (a janela não-flutuante, os insets UMA vez, hier 20%/160dp,
+      # insp 24%/280dp, viewport ≥50%, gavetas sem scrim, a cadeia de
+      # medida logada, o hub em duas colunas com o scroll próprio) aferrado
+      # ESTRUTURALMENTE no fonte — o CI não tem ecrã; a verificação VISUAL
+      # é do dono (RELATORIO-1.2.1.md §5)
+      - name: Gate overlay layout (1.2.1 — o modelo de medida do briefing)
+        run: python3 scripts/overlay_layout_check.py
+
       # 0.9.3 (hotfix REG-001/R-005) — SENTINELAS JVM DO RELOAD: o portão
       # ReloadGate (single-flight + coalesce) + o modelo do esqueleto da
       # tela: 10/100 threads, projetos corrompidos, heap pressionada

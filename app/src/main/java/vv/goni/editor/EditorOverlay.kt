@@ -1,40 +1,42 @@
 package vv.goni.editor
 
-// ILLUSION 1.2.0 (STAGE 1.2) — O ESPAÇO DE TRABALHO DO EDITOR (v2).
+// ILLUSION 1.2.1 — O ESPAÇO DE TRABALHO DO EDITOR (v3 — o repair do C33).
 //
-// O REPAIR DA REGRESSÃO DE LANDSCAPE (o dono viu a 1.1.0 com os painéis a
-// tapar o viewport no C33 800×360dp). O AUDIT achou 4 causas raiz e a
-// cura é UMA arquitetura de medida:
+// O DONO VIU A 1.2.0 FALHAR no Realme C33 (1600×720 px, landscape 800×360
+// dp): o Inspector SOLTO NO CENTRO, a viewport 3D em FATIA de ~64px, as
+// faixas pretas laterais e a Hierarquia escura. O AUDIT 1.2.1 (com
+// ficheiro:linha no RELATORIO-1.2.1.md §1) achou a CADEIA de causas:
 //
-//   1. O MODELO DE MEDIDA AUTORITÁTIVO: a UI Compose é quem SABE onde
-//      está o buraco do viewport — ela PUBLICA o rect (px, coords da
-//      SUPERFÍCIE da engine) pela bridge (`viewportRect`) e a engine
-//      recorta o pass 3D/o aspect/o gizmo/o orbit/o pick por ELE. A
-//      1.1.0 desenhava o 3D no rect LEGADO do editor C++ (a barra de
-//      40dp + a tab de 32dp que não existem na UI nova) — a cena ficava
-//      RECORTADA atrás dos painéis, com o aspect do ecrã inteiro.
-//   2. OS INSETS UMA VEZ SÓ: o frame do espaço de trabalho aplica o
-//      safeDrawing UMA vez na raiz (a 1.1.0 aplicava statusBars na
-//      toolbar e NADA no fundo — o painel de baixo nascia por baixo da
-//      navigation bar). Nenhum painel aplica insets por dentro.
-//   3. AS LARGURAS PROPORCIONAIS: hierarquia/inspector/baixo nascem
-//      PERCENTAGEM do ecrã com pisos/tetos (a 1.1.0 usava 264+300dp
-//      FIXOS — 73% de um ecrã de 800dp deixava um buraco de 216dp; o
-//      baixo de 430dp no ecrã de 360dp EMPURRAVA a status bar para fora).
-//   4. OS TOQUES EM COORDENADAS DA SUPERFÍCIE: o overlay vive numa
-//      JANELA PRÓPRIA (diálogo) que NÃO nasce em (0,0) do ecrã — o
-//      mapeamento soma a origem DO DIÁLOGO NO ECRÃ (getLocationOnScreen)
-//      a CADA evento (a 1.1.0 mandava coords da janela do diálogo: o
-//      gizmo e o pick ficavam DESLOCADOS pela origem).
+//   1. A JANELA: o Dialog nascia com o tema POR DEFEITO — FLUTUANTE
+//      (apertada à largura-padrão dos diálogos) e com o decor a CONSUMIR
+//      os insets; a raiz Compose aplicava-os UMA SEGUNDA vez → painéis
+//      desancorados das bordas (a cura vive no OverlayHost 1.2.1 + no
+//      styles.xml: tema NÃO-flutuante + decorFitsSystemWindows=false +
+//      cutout shortEdges);
+//   2. A DECISÃO DO LAYOUT MISTURAVA DUAS LARGURAS: os defaults liam
+//      cfg.screenWidthDp (a configuração da ACTIVITY) mas a decisão
+//      dock/gaveta media o maxWidth do DIÁLOGO — quando a janela era
+//      apertada, os defaults diziam «largo» e o layout desenhava
+//      «gavetas»: o drawer do inspector cobria tudo com o scrim e a
+//      hierarquia ficava ESCURA (a «hierarquia vazia» do dono);
+//   3. O INVARIANTE DA VIEWPORT NÃO EXISTIA: as pegas deixavam os painéis
+//      comer o corpo (hier 180-340 + insp 210-380 num ecrã de 800dp
+//      podia deixar ~216dp de buraco — a 1.1.0 outra vez).
 //
-//   ECRÃS LARGOS (≥700dp — o landscape): os painéis DOCKADOS E
-//   SIMULTÂNEOS — hierarquia À ESQUERDA + o VIEWPORT AO CENTRO (o
-//   espaço PRIMÁRIO) + o INSPECTOR À DIREITA + o conjunto DE BAIXO em
-//   abas com cabeçalho PRÓPRIO. Cada painel colapsa pelo toggle da
-//   toolbar; as pegas de arrasto ajustam as medidas (proporcionais).
+// O MODELO DE MEDIDA 1.2.1 (o briefing do dono, em fórmulas):
+//   · BARRA DE TOPO em cima, BARRA DE ESTADO fina em baixo;
+//   · HIERARQUIA à esquerda: ~20% do corpo, piso 160dp;
+//   · INSPECTOR à direita: ~24% do corpo, teto 280dp;
+//   · VIEWPORT ao centro: TODO o espaço restante e NUNCA < 50% da
+//     largura — as pegas clampeiam contra o invariante; se nem os pisos
+//     couberem (corpo < 720dp), os painéis passam a GAVETAS sobre a
+//     viewport (ancoradas às bordas, SEM scrim: o toque na viewport é da
+//     engine, nenhum composable opaco cobre o buraco).
 //
-//   ECRÃS ESTREITOS: o viewport no corpo; os painéis em DRAWERS (um
-//   lado de cada vez — o espaço do viewport é sagrado) + o baixo.
+// A INSTRUMENTAÇÃO (o diagnóstico com evidência) viaja NO MESMO código:
+// OverlayDiag publica — SEMPRE NA MUDANÇA — a janela, os insets, o rect
+// enviado, o eco da engine e as larguras REAIS dos painéis
+// (adb logcat -s ILLUSION/OVERLAY).
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,6 +60,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -72,12 +76,64 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /** A aba do conjunto de baixo (NONE = recolhido). */
 enum class BottomTab { NONE, ASSETS, CONSOLE, ANIMATION }
+
+/** O MODELO DE MEDIDA 1.2.1 — os números do briefing, num sítio só. */
+object EditorMeasure {
+    /** a Hierarquia: ~20% do corpo, piso 160dp (o briefing do dono). */
+    const val HIER_PCT = 0.20f
+    const val HIER_MIN = 160f
+    const val HIER_MAX = 300f
+
+    /** o Inspector: ~24% do corpo, teto 280dp (o briefing do dono). */
+    const val INSP_PCT = 0.24f
+    const val INSP_MIN = 180f
+    const val INSP_MAX = 280f
+
+    /** a viewport: TODO o resto, NUNCA abaixo de 50% da largura. */
+    const val VIEWPORT_MIN_PCT = 0.50f
+
+    /** as duas pegas de arrasto (10dp cada). */
+    const val HANDLES_DP = 20f
+
+    /** a largura INICIAL da Hierarquia para um corpo de screenW dp. */
+    fun hierDefault(screenW: Float): Float =
+        (screenW * HIER_PCT).coerceIn(HIER_MIN, HIER_MAX)
+
+    /** a largura INICIAL do Inspector para um corpo de screenW dp. */
+    fun inspDefault(screenW: Float): Float =
+        (screenW * INSP_PCT).coerceIn(INSP_MIN, INSP_MAX)
+
+    /** o TESTE DO DOCK: com os defaults, a viewport ainda honra os 50%? */
+    fun dockFits(screenW: Float): Boolean =
+        screenW - hierDefault(screenW) - inspDefault(screenW) -
+            HANDLES_DP >= VIEWPORT_MIN_PCT * screenW
+
+    /** o TETO dinâmico da Hierarquia (preserva o invariante da viewport). */
+    fun hierCeil(screenW: Float, inspW: Float): Float =
+        (screenW - inspW - HANDLES_DP - VIEWPORT_MIN_PCT * screenW)
+            .coerceAtLeast(HIER_MIN).coerceAtMost(HIER_MAX)
+
+    /** o TETO dinâmico do Inspector (preserva o invariante da viewport). */
+    fun inspCeil(screenW: Float, hierW: Float): Float =
+        (screenW - hierW - HANDLES_DP - VIEWPORT_MIN_PCT * screenW)
+            .coerceAtLeast(INSP_MIN).coerceAtMost(INSP_MAX)
+
+    /** a largura da gaveta da Hierarquia (≤ metade do corpo). */
+    fun drawerHier(screenW: Float): Float =
+        (screenW * 0.50f).coerceAtMost(320f).coerceAtLeast(HIER_MIN)
+
+    /** a largura da gaveta do Inspector (≤ metade do corpo). */
+    fun drawerInsp(screenW: Float): Float =
+        (screenW * 0.50f).coerceAtMost(300f).coerceAtLeast(INSP_MIN)
+}
 
 /**
  * O PUBLISHER do rect do viewport — o ÚLTIMO rect fica AQUI porque a
@@ -86,6 +142,10 @@ enum class BottomTab { NONE, ASSETS, CONSOLE, ANIMATION }
  * LEGADO do editor C++. O eco do snapshot (viewportEcho.ok=false) dispara
  * o REPUBLISH — a engine nunca fica presa ao fallback por um comando
  * perdido no arranque.
+ *
+ * 1.2.1 — cada ENVIO é LOGADO (o par comando→eco da medida: o
+ * «viewport-enviado» aqui, o «bridge: viewport Compose» NA ENGINE e o
+ * «viewport USADO» pós-clamp no main.cpp — a cadeia inteira no logcat).
  */
 internal object ViewportGeometry {
     @Volatile
@@ -96,6 +156,7 @@ internal object ViewportGeometry {
         val r = intArrayOf(x, y, w, h)
         last?.let { if (it contentEquals r) return }
         last = r
+        OverlayDiag.viewportSent(x, y, w, h, again = false)
         EditorClient.send(
             "viewportRect",
             "x" to x.toFloat(), "y" to y.toFloat(),
@@ -106,6 +167,7 @@ internal object ViewportGeometry {
     /** re-publica o ÚLTIMO rect (a bridge acordou tarde / reconectou). */
     fun republish() {
         last?.let { r ->
+            OverlayDiag.viewportSent(r[0], r[1], r[2], r[3], again = true)
             EditorClient.send(
                 "viewportRect",
                 "x" to r[0].toFloat(), "y" to r[1].toFloat(),
@@ -119,10 +181,12 @@ internal object ViewportGeometry {
  * O estado de layout — as escolhas do dono (painéis abertos + as medidas
  * das pegas) SOBREVIVEM à rotação (os rememberSaveable do chamador).
  *
- * 1.2.0 — as MEDIDAS NÃO SÃO FIXAS: nascem PROPORCIONAIS ao ecrã (a
- * 1.1.0 abria com 264+300dp que comiam 73% de um telefone de 800dp) e os
- * tetos das pegas são igualmente proporcionais (o baixo nunca empurra a
- * status bar para fora do ecrã).
+ * 1.2.1 — UMA SÓ LARGURA: os DEFAULTS nascem do CORPO REAL (o maxWidth
+ * da BoxWithConstraints — a largura que o DIALOG deu), nunca da
+ * configuração da activity (a 1.2.0 misturava as duas e os defaults
+ * «largo» caíam num layout de gavetas apertado). Se nem os pisos
+ * couberem, o inspector nasce FECHADO (a gaveta da hierarquia deixa de
+ * nascer escondida).
  */
 class EditorLayoutState(
     hierarchyOpen: androidx.compose.runtime.MutableState<Boolean>,
@@ -141,24 +205,23 @@ class EditorLayoutState(
     var bottomHeight by bottomHeight
 
     companion object {
-        /** o construtor saveable (a rotação não perde NADA). */
+        /**
+         * o construtor saveable — os defaults vêm do CORPO REAL (dp) e da
+         * decisão de dock que O MESMO corpo produz (uma só fonte de
+         * verdade; a rotação não perde NADA).
+         */
         @Composable
-        fun remember(): EditorLayoutState {
-            val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-            val sw = cfg.screenWidthDp.toFloat().coerceAtLeast(320f)
-            // a decisão do layout (ver EditorOverlayScreen): no ESTREITO o
-            // inspector nasce FECHADO (a 1.1.0 abria os DOIS e o drawer da
-            // hierarquia ficava ESCONDIDO pelo que só UM lado se desenha)
-            val wideDefault = cfg.screenWidthDp >= 700
+        fun remember(bodyWidthDp: Float): EditorLayoutState {
+            val docked = EditorMeasure.dockFits(bodyWidthDp)
             return EditorLayoutState(
                 androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) },
-                androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(wideDefault) },
+                androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(docked) },
                 androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(BottomTab.NONE) },
                 androidx.compose.runtime.saveable.rememberSaveable {
-                    mutableFloatStateOf((sw * 0.21f).coerceIn(180f, 340f))
+                    mutableFloatStateOf(EditorMeasure.hierDefault(bodyWidthDp))
                 },
                 androidx.compose.runtime.saveable.rememberSaveable {
-                    mutableFloatStateOf((sw * 0.26f).coerceIn(210f, 380f))
+                    mutableFloatStateOf(EditorMeasure.inspDefault(bodyWidthDp))
                 },
                 androidx.compose.runtime.saveable.rememberSaveable {
                     mutableFloatStateOf(150f)
@@ -169,216 +232,225 @@ class EditorLayoutState(
 }
 
 /**
- * A RAIZ do editor reconstruído: o viewport NATIVO da engine por trás (o
- * surface é dela) e o esqueleto de painéis por cima — largo (dockado) ou
- * estreito (drawers), pela BoxWithConstraints.
+ * A RAIZ do editor: o viewport NATIVO da engine por trás (o surface é
+ * dela) e o esqueleto de painéis por cima — DOCK (largo) ou GAVETAS
+ * (estreito), UMA decisão, UMA largura, UM sítio de insets.
  */
 @Composable
 fun EditorOverlayScreen(modifier: Modifier = Modifier) {
     val snap by EditorClient.snapshot.collectAsState()
     val bridgeOk by EditorClient.bridgeOk.collectAsState()
-
-    // o layout (as larguras/aberturas/abas SOBREVIVEM à rotação)
-    val layout = EditorLayoutState.remember()
     val view = LocalView.current
+    val density = LocalDensity.current
+    val layoutDir = LocalLayoutDirection.current
 
     BoxWithConstraints(modifier = modifier.background(IllusionTokens.bg)) {
-        val wide = maxWidth >= 700.dp
-        // os TETOS proporcionais do ecrã REAL (as pegas clampeiam contra
-        // ISTO — um ecrã pequeno nunca perde a status bar por Overflow)
-        val maxHierW = (maxWidth.value * 0.38f).coerceAtLeast(160f)
-        val maxInspW = (maxWidth.value * 0.42f).coerceAtLeast(180f)
-        val bodyH = maxHeight.value
-        val maxBottomH = (bodyH * 0.55f).coerceAtLeast(120f)
+        // ---- O MODELO DE MEDIDA sobre o CORPO REAL ------------------------
+        val maxW = maxWidth.value
+        val maxH = maxHeight.value
+        val layout = EditorLayoutState.remember(maxW)
+
+        // os TETOS dinâmicos preservam o INVARIANTE (viewport ≥ 50%):
+        // as pegas NUNCA deixam os painéis comer o corpo
+        val hierW = layout.hierWidth.coerceIn(
+            EditorMeasure.HIER_MIN,
+            EditorMeasure.hierCeil(maxW, layout.inspWidth),
+        )
+        val inspW = layout.inspWidth.coerceIn(
+            EditorMeasure.INSP_MIN,
+            EditorMeasure.inspCeil(maxW, hierW),
+        )
+        val viewportW = maxW - hierW - inspW - EditorMeasure.HANDLES_DP
+        // o DOCK só quando a viewport HONRA os 50% — senão GAVETAS (as
+        // gavetas por cima da viewport: o espaço 3D é sagrado, o dono
+        // nunca o perde de vista)
+        val wide = viewportW >= EditorMeasure.VIEWPORT_MIN_PCT * maxW
+
+        // A INSTRUMENTAÇÃO do layout (on-change): o corpo, a decisão e as
+        // larguras REAIS — o modelo de medida em números no logcat
+        SideEffect {
+            OverlayDiag.layout(
+                maxW, maxH, wide, hierW, inspW, viewportW,
+                layout.hierarchyOpen, layout.inspectorOpen,
+            )
+        }
 
         // A DEFESA do comando perdido: a bridge acorda DEPOIS do primeiro
         // layout (o boot da engine é assíncrono) — o 1.º viewportRect
         // morre no vazio e a engine seguiria no rect LEGADO. O eco diz
         // ok=false → REPUBLICA o último rect (o par comando→eco da bridge)
-        androidx.compose.runtime.LaunchedEffect(snap.viewportEcho.ok) {
-            if (!snap.viewportEcho.ok) {
+        LaunchedEffect(snap.viewportEcho) {
+            val e = snap.viewportEcho
+            OverlayDiag.viewportEcho(e.ok, e.x, e.y, e.w, e.h)
+            if (!e.ok) {
                 kotlinx.coroutines.delay(150)
                 ViewportGeometry.republish()
             }
         }
 
         // ---- O FRAME DO ESPAÇO DE TRABALHO ---------------------------------
-        // OS INSETS UMA VEZ SÓ (safeDrawing na raiz): nenhum painel volta
-        // a aplicar insets por dentro — a 1.1.0 não tratava o FUNDO e o
-        // conjunto de baixo nascia por baixo da navigation bar.
-        Column(
+        // OS INSETS UMA VEZ SÓ (safeDrawing NUM sítio — a raiz; 1.2.1: a
+        // janela já NÃO os consome — OverlayHost): nenhum painel, gaveta
+        // ou barra volta a aplicá-los. A medida dos insets aplicados é
+        // LOGADA (a prova de que correm UMA vez, com os valores certos).
+        val insTop = WindowInsets.safeDrawing.getTop(density)
+        val insBottom = WindowInsets.safeDrawing.getBottom(density)
+        val insLeft = WindowInsets.safeDrawing.getLeft(density, layoutDir)
+        val insRight = WindowInsets.safeDrawing.getRight(density, layoutDir)
+        SideEffect {
+            OverlayDiag.composeInsets("raiz", insTop, insBottom, insLeft, insRight)
+        }
+        Box(
             Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            // ---- A TOOLBAR (a sua PRÓPRIA região, com o divisor) ---------
-            EditorTopBar(
-                snap = snap,
-                bridgeOk = bridgeOk,
-                layout = layout,
-                wide = wide,
-                onExitEditor = {
-                    (view.context as? android.app.Activity)?.finish()
-                },
-                onClassicUi = {
-                    // o FALLBACK da UI clássica C++ (o briefing: «do
-                    // not remove the classic editor fallback»): os painéis
-                    // C++ voltam e o overlay DESLIGA-SE (a janela morre
-                    // para os toques chegarem ao editor C++; voltar =
-                    // reabrir a app — o onResume religa)
-                    EditorClient.send("setOverlay", "on" to false)
-                    (view.context as? android.app.Activity)?.let { act ->
-                        OverlayHost.detach(act)
-                    }
-                },
-            )
+            Column(Modifier.fillMaxSize()) {
+                // ---- A TOOLBAR (a sua PRÓPRIA região, com o divisor) -----
+                EditorTopBar(
+                    snap = snap,
+                    bridgeOk = bridgeOk,
+                    layout = layout,
+                    wide = wide,
+                    onExitEditor = {
+                        (view.context as? android.app.Activity)?.finish()
+                    },
+                    onClassicUi = {
+                        // o FALLBACK da UI clássica C++ (o briefing: «do
+                        // not remove the classic editor fallback»): os painéis
+                        // C++ voltam e o overlay DESLIGA-SE (a janela morre
+                        // para os toques chegarem ao editor C++; voltar =
+                        // reabrir a app — o onResume religa)
+                        EditorClient.send("setOverlay", "on" to false)
+                        (view.context as? android.app.Activity)?.let { act ->
+                            OverlayHost.detach(act)
+                        }
+                    },
+                )
 
-            // ---- O CORPO: o espaço de trabalho ----------------------------
-            Row(Modifier.weight(1f)) {
-                if (wide) {
-                    // 1. a HIERARQUIA À ESQUERDA (dockada + ajustável)
-                    if (layout.hierarchyOpen) {
+                // ---- O CORPO: dock OU gavetas, UMA decisão -----------------
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Row(Modifier.fillMaxSize()) {
+                        if (wide && layout.hierarchyOpen) {
+                            // 1. a HIERARQUIA À ESQUERDA — ANCORADA à borda
+                            Box(
+                                Modifier
+                                    .width(hierW.dp)
+                                    .fillMaxHeight()
+                                    .background(IllusionTokens.panel),
+                            ) {
+                                HierarchyPanel(snap = snap, modifier = Modifier.fillMaxSize())
+                            }
+                            // a PEGA da largura (o teto preserva os 50%)
+                            VDragHandle { delta ->
+                                layout.hierWidth =
+                                    (layout.hierWidth + delta).coerceIn(
+                                        EditorMeasure.HIER_MIN,
+                                        EditorMeasure.hierCeil(maxW, inspW),
+                                    )
+                            }
+                        }
+
+                        // 2. o VIEWPORT AO CENTRO — TODO o espaço restante
+                        //    (weight 1f); o rect é PUBLICADO à engine e as
+                        //    ferramentas flutuam na borda de CIMA do buraco
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            ViewportHole(Modifier.fillMaxSize())
+                            ViewportToolbar(snap = snap)
+                        }
+
+                        if (wide && layout.inspectorOpen) {
+                            // 3. o INSPECTOR À DIREITA — ANCORADO à borda
+                            VDragHandle { delta ->
+                                layout.inspWidth =
+                                    (layout.inspWidth - delta).coerceIn(
+                                        EditorMeasure.INSP_MIN,
+                                        EditorMeasure.inspCeil(maxW, hierW),
+                                    )
+                            }
+                            Box(
+                                Modifier
+                                    .width(inspW.dp)
+                                    .fillMaxHeight()
+                                    .background(IllusionTokens.panel),
+                            ) {
+                                InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+
+                    // ---- AS GAVETAS do estreito (1.2.1: SEM scrim — o
+                    //      toque na viewport é da ENGINE, nenhum composable
+                    //      opaco cobre o buraco; fecha-se pelo toggle da
+                    //      toolbar, sempre visível no alto) -----------------
+                    if (!wide && layout.hierarchyOpen) {
                         Box(
                             Modifier
-                                .width(layout.hierWidth.coerceIn(160f, maxHierW).dp)
+                                .align(Alignment.CenterStart)
                                 .fillMaxHeight()
+                                .width(EditorMeasure.drawerHier(maxW).dp)
                                 .background(IllusionTokens.panel),
                         ) {
                             HierarchyPanel(snap = snap, modifier = Modifier.fillMaxSize())
-                        }
-                        // a PEGA da largura
-                        VDragHandle { delta ->
-                            layout.hierWidth =
-                                (layout.hierWidth + delta).coerceIn(160f, maxHierW)
+                            VerticalDivider(
+                                Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .fillMaxHeight(),
+                            )
                         }
                     }
-
-                    // 2. o VIEWPORT AO CENTRO (o espaço PRIMÁRIO — o rect é
-                    //    PUBLICADO à engine; as ferramentas flutuam por cima)
-                    Box(Modifier.weight(1f).fillMaxHeight()) {
-                        ViewportHole(Modifier.fillMaxSize())
-                        ViewportToolbar(snap = snap)
-                    }
-
-                    // 3. o INSPECTOR À DIREITA (dockado + ajustável)
-                    if (layout.inspectorOpen) {
-                        VDragHandle { delta ->
-                            layout.inspWidth =
-                                (layout.inspWidth - delta).coerceIn(180f, maxInspW)
-                        }
+                    if (!wide && layout.inspectorOpen) {
                         Box(
                             Modifier
-                                .width(layout.inspWidth.coerceIn(180f, maxInspW).dp)
+                                .align(Alignment.CenterEnd)
                                 .fillMaxHeight()
+                                .width(EditorMeasure.drawerInsp(maxW).dp)
                                 .background(IllusionTokens.panel),
                         ) {
                             InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize())
+                            VerticalDivider(
+                                Modifier
+                                    .align(Alignment.CenterStart)
+                                    .fillMaxHeight(),
+                            )
                         }
                     }
-                } else {
-                    // o ESTREITO: o viewport ocupa o corpo; os painéis vivem
-                    // em DRAWERS (em baixo, por cima do corpo)
-                    Box(Modifier.weight(1f).fillMaxHeight()) {
-                        ViewportHole(Modifier.fillMaxSize())
-                        ViewportToolbar(snap = snap)
-                    }
                 }
-            }
 
-            // ---- o CONJUNTO DE BAIXO (região PRÓPRIA com o cabeçalho) -----
-            if (layout.bottomTab != BottomTab.NONE) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(layout.bottomHeight.coerceIn(120f, maxBottomH).dp)
-                        .background(IllusionTokens.panel),
-                ) {
-                    HDragHandle { delta ->
-                        layout.bottomHeight =
-                            (layout.bottomHeight - delta).coerceIn(120f, maxBottomH)
-                    }
-                    BottomTabsHeader(layout)
-                    when (layout.bottomTab) {
-                        BottomTab.ASSETS -> AssetsPanel(
-                            snap = snap,
-                            modifier = Modifier.weight(1f),
-                        )
-                        BottomTab.CONSOLE -> ConsolePanel(
-                            snap = snap,
-                            modifier = Modifier.weight(1f),
-                        )
-                        BottomTab.ANIMATION -> AnimationPanel(
-                            snap = snap,
-                            modifier = Modifier.weight(1f),
-                        )
-                        BottomTab.NONE -> {}
-                    }
-                }
-            }
-
-            // a BARRA DE ESTADO
-            StatusBar(snap = snap)
-        }
-
-            // ---- os DRAWERS do modo estreito (por cima do corpo) -------------
-        if (!wide) {
-            // o MESMO frame de insets dos painéis dockados (o drawer não
-            // nasce por baixo da navigation bar — o modelo é UM só)
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing),
-            ) {
-                // o SCRIM: tocar fora fecha (um painel de cada vez)
-                if (layout.hierarchyOpen || layout.inspectorOpen) {
-                    Box(
+                // ---- o CONJUNTO DE BAIXO (região PRÓPRIA com o cabeçalho) -
+                val maxBottomH = (maxH * 0.55f).coerceAtLeast(120f)
+                if (layout.bottomTab != BottomTab.NONE) {
+                    Column(
                         Modifier
-                            .fillMaxSize()
-                            .background(IllusionTokens.scrim)
-                            .clickable(
-                                interactionSource = remember {
-                                    androidx.compose.foundation.interaction.MutableInteractionSource()
-                                },
-                                indication = null,
-                            ) {
-                                layout.hierarchyOpen = false
-                                layout.inspectorOpen = false
-                            },
-                    )
-                }
-                // a hierarquia em drawer da ESQUERDA
-                if (layout.hierarchyOpen && !layout.inspectorOpen) {
-                    Box(
-                        Modifier
-                            .fillMaxHeight()
-                            .width(330.dp)
+                            .fillMaxWidth()
+                            .height(layout.bottomHeight.coerceIn(120f, maxBottomH).dp)
                             .background(IllusionTokens.panel),
                     ) {
-                        HierarchyPanel(snap = snap, modifier = Modifier.fillMaxSize())
-                        VerticalDivider(
-                            Modifier
-                                .align(Alignment.CenterEnd)
-                                .fillMaxHeight(),
-                        )
+                        HDragHandle { delta ->
+                            layout.bottomHeight =
+                                (layout.bottomHeight - delta).coerceIn(120f, maxBottomH)
+                        }
+                        BottomTabsHeader(layout)
+                        when (layout.bottomTab) {
+                            BottomTab.ASSETS -> AssetsPanel(
+                                snap = snap,
+                                modifier = Modifier.weight(1f),
+                            )
+                            BottomTab.CONSOLE -> ConsolePanel(
+                                snap = snap,
+                                modifier = Modifier.weight(1f),
+                            )
+                            BottomTab.ANIMATION -> AnimationPanel(
+                                snap = snap,
+                                modifier = Modifier.weight(1f),
+                            )
+                            BottomTab.NONE -> {}
+                        }
                     }
                 }
-                // o inspector em drawer da DIREITA
-                if (layout.inspectorOpen) {
-                    Box(
-                        Modifier
-                            .fillMaxHeight()
-                            .width(344.dp)
-                            .align(Alignment.CenterEnd)
-                            .background(IllusionTokens.panel),
-                    ) {
-                        InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize())
-                        VerticalDivider(
-                            Modifier
-                                .align(Alignment.CenterStart)
-                                .fillMaxHeight(),
-                        )
-                    }
-                }
+
+                // a BARRA DE ESTADO (a barra inferior fina do briefing)
+                StatusBar(snap = snap)
             }
         }
     }
@@ -436,7 +508,8 @@ private fun TabLabel(text: String, active: Boolean, onClick: () -> Unit) {
 
 // ---------------------------------------------------------------------------
 // AS PEGAS de redimensionamento (a faixa de 10dp; o arrasto devolve o
-// DELTA em dp ao dono do painel; os TETOS são proporcionais ao ecrã)
+// DELTA em dp ao dono do painel; os TETOS dinâmicos preservam o
+// invariante da viewport — 1.2.1)
 // ---------------------------------------------------------------------------
 @Composable
 private fun VDragHandle(onDrag: (Float) -> Unit) {
@@ -492,17 +565,13 @@ private fun HDragHandle(onDrag: (Float) -> Unit) {
  * AInputQueue; o orbit, o pinch e o gizmo funcionam por baixo). Os ids de
  * ponteiro do Compose mapeiam a slots 0..7 (o teto do InputState).
  *
- * 1.2.0 — O MODELO DE MEDIDA AUTORITÁTIVO em DOIS atos:
+ * O MODELO DE MEDIDA AUTORITATIVO em DOIS atos:
  *   · o RECT do buraco é PUBLICADO à engine (`viewportRect`, px, coords
  *     da SUPERFÍCIE) a CADA mudança de layout — a engine recorta o pass
- *     3D/o aspect/o gizmo/o orbit/o pick por ELE (a 1.1.0 desenhava no
- *     rect LEGADO do editor C++ e a cena ficava recortada atrás dos
- *     painéis);
- *   · os TOQUES viajam em coords da SUPERFÍCIE: o overlay vive numa
- *     JANELA de diálogo que NÃO nasce em (0,0) do ecrã — o mapeamento
- *     soma a origem do diálogo NO ECRÃ (getLocationOnScreen) a CADA
- *     evento (a 1.1.0 mandava coords da janela: o gizmo e o pick
- *     ficavam deslocados).
+ *     3D/o aspect/o gizmo/o orbit/o pick por ELE;
+ *   · os TOQUES viajam em coords da SUPERFÍCIE: a posição do buraco NA
+ *     JANELA + a origem da janela NO ECRÃ (getLocationOnScreen) a CADA
+ *     evento (1.2.1 LOGA a origem — a prova de que a soma bate certo).
  */
 @Composable
 fun ViewportHole(modifier: Modifier = Modifier) {
@@ -525,6 +594,13 @@ fun ViewportHole(modifier: Modifier = Modifier) {
                 originOnScreen = Offset(
                     posInWindow.x - viewInWindow[0] + viewOnScreen[0],
                     posInWindow.y - viewInWindow[1] + viewOnScreen[1],
+                )
+                // 1.2.1 — A ORIGEM LOGADA (a soma que produziu o rect)
+                OverlayDiag.viewportOrigin(
+                    posInWindow.x, posInWindow.y,
+                    viewInWindow[0], viewInWindow[1],
+                    viewOnScreen[0], viewOnScreen[1],
+                    originOnScreen.x, originOnScreen.y,
                 )
                 ViewportGeometry.publish(
                     originOnScreen.x.roundToInt(),
