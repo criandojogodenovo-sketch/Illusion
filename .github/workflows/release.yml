@@ -381,7 +381,7 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" --install "ndk;26.3.11579264" "cmake;3.22.1" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          "$SDKMANAGER" --install "ndk;26.3.11579264" "cmake;3.22.1" "platforms;android-34" "build-tools;34.0.0" "build-tools;35.0.0" > /dev/null
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -449,6 +449,10 @@ jobs:
       - name: Verificar assinatura (apksigner)
         if: env.VV_SIGNING == '1'
         run: $ANDROID_HOME/build-tools/34.0.0/apksigner verify --print-certs app/build/outputs/apk/release/*.apk
+
+      # Valida o APK final antes do upload, sem realinhar o ficheiro assinado.
+      - name: Gate APK nativo (Stored, zipalign 16 KiB, SONAME e manifest)
+        run: python3 scripts/native_apk_check.py "$ANDROID_HOME/build-tools/35.0.0" app/build/outputs/apk/release/*.apk
 
       - name: "Conteúdo do APK (verificação — lib arm64, sem dex próprio)"
         run: unzip -l app/build/outputs/apk/release/*.apk
