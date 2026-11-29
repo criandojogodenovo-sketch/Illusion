@@ -13,11 +13,13 @@
 // gravaria do estado do TIC: nome/pai/visível/transform/mesh/prim/tint).
 #include "core/Types.h"
 #include "core/Handle.h"
+#include "components/Light.h"
 #include "components/Transform3D.h"
 #include "components/MeshRenderer.h"
 #include "render/Primitives.h"
 
 #include <cstring>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -66,6 +68,7 @@ struct TicSnap {
     PrimKind primKind = PrimKind::Box;
     f32      primRadius = 0.5f, primSize = 1.0f;
     i32      primSegments = 16, primRings = 8;
+    std::optional<Light> light;  // valor sem owner (o Tic vivo é resolvido ao aplicar)
 };
 
 // captura o snapshot do TIC (vive AQUI — o main e os testes partilham)

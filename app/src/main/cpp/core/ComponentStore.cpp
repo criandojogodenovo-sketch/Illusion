@@ -73,6 +73,9 @@ ComponentStore::ComponentStore(Scene* owner) : scene_(owner) {
     registry_.add("AmbientEnvironment", [](ComponentStore& s, Handle h) {   // 0.12-Y-F2 (SEMPRE NO FIM — os ids intactos)
         return s.add<AmbientEnvironment>(h) != nullptr;
     });
+    registry_.add("Light", [](ComponentStore& s, Handle h) {
+        return resolveTic(s.scene_, h) && s.add<Light>(h) != nullptr;
+    });
 }
 
 void ComponentStore::removeAll(Handle h) {
@@ -93,6 +96,7 @@ void ComponentStore::removeAll(Handle h) {
     scripts_.remove(h);     // 0.9.2
     controls_.remove(h);    // 0.12-B
     uiRoots_.remove(h);     // 0.12-B
+    lights_.remove(h);
 }
 
 bool ComponentStore::hasAny(Handle h) const {
@@ -109,7 +113,8 @@ bool ComponentStore::hasAny(Handle h) const {
            environments_.find(h) != nullptr ||   // 0.12-Y
            particleEmitters_.find(h) != nullptr ||   // 0.12-Y-F1
            winds_.find(h) != nullptr ||   // 0.12-Y-F2
-           ambients_.find(h) != nullptr;   // 0.12-Y-F2
+           ambients_.find(h) != nullptr ||   // 0.12-Y-F2
+           lights_.find(h) != nullptr;
 }
 
 } // namespace vv

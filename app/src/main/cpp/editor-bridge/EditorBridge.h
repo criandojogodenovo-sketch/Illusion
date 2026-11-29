@@ -87,6 +87,9 @@ constexpr u32 kProtocol = 2;
 // attachComponent aceita uma string "attachReqId". O resultado real volta em
 // "attachResults" (últimos 32): {reqId, handle, component, ok, err?}, com
 // reqId/handle em strings. A aceitação na fila não confirma a mutação.
+// setAuthoredLighting {enabled:bool}: comparação de sessão, sem tocar na
+// cena; volta em authoredLighting {enabled, cpuMs?, submitted} quando suportado.
+// cpuMs só aparece com amostra válida e a iluminação ligada.
 
 // orçamento de miniaturas materializadas por frameTick (o browser pede;
 // a engine serve devagar — 2 por frame nunca rouba o orçamento do render)
@@ -111,6 +114,10 @@ struct Host {
     const f32*      fps = nullptr;         // o fps do status line
     int*            viewportRenderMode = nullptr;
     const scene_scale::Meter* viewportRenderMeter = nullptr;
+    // Dados da thread da engine. CPU = recolha + envio dos uniforms, não GPU.
+    bool*           authoredLightingEnabled = nullptr;
+    const f32*      authoredLightingCpuMs = nullptr;
+    const u32*      authoredLightingSubmitted = nullptr;
     const DrawStats* drawStats = nullptr;  // os contadores da FONTE ÚNICA
     const char*     (*projectName)() = nullptr;   // nome do projeto aberto
     const char*     (*activeScene)() = nullptr;   // cena ativa do manifesto

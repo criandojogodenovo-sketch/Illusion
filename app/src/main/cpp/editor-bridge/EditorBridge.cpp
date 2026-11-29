@@ -24,6 +24,7 @@
 #include <limits>
 #include <cstring>
 #include <deque>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <strings.h>
@@ -51,6 +52,7 @@
 #include "components/Control.h"
 #include "components/Environment.h"
 #include "components/InputMap.h"       // 1.1.0: o attach e a leitura honesta
+#include "components/Light.h"
 #include "components/MeshRenderer.h"
 #include "components/ParticleEmitter.h"
 #include "components/ScriptComp.h"
@@ -206,6 +208,7 @@ std::string ticKind(const Scene& s, const Tic& t) {
     if (cs.controls().find(t.handle))         return "control";
     if (cs.winds().find(t.handle))            return "wind";
     if (cs.cameras().find(t.handle))          return "camera";
+    if (cs.lights().find(t.handle))           return "light";
     if (cs.environments().find(t.handle))     return "world";
     if (cs.ambients().find(t.handle))         return "weather";
     if (cs.particleEmitters().find(t.handle)) return "particles";
@@ -258,8 +261,8 @@ Json hierarchyJson(const Scene& s) {
 // transform (YXZ graus — o MESMO par do Inspector C++) + TODOS os
 // componentes com as SUAS propriedades. Cada propriedade traz os METADADOS
 // de edição: o "id" (o contrato do setComponentProp), "w" (editável), o
-// tipo (n=número, b=booleano, s=texto, a=array de números) e os limites
-// (min/max/step — as MESMAS clamps do Inspector C++; o setComponentProp
+// tipo (n=número, b=booleano, s=texto, a=array de números, e=escolha) e os limites
+// (min/max/step — os limites dos componentes; o setComponentProp
 // RE-aplica clampFields na escrita: a defesa vive nos DOIS lados).
 // w=0 é a leitura honesta — a UI marca «só leitura», nunca finge edição.
 // ---------------------------------------------------------------------------
@@ -303,6 +306,31 @@ void propVec(Json& arr, const char* id, const char* k, const f32* v, int n,
     prop(arr, id, k, s, w, "a", mn, mx, st, hex);
 }
 
+struct LightKindChoice {
+    Light::Kind kind;
+    const char* id;
+    const char* label;
+};
+constexpr LightKindChoice kLightKinds[] = {
+    {Light::Kind::Directional, "directional", "Direcional"},
+    {Light::Kind::Point, "point", "Pontual"},
+    {Light::Kind::Spot, "spot", "Spot"},
+};
+
+void lightKindProp(Json& arr, Light::Kind kind) {
+    const char* selected = kLightKinds[0].id;
+    Json choices = jarr();
+    for (const auto& k : kLightKinds) {
+        if (k.kind == kind) selected = k.id;
+        Json entry = jobj();
+        put(entry, "id", jstr(k.id));
+        put(entry, "label", jstr(k.label));
+        choices.items.push_back(std::move(entry));
+    }
+    prop(arr, "kind", "Tipo", selected, true, "e");
+    put(arr.items.back(), "choices", std::move(choices));
+}
+
 // o cabeçalho de UM componente no inspector (name = a chave do registo —
 // o "name" É o contrato de attach/detach/setComponentProp)
 void compHead(Json& list, const char* name, const char* label) {
@@ -333,6 +361,28 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
         propBool(p, "instancing", "instancing", mr->instancing, true);
         propBool(p, "streaming", "streaming", mr->streaming, true);
         put(o, "props", std::move(p));
+    }
+    if (const Light* stored = cs.lights().find(t.handle)) {
+        Light light = *stored;
+        light.clampFields();
+        compHead(list, "Light", "Luz");
+        Json p = jarr();
+        lightKindProp(p, light.kind);
+        propBool(p, "enabled", "Ativa", light.enabled, true);
+        propVec(p, "color", "Cor (RGB linear)", light.color, 3, true, 0, 1, 0.01, true);
+        propNum(p, "intensity", "Intensidade", light.intensity, true,
+                0, Light::kMaxIntensity, 0.1);
+        if (light.kind != Light::Kind::Directional) {
+            propNum(p, "range", "Alcance (unid. do mundo)", light.range, true,
+                    Light::kMinRange, Light::kMaxRange, 0.1);
+        }
+        if (light.kind == Light::Kind::Spot) {
+            propNum(p, "innerAngleDeg", "Meio-ângulo interno (°)", light.innerAngleDeg, true,
+                    0, light.outerAngleDeg, 1);
+            propNum(p, "outerAngleDeg", "Meio-ângulo externo (°)", light.outerAngleDeg, true,
+                    Light::kMinOuterAngleDeg, Light::kMaxOuterAngleDeg, 1);
+        }
+        put(*compBody(list), "props", std::move(p));
     }
     if (const CameraComp* c = cs.cameras().find(t.handle)) {
         compHead(list, "Camera", "Câmara");
@@ -558,11 +608,11 @@ Json inspectorJson(Scene& s, Handle selected, VoniSystem* voni) {
 
 // ---------------------------------------------------------------------------
 // 1.1.0 — O CATÁLOGO (a DESCOBERTA REAL; a fonte única é a ENGINE):
-//   · presets: os 13 PresetKind do core/Presets.h + o especial «Camera»
+//   · presets: os PresetKind do core/Presets.h + o especial «Camera»
 //     (o caminho do main.cpp choice==5: TIC+Transform+CameraComp+
 //     setOnlyActiveCamera — NÃO é um PresetKind e a 1.0.0 o mandava para
 //     um preset inexistente: o bug «Câmara criado» silencioso);
-//   · componentes: CADA entrada do ComponentRegistry (17 hoje) com o
+//   · componentes: CADA entrada do ComponentRegistry com o
 //     metadata de apresentação (rótulo/descrição/categoria) e as REGRAS
 //     (attachable — os que a engine instancia com segurança pelo caminho
 //     da factory; requires — a dependência real do TouchControls; o
@@ -585,6 +635,9 @@ static const CompMeta kCompMeta[] = {
     {"MeshRenderer", "Malha 3D",
      "desenha a malha/primitiva com material, tint e textura",
      "render", true, nullptr, nullptr},
+    {"Light", "Luz",
+     "luz direcional, pontual ou spot na cena",
+     "iluminação", true, "Transform3D", nullptr},
     {"InputMap", "Input",
      "o mapa de input do TIC — a fonte que os scripts e a física leem",
      "gameplay", true, nullptr, nullptr},
@@ -658,6 +711,9 @@ const char* presetIconOf(PresetKind kind) {
         case PresetKind::Snow:            return "weather";
         case PresetKind::Storm:           return "weather";
         case PresetKind::WeatherController: return "weather";
+        case PresetKind::DirectionalLight:
+        case PresetKind::PointLight:
+        case PresetKind::SpotLight:        return "light";
         case PresetKind::Count:           break;
     }
     return "tic";
@@ -665,7 +721,7 @@ const char* presetIconOf(PresetKind kind) {
 
 Json catalogJson(const ComponentRegistry& reg) {
     Json cat = jobj();
-    // ---- os PRESETS (13 PresetKind REAIS + o Camera especial) ----------
+    // ---- os PRESETS (PresetKind reais + o Camera especial) ------------
     struct PMeta { const char* label; const char* desc; const char* cat; };
     static const PMeta kPresetMeta[static_cast<int>(PresetKind::Count)] = {
         {"Player", "corpo de personagem + input + malha (o jogador)",
@@ -695,6 +751,12 @@ Json catalogJson(const ComponentRegistry& reg) {
         {"WeatherController", "o controlador do clima — o emissor é um TIC "
          "à parte (alvo por nome, default «RainEmitter»)",
          "clima"},
+        {"Luz direcional", "Ilumina a cena numa direção, sem alcance limitado.",
+         "iluminação"},
+        {"Luz pontual", "Ilumina em todas as direções dentro de um alcance.",
+         "iluminação"},
+        {"Luz spot", "Ilumina um cone orientável com alcance limitado.",
+         "iluminação"},
     };
     Json presets = jarr();
     for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
@@ -756,6 +818,7 @@ bool detachComponent(Scene& s, Handle h, const std::string& name) {
         clearActiveCamera(s, h);
     }
     if (name == "MeshRenderer")       return cs.meshRenderers().remove(h);
+    if (name == "Light")              return cs.lights().remove(h);
     if (name == "InputMap")           return cs.inputMaps().remove(h);
     if (name == "BodyComp")           return cs.bodies().remove(h);
     if (name == "TouchControls")      return cs.touchControls().remove(h);
@@ -870,16 +933,54 @@ Json listDirJson(ProjectStorage& st, const std::string& relDir,
 
 // ---------------------------------------------------------------------------
 // 1.1.0 — o SETCOMPONENTPROP: a escrita por propriedade com a LISTA BRANCA
-// por componente (os MESMOS campos que o Inspector C++ edita — nunca um
-// campo que o C++ não edita) e as MESMAS clamps (clampFields na escrita; a
-// defesa vive no componente). O valor aceita número, booleano, texto OU
+// por componente (os campos publicados para edição) e os seus limites
+// (clampFields na escrita; a defesa vive no componente). O valor aceita
+// número, booleano, texto OU
 // array de números (as cores/vetores). O clima RE-APLICA ao alvo (a FONTE
 // ÚNICA applyWeatherToTarget — o MESMO caminho do Inspector C++).
 // ---------------------------------------------------------------------------
+bool setLightProp(Light& light, const std::string& prop, const Json& value) {
+    const auto bounded = [](const Json& from, f32 lo, f32 hi, f32& out) {
+        if (from.type != Json::Type::Number || !std::isfinite(from.number)) return false;
+        // Clamp in double before narrowing, even for finite oversized JSON numbers.
+        out = static_cast<f32>(std::clamp(from.number, double(lo), double(hi)));
+        return true;
+    };
+    if (prop == "kind" && value.type == Json::Type::String) {
+        const auto choice = std::find_if(std::begin(kLightKinds), std::end(kLightKinds),
+            [&](const LightKindChoice& c) { return value.string == c.id; });
+        if (choice == std::end(kLightKinds)) return false;
+        light.kind = choice->kind;
+    } else if (prop == "enabled" && value.type == Json::Type::Bool) {
+        light.enabled = value.boolean;
+    } else if (prop == "color" && value.type == Json::Type::Array && value.items.size() == 3) {
+        f32 rgb[3];
+        for (size_t i = 0; i < 3; ++i) {
+            if (!bounded(value.items[i], 0, 1, rgb[i])) return false;
+        }
+        std::copy(std::begin(rgb), std::end(rgb), light.color);
+    } else if (prop == "intensity") {
+        if (!bounded(value, 0, Light::kMaxIntensity, light.intensity)) return false;
+    } else if (prop == "range" && light.kind != Light::Kind::Directional) {
+        if (!bounded(value, Light::kMinRange, Light::kMaxRange, light.range)) return false;
+    } else if (prop == "innerAngleDeg" && light.kind == Light::Kind::Spot) {
+        if (!bounded(value, 0, Light::kMaxOuterAngleDeg, light.innerAngleDeg)) return false;
+    } else if (prop == "outerAngleDeg" && light.kind == Light::Kind::Spot) {
+        if (!bounded(value, Light::kMinOuterAngleDeg, Light::kMaxOuterAngleDeg,
+                     light.outerAngleDeg)) return false;
+    } else return false;
+    light.clampFields();
+    return true;
+}
+
 bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
                            const std::string& prop, const Json& value) {
     auto& cs = s.components();
     const Handle h = t.handle;
+    if (comp == "Light") {
+        Light* light = cs.lights().find(h);
+        return light && setLightProp(*light, prop, value);
+    }
     const bool isNum = value.type == Json::Type::Number;
     const bool isBool = value.type == Json::Type::Bool;
     const bool isStr = value.type == Json::Type::String;
@@ -1102,6 +1203,7 @@ bool hasComponentNamed(const Scene& s, Handle h, const std::string& name) {
     const auto& cs = s.components();
     if (name == "Transform3D")       return cs.transforms().find(h) != nullptr;
     if (name == "MeshRenderer")      return cs.meshRenderers().find(h) != nullptr;
+    if (name == "Light")             return cs.lights().find(h) != nullptr;
     if (name == "InputMap")          return cs.inputMaps().find(h) != nullptr;
     if (name == "BodyComp")          return cs.bodies().find(h) != nullptr;
     if (name == "TouchControls")     return cs.touchControls().find(h) != nullptr;
@@ -1229,6 +1331,17 @@ void execCommand(const Json& cmd) {
         std::lock_guard<std::mutex> lk(S.mtx);
         S.snapshotDirty = true;
         if (result.changed) S.dirty = true;
+        return;
+    }
+    if (op == "setAuthoredLighting") {
+        const Json* enabled = get(cmd, "enabled");
+        if (!H.authoredLightingEnabled || !enabled || enabled->type != Json::Type::Bool) {
+            elog::error("bridge: setAuthoredLighting indisponível ou valor inválido");
+            return;
+        }
+        *H.authoredLightingEnabled = enabled->boolean;
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
         return;
     }
     if (op == "setViewportRenderMode") {
@@ -1973,6 +2086,17 @@ void frameTick(f32 dt) {
         put(root, "viewportRender", std::move(render));
 
     }
+    if (H.authoredLightingEnabled && H.authoredLightingCpuMs && H.authoredLightingSubmitted) {
+        Json lighting = jobj();
+        const bool enabled = *H.authoredLightingEnabled;
+        const f32 cpuMs = *H.authoredLightingCpuMs;
+        put(lighting, "enabled", jbool(enabled));
+        if (enabled && std::isfinite(cpuMs) && cpuMs >= 0.0f) {
+            put(lighting, "cpuMs", jnum(cpuMs));
+        }
+        put(lighting, "submitted", jnum(enabled ? *H.authoredLightingSubmitted : 0u));
+        put(root, "authoredLighting", std::move(lighting));
+    }
     // 1.2.0 — o ECO do rect do viewport (o par comando→eco: a UI confirma
     // que a engine ACEITOU o rect dela; o decode 1.1.0 ignora o campo —
     // aditivo, o protocolo segue 2). ok=false = ainda nenhum rect válido
@@ -2035,7 +2159,7 @@ void frameTick(f32 dt) {
     }
     if (H.scene) {
         // 1.1.0 — O CATÁLOGO (a descoberta real; o custo é o rebuild do
-        // JSON de 14+17 entradas a cada publicação suja — microssegundos,
+        // JSON de alguns presets/componentes a cada publicação suja,
         // e o throttle de 100ms já limita a frequência)
         put(root, "catalog", catalogJson(H.scene->components().registry()));
     }

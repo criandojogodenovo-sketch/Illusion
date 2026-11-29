@@ -8356,9 +8356,11 @@ TEST(regress_pbr_worldenv) {
         EXPECT_MSG(std::string(presetName(PresetKind::WorldEnvironment)) ==
                        "WorldEnvironment",
                    "R-060: o preset WorldEnvironment saiu do menu (+)");
-        EXPECT_MSG(static_cast<u32>(PresetKind::Count) == 13,
-                   "R-060: a contagem de presets regressou (13 com o "
-                   "WeatherController da 0.12-W-1)");
+        EXPECT_MSG(static_cast<u32>(PresetKind::WorldEnvironment) == 6 &&
+                       static_cast<u32>(PresetKind::WeatherController) == 12 &&
+                       static_cast<u32>(PresetKind::Count) == 16,
+                   "R-060: os presets antigos têm IDs fixos; as três luzes "
+                   "entram no fim");
         Scene s;
         const Handle hp =
             createTicFromPreset(s, PresetKind::WorldEnvironment, nullptr,

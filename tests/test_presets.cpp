@@ -21,6 +21,34 @@ TEST(preset_nomes_canonicos) {
     EXPECT(std::strcmp(presetName(PresetKind::RigidBody3D), "RigidBody3D") == 0);
 }
 
+TEST(lights_presets_are_standalone_and_uniquely_named) {
+    Scene scene;
+    const struct { PresetKind preset; Light::Kind kind; const char* name; } cases[] = {
+        {PresetKind::DirectionalLight, Light::Kind::Directional, "DirectionalLight"},
+        {PresetKind::PointLight, Light::Kind::Point, "PointLight"},
+        {PresetKind::SpotLight, Light::Kind::Spot, "SpotLight"},
+    };
+    for (const auto& c : cases) {
+        const Handle a = createTicFromPreset(scene, c.preset, nullptr, nullptr);
+        const Handle b = createTicFromPreset(scene, c.preset, nullptr, nullptr);
+        const Tic* t = scene.get(a);
+        ASSERT(t != nullptr);
+        EXPECT(t->name == c.name);
+        EXPECT(scene.get(b) && scene.get(b)->name == std::string(c.name) + ".001");
+        const Light* light = t->getComponent<Light>();
+        EXPECT(light && light->owner == t && light->kind == c.kind && light->enabled);
+        const Transform3D* tr = t->getComponent<Transform3D>();
+        ASSERT(tr != nullptr);
+        EXPECT(tr->pos.y > 0.0f);
+        if (c.kind != Light::Kind::Point) {
+            EXPECT(tr->rot.rotate(Vec3{0.0f, 0.0f, -1.0f}).y < -0.8f);
+        }
+        EXPECT(!t->getComponent<MeshRenderer>());
+        EXPECT(!t->getComponent<BodyComp>());
+        EXPECT(!t->getComponent<InputMap>());
+    }
+}
+
 TEST(preset_player_tem_inputmap_outros_nao) {
     Scene s;
     const Handle p = createTicFromPreset(s, PresetKind::PlayerBody3D, nullptr, nullptr);

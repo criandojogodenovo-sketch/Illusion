@@ -837,7 +837,8 @@ TEST(wiring011_preset_audio_estrutura) {
     EXPECT(t->getComponent<MeshRenderer>() == nullptr);
     EXPECT(t->getComponent<BodyComp>() == nullptr);
     EXPECT(std::string(presetName(PresetKind::Audio)) == "Audio");
-    EXPECT(static_cast<u32>(PresetKind::Count) == 13);   // 0.12-Y-F2: +Wind/Rain/Snow/Storm · 0.12-W-1: +WeatherController
+    EXPECT(static_cast<u32>(PresetKind::Audio) == 5);
+    EXPECT(static_cast<u32>(PresetKind::Count) == 16);
 
     // o REGISTRO cria por nome (o caminho do "+" e do serializer)
     Scene s2;

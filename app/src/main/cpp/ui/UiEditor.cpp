@@ -2390,35 +2390,31 @@ Handle cloneTicInto(Scene& scene, Handle src, i32 parent,
     if (!s) {
         return Handle::invalid();
     }
+    const bool visible = s->visible;  // create pode mover os slots do vector
     const Handle nh = scene.create(name, parent);
     Tic* dst = scene.get(nh);
     if (!dst) {
         return Handle::invalid();
     }
-    dst->visible = s->visible;
+    dst->visible = visible;
 
     // componentes por VALOR (os storages são SoA — a cópia é exata; os
     // ponteiros não-donos de Mesh/Texture/Material apontam para objetos
     // partilhados de runtime — a mesma política do load do serializer)
     ComponentStore& store = scene.components();
-    if (const Transform3D* c = store.transforms().find(src)) {
-        dst->addComponent<Transform3D>(*c);
-    }
-    if (const MeshRenderer* c = store.meshRenderers().find(src)) {
-        dst->addComponent<MeshRenderer>(*c);
-    }
-    if (const InputMap* c = store.inputMaps().find(src)) {
-        dst->addComponent<InputMap>(*c);
-    }
-    if (const BodyComp* c = store.bodies().find(src)) {
-        dst->addComponent<BodyComp>(*c);
-    }
-    if (const TouchControls* c = store.touchControls().find(src)) {
-        dst->addComponent<TouchControls>(*c);
-    }
-    if (const UiCanvas* c = store.uiCanvases().find(src)) {
-        dst->addComponent<UiCanvas>(*c);
-    }
+    const auto clone = [dst](const auto* c) {
+        if (c) {
+            const auto copy = *c;  // add pode realocar o mesmo storage
+            dst->addComponent(copy);
+        }
+    };
+    clone(store.transforms().find(src));
+    clone(store.meshRenderers().find(src));
+    clone(store.lights().find(src));
+    clone(store.inputMaps().find(src));
+    clone(store.bodies().find(src));
+    clone(store.touchControls().find(src));
+    clone(store.uiCanvases().find(src));
     return nh;
 }
 

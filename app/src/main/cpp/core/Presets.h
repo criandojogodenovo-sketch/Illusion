@@ -53,7 +53,10 @@ enum class PresetKind : u32 {
                            // CONTROLADOR do clima do dono (o emissor é UM
                            // TIC À PARTE chamado targetEmitter — o fluxo dos
                            // DOIS TICs; SEM PE no próprio TIC)
-    Count           = 13,
+    DirectionalLight = 13, // Transform3D + Light (sem malha ou física)
+    PointLight       = 14,
+    SpotLight        = 15,
+    Count            = 16,
 };
 
 // Nome canônico do preset (usado no menu "+" e como nome base do TIC).

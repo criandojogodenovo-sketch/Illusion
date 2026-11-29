@@ -19,6 +19,7 @@
 #include "core/ComponentStorage.h"
 #include "components/BodyComp.h"
 #include "components/InputMap.h"
+#include "components/Light.h"
 #include "components/TouchControls.h"
 #include "components/MeshRenderer.h"
 #include "components/Transform3D.h"
@@ -116,6 +117,7 @@ public:
     ComponentStorage<ScriptComp>&    scripts()         { return scripts_; }     // 0.9.2
     ComponentStorage<Control>&      controls()        { return controls_; }    // 0.12-B
     ComponentStorage<UIRoot>&       uiRoots()         { return uiRoots_; }     // 0.12-B
+    ComponentStorage<Light>&        lights()          { return lights_; }
     const ComponentStorage<Transform3D>&  transforms() const      { return transforms_; }
     const ComponentStorage<MeshRenderer>& meshRenderers() const   { return meshRenderers_; }
     const ComponentStorage<InputMap>&     inputMaps() const       { return inputMaps_; }
@@ -133,6 +135,7 @@ public:
     const ComponentStorage<ScriptComp>&   scripts() const          { return scripts_; }     // 0.9.2
     const ComponentStorage<Control>&     controls() const         { return controls_; }    // 0.12-B
     const ComponentStorage<UIRoot>&      uiRoots() const          { return uiRoots_; }     // 0.12-B
+    const ComponentStorage<Light>&       lights() const           { return lights_; }
 
     const ComponentRegistry& registry() const { return registry_; }
 
@@ -160,6 +163,7 @@ private:
     ComponentStorage<ScriptComp>    scripts_;     // 0.9.2: V.ONI (.voni)
     ComponentStorage<Control>       controls_;    // 0.12-B: elementos de UI (TICs)
     ComponentStorage<UIRoot>        uiRoots_;     // 0.12-B: raiz de UI
+    ComponentStorage<Light>         lights_;
     ComponentRegistry               registry_;
 };
 
@@ -299,6 +303,14 @@ inline const ComponentStorage<Control>& ComponentStore::storageOf<Control>() con
 template <>
 inline const ComponentStorage<UIRoot>& ComponentStore::storageOf<UIRoot>() const {
     return uiRoots_;   // 0.12-B
+}
+template <>
+inline ComponentStorage<Light>& ComponentStore::storageOf<Light>() {
+    return lights_;
+}
+template <>
+inline const ComponentStorage<Light>& ComponentStore::storageOf<Light>() const {
+    return lights_;
 }
 
 } // namespace vv

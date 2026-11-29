@@ -77,21 +77,25 @@ data class CompInfo(
 
 // ---- 1.1.0: os METADADOS de edição das props do Inspector -------------
 
+data class PropChoice(val id: String, val label: String)
+
 /** Uma propriedade de componente (leitura REAL + o contrato de escrita). */
 data class PropInfo(
     val id: String,          // o contrato do setComponentProp
     val key: String,         // o rótulo PT
     val value: String,       // o valor atual (números "a,b,…" nos arrays)
     val writable: Boolean,   // w=0 é «só leitura» — a UI MARCA, não finge
-    val type: String,        // n=número · b=booleano · s=texto · a=array
+    val type: String,        // n=número · b=booleano · s=texto · a=array · e=escolha
     val min: Double,
     val max: Double,
     val step: Double,
     val hex: Boolean,        // a UI desenha o chip de cor
+    val choices: List<PropChoice> = emptyList(),
 ) {
     /** as componentes numéricas do valor (arrays "a,b,c"). */
-    fun numbers(): List<Double> =
-        value.split(",").mapNotNull { it.trim().toDoubleOrNull() }
+    fun numbers(): List<Double> = value.split(",").map {
+        it.trim().toDoubleOrNull()?.takeIf(Double::isFinite) ?: return emptyList()
+    }
 }
 
 /** Um componente do TIC selecionado (com o nome do registo). */
@@ -140,6 +144,13 @@ data class ViewportRender(
     val width: Int, val height: Int, val viewportW: Int, val viewportH: Int,
     val offscreen: Boolean, val limited: Boolean, val fallback: Boolean,
     val fps: Float, val baseline: Float,
+)
+
+/** Engine acknowledgement and CPU-only cost for the last lighting submission. */
+data class AuthoredLighting(
+    val enabled: Boolean,
+    val cpuMs: Double?,
+    val submitted: Long?,
 )
 
 /** 1.1.0 — o estado do EDITOR (undo/redo/snap/save/dirty). */
@@ -227,6 +238,7 @@ data class EditorSnapshot(
     val animation: AnimationState? = null,
     val animationResults: Map<String, AnimationResult> = emptyMap(),
     val viewportRender: ViewportRender? = null,
+    val authoredLighting: AuthoredLighting? = null,
 )
 
 private fun emptySnapshot() = EditorSnapshot(
@@ -406,15 +418,16 @@ object EditorClient {
 
     /** Escreve UMA propriedade de componente (o commit por campo). */
     fun setComponentProp(handle: Long, component: String, prop: String,
-                         value: Any) {
-        send(
+                         value: Any): Boolean = runCatching {
+        sendChecked(
             "setComponentProp",
             "handle" to handle,
             "component" to component,
             "prop" to prop,
-            "value" to value,
+            // O org.json do Android não escreve um List como array em put().
+            "value" to if (value is List<*>) JSONArray(value) else value,
         )
-    }
+    }.getOrDefault(false)
 
     /** null só após um eco de sucesso; caso contrário, a mensagem a mostrar. */
     suspend fun attachComponent(handle: Long, component: String): String? {
@@ -458,6 +471,23 @@ object EditorClient {
 
     // ---- a decodificação do snapshot (o protocolo 2) ---------------------
 
+    private fun JSONObject.wireString(key: String): String? =
+        (opt(key) as? String)?.takeIf { it.isNotBlank() }
+
+    private fun JSONObject.wireFinite(key: String): Double? =
+        (opt(key) as? Number)?.toDouble()?.takeIf(Double::isFinite)
+
+    private fun <T> JSONArray.objects(decode: (JSONObject) -> T?): List<T> =
+        (0 until length()).mapNotNull { i -> optJSONObject(i)?.let(decode) }
+
+    private fun decodeLighting(o: JSONObject): AuthoredLighting? {
+        val enabled = o.opt("enabled") as? Boolean ?: return null
+        val cpuMs = o.wireFinite("cpuMs")?.takeIf { it >= 0 }
+        val submitted = o.wireFinite("submitted")
+            ?.takeIf { it in 0.0..4_294_967_295.0 && it == it.toLong().toDouble() }?.toLong()
+        return AuthoredLighting(enabled, cpuMs, submitted)
+    }
+
     private fun decode(o: JSONObject): EditorSnapshot {
         val play = o.optJSONObject("play")
         val stats = o.optJSONObject("stats")
@@ -493,6 +523,7 @@ object EditorClient {
                     r.optDouble("fps", 0.0).toFloat(), r.optDouble("baseline", 0.0).toFloat(),
                 )
             },
+            authoredLighting = o.optJSONObject("authoredLighting")?.let(::decodeLighting),
             gizmoMode = o.optInt("gizmoMode", 0),
             editor = EditorState(
                 canUndo = ed?.optBoolean("canUndo", false) ?: false,
@@ -501,33 +532,29 @@ object EditorClient {
                 lastSaveOk = ed?.optBoolean("lastSaveOk", false) ?: false,
             ),
             dirty = o.optBoolean("dirty", false),
-            catalogPresets = cat?.optJSONArray("presets")?.let { arr ->
-                (0 until arr.length()).map { i ->
-                    val p = arr.getJSONObject(i)
-                    PresetInfo(
-                        name = p.optString("name"),
-                        label = p.optString("label"),
-                        desc = p.optString("desc"),
-                        cat = p.optString("cat"),
-                        icon = p.optString("icon", "tic"),
-                        special = p.optBoolean("special", false),
-                    )
-                }
-            } ?: emptyList(),
-            catalogComponents = cat?.optJSONArray("components")?.let { arr ->
-                (0 until arr.length()).map { i ->
-                    val c = arr.getJSONObject(i)
-                    CompInfo(
-                        name = c.optString("name"),
-                        label = c.optString("label"),
-                        desc = c.optString("desc"),
-                        cat = c.optString("cat"),
-                        attachable = c.optBoolean("attachable", true),
-                        requires = if (c.has("requires")) c.getString("requires") else null,
-                        reason = if (c.has("reason")) c.getString("reason") else null,
-                    )
-                }
-            } ?: emptyList(),
+            catalogPresets = cat?.optJSONArray("presets")?.objects { p ->
+                val name = p.wireString("name") ?: return@objects null
+                PresetInfo(
+                    name = name,
+                    label = p.wireString("label") ?: name,
+                    desc = p.wireString("desc").orEmpty(),
+                    cat = p.wireString("cat") ?: "outros",
+                    icon = p.wireString("icon") ?: "tic",
+                    special = p.optBoolean("special", false),
+                )
+            }?.distinctBy { it.name }.orEmpty(),
+            catalogComponents = cat?.optJSONArray("components")?.objects { c ->
+                val name = c.wireString("name") ?: return@objects null
+                CompInfo(
+                    name = name,
+                    label = c.wireString("label") ?: name,
+                    desc = c.wireString("desc").orEmpty(),
+                    cat = c.wireString("cat") ?: "outros",
+                    attachable = c.opt("attachable") as? Boolean ?: false,
+                    requires = c.wireString("requires"),
+                    reason = c.wireString("reason"),
+                )
+            }?.distinctBy { it.name }.orEmpty(),
             stats = EngineStats(
                 stats?.optDouble("fps", 0.0)?.toFloat() ?: 0f,
                 stats?.optInt("tics", 0) ?: 0,
@@ -597,11 +624,38 @@ object EditorClient {
         return decodeNodes(roots)
     }
 
+    private fun decodeProperty(o: JSONObject): PropInfo? {
+        val id = o.wireString("id") ?: return null
+        val value = o.opt("v") as? String ?: return null
+        val type = o.wireString("t") ?: "s"
+        val min = o.wireFinite("min")
+        val max = o.wireFinite("max")
+        val choices = o.optJSONArray("choices")?.objects { choice ->
+            val choiceId = choice.wireString("id") ?: return@objects null
+            val label = choice.wireString("label") ?: return@objects null
+            PropChoice(choiceId, label)
+        }?.distinctBy { it.id }.orEmpty()
+        val editable = o.opt("w") == true && when (type) {
+            "n" -> min != null && max != null && min <= max &&
+                value.toDoubleOrNull()?.isFinite() == true
+            "a" -> min != null && max != null && min <= max &&
+                value.split(",").all { it.trim().toDoubleOrNull()?.isFinite() == true }
+            "b" -> value == "sim" || value == "não"
+            "e" -> choices.any { it.id == value }
+            "s" -> true
+            else -> false
+        }
+        return PropInfo(
+            id = id, key = o.wireString("k") ?: id, value = value, writable = editable,
+            type = type, min = min ?: 0.0, max = max ?: 0.0, step = o.wireFinite("step") ?: 0.0,
+            hex = o.opt("hex") == true, choices = choices,
+        )
+    }
+
     private fun decodeInspector(o: JSONObject): InspectorState? {
         val handle = TicHandleWire.decodeLive(o.opt("h")) ?: return null
         val t = o.optJSONObject("t")
-        val comps = o.optJSONArray("components") ?: JSONArray()
-        fun f(k: String) = t?.optDouble(k, 0.0)?.toFloat() ?: 0f
+        fun f(k: String) = t?.wireFinite(k)?.toFloat()?.takeIf(Float::isFinite) ?: 0f
         return InspectorState(
             handle = handle,
             name = o.optString("n", "?"),
@@ -611,26 +665,13 @@ object EditorClient {
             px = f("px"), py = f("py"), pz = f("pz"),
             rx = f("rx"), ry = f("ry"), rz = f("rz"),
             sx = f("sx"), sy = f("sy"), sz = f("sz"),
-            components = (0 until comps.length()).map { c ->
-                val co = comps.getJSONObject(c)
-                val props = co.optJSONArray("props") ?: JSONArray()
+            components = o.optJSONArray("components")?.objects { co ->
+                val name = co.wireString("name") ?: return@objects null
                 TicComponent(
-                    name = co.optString("name", "?"),
-                    label = co.optString("label", co.optString("name", "?")),
-                    props = (0 until props.length()).map { p ->
-                        val po = props.getJSONObject(p)
-                        PropInfo(
-                            id = po.optString("id"),
-                            key = po.optString("k"),
-                            value = po.optString("v"),
-                            writable = po.optBoolean("w", false),
-                            type = po.optString("t", "s"),
-                            min = po.optDouble("min", 0.0),
-                            max = po.optDouble("max", 0.0),
-                            step = po.optDouble("step", 0.0),
-                            hex = po.optBoolean("hex", false),
-                        )
-                    },
+                    name = name,
+                    label = co.wireString("label") ?: name,
+                    props = co.optJSONArray("props")?.objects(::decodeProperty)
+                        ?.distinctBy { it.id }.orEmpty(),
                     scriptFile = co.optString("file"),
                     scriptHasSource = co.optBoolean("hasSource", false),
                     scriptRunning = co.optBoolean("running", false),
@@ -648,7 +689,7 @@ object EditorClient {
                         }.distinctBy { it.name }
                     }.orEmpty(),
                 )
-            },
+            }?.distinctBy { it.name }.orEmpty(),
         )
     }
 

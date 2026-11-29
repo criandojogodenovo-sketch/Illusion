@@ -70,6 +70,8 @@ struct Stats {
     // aferre (o mesmo padrão dos contadores acima: o último valor de cada)
     float lastUniform4f[4] = {-1.0f, -1.0f, -1.0f, -1.0f};  // uBaseColor
     int uniform4fCalls = 0;
+    int uniform4fvCalls = 0;
+    int lastUniform4fvCount = 0;
     float lastMatrix2fv[4] = {0, 0, 0, 0};   // uUvRot (column-major)
     int matrix2fvCalls = 0;
     float lastUniform2f[2] = {-1.0f, -1.0f}; // uUvOff
@@ -362,6 +364,11 @@ inline void glUniform2f(GLint loc, GLfloat x, GLfloat y) {
     glstub::stats.lastUniform2f[0] = x;
     glstub::stats.lastUniform2f[1] = y;
     if (glstub::fb::enabled) glstub::fb::uniform2f(loc, x, y);
+}
+// Os arrays de luz são provados no GLES real, não no raster simplificado.
+inline void glUniform4fv(GLint, GLsizei count, const GLfloat*) {
+    ++glstub::stats.uniform4fvCalls;
+    glstub::stats.lastUniform4fvCount = count;
 }
 // 0.11-M (FASE 2): uBaseColor (vec4) + uUvRot (mat2 column-major)
 inline void glUniform4f(GLint loc, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {

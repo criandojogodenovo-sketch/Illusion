@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <limits>
 #include <set>
 #include <string>
 #include <vector>
@@ -38,6 +39,7 @@
 #include "components/AmbientEnvironment.h"
 #include "components/AudioPlayer.h"
 #include "components/CameraComp.h"
+#include "components/Light.h"
 #include "components/ParticleEmitter.h"
 #include "components/WindTIC.h"
 #include "core/Scene.h"
@@ -87,6 +89,43 @@ TEST(bridge_render_resolution_request_and_presented_echo) {
     EXPECT(json.find("\"offscreen\":true") != std::string::npos);
     EXPECT(json.find("\"width\":2534") != std::string::npos);
     EXPECT(json.find("\"fps\":60") != std::string::npos);
+    bridge::shutdown();
+}
+
+TEST(bridge_authored_lighting_session_switch_and_cpu_echo) {
+    bool enabled = true;
+    f32 cpuMs = 0.125f;
+    u32 submitted = 3;
+    bridge::Host host;
+    host.authoredLightingEnabled = &enabled;
+    host.authoredLightingCpuMs = &cpuMs;
+    host.authoredLightingSubmitted = &submitted;
+    bridge::install(host);
+    const auto tick = [](const char* cmd) {
+        EXPECT(bridge::enqueueCommand(cmd, std::strlen(cmd)));
+        bridge::frameTick(0.2f);
+        return bridge::snapshotCopy();
+    };
+    auto s = tick(R"({"op":"setAuthoredLighting","enabled":"false"})");
+    EXPECT(enabled);
+    EXPECT(s.find(R"("authoredLighting":{"enabled":true,"cpuMs":0.125,"submitted":3})") != std::string::npos);
+    EXPECT(s.find(R"("dirty":false)") != std::string::npos);
+    s = tick(R"({"op":"setAuthoredLighting","enabled":false})");
+    EXPECT(!enabled);
+    EXPECT(s.find(R"("authoredLighting":{"enabled":false,"submitted":0})") != std::string::npos);
+    EXPECT(s.find(R"("dirty":false)") != std::string::npos);
+    cpuMs = std::numeric_limits<f32>::quiet_NaN();
+    s = tick(R"({"op":"setAuthoredLighting","enabled":true})");
+    EXPECT(enabled);
+    EXPECT(s.find(R"("authoredLighting":{"enabled":true,"submitted":3})") != std::string::npos);
+    cpuMs = -1.0f;
+    s = tick(R"({"op":"ping"})");
+    EXPECT(s.find(R"("authoredLighting":{"enabled":true,"submitted":3})") != std::string::npos);
+    bridge::shutdown();
+
+    bridge::install(bridge::Host{});
+    s = tick(R"({"op":"setAuthoredLighting","enabled":false})");
+    EXPECT(s.find(R"("authoredLighting")") == std::string::npos);
     bridge::shutdown();
 }
 
@@ -1162,6 +1201,111 @@ void expectAttachEcho(const Json& root, const std::string& req, const std::strin
     EXPECT(error.empty() ? err == nullptr : err && err->string == error);
 }
 } // namespace
+
+TEST(bridge_light_catalog_creates_each_kind_and_publishes_inspector) {
+    TestHost th;
+    bridge::install(realPresetHost(th));
+    struct Shutdown { ~Shutdown() { bridge::shutdown(); } } guard;
+    const struct {
+        const char* preset;
+        Light::Kind kind;
+        const char* wireKind;
+    } cases[] = {
+        {"DirectionalLight", Light::Kind::Directional, "directional"},
+        {"PointLight", Light::Kind::Point, "point"},
+        {"SpotLight", Light::Kind::Spot, "spot"},
+    };
+    for (const auto& c : cases) {
+        const std::string cmd = std::string(R"({"op":"createTic","preset":")") + c.preset + "\"}";
+        tickForSnapshot(th, cmd.c_str());
+        ASSERT(th.scene.get(th.selected));
+        const Light* light = th.scene.components().lights().find(th.selected);
+        ASSERT(light && th.scene.components().transforms().find(th.selected));
+        EXPECT(light->kind == c.kind);
+        EXPECT(th.scene.get(th.selected)->name == c.preset);
+
+        Json root;
+        ASSERT(readBridgeSnapshot(root));
+        const Json* cat = root.find("catalog");
+        ASSERT(cat && cat->find("presets"));
+        const Json* preset = jFindStr(*cat->find("presets"), "name", c.preset);
+        ASSERT(preset && preset->find("icon") && preset->find("cat"));
+        EXPECT(preset->find("icon")->string == "light");
+        EXPECT(preset->find("cat")->string == "iluminação");
+
+        const Json* insp = root.find("inspector");
+        ASSERT(insp && insp->find("components"));
+        const Json* comp = jFindStr(*insp->find("components"), "name", "Light");
+        ASSERT(comp && comp->find("props"));
+        const Json& props = *comp->find("props");
+        const Json* kind = jFindStr(props, "id", "kind");
+        ASSERT(kind && kind->find("choices") && kind->find("v"));
+        EXPECT(kind->find("v")->string == c.wireKind);
+        EXPECT(kind->find("choices")->items.size() == 3);
+        std::set<std::string> keys;
+        for (const Json& p : props.items) {
+            ASSERT(p.find("id") && p.find("w"));
+            EXPECT(p.find("w")->boolean && keys.insert(p.find("id")->string).second);
+        }
+        EXPECT(keys.count("enabled") && keys.count("color") && keys.count("intensity"));
+        EXPECT((keys.count("range") != 0) == (c.kind != Light::Kind::Directional));
+        EXPECT((keys.count("innerAngleDeg") != 0) == (c.kind == Light::Kind::Spot));
+        EXPECT((keys.count("outerAngleDeg") != 0) == (c.kind == Light::Kind::Spot));
+    }
+}
+
+TEST(bridge_light_set_props_strict_types_and_validated_values) {
+    TestHost th;
+    bridge::install(realPresetHost(th));
+    struct Shutdown { ~Shutdown() { bridge::shutdown(); } } guard;
+    tickForSnapshot(th, R"({"op":"createTic","preset":"PointLight"})");
+    const Handle h = th.selected;
+    const Light* light = th.scene.components().lights().find(h);
+    ASSERT(light);
+    auto set = [&](const char* prop, const char* literal) {
+        const std::string cmd = R"({"op":"setComponentProp","component":"Light","handle":)" +
+            handleLiteral(h) + ",\"prop\":\"" + prop + "\",\"value\":" + literal + "}";
+        return tickForSnapshot(th, cmd.c_str());
+    };
+    set("enabled", "false");
+    set("color", "[0.25,0.5,0.75]");
+    set("intensity", "2.5");
+    set("range", "16.5");
+    set("kind", "\"spot\"");
+    set("outerAngleDeg", "35");
+    const auto edited = set("innerAngleDeg", "20");
+    EXPECT(edited.find(R"("dirty":true)") != std::string::npos);
+    EXPECT(light->kind == Light::Kind::Spot && !light->enabled);
+    EXPECT(light->intensity == 2.5f && light->range == 16.5f);
+    EXPECT(light->color[0] == 0.25f && light->color[1] == 0.5f && light->color[2] == 0.75f);
+    EXPECT(light->innerAngleDeg == 20.0f && light->outerAngleDeg == 35.0f);
+
+    tickForSnapshot(th, R"({"op":"saveScene","reqId":1})");
+    set("enabled", "\"true\"");
+    set("color", "[1,\"0.5\",0]");
+    set("color", "[1,0,0,0]");
+    set("color", "[1,1e999,0]");
+    set("intensity", "null");
+    set("range", "1e999");
+    const auto rejected = set("kind", "\"not-a-kind\"");
+    EXPECT(rejected.find(R"("dirty":false)") != std::string::npos);
+    EXPECT(light->kind == Light::Kind::Spot && !light->enabled);
+    EXPECT(light->intensity == 2.5f && light->range == 16.5f);
+    EXPECT(light->color[0] == 0.25f && light->color[1] == 0.5f && light->color[2] == 0.75f);
+
+    set("innerAngleDeg", "45");
+    EXPECT(light->innerAngleDeg <= light->outerAngleDeg);
+    const std::string detach = R"({"op":"detachComponent","component":"Light","handle":)" +
+        handleLiteral(h) + "}";
+    tickForSnapshot(th, detach.c_str());
+    EXPECT(!th.scene.components().lights().find(h));
+    ASSERT(sendCmd(attachCmd("light-again", h, "Light").c_str()));
+    bridge::frameTick(0.016f);
+    Json root;
+    ASSERT(readBridgeSnapshot(root));
+    expectAttachEcho(root, "light-again", std::to_string(rawOf(h)), "Light");
+    EXPECT(th.scene.components().lights().find(h) != nullptr);
+}
 
 TEST(bridge_attach_catalogo_completo_com_eco_e_inspector) {
     bridge::shutdown();

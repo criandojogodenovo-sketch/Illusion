@@ -3,14 +3,18 @@
 #include "render/Texture.h"
 #include "render/Pbr.h"   // 0.12-Y: a fonte única das fórmulas PBR-lite
 #include "assets/GOwnFormats.h"   // 0.11-M: o GMeshMatProps do GTB2 (fromGMesh)
+#include "components/Light.h"
+#include "core/Scene.h"
 #include "platform/Log.h"
+#include <algorithm>
 #include <GLES3/gl3.h>
 
 namespace vv {
 
 namespace {
 
-// Luz direcional FIXA no shader (PLACEHOLDER — luzes configuráveis pós-F4).
+static_assert(authored_lighting::kMaxLights == 4, "keep kMaxSceneLights in sync");
+
 // Tema mono: albedo cinza claro, ambient escuro — nada de cor.
 // F5-E: aUV/vUV (location 2, F5) + uTex/uHasTex — a textura albedo é
 // opcional: sem ela o resultado é IDÊNTICO ao F2 (uHasTex=0).
@@ -48,7 +52,7 @@ uniform mat2 uUvRot;
 uniform vec2 uUvOff;
 out vec3 vNormal;
 out vec2 vUV;
-out vec3 vWorldPos;   // 0.12-Y: a névoa/especular precisam da posição
+out highp vec3 vWorldPos;   // névoa, especular e luzes locais
 void main() {
     vec4 pos = vec4(aPos, 1.0);
     vec3 nrm = aNormal;
@@ -88,7 +92,7 @@ constexpr char kFsSrc[] = R"(#version 300 es
 precision mediump float;
 in vec3 vNormal;
 in vec2 vUV;
-in vec3 vWorldPos;
+in highp vec3 vWorldPos;
 out vec4 outColor;
 uniform sampler2D uBaseColorTex;   // 0.12-Y-fix: o ALBEDO é o slot 0 — o nome é o contrato
 uniform float uHasTex;
@@ -107,14 +111,62 @@ uniform float uMetallic;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform float uAmbientScale;   // o WorldEnvironment (o HDRI ilumina)
-uniform vec3 uEye;
+uniform highp vec3 uEye;
 // 0.12-Y-E: a DIRECTIONAL do céu (o sol do ciclo dia/noite). O main manda
 // SEMPRE: a identidade de sempre sem céu procedural (o kLightDir + branco
 // = o lit byte a byte), o sol graduado com o ciclo ligado.
 uniform vec3 uLightDir;   // PARA a luz (a direção do sol — sunDirFromTime)
 uniform vec3 uLightCol;   // a cor JÁ com a intensidade (o luar à noite)
+// 0 = legado (inclusive um programa recém-criado); n+1 = n autorais.
+const int kMaxSceneLights = 4;   // authored_lighting::kMaxLights
+uniform int uAuthoredLightState;
+uniform highp vec4 uSceneLightPosInner[kMaxSceneLights];
+uniform highp vec4 uSceneLightRgbRange[kMaxSceneLights];
+uniform highp vec4 uSceneLightAxisOuter[kMaxSceneLights];
 const vec3 kAmbient  = vec3(0.16);
 const vec3 kAlbedo   = vec3(0.58);
+
+vec3 sceneDirect(vec3 n, vec3 vdir, float shin, vec3 diffuse, vec3 f0) {
+    vec3 result = vec3(0.0);
+    for (int i = 0; i < kMaxSceneLights; ++i) {
+        if (i >= uAuthoredLightState - 1) break;
+        highp vec4 p = uSceneLightPosInner[i];
+        highp vec4 rgbRange = uSceneLightRgbRange[i];
+        highp vec3 l;  // a penumbra de um cone estreito não pode quantizar em fp16
+        float attenuation = 1.0;
+        if (p.w < -1.5) {
+            l = p.xyz;  // direção PARA a luz, já normalizada no CPU
+        } else {
+            highp vec3 delta = p.xyz - vWorldPos;
+            highp float distance2 = dot(delta, delta);
+            highp float t2 = distance2 * rgbRange.w * rgbRange.w;
+            if (t2 >= 1.0 || distance2 <= 1e-12) continue;
+            l = delta * inversesqrt(distance2);
+            // Atenuação suave e finita; vale zero no alcance declarado.
+            float edge = 1.0 - t2;
+            attenuation = edge * edge;
+            if (p.w >= 0.0) {
+                highp vec4 axisOuter = uSceneLightAxisOuter[i];
+                highp float alignment = dot(-l, axisOuter.xyz);
+                if (p.w > axisOuter.w) {
+                    attenuation *= smoothstep(axisOuter.w, p.w, alignment);
+                } else {
+                    // smoothstep(a,a,x) é indefinido. Ângulos iguais: limite abrupto.
+                    attenuation *= step(axisOuter.w, alignment);
+                }
+            }
+        }
+        float lambert = dot(n, l);
+        if (lambert <= 0.0 || attenuation <= 0.0) continue;
+        vec3 halfVec = l + vdir;
+        float halfSq = dot(halfVec, halfVec);
+        float specular = halfSq > 0.0001
+            ? pow(max(dot(n, halfVec * inversesqrt(halfSq)), 0.0), shin) : 0.0;
+        result += rgbRange.rgb * attenuation * (diffuse * lambert + f0 * specular);
+    }
+    return result;
+}
+
 void main() {
     vec3 n = normalize(vNormal);
     if (uTwoSided == 1 && !gl_FrontFacing) {
@@ -136,7 +188,6 @@ void main() {
         rough = rm.x;
         metal = rm.y;
     }
-    float diff = max(dot(n, uLightDir), 0.0);
     vec4 texel = vec4(1.0);
     if (uHasTex > 0.5) {
         texel = texture(uBaseColorTex, vUV);
@@ -148,11 +199,22 @@ void main() {
     }
     // 0.12-Y: o PBR-lite (as fórmulas da fonte única render/Pbr.h)
     float shin = 4.0 + (1.0 - clamp(rough, 0.0, 1.0)) * (1.0 - clamp(rough, 0.0, 1.0)) * 252.0;
-    vec3 vdir = normalize(uEye - vWorldPos);
-    vec3 h = normalize(uLightDir + vdir);
-    float spec = pow(max(dot(n, h), 0.0), shin);
     float mdiff = 1.0 - clamp(metal, 0.0, 1.0) * 0.85;
-    vec3 c = kAmbient * uAmbientScale + uLightCol * (alb * mdiff * diff + spec * mix(vec3(0.04), alb, metal)) + uEmissive;
+    vec3 c;
+    if (uAuthoredLightState == 0) {
+        float diff = max(dot(n, uLightDir), 0.0);
+        vec3 legacyEye = uEye, legacyPos = vWorldPos;
+        vec3 vdir = normalize(legacyEye - legacyPos);
+        vec3 h = normalize(uLightDir + vdir);
+        float spec = pow(max(dot(n, h), 0.0), shin);
+        c = kAmbient * uAmbientScale + uLightCol * (alb * mdiff * diff + spec * mix(vec3(0.04), alb, metal)) + uEmissive;
+    } else {
+        highp vec3 toEye = uEye - vWorldPos;
+        vec3 vdir = toEye * inversesqrt(max(dot(toEye, toEye), 1e-12));
+        c = kAmbient * uAmbientScale +
+            sceneDirect(n, vdir, shin, alb * mdiff, mix(vec3(0.04), alb, metal)) +
+            uEmissive;
+    }
     // a névoa exp2 (density 0 = morta — o byte a byte do lit de sempre).
     // 0.12-Z F2 (o dono): HIGH P na névoa (o mediump do FS é fp16 no Mali
     // do C33 — a distância degenerava) e SEM pow (x*x é exato e barato);
@@ -182,6 +244,116 @@ GLuint compileShader(GLenum type, const char* src) {
 }
 
 } // namespace
+
+namespace authored_lighting {
+
+namespace {
+bool finite(const Vec3& v) {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+
+Vec3 worldPosition(const Mat4& world) {
+    return {world.m[12], world.m[13], world.m[14]};
+}
+
+struct PackedLight {
+    f32 posInner[4];
+    f32 rgbRange[4];
+    f32 axisOuter[4];
+};
+
+bool pack(const Light& source, const Mat4& world, PackedLight& out) {
+    Light light = source;
+    light.clampFields();
+    // Uma luz sem radiância não gasta um slot de fragment shader.
+    if (light.intensity <= 0.0f ||
+        (light.color[0] <= 0.0f && light.color[1] <= 0.0f && light.color[2] <= 0.0f)) {
+        return false;
+    }
+    Vec3 pos = worldPosition(world);
+    Vec3 forward;
+    f32 inner = -1.0f;   // ponto
+    f32 outer = 0.0f;
+    f32 invRange = 0.0f;
+    switch (light.kind) {
+        case Light::Kind::Directional:
+            if (!lightPose(world, pos, forward)) return false;
+            pos = -forward;   // o shader usa o vetor PARA a fonte
+            inner = -2.0f;
+            break;
+        case Light::Kind::Point:
+            if (!finite(pos)) return false;
+            invRange = 1.0f / light.range;
+            break;
+        case Light::Kind::Spot: {
+            if (!lightPose(world, pos, forward)) return false;
+            constexpr f32 kRadPerDeg = 0.01745329252f;
+            inner = std::cos(light.innerAngleDeg * kRadPerDeg);
+            outer = std::cos(light.outerAngleDeg * kRadPerDeg);
+            invRange = 1.0f / light.range;
+            break;
+        }
+        default: return false;
+    }
+    out = {{pos.x, pos.y, pos.z, inner},
+           {light.color[0] * light.intensity, light.color[1] * light.intensity,
+            light.color[2] * light.intensity, invRange},
+           {forward.x, forward.y, forward.z, outer}};
+    return true;
+}
+} // namespace
+
+bool lightPose(const Mat4& world, Vec3& position, Vec3& forward) {
+    position = worldPosition(world);
+    const Vec3 axis{-world.m[8], -world.m[9], -world.m[10]};
+    const f32 axisSq = dot(axis, axis);
+    if (!finite(position) || !std::isfinite(axisSq) || axisSq <= 1e-16f) {
+        return false;
+    }
+    forward = axis * (1.0f / std::sqrt(axisSq));
+    return true;
+}
+
+FrameLights collect(const Scene& scene) {
+    const auto& lights = scene.components().lights();
+    const auto& transforms = scene.components().transforms();
+    FrameLights out;
+    u32 count = 0;
+    u32 slots[kMaxLights]{};
+    PackedLight chosen[kMaxLights]{};
+    for (u32 i = 0; i < lights.size(); ++i) {
+        const Handle h = lights.owner(i);
+        const Tic* owner = scene.get(h);
+        if (!owner) continue;
+        out.count = 0;  // existência autoral não depende do enabled/olho
+        const Light& light = lights.at(i);
+        if (!owner->visible || !light.enabled ||
+            (count == kMaxLights && h.index >= slots[count - 1])) {
+            continue;
+        }
+        const Transform3D* tr = transforms.find(h);
+        PackedLight p;
+        if (!tr || !pack(light, tr->world, p)) continue;
+        if (count < kMaxLights) ++count;
+        u32 target = count - 1;
+        while (target > 0 && h.index < slots[target - 1]) {
+            slots[target] = slots[target - 1];
+            chosen[target] = chosen[target - 1];
+            --target;
+        }
+        slots[target] = h.index;
+        chosen[target] = p;
+    }
+    if (count > 0) out.count = static_cast<i32>(count);
+    for (u32 i = 0; i < count; ++i) {
+        std::copy_n(chosen[i].posInner, 4, out.positionOrToLightInner + i * 4);
+        std::copy_n(chosen[i].rgbRange, 4, out.radianceInvRange + i * 4);
+        std::copy_n(chosen[i].axisOuter, 4, out.forwardOuter + i * 4);
+    }
+    return out;
+}
+
+} // namespace authored_lighting
 
 bool LitMaterial::init() {
     destroy();
@@ -257,7 +429,11 @@ bool LitMaterial::init() {
     // link não os tem)
     locLightDir_ = glGetUniformLocation(prog_, "uLightDir");
     locLightCol_ = glGetUniformLocation(prog_, "uLightCol");
-    LOGI("LitMaterial: lit difusa fixa + ambient + uBaseColorTex (unit 0 — "
+    locAuthoredLightState_ = glGetUniformLocation(prog_, "uAuthoredLightState");
+    locSceneLightPosInner_ = glGetUniformLocation(prog_, "uSceneLightPosInner[0]");
+    locSceneLightRgbRange_ = glGetUniformLocation(prog_, "uSceneLightRgbRange[0]");
+    locSceneLightAxisOuter_ = glGetUniformLocation(prog_, "uSceneLightAxisOuter[0]");
+    LOGI("LitMaterial: luzes autorais + sol legado + ambient + uBaseColorTex (unit 0 — "
          "o albedo slot 0) + uTint "
          "+ skin (UBO Bones[128]) + instancing (UBO Instances[64]) + props "
          "do material glTF (alpha/factors/twoSided/uvTransform) pronto");
@@ -285,6 +461,8 @@ void LitMaterial::destroy() {
     locFogColor_ = locFogDensity_ = locEye_ = -1;
     locAmbientScale_ = -1;
     locLightDir_ = locLightCol_ = -1;   // 0.12-Y-E
+    locAuthoredLightState_ = -1;
+    locSceneLightPosInner_ = locSceneLightRgbRange_ = locSceneLightAxisOuter_ = -1;
 }
 
 void LitMaterial::use() const {
@@ -517,6 +695,17 @@ void LitMaterial::setLight(const f32 dir[3], const f32 col[3]) const {
     if (locLightCol_ >= 0 && col) {
         glUniform3f(locLightCol_, col[0], col[1], col[2]);
     }
+}
+
+void LitMaterial::setSceneLights(const authored_lighting::FrameLights& lights) const {
+    const GLint count = std::clamp(lights.count, -1,
+                                   static_cast<i32>(authored_lighting::kMaxLights));
+    if (locAuthoredLightState_ < 0) return;
+    glUniform1i(locAuthoredLightState_, count + 1);
+    if (count <= 0) return;   // a contagem torna a cauda anterior inacessível
+    glUniform4fv(locSceneLightPosInner_, count, lights.positionOrToLightInner);
+    glUniform4fv(locSceneLightRgbRange_, count, lights.radianceInvRange);
+    glUniform4fv(locSceneLightAxisOuter_, count, lights.forwardOuter);
 }
 
 } // namespace vv

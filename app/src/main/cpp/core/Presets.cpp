@@ -6,6 +6,7 @@
 #include "components/WindTIC.h"
 #include "components/BodyComp.h"
 #include "components/InputMap.h"
+#include "components/Light.h"
 #include "components/MeshRenderer.h"
 #include "components/Transform3D.h"
 #include "core/Scene.h"
@@ -38,6 +39,9 @@ const char* presetName(PresetKind kind) {
         case PresetKind::WeatherController:
             return "WeatherController";  // 0.12-W-1 (o CONTROLADOR — o
                                          // emissor é um TIC à parte)
+        case PresetKind::DirectionalLight: return "DirectionalLight";
+        case PresetKind::PointLight:       return "PointLight";
+        case PresetKind::SpotLight:        return "SpotLight";
         default:                          return "Tic";
     }
 }
@@ -69,6 +73,26 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
     Tic* tic = scene.get(h);
     if (!tic) {
         return Handle::invalid();
+    }
+
+    if (kind == PresetKind::DirectionalLight || kind == PresetKind::PointLight ||
+        kind == PresetKind::SpotLight) {
+        Transform3D* tr = tic->addComponent<Transform3D>();
+        Light* light = tic->addComponent<Light>();
+        if (!tr || !light) {
+            scene.destroy(h);
+            return Handle::invalid();
+        }
+        light->kind = kind == PresetKind::DirectionalLight ? Light::Kind::Directional
+                    : kind == PresetKind::SpotLight ? Light::Kind::Spot
+                                                   : Light::Kind::Point;
+        tr->pos.y = 2.0f;
+        if (light->kind != Light::Kind::Point) {
+            // Aponta para baixo ao criar, sem depender de haver objetos na cena.
+            tr->rot = Quat::axisAngle(Vec3{1.0f, 0.0f, 0.0f}, -1.04719755f);
+        }
+        tr->updateWorld();
+        return h;
     }
 
     // corpos com cápsula assentam a base no y=0 (raio 0.3 + meia-altura 0.25);

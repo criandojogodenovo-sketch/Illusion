@@ -2,7 +2,7 @@ name: C33 — pré-lançamento 1.2.2
 
 on:
   push:
-    branches: [diagnostics/c33-editor-phases, c33-assets-elegen-1.2.2]
+    branches: [diagnostics/c33-editor-phases, c33-assets-elegen-1.2.2, c33-rendering-mobile]
 
 permissions:
   contents: read
@@ -46,6 +46,7 @@ jobs:
           printf '%s' "$VV_KEYSTORE" | base64 -d > app/keystore/vv-release.jks
           version_code=157
           if [[ "$GITHUB_REF_NAME" == c33-assets-elegen-1.2.2 ]]; then version_code=158; fi
+          if [[ "$GITHUB_REF_NAME" == c33-rendering-mobile ]]; then version_code=159; fi
           printf 'version=1.2.2\nversionCode=%s\ngit=%s\nvariant=c33-prerelease\n' "$version_code" "$GITHUB_SHA" > app/src/main/assets/build_info.txt
           echo "C33_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
           ./gradlew assembleRelease --stacktrace --no-daemon
