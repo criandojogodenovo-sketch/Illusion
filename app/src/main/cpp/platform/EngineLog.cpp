@@ -272,8 +272,9 @@ void error(const char* fmt, ...) {
 // «ver causa no log» morria aí). A cura: lê-se o ativo; só quando FALTAM
 // linhas se completar com o .1 e depois o .2, sempre pela CAUDA (as linhas
 // mais recentes de cada backup) — o mais recente GANHA, nunca perde.
-int readTail(std::vector<std::string>& out, int maxLines) {
+int readTail(std::vector<std::string>& out, int maxLines, std::vector<std::string>* ids) {
     out.clear();
+    if (ids) ids->clear();
     if (maxLines <= 0) {
         return 0;
     }
@@ -301,6 +302,15 @@ int readTail(std::vector<std::string>& out, int maxLines) {
         if (!f) {
             continue;   // backup ausente = normal (sem rotação ainda)
         }
+        std::string fileId;
+        if (ids) {
+            struct stat info{};
+            if (::fstat(::fileno(f), &info) != 0) {
+                std::fclose(f);
+                continue;
+            }
+            fileId = std::to_string(info.st_dev) + ":" + std::to_string(info.st_ino) + ":";
+        }
         std::fseek(f, 0, SEEK_END);
         const long size = std::ftell(f);
         const long start = size > kWindow ? size - kWindow : 0;
@@ -313,10 +323,12 @@ int readTail(std::vector<std::string>& out, int maxLines) {
         }
         std::fclose(f);
         // começa numa linha inteira (janela pode ter cortado a 1ª a meio)
+        long lineBase = start;
         if (start > 0) {
             const size_t nl = data.find('\n');
             if (nl != std::string::npos) {
                 data.erase(0, nl + 1);
+                lineBase += static_cast<long>(nl + 1);
             } else {
                 data.clear();
             }
@@ -325,6 +337,7 @@ int readTail(std::vector<std::string>& out, int maxLines) {
         // maxLines é feito ABAIXO, pela CAUDA — as linhas mais recentes)
         size_t pos = 0;
         std::vector<std::string> lines;
+        std::vector<std::string> lineIds;
         while (pos < data.size()) {
             size_t nl = data.find('\n', pos);
             std::string line = data.substr(pos, nl == std::string::npos
@@ -338,6 +351,7 @@ int readTail(std::vector<std::string>& out, int maxLines) {
                     line.resize(kViewerLineMax);
                 }
                 lines.push_back(line);
+                if (ids) lineIds.push_back(fileId + std::to_string(lineBase + static_cast<long>(pos)));
             }
             if (nl == std::string::npos) {
                 break;
@@ -353,6 +367,7 @@ int readTail(std::vector<std::string>& out, int maxLines) {
                 ? lines.size() - static_cast<size_t>(missing) : 0;
         out.insert(out.begin(), lines.begin() + static_cast<long>(first),
                    lines.end());
+        if (ids) ids->insert(ids->begin(), lineIds.begin() + static_cast<long>(first), lineIds.end());
     }
     return static_cast<int>(out.size());
 }

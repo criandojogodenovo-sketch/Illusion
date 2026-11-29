@@ -563,6 +563,28 @@ TEST(elog_readtail_continua_nos_backups_de_rotacao) {
     rmrf(kTestLogsDir);
 }
 
+TEST(elog_readtail_ids_estaveis_sem_chave_por_posicao) {
+    rmrf(kTestLogsDir);
+    EXPECT(vv::elog::init(kTestLogsDir, 200, 2));
+    vv::elog::writeLine('I', "repetida");
+    vv::elog::writeLine('I', "repetida");
+    std::vector<std::string> lines, before, after;
+    EXPECT(vv::elog::readTail(lines, 2, &before) == 2);
+    ASSERT(before.size() == 2);
+    EXPECT(before[0] != before[1]); // content can be identical, including the timestamp
+
+    vv::elog::writeLine('I', std::string(200, 'x').c_str()); // forces rotation
+    vv::elog::writeLine('I', "depois-da-rotacao");
+    EXPECT(vv::elog::readTail(lines, 4, &after) == 4);
+    ASSERT(after.size() == 4);
+    EXPECT(after[0] == before[0] && after[1] == before[1]);
+    EXPECT(after[2] != after[1] && after[3] != after[2]);
+    EXPECT(vv::elog::readTail(lines, 3, &after) == 3);
+    EXPECT(after[0] == before[1]); // leaving the window doesn't rekey the next row
+    vv::elog::shutdown();
+    rmrf(kTestLogsDir);
+}
+
 // ---------------------------------------------------------------------------
 // EngineLog::listDumps — o viewer lista crash-*.dump (recente primeiro)
 // ---------------------------------------------------------------------------

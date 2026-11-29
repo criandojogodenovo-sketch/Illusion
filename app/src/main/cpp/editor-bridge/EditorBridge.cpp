@@ -18,6 +18,7 @@
 #include "editor-bridge/EditorBridge.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <limits>
 #include <cstring>
@@ -80,6 +81,7 @@ struct Shared {
     f32         snapshotTimer = 0.0f;
     unsigned long long snapshotLineCount = 0;  // lineCount quando o tail foi lido
     std::vector<std::string> consoleTail;      // as últimas linhas (cache)
+    std::vector<std::string> consoleTailIds;
     // blobs (miniaturas) — LRU pelo tick de uso
     std::map<std::string, std::vector<u8>> blobs;
     std::map<std::string, u64>             blobUse;
@@ -114,7 +116,7 @@ constexpr f32 kViewportMinPx = 8.0f;
 
 Shared g;
 
-// handle ↔ u64 (JSON não tem pares; {index,generation} empacota num u64)
+// {index,generation} empacota num u64; a fronteira JSON usa texto decimal.
 u64 handleRaw(const Handle& h) {
     return (static_cast<u64>(h.generation) << 32) | h.index;
 }
@@ -146,6 +148,41 @@ std::string jsonStr(const Json* j, const char* dflt = "") {
 double jsonNum(const Json* j, double dflt = 0.0) {
     return (j && j->type == Json::Type::Number) ? j->number : dflt;
 }
+
+Json handleJson(Handle h) {
+    // Json::dump formata Number com %.9g (para floats da cena). Por ex.,
+    // os slots 3 e 4 da geração 1 viravam ambos 4.2949673e+09 (4294967300).
+    // Nem mudar essa precisão resolveria o u64 completo num double.
+    return jstr(h.valid() ? std::to_string(handleRaw(h)) : "0");
+}
+
+bool readHandle(const Json& cmd, const char* key, Handle& out,
+                bool allowNull = false) {
+    const Json* j = get(cmd, key);
+    u64 raw = 0;
+    bool ok = false;
+    if (j && j->type == Json::Type::String) {
+        const char* begin = j->string.data();
+        const char* end = begin + j->string.size();
+        const auto result = std::from_chars(begin, end, raw);
+        ok = result.ec == std::errc{} && result.ptr == end;
+    } else if (j && j->type == Json::Type::Number) {
+        // Compatibilidade com clientes que ainda enviam inteiros JSON.
+        constexpr double kMaxSafeInteger = 9007199254740991.0;
+        const double n = j->number;
+        if (n >= 0.0 && n <= kMaxSafeInteger && std::floor(n) == n) {
+            raw = static_cast<u64>(n);
+            ok = true;
+        }
+    }
+    if (ok) {
+        out = raw == 0 ? Handle::invalid() : handleFromRaw(raw);
+        if (out.valid() || (allowNull && raw == 0)) return true;
+    }
+    elog::error("bridge: '%s' de TIC inválido", key);
+    return false;
+}
+
 bool jsonBool(const Json* j, bool dflt = false) {
     return (j && j->type == Json::Type::Bool) ? j->boolean : dflt;
 }
@@ -180,7 +217,7 @@ std::string ticKind(const Scene& s, const Tic& t) {
 void emitTic(const Scene& s, const std::map<i32, const Tic*>& byIndex,
              const Tic& t, Json& arr) {
     Json o = jobj();
-    put(o, "h", jnum(static_cast<double>(handleRaw(t.handle))));
+    put(o, "h", handleJson(t.handle));
     put(o, "n", jstr(t.name));
     put(o, "k", jstr(ticKind(s, t)));
     put(o, "v", jbool(t.visible));
@@ -486,7 +523,7 @@ Json inspectorJson(const Scene& s, Handle selected) {
     if (!t) return Json();   // Null = sem seleção
     const auto& cs = s.components();
     Json o = jobj();
-    put(o, "h", jnum(static_cast<double>(handleRaw(t->handle))));
+    put(o, "h", handleJson(t->handle));
     put(o, "n", jstr(t->name));
     put(o, "v", jbool(t->visible));
     put(o, "kind", jstr(ticKind(s, *t)));
@@ -1154,8 +1191,8 @@ void execCommand(const Json& cmd) {
         return;
     }
     if (op == "select") {
-        const Handle h = handleFromRaw(
-            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        Handle h;
+        if (!readHandle(cmd, "handle", h, true)) return;
         if (H.selected && H.scene) {
             if (!h.valid() || H.scene->get(h)) {
                 *H.selected = h;
@@ -1167,8 +1204,8 @@ void execCommand(const Json& cmd) {
     }
     if (op == "setTransform") {
         if (!H.scene) return;
-        const Handle h = handleFromRaw(
-            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        Handle h;
+        if (!readHandle(cmd, "handle", h)) return;
         Tic* t = H.scene->get(h);
         if (!t) {
             elog::error("bridge: setTransform em TIC inexistente");
@@ -1211,8 +1248,8 @@ void execCommand(const Json& cmd) {
         return;
     }
     if (op == "renameTic") {
-        const Handle h = handleFromRaw(
-            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        Handle h;
+        if (!readHandle(cmd, "handle", h)) return;
         const std::string name = jsonStr(get(cmd, "name"));
         if (H.renameTic) {
             if (!H.renameTic(h, name.c_str())) {
@@ -1226,8 +1263,8 @@ void execCommand(const Json& cmd) {
     }
     if (op == "setTicVisible") {
         if (!H.scene) return;
-        const Handle h = handleFromRaw(
-            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        Handle h;
+        if (!readHandle(cmd, "handle", h)) return;
         if (Tic* t = H.scene->get(h)) {
             const Json* vis = get(cmd, "visible");
             t->visible = vis ? jsonBool(vis, !t->visible) : !t->visible;
@@ -1249,8 +1286,8 @@ void execCommand(const Json& cmd) {
         return;
     }
     if (op == "deleteTic") {
-        const Handle h = handleFromRaw(
-            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        Handle h;
+        if (!readHandle(cmd, "handle", h)) return;
         if (H.deleteTic) {
             if (!H.deleteTic(h)) {
                 elog::error("bridge: apagar falhou (TIC inexistente?)");
@@ -1323,8 +1360,8 @@ void execCommand(const Json& cmd) {
         return;
     }
     if (op == "duplicateTic") {
-        const Handle h = handleFromRaw(
-            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        Handle h;
+        if (!readHandle(cmd, "handle", h)) return;
         if (H.duplicateTic) {
             const Handle dup = H.duplicateTic(h);
             if (dup.valid() && H.selected) {
@@ -1357,10 +1394,9 @@ void execCommand(const Json& cmd) {
         return;
     }
     if (op == "reparentTic") {
-        const Handle child = handleFromRaw(
-            static_cast<u64>(jsonNum(get(cmd, "handle"))));
-        const Handle parent = handleFromRaw(
-            static_cast<u64>(jsonNum(get(cmd, "parent"))));
+        Handle child, parent;
+        if (!readHandle(cmd, "handle", child) ||
+            !readHandle(cmd, "parent", parent, true)) return;
         if (H.reparentTic) {
             if (H.reparentTic(child, parent)) {
                 std::lock_guard<std::mutex> lk(S.mtx);
@@ -1383,8 +1419,8 @@ void execCommand(const Json& cmd) {
     }
     if (op == "attachComponent") {
         if (!H.scene) return;
-        const Handle h = handleFromRaw(
-            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        Handle h;
+        if (!readHandle(cmd, "handle", h)) return;
         const std::string comp = jsonStr(get(cmd, "component"));
         Tic* t = H.scene->get(h);
         if (!t) {
@@ -1430,8 +1466,8 @@ void execCommand(const Json& cmd) {
     }
     if (op == "detachComponent") {
         if (!H.scene) return;
-        const Handle h = handleFromRaw(
-            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        Handle h;
+        if (!readHandle(cmd, "handle", h)) return;
         const std::string comp = jsonStr(get(cmd, "component"));
         Tic* t = H.scene->get(h);
         if (!t) {
@@ -1459,8 +1495,8 @@ void execCommand(const Json& cmd) {
     }
     if (op == "setComponentProp") {
         if (!H.scene) return;
-        const Handle h = handleFromRaw(
-            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        Handle h;
+        if (!readHandle(cmd, "handle", h)) return;
         const std::string comp = jsonStr(get(cmd, "component"));
         const std::string prop = jsonStr(get(cmd, "prop"));
         const Json* value = get(cmd, "value");
@@ -1630,6 +1666,7 @@ void install(const Host& host) {
         g.snapshotDirty = true;
         g.snapshot.clear();
         g.consoleTail.clear();
+        g.consoleTailIds.clear();
         g.snapshotLineCount = 0;
         g.dirty = false;          // 1.1.0: o boot é limpo (o baseline do autosave)
         g.lastSaveOk = false;
@@ -1902,7 +1939,7 @@ void frameTick(f32 dt) {
     }
     if (H.scene) {
         const Handle sel = H.selected ? *H.selected : Handle::invalid();
-        put(root, "selection", jnum(static_cast<double>(handleRaw(sel))));
+        put(root, "selection", handleJson(sel));
         put(root, "hierarchy", hierarchyJson(*H.scene));
         Json insp = inspectorJson(*H.scene, sel);
         if (insp.type != Json::Type::Null) {
@@ -1910,7 +1947,7 @@ void frameTick(f32 dt) {
         }
     }
     {   // consola: o tail só relê quando a contagem de linhas MUDOU
-        std::vector<std::string> tail;
+        std::vector<std::string> tail, tailIds;
         unsigned long long lineCount = 0;
         unsigned long long errCount = 0;
         {
@@ -1920,9 +1957,10 @@ void frameTick(f32 dt) {
             if (lineCount != S.snapshotLineCount) {
                 S.snapshotLineCount = lineCount;
                 S.consoleTail.clear();
-                elog::readTail(S.consoleTail, 200);
+                elog::readTail(S.consoleTail, 200, &S.consoleTailIds);
             }
             tail = S.consoleTail;
+            tailIds = S.consoleTailIds;
         }
         Json con = jobj();
         put(con, "lines", jnum(static_cast<double>(lineCount)));
@@ -1930,6 +1968,9 @@ void frameTick(f32 dt) {
         Json arr = jarr();
         for (const std::string& l : tail) arr.items.push_back(jstr(l));
         put(con, "tail", std::move(arr));
+        Json ids = jarr();
+        for (const std::string& id : tailIds) ids.items.push_back(jstr(id));
+        put(con, "tailIds", std::move(ids));
         put(root, "console", std::move(con));
     }
     {   // fs results (anel de 8)

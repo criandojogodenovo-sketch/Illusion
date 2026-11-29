@@ -60,7 +60,7 @@ fun CreateTicDialog(
         "física", "render", "cena", "ambiente", "efeitos", "clima",
         "áudio", "animação", "gameplay", "essencial", "ui",
     )
-    val filtered = presets.filter { p ->
+    val filtered = presets.distinctBy { it.name }.filter { p ->
         query.isEmpty() ||
             p.name.contains(query, true) ||
             p.label.contains(query, true) ||
@@ -107,7 +107,7 @@ fun CreateTicDialog(
                         .padding(top = 6.dp),
                 ) {
                     groups.forEach { (cat, list) ->
-                        item(key = "cat_$cat") {
+                        item(key = EditorRowType.PresetCategory.key(cat)) {
                             Text(
                                 cat.uppercase(),
                                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
@@ -117,7 +117,7 @@ fun CreateTicDialog(
                                 ),
                             )
                         }
-                        items(list, key = { it.name }) { p ->
+                        items(list, key = { EditorRowType.Preset.key(it.name) }) { p ->
                             PresetRow(preset = p, onClick = {
                                 EditorClient.send("createTic", "preset" to p.name)
                                 onDismiss()

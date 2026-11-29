@@ -487,7 +487,7 @@ private fun filtered(
     typeFilter: String?,
     sort: SortMode,
 ): List<FsEntry> {
-    val list = (entries ?: emptyList()).filter { e ->
+    val list = entries.orEmpty().distinctBy { it.rel }.filter { e ->
         (query.isEmpty() || e.name.contains(query, ignoreCase = true)) &&
             (typeFilter == null || e.kind == typeFilter || e.isDir)
     }
@@ -598,7 +598,7 @@ private fun AssetsContent(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
                 ) {
                     items(filtered(entries, query, typeFilter, sortMode),
-                        key = { it.rel }) { e ->
+                        key = { EditorRowType.Asset.key(it.rel) }) { e ->
                         AssetGridCell(e) { onAction(it) }
                     }
                 }
@@ -606,7 +606,7 @@ private fun AssetsContent(
             else -> {
                 LazyColumn(Modifier.weight(1f)) {
                     listItems(filtered(entries, query, typeFilter, sortMode),
-                        key = { it.rel }) { e ->
+                        key = { EditorRowType.Asset.key(it.rel) }) { e ->
                         AssetListRow(e, dir, { newDir ->
                             onDir(newDir)
                         }) { onAction(it) }
@@ -986,7 +986,8 @@ private fun ImportDialog(onDismiss: () -> Unit) {
                             .height(260.dp)
                             .fillMaxWidth(),
                     ) {
-                        listItems(entries!!, key = { it.abs }) { e ->
+                        listItems(entries.orEmpty().distinctBy { it.abs },
+                            key = { EditorRowType.PublicAsset.key(it.abs) }) { e ->
                             Row(
                                 Modifier
                                     .fillMaxWidth()

@@ -20,11 +20,13 @@
 //     fila cheia (512) → descarta com E/.
 #include <atomic>
 #include <cstring>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "FakeStorage.h"
 #include "TestFramework.h"
+#include "core/CameraUtil.h"
 #include "core/ComponentStore.h"
 #include "core/Json.h"
 #include "core/Presets.h"   // 1.1.0: o catálogo nasce do PresetKind REAL
@@ -40,6 +42,7 @@
 #include "platform/InputState.h"
 #include "render/Camera.h"
 #include "ui/EditorUi.h"
+#include "ui/UiEditor.h"
 
 using namespace vv;
 
@@ -590,7 +593,228 @@ const Json* jFindStr(const Json& o, const char* k, const char* v) {
     }
     return nullptr;
 }
+
+bridge::Host realPresetHost(TestHost& th) {
+    bridge::Host h = th.host();
+    h.createTicPreset = [](const char* preset) {
+        Scene& scene = g_th->scene;
+        if (std::strcmp(preset, "Camera") == 0) {
+            const Handle created = scene.create("Camera");
+            Tic* t = scene.get(created);
+            t->addComponent<Transform3D>();
+            t->addComponent<CameraComp>();
+            setOnlyActiveCamera(scene, created);
+            return created;
+        }
+        for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
+            const auto kind = static_cast<PresetKind>(k);
+            if (std::strcmp(preset, presetName(kind)) == 0) {
+                return createTicFromPreset(scene, kind, nullptr, nullptr);
+            }
+        }
+        return Handle::invalid();
+    };
+    h.duplicateTic = [](Handle source) {
+        return editor::duplicateWithChildren(g_th->scene, source);
+    };
+    return h;
+}
+
+std::string handleLiteral(Handle h) {
+    return "\"" + std::to_string(rawOf(h)) + "\"";
+}
+
+void collectHierarchyKeys(const Json& rows, std::set<std::string>& keys) {
+    ASSERT(rows.type == Json::Type::Array);
+    for (const Json& row : rows.items) {
+        const Json* h = row.find("h");
+        ASSERT(h && h->type == Json::Type::String);
+        EXPECT_MSG(keys.insert(h->string).second, "chave TIC repetida: %s",
+                   h->string.c_str());
+        const Json* children = row.find("c");
+        ASSERT(children);
+        collectHierarchyKeys(*children, keys);
+    }
+}
+
+std::set<std::string> expectSnapshotKeys(const Scene& scene,
+                                         const std::string& snapshot) {
+    std::set<std::string> actual;
+    Json root;
+    if (!Json::parse(snapshot.c_str(), snapshot.size(), root)) {
+        EXPECT(false);
+        return actual;
+    }
+    const Json* hierarchy = root.find("hierarchy");
+    if (!hierarchy) {
+        EXPECT(false);
+        return actual;
+    }
+    collectHierarchyKeys(*hierarchy, actual);
+    std::set<std::string> expected;
+    scene.forEachActive([&](const Tic& t) {
+        EXPECT(expected.insert(std::to_string(rawOf(t.handle))).second);
+    });
+    EXPECT(actual == expected);
+    return actual;
+}
 } // namespace
+
+TEST(bridge_snapshot_rc3_repro_chave_4294967300) {
+    TestHost th;
+    th.scene.create("Seed A");
+    th.scene.create("Seed B");
+    th.scene.create("Seed C");
+    bridge::install(realPresetHost(th));
+    tickForSnapshot(th, "{\"op\":\"createTic\",\"preset\":\"PlayerBody3D\"}");
+    const Handle player = th.selected;
+    const std::string snapshot = tickForSnapshot(th,
+        "{\"op\":\"createTic\",\"preset\":\"StaticBody3D\"}");
+    const Handle staticBody = th.selected;
+    bridge::shutdown();
+    EXPECT(rawOf(player) == 4294967299ull);
+    EXPECT(rawOf(staticBody) == 4294967300ull);
+
+    Json root;
+    ASSERT(Json::parse(snapshot.c_str(), snapshot.size(), root));
+    const Json* hierarchy = root.find("hierarchy");
+    ASSERT(hierarchy && hierarchy->items.size() == 5);
+    const Json* playerKey = hierarchy->items[3].find("h");
+    const Json* staticKey = hierarchy->items[4].find("h");
+    ASSERT(playerKey && staticKey);
+    // Inclui as duas linhas EXACTAS do snapshot na falha em RC3; ambas as
+    // descrições previamente saíam com h=4.2949673e+09.
+    const size_t start = snapshot.find("\"hierarchy\":");
+    ASSERT(start != std::string::npos);
+    const size_t end = snapshot.find(",\"inspector\":", start);
+    EXPECT_MSG(playerKey->type == Json::Type::String &&
+               playerKey->string == "4294967299" &&
+               staticKey->type == Json::Type::String &&
+               staticKey->string == "4294967300",
+               "snapshot RC3: %s", snapshot.substr(start, end - start).c_str());
+    expectSnapshotKeys(th.scene, snapshot);
+}
+
+TEST(bridge_snapshot_chaves_unicas_todos_presets_duplicar_apagar) {
+    TestHost th;
+    bridge::install(realPresetHost(th));
+    std::vector<Handle> original, copy;
+    for (u32 k = 0; k <= static_cast<u32>(PresetKind::Count); ++k) {
+        const char* preset = k == static_cast<u32>(PresetKind::Count)
+            ? "Camera" : presetName(static_cast<PresetKind>(k));
+        const std::string create =
+            std::string("{\"op\":\"createTic\",\"preset\":\"") + preset + "\"}";
+        for (int i = 0; i < 3; ++i) {
+            const u32 before = th.scene.count();
+            const std::string s = tickForSnapshot(th, create.c_str());
+            EXPECT(th.scene.count() == before + 1);
+            expectSnapshotKeys(th.scene, s);
+            if (i == 0) original.push_back(th.selected);
+        }
+    }
+
+    // Duplica TODOS os tipos e, entre estes, uma subárvore real de dois TICs;
+    // a unicidade tem de valer no conjunto da LazyColumn, não só por pai.
+    const std::string reparent = "{\"op\":\"reparentTic\",\"handle\":" +
+        handleLiteral(original[1]) + ",\"parent\":" +
+        handleLiteral(original[0]) + "}";
+    expectSnapshotKeys(th.scene, tickForSnapshot(th, reparent.c_str()));
+    for (Handle source : original) {
+        const u32 before = th.scene.count();
+        const std::string duplicate = "{\"op\":\"duplicateTic\",\"handle\":" +
+            handleLiteral(source) + "}";
+        expectSnapshotKeys(th.scene, tickForSnapshot(th, duplicate.c_str()));
+        EXPECT(th.scene.count() == before + (source == original[0] ? 2 : 1));
+        EXPECT(th.selected != source && th.scene.alive(th.selected));
+        copy.push_back(th.selected);
+    }
+
+    // O deleteTic da ponte apaga um slot: remove o filho clonado antes do
+    // pai clonado, exercitando tanto folhas na raiz como folhas aninhadas.
+    Handle clonedChild;
+    th.scene.forEachActive([&](const Tic& t) {
+        if (t.parent == static_cast<i32>(copy[0].index)) clonedChild = t.handle;
+    });
+    EXPECT(clonedChild.valid());
+    auto erase = [&](Handle target) {
+        const std::string del = "{\"op\":\"deleteTic\",\"handle\":" +
+            handleLiteral(target) + "}";
+        const auto keys = expectSnapshotKeys(th.scene,
+            tickForSnapshot(th, del.c_str()));
+        EXPECT(!th.scene.alive(target));
+        EXPECT(keys.count(std::to_string(rawOf(target))) == 0);
+    };
+    if (clonedChild.valid()) erase(clonedChild);
+    for (Handle target : copy) erase(target);
+    const Handle old = copy.back(); // o próximo create reutiliza este slot
+    const auto keys = expectSnapshotKeys(th.scene, tickForSnapshot(th,
+        "{\"op\":\"createTic\",\"preset\":\"StaticBody3D\"}"));
+    EXPECT(th.selected.index == old.index);
+    EXPECT(th.selected.generation == old.generation + 1);
+    EXPECT(keys.count(std::to_string(rawOf(old))) == 0);
+    bridge::shutdown();
+}
+
+TEST(bridge_snapshot_handle_u64_e_comandos_decimais) {
+    TestHost th;
+    const Handle safe = th.scene.create("Safe");
+    // Simula um slot de geração alta sem pagar bilhões de create/destroy.
+    Tic* t = th.scene.get(th.scene.create("U64"));
+    ASSERT(t);
+    t->handle.generation = 0xffffffffu;
+    const Handle high = t->handle;
+    const std::string exact = std::to_string(rawOf(high));
+    const std::string select = "{\"op\":\"select\",\"handle\":" +
+        handleLiteral(high) + "}";
+    bridge::install(realPresetHost(th));
+    const std::string snapshot = tickForSnapshot(th, select.c_str());
+    EXPECT(th.selected == high);
+    expectSnapshotKeys(th.scene, snapshot);
+    Json root;
+    ASSERT(Json::parse(snapshot.c_str(), snapshot.size(), root));
+    const Json* emitted = root.find("selection");
+    const Json* inspector = root.find("inspector");
+    ASSERT(emitted && inspector);
+    EXPECT(emitted->type == Json::Type::String && emitted->string == exact);
+    const Json* h = inspector->find("h");
+    EXPECT(h && h->type == Json::Type::String && h->string == exact);
+
+    const std::string parent = "{\"op\":\"reparentTic\",\"handle\":" +
+        handleLiteral(safe) + ",\"parent\":" + handleLiteral(high) + "}";
+    expectSnapshotKeys(th.scene, tickForSnapshot(th, parent.c_str()));
+    EXPECT(th.scene.get(safe)->parent == static_cast<i32>(high.index));
+    const auto calls = th.reparentCalls;
+
+    // Inputs inválidos não são tratados como a sentinela válida "0".
+    for (const char* bad : {"\"18446744073709551616\"", "\"-1\"", "\"4294967296x\"",
+                            "\"\"", "-1", "1.5", "9007199254740992", "null"}) {
+        const std::string selectBad = std::string("{\"op\":\"select\",\"handle\":") +
+            bad + "}";
+        tickForSnapshot(th, selectBad.c_str());
+        EXPECT(th.selected == high);
+        const std::string parentBad = "{\"op\":\"reparentTic\",\"handle\":" +
+            handleLiteral(safe) + ",\"parent\":" + bad + "}";
+        tickForSnapshot(th, parentBad.c_str());
+        EXPECT(th.reparentCalls == calls);
+    }
+
+    const std::string unparent = "{\"op\":\"reparentTic\",\"handle\":" +
+        handleLiteral(safe) + ",\"parent\":\"0\"}";
+    expectSnapshotKeys(th.scene, tickForSnapshot(th, unparent.c_str()));
+    EXPECT(th.reparentCalls == calls + 1);
+    EXPECT(th.scene.get(safe)->parent == -1);
+
+    const std::string legacy = "{\"op\":\"select\",\"handle\":" +
+        std::to_string(rawOf(safe)) + "}";
+    tickForSnapshot(th, legacy.c_str());
+    EXPECT(th.selected == safe);
+    const std::string cleared = tickForSnapshot(th, "{\"op\":\"select\",\"handle\":\"0\"}");
+    EXPECT(!th.selected.valid());
+    ASSERT(Json::parse(cleared.c_str(), cleared.size(), root));
+    emitted = root.find("selection");
+    EXPECT(emitted && emitted->type == Json::Type::String && emitted->string == "0");
+    bridge::shutdown();
+}
 
 // O CATÁLOGO: os presets são EXATAMENTE os PresetKind + o especial Camera;
 // os componentes são EXATAMENTE o ComponentRegistry (17 hoje; NENHUMA

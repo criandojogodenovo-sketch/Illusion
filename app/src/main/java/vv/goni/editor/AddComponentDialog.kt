@@ -62,7 +62,7 @@ fun AddComponentDialog(
         "essencial", "render", "física", "gameplay", "cena",
         "animação", "áudio", "ambiente", "efeitos", "ui", "outros",
     )
-    val filtered = catalog.filter { c ->
+    val filtered = catalog.distinctBy { it.name }.filter { c ->
         query.isEmpty() ||
             c.name.contains(query, true) ||
             c.label.contains(query, true) ||
@@ -108,7 +108,7 @@ fun AddComponentDialog(
                         .padding(top = 6.dp),
                 ) {
                     groups.forEach { (cat, list) ->
-                        item(key = "cat_$cat") {
+                        item(key = EditorRowType.ComponentCategory.key(cat)) {
                             Text(
                                 cat.uppercase(),
                                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
@@ -118,7 +118,7 @@ fun AddComponentDialog(
                                 ),
                             )
                         }
-                        items(list, key = { it.name }) { c ->
+                        items(list, key = { EditorRowType.Component.key(it.name) }) { c ->
                             CompRow(
                                 info = c,
                                 alreadyPresent = present.contains(c.name),

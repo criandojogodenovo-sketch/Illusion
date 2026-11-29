@@ -69,6 +69,11 @@ namespace bridge {
 // campos novos SEM os ids e mentiria «só leitura»)
 constexpr u32 kProtocol = 2;
 
+// Identidade de TIC no JSON: selection, hierarchy[*].h (incluindo filhos)
+// e inspector.h são strings decimais do u64 (generation << 32 | index).
+// Comandos handle/parent aceitam esse formato ou um Number inteiro legado
+// em [0, 2^53-1]; "0" é a sentinela sem seleção/pai (não é um TIC).
+
 // orçamento de miniaturas materializadas por frameTick (o browser pede;
 // a engine serve devagar — 2 por frame nunca rouba o orçamento do render)
 constexpr int kThumbBudget = 2;

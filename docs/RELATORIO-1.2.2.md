@@ -58,3 +58,44 @@ também que usar a toolbar ou redimensionar um painel não move a câmara.
 Depois guardar `adb logcat -d -s ILLUSION/OVERLAY GONI_VV`; o Compose
 regista o espaço local e de superfície e o nativo indica `inside` e se
 usou o rect do Compose ou o fallback.
+
+## RC4 — `versionCode 146`
+
+Reprodução no host com a ponte da RC3 (três TICs de preparação, seguidos
+de `PlayerBody3D` e `StaticBody3D`). Trecho do JSON emitido, não capturado
+no C33:
+
+```json
+[
+  {"h":4.2949673e+09,"n":"PlayerBody3D","k":"mesh","v":true,"c":[]},
+  {"h":4.2949673e+09,"n":"StaticBody3D","k":"mesh","v":true,"c":[]}
+]
+```
+
+Os handles no motor eram `4294967299` (geração 1, slot 3) e
+`4294967300` (geração 1, slot 4). A serialização genérica de JSON
+`%.9g` arredondava ambos para `4.2949673e+09`; o Kotlin transformava
+ambos no `Long` `4294967300`, usado diretamente pela Hierarquia. Não
+era truncamento para 32 bits nem colisão com cabeçalho ou linha vazia.
+
+A ponte usa agora strings decimais sem perda de bits para handles
+na árvore, seleção, Inspector e comandos (incluindo o pai). Não se
+altera o formato de números do JSON genérico ou o alocador do motor.
+O decoder rejeita handles inválidos ou repetidos na árvore inteira,
+e a lista visível volta a deduplicar por handle.
+
+| Lista do editor | Chave anterior | RC4 |
+| --- | --- | --- |
+| Hierarquia | `header`, `search`, `empty`; `node.handle` | `hierarchy/chrome:<nome>`; `hierarchy/tic:<handle>` |
+| Assets (lista e grelha) | `rel` | `assets/project:<rel>` |
+| Assets (importador público) | `abs` | `assets/public:<abs>` |
+| Consola | implícita, posição na lista | `console/line:<dispositivo:inode:offset>` do ficheiro de log |
+| Inspector | nenhum `LazyColumn`/`LazyRow` no painel | a mesma `Column`; o seu diálogo de componentes está abaixo |
+| Menu `+` Criar TIC | `cat_<categoria>`; nome do preset | `presets/category:<categoria>`; `presets/item:<nome>` |
+| Adicionar componente | `cat_<categoria>`; nome no registo | `components/category:<categoria>`; `components/item:<nome>` |
+
+Não há `LazyRow` no editor Compose. O teste de integração verifica o
+snapshot contra todos os handles ativos a cada criação de três
+instâncias de cada preset (incluindo Câmara), duplicação, remoção e
+reutilização de slot. No C33 ainda é preciso repetir a criação do TIC
+estático e confirmar seleção, duplicação e remoção na mesma cena.

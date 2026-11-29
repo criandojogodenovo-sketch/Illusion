@@ -54,11 +54,18 @@ internal object OverlayDiag {
     private var lastHeight = ""
     private var lastTouchMove = -1L
     private var lastTouchEdge = -1L
+    private var lastRejectedHandle = -1L
 
     // Inclui recolha, formatação, deduplicação e emissão. Não relogar
     // a falha: até o próprio backend Android de Log pode ter falhado.
     private inline fun bestEffort(block: () -> Unit) {
         runCatching(block)
+    }
+
+    fun rejectedTicHandle(timeMs: Long, raw: Any?) = bestEffort {
+        if (lastRejectedHandle >= 0 && timeMs - lastRejectedHandle < 1000L) return
+        lastRejectedHandle = timeMs
+        Log.i(TAG, "hierarquia: handle inválido ou repetido: ${raw.toString().take(32)}")
     }
 
     fun heightBudget(useful: Int, viewport: Int, bottom: Int, drawer: Boolean) = bestEffort {

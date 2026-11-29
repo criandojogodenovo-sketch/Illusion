@@ -17,22 +17,23 @@ private fun exerciseAll(offset: Int) {
     OverlayDiag.heightBudget(720 + offset, 360, 252, false)
     OverlayDiag.touchEvent(1000L + offset * 200, 2, ViewportTouchRect(404, 190, 720, 486),
         listOf(ViewportTouch(7, 0, ViewportTouchAction.Down, 10f, 20f, 414f, 210f)))
+    OverlayDiag.rejectedTicHandle(1000L + offset * 1200, "4294967300")
 }
 
 fun main() {
     exerciseAll(0)
-    check(Log.lines.size == 10)
+    check(Log.lines.size == 11)
     check(Log.lines[4] == "viewport-origem: posNaJanela(80,41) + janelaNoEcra(16,24)-(2,3) = origem(94,62)")
 
     OverlayDiag.viewportSent(94, 62, 1024, 530, again = false)
-    check(Log.lines.size == 10) { "Duplicado não foi filtrado" }
+    check(Log.lines.size == 11) { "Duplicado não foi filtrado" }
     OverlayDiag.viewportSent(94, 62, 1024, 530, again = true)
     check(Log.lines.last().startsWith("viewport-enviado(re-publicado)"))
 
     val beforeFailure = Log.attempts
     Log.fail = true
     exerciseAll(1)
-    check(Log.attempts == beforeFailure + 10)
+    check(Log.attempts == beforeFailure + 11)
     Log.fail = false
 
     val beforeBadInput = Log.attempts
@@ -46,5 +47,6 @@ fun main() {
     check(Log.attempts == beforeBadInput)
     exerciseHeightBudget()
     exerciseTouchTracker()
-    println("OverlayDiag: 10 funções emitiram; falhas injetadas não escaparam")
+    exerciseEditorListIdentity()
+    println("OverlayDiag: 11 funções emitiram; falhas injetadas não escaparam")
 }

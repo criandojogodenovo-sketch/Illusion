@@ -78,7 +78,9 @@ unsigned long long errCount();
 // antiga lia o backup mais velho primeiro e o ativo nunca entrava).
 constexpr int kViewerLineMax = 200;   // chars por linha no viewer (labelFitted corta em px)
 
-int readTail(std::vector<std::string>& out, int maxLines);
+// Optional IDs match the lines in order, even after the file is renamed by rotation.
+int readTail(std::vector<std::string>& out, int maxLines,
+             std::vector<std::string>* ids = nullptr);
 
 // nomes dos dumps de crash no diretório ativo ("crash-<ts>.dump", ordenados
 // do mais RECENTE para o mais antigo). false = sem diretório ativo.

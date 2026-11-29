@@ -62,13 +62,13 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     // handles fechados sobrevive à recomposição)
     val collapsed = remember { mutableStateOf(setOf<Long>()) }
     val flat = remember(snap.hierarchy, query, collapsed.value) {
-        flattenTree(snap.hierarchy, query, collapsed.value)
+        flattenTree(snap.hierarchy, query, collapsed.value).distinctBy { it.node.handle }
     }
 
     // Uma única área de scroll: mesmo numa gaveta baixa, a pesquisa e o +
     // não ocupam todo o espaço disponível para a árvore.
     LazyColumn(modifier.fillMaxSize()) {
-        item(key = "header") {
+        item(key = EditorRowType.HierarchyChrome.key("header")) {
             // o cabeçalho + o + DA CRIAÇÃO (o catálogo da engine)
             Row(
                 Modifier
@@ -105,7 +105,7 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
             }
         }
 
-        item(key = "search") {
+        item(key = EditorRowType.HierarchyChrome.key("search")) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -130,7 +130,7 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
         }
 
         if (flat.isEmpty()) {
-            item(key = "empty") {
+            item(key = EditorRowType.HierarchyChrome.key("empty")) {
                 val sceneEmpty = snap.hierarchy.isEmpty()
                 EmptyState(
                     icon = IllusionIcons.hierarchy,
@@ -143,7 +143,7 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                 )
             }
         } else {
-            items(flat, key = { it.node.handle }) { row ->
+            items(flat, key = { EditorRowType.Tic.ticKey(it.node.handle) }) { row ->
                 TicRow(
                     row = row,
                     selectedHandle = snap.selection,

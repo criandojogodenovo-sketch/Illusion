@@ -152,7 +152,7 @@ data class FsResult(
 )
 
 /** Uma linha da consola da engine. */
-data class ConsoleLine(val raw: String) {
+data class ConsoleLine(val raw: String, val id: String) {
     val level: Char get() = if (raw.length > 11 && raw[11] == '/') raw[10] else '?'
     val text: String get() = raw
 }
@@ -271,7 +271,10 @@ object EditorClient {
             val o = JSONObject()
             o.put("op", op)
             for ((k, v) in args) {
-                o.put(k, v ?: JSONObject.NULL)
+                val value = if ((k == "handle" || k == "parent") && v is Long) {
+                    TicHandleWire.encode(v)
+                } else v
+                o.put(k, value ?: JSONObject.NULL)
             }
             nativeBridgeCommand(o.toString())
         } catch (_: Throwable) {
@@ -341,9 +344,7 @@ object EditorClient {
         val imp = o.optJSONObject("import")
         val ed = o.optJSONObject("editor")
         val cat = o.optJSONObject("catalog")
-        val hierarchy = o.optJSONArray("hierarchy")?.let { arr ->
-            (0 until arr.length()).map { decodeTic(arr.getJSONObject(it)) }
-        } ?: emptyList()
+        val hierarchy = decodeHierarchy(o.optJSONArray("hierarchy"))
         return EditorSnapshot(
             protocol = o.optInt("protocol", 0),
             ok = o.optBoolean("ok", false),
@@ -405,13 +406,18 @@ object EditorClient {
                 stats?.optInt("drawCalls", 0) ?: 0,
                 stats?.optInt("instances", 0) ?: 0,
             ),
-            selection = o.optDouble("selection", 0.0).toLong(),
+            selection = TicHandleWire.decodeLive(o.opt("selection")) ?: 0L,
             hierarchy = hierarchy,
             inspector = o.optJSONObject("inspector")?.let(::decodeInspector),
             consoleLines = con?.optLong("lines", 0) ?: 0,
             consoleErrors = con?.optLong("errors", 0) ?: 0,
             consoleTail = con?.optJSONArray("tail")?.let { arr ->
-                (0 until arr.length()).map { ConsoleLine(arr.getString(it)) }
+                val ids = con?.optJSONArray("tailIds")
+                (0 until arr.length()).mapNotNull { i ->
+                    val id = ids?.optString(i)?.takeIf { it.isNotEmpty() }
+                    val text = arr.optString(i).takeIf { it.isNotEmpty() }
+                    if (id == null || text == null) null else ConsoleLine(text, id)
+                }.distinctBy { it.id }
             } ?: emptyList(),
             fsResults = o.optJSONArray("fsResults")?.let(::decodeFsResults)
                 ?: emptyList(),
@@ -423,25 +429,39 @@ object EditorClient {
         )
     }
 
-    private fun decodeTic(o: JSONObject): TicNode {
-        val kids = o.optJSONArray("c") ?: JSONArray()
-        return TicNode(
-            handle = o.optDouble("h", 0.0).toLong(),
-            name = o.optString("n", "?"),
-            kind = o.optString("k", "tic"),
-            visible = o.optBoolean("v", true),
-            children = (0 until kids.length()).map {
-                decodeTic(kids.getJSONObject(it))
-            },
-        )
+    private fun decodeHierarchy(roots: JSONArray?): List<TicNode> {
+        val guard = HierarchyHandleGuard()
+        fun decodeNodes(nodes: JSONArray?): List<TicNode> {
+            if (nodes == null) return emptyList()
+            return (0 until nodes.length()).mapNotNull { index ->
+                val node = nodes.optJSONObject(index) ?: return@mapNotNull null
+                val raw = node.opt("h")
+                val handle = guard.accept(raw)
+                if (handle == null) {
+                    runCatching {
+                        OverlayDiag.rejectedTicHandle(android.os.SystemClock.uptimeMillis(), raw)
+                    }
+                    return@mapNotNull null
+                }
+                TicNode(
+                    handle = handle,
+                    name = node.optString("n", "?"),
+                    kind = node.optString("k", "tic"),
+                    visible = node.optBoolean("v", true),
+                    children = decodeNodes(node.optJSONArray("c")),
+                )
+            }
+        }
+        return decodeNodes(roots)
     }
 
-    private fun decodeInspector(o: JSONObject): InspectorState {
+    private fun decodeInspector(o: JSONObject): InspectorState? {
+        val handle = TicHandleWire.decodeLive(o.opt("h")) ?: return null
         val t = o.optJSONObject("t")
         val comps = o.optJSONArray("components") ?: JSONArray()
         fun f(k: String) = t?.optDouble(k, 0.0)?.toFloat() ?: 0f
         return InspectorState(
-            handle = o.optDouble("h", 0.0).toLong(),
+            handle = handle,
             name = o.optString("n", "?"),
             kind = o.optString("kind", "tic"),
             visible = o.optBoolean("v", true),

@@ -160,7 +160,7 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                     .padding(horizontal = 10.dp),
                 state = listState,
             ) {
-                items(lines) { l ->
+                items(lines, key = { EditorRowType.Console.key(it.id) }) { l ->
                     Text(
                         l.text,
                         style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(
