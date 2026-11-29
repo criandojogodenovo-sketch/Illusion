@@ -815,71 +815,55 @@ std::string assetKindOf(const std::string& name) {
     return "file";
 }
 
-// as pastas CANÓNICAS do projeto (convenção do Project/openOrCreate) + as
-// subpastas de assets/ — o SAF não enumera diretórios pela interface do
-// ProjectStorage; o listDir de cada pasta candidata decide o que é REAL
-// (uma pasta que lista = existe; ausente = não aparece — honesto)
-void probeKnownDirs(ProjectStorage& st, const std::string& relDir,
-                    std::vector<std::string>& out) {
-    static const char* kRootDirs[] = {
-        "scenes", "meshes", "textures", "audio", "thumbs", "source",
-        "extracted", "assets",
-    };
-    const bool root = relDir.empty();
-    const bool assets = relDir == "assets";
-    std::vector<std::string> candidates;
-    if (root) {
-        for (const char* d : kRootDirs) candidates.push_back(d);
-    } else if (assets) {
-        // as subpastas do import glTF (assets/<stem>/textures/) não são
-        // enumeráveis por convenção — o browser mostra os FICHEIROS de
-        // assets/ e os thumbs de cada um
-        return;
+// As origens vêm de chamadas Compose; nunca imprimir um rótulo arbitrário.
+const char* listSource(const Json& cmd) {
+    const Json* source = get(cmd, "source");
+    if (source && source->type == Json::Type::String) {
+        if (source->string == "Assets") return "Assets";
+        if (source->string == "Elegen Script") return "Elegen Script";
     }
-    for (const std::string& c : candidates) {
-        std::vector<std::string> probeFiles;
-        if (st.listDir(c, probeFiles)) {
-            out.push_back(c);
-        }
+    return "não informada";
+}
+
+std::string logPath(const std::string& path, size_t limit) {
+    std::string safe = path.substr(0, limit);
+    for (char& c : safe) {
+        if (static_cast<unsigned char>(c) < 0x20 || c == '\x7f' || c == '\'') c = '?';
     }
-    std::sort(out.begin(), out.end());
+    if (path.size() > limit) safe += "...";
+    return safe;
 }
 
 Json listDirJson(ProjectStorage& st, const std::string& relDir,
                  std::string& err) {
     Json entries = jarr();
-    std::vector<std::string> files;
-    if (!st.listDir(relDir, files)) {
-        err = "pasta inacessivel: " + (relDir.empty() ? std::string("/") : relDir);
+    std::vector<ProjectDirEntry> children;
+    if (!st.listDirEntries(relDir, children)) {
+        err = relDir.empty() ? "Não foi possível abrir a pasta do projeto."
+                             : "Não foi possível abrir esta pasta.";
         return entries;
     }
-    // pastas (probe das canónicas — ver nota da probeKnownDirs)
-    std::vector<std::string> dirs;
-    probeKnownDirs(st, relDir, dirs);
-    for (const std::string& d : dirs) {
-        Json e = jobj();
-        put(e, "name", jstr(d));
-        put(e, "rel", jstr(d));
-        put(e, "dir", jbool(true));
-        put(e, "kind", jstr("folder"));
-        entries.items.push_back(std::move(e));
-    }
-    // ficheiros (o listDir do storage devolve SÓ nomes; rel completo)
-    std::sort(files.begin(), files.end());
-    for (const std::string& f : files) {
-        const std::string rel = relDir.empty() ? f : (relDir + "/" + f);
-        Json e = jobj();
-        put(e, "name", jstr(f));
-        put(e, "rel", jstr(rel));
-        put(e, "dir", jbool(false));
-        put(e, "kind", jstr(assetKindOf(f)));
-        u64 bytes = 0;
-        if (st.statBytes(rel, bytes)) {
-            put(e, "bytes", jnum(static_cast<double>(bytes)));
+    // Preserva a ordem do contrato: pastas primeiro, depois ficheiros;
+    // cada grupo por nome. Nenhum caminho vem do armazenamento global.
+    for (const bool folders : {true, false}) {
+        for (const auto& child : children) {
+            const std::string& name = child.name;
+            if (child.isDir != folders || !validRelPath(name) ||
+                name.find('/') != std::string::npos) continue;
+            const std::string rel = relDir.empty() ? name : (relDir + "/" + name);
+            Json e = jobj();
+            put(e, "name", jstr(name));
+            put(e, "rel", jstr(rel));
+            put(e, "dir", jbool(folders));
+            put(e, "kind", jstr(folders ? "folder" : assetKindOf(name)));
+            if (!folders) {
+                u64 bytes = 0;
+                if (st.statBytes(rel, bytes)) put(e, "bytes", jnum(static_cast<double>(bytes)));
+                const f64 mt = st.modifiedTime(rel);
+                if (mt >= 0.0) put(e, "mtime", jnum(mt));
+            }
+            entries.items.push_back(std::move(e));
         }
-        const f64 mt = st.modifiedTime(rel);
-        if (mt >= 0.0) put(e, "mtime", jnum(mt));
-        entries.items.push_back(std::move(e));
     }
     return entries;
 }
@@ -1211,8 +1195,12 @@ void execCommand(const Json& cmd) {
         Json data, result;
         bool changed = false;
         const std::string error = script::execute(H, op, cmd, target, data, changed);
-        if (error.empty()) fsOk(result, reqId, std::move(data));
-        else fsErr(result, reqId, error);
+        if (error.empty()) {
+            fsOk(result, reqId, std::move(data));
+            if (op == "scriptCreate" && H.refreshCatalog) H.refreshCatalog();
+        } else {
+            fsErr(result, reqId, error);
+        }
         std::lock_guard<std::mutex> lk(S.mtx);
         S.fsResults.push_back(std::move(result));
         if (S.fsResults.size() > 8) S.fsResults.erase(S.fsResults.begin());
@@ -1592,9 +1580,15 @@ void execCommand(const Json& cmd) {
     // ---- operações de ficheiro (resultado assíncrono por reqId) ----------
     ProjectStorage* stp = H.storage ? H.storage() : nullptr;
     if (!stp) {
-        Json r; fsErr(r, reqId, "sem projeto aberto");
+        if (op == "fsList") {
+            elog::warn("bridge: fsList source='%s' req=%llu dir='%s' — sem projeto aberto",
+                       listSource(cmd), static_cast<unsigned long long>(reqId),
+                       logPath(jsonStr(get(cmd, "dir"), "<ausente>"), 120).c_str());
+        }
+        Json r; fsErr(r, reqId, "Não há projeto aberto.");
         std::lock_guard<std::mutex> lk(S.mtx);
         S.fsResults.push_back(std::move(r));
+        if (S.fsResults.size() > 8) S.fsResults.erase(S.fsResults.begin());
         S.snapshotDirty = true;
         return;
     }
@@ -1602,18 +1596,31 @@ void execCommand(const Json& cmd) {
     Json result;
 
     if (op == "fsList") {
-        const std::string dir = jsonStr(get(cmd, "dir"));
-        if (!dir.empty() && !validRelPath(dir)) {
-            fsErr(result, reqId, "caminho invalido");
+        const Json* value = get(cmd, "dir");
+        const bool hasDir = value && value->type == Json::Type::String;
+        const std::string dir = hasDir ? value->string : "";
+        const char* loggedDir = hasDir ? (dir.empty() ? "<root>" : "relativo") : "<ausente/inválido>";
+        const auto safeDir = logPath(dir, 120);
+        const auto root = logPath(st.root(), 256);
+        const char* source = listSource(cmd);
+        const auto loggedReqId = static_cast<unsigned long long>(reqId);
+        if (!hasDir || (!dir.empty() && !validRelPath(dir))) {
+            elog::warn("bridge: fsList source='%s' req=%llu dir=%s '%s' storage=%s root='%s' — caminho recusado",
+                       source, loggedReqId, loggedDir, safeDir.c_str(), st.storageKind(), root.c_str());
+            fsErr(result, reqId, "Caminho fora da pasta do projeto ou inválido.");
         } else {
             std::string err;
             Json entries = listDirJson(st, dir, err);
             if (err.empty()) {
+                elog::info("bridge: fsList source='%s' req=%llu dir=%s '%s' storage=%s root='%s' — list ok (%zu)",
+                           source, loggedReqId, loggedDir, safeDir.c_str(), st.storageKind(), root.c_str(), entries.items.size());
                 Json payload = jobj();
                 put(payload, "dir", jstr(dir));
                 put(payload, "entries", std::move(entries));
                 fsOk(result, reqId, std::move(payload));
             } else {
+                elog::warn("bridge: fsList source='%s' req=%llu dir=%s '%s' storage=%s root='%s' — list falhou",
+                           source, loggedReqId, loggedDir, safeDir.c_str(), st.storageKind(), root.c_str());
                 fsErr(result, reqId, err);
             }
         }
@@ -1699,10 +1706,15 @@ void execCommand(const Json& cmd) {
     } else if (op == "fsImport") {
         const std::string src = jsonStr(get(cmd, "src"));
         const std::string name = jsonStr(get(cmd, "name"));
-        if (H.startImport) {
-            fsOk(result, reqId, jbool(H.startImport(src.c_str(), name.c_str())));
+        if (!H.startImport) {
+            fsErr(result, reqId, "Importação indisponível.");
+        } else if (src.empty() || src.front() != '/' || src.find('\0') != std::string::npos ||
+                   !validRelPath(name) || name.find('/') != std::string::npos) {
+            fsErr(result, reqId, "Ficheiro de importação inválido.");
+        } else if (!H.startImport(src.c_str(), name.c_str())) {
+            fsErr(result, reqId, "Não foi possível iniciar a importação deste ficheiro.");
         } else {
-            fsErr(result, reqId, "import indisponivel");
+            fsOk(result, reqId, jbool(true));  // trabalho aceite, ainda não concluído
         }
     } else if (op == "fsWriteText") {
         const std::string rel = jsonStr(get(cmd, "rel"));

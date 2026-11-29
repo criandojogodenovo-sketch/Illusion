@@ -108,7 +108,13 @@ object OverlayHost {
     /** Mostra (ou mantém) o overlay do editor na activity dada. */
     @JvmStatic   // a VvActivity (Java) chama por nome estático
     fun attach(activity: Activity) {
-        if (overlays.containsKey(activity)) return   // já está de pé
+        overlays[activity]?.let { (owner, dialog) ->
+            // Retorno do seletor SAF: a composição mantém o separador,
+            // a pasta e o pedido de importação que ainda está em curso.
+            dialog.show()
+            owner.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+            return
+        }
         val owner = OverlayLifecycleOwner()
         owner.performRestore(null)
         owner.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
@@ -242,6 +248,14 @@ object OverlayHost {
         EditorClient.start(activity)
         // os painéis C++ cedem o lugar à UI reconstruída (o fallback devolve)
         EditorClient.send("setOverlay", "on" to true)
+    }
+
+    @JvmStatic
+    fun pauseForExternalPicker(activity: Activity) {
+        overlays[activity]?.let { (owner, dialog) ->
+            owner.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            dialog.hide()
+        }
     }
 
     @JvmStatic

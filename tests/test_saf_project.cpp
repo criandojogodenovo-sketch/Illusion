@@ -220,6 +220,38 @@ TEST(saf_storage_missing_and_invalid_paths) {
     EXPECT(!st.makeDirs("a/../b"));
 }
 
+TEST(saf_storage_lista_filhos_do_provider_e_cria_script_exclusivo) {
+    FakeSafIo io;
+    SafStorage st(&io, "content://tree/projeto");
+    std::vector<ProjectDirEntry> entries;
+    EXPECT(st.listDirEntries("", entries));
+    EXPECT(entries.empty());
+    EXPECT(st.makeDirs("scripts/deep"));
+    EXPECT(st.writeNewText("scripts/novo.voni", "init"));
+    EXPECT(!st.writeNewText("scripts/novo.voni", "nao substituir"));
+    EXPECT(io.flushWrites() == 1);
+    std::string back;
+    EXPECT(st.readText("scripts/novo.voni", back) && back == "init");
+    EXPECT(st.listDirEntries("scripts", entries));
+    ASSERT(entries.size() == 2);
+    EXPECT(entries[0].name == "deep" && entries[0].isDir);
+    EXPECT(entries[1].name == "novo.voni" && !entries[1].isDir);
+    std::string uri, err;
+    EXPECT(io.create("fake://doc/1", storage::kSafDirMime, "../escape", uri, err));
+    EXPECT(io.create("fake://doc/1", storage::kSafDirMime, "ambiguous", uri, err));
+    EXPECT(io.create("fake://doc/1", "application/octet-stream", "other", uri, err));
+    io.docs.at(uri).name = "ambiguous";  // provider real pode aceitar rótulos iguais
+    EXPECT(st.listDirEntries("", entries));
+    ASSERT(entries.size() == 1);
+    EXPECT(entries[0].name == "scripts" && entries[0].isDir);
+    EXPECT(!st.listDirEntries("/", entries));
+    EXPECT(!st.listDirEntries("scripts/../", entries));
+    io.failQueries = true;
+    EXPECT(!st.listDirEntries("", entries));
+    EXPECT(entries.empty());
+    EXPECT(!st.writeNewText("scripts/indecidido.voni", "nao criar"));
+}
+
 // ---------------------------------------------------------------------------
 // F5.4-hotfix — ANTI-DUPLICAÇÃO. O bug do device ("main.goni (1).json",
 // "project.goni (2)" em TODO boot): o provider renomeava o displayName no

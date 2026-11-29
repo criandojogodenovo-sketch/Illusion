@@ -1,5 +1,6 @@
 package vv.goni.editor
 
+import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -8,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CancellationException
@@ -128,12 +130,13 @@ internal class ScriptDocument(
 
 @Composable
 internal fun rememberScriptWorkspace(): ScriptWorkspaceState {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    return remember(scope) { ScriptWorkspaceState(scope) }
+    return remember(scope, context) { ScriptWorkspaceState(scope, context) }
 }
 
 /** Tabs are drafts owned by this overlay; file I/O and compiler errors are engine results only. */
-internal class ScriptWorkspaceState(private val scope: CoroutineScope) {
+internal class ScriptWorkspaceState(private val scope: CoroutineScope, private val context: Context) {
     val documents = mutableStateListOf<ScriptDocument>()
     var visible by mutableStateOf(false)
         private set
@@ -142,6 +145,8 @@ internal class ScriptWorkspaceState(private val scope: CoroutineScope) {
     var picker by mutableStateOf<ScriptPicker?>(null)
         private set
     var entries by mutableStateOf<List<FsEntry>>(emptyList())
+        private set
+    var listingFailed by mutableStateOf(false)
         private set
     var status by mutableStateOf("")
         private set
@@ -161,6 +166,14 @@ internal class ScriptWorkspaceState(private val scope: CoroutineScope) {
     fun openFor(handle: Long, diagnostic: ScriptDiagnostic? = null) {
         visible = true
         readDocument("scriptOpen", handle, knownDiagnostic = diagnostic)
+    }
+
+    fun openFile(rel: String) {
+        if (busy) return
+        visible = true
+        picker = null
+        find = false
+        readDocument("scriptOpen", handle = null, rel = rel)
     }
 
     fun hide() {
@@ -205,14 +218,16 @@ internal class ScriptWorkspaceState(private val scope: CoroutineScope) {
         visible = true
         picker = ScriptPicker(handle, creating = false, dir = dir)
         entries = emptyList()
+        listingFailed = false
         find = false
         request("A ler Assets…") {
-            val result = EditorClient.requestFs("fsList", "dir" to dir)
+            val result = EditorClient.listProject(context, "Elegen Script", dir)
             if (result.ok) {
                 entries = result.entries.filter { it.isDir || it.rel.endsWith(".voni") }
                     .distinctBy { it.rel }.sortedWith(compareBy<FsEntry> { !it.isDir }.thenBy { it.name })
-                status = ""
-            } else status = result.err.orEmpty().ifBlank { "Não foi possível ler Assets." }
+            }
+            listingFailed = !result.ok
+            status = ""
         }
     }
 

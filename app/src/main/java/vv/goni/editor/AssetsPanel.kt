@@ -13,17 +13,20 @@ package vv.goni.editor
 //   · OPERAÇÕES REAIS pela bridge (o MESMO ProjectStorage do editor C++):
 //     criar pasta, renomear, mover, copiar, apagar COM CONFIRMAÇÃO —
 //     cada falha vem com a CAUSA (nunca um sucesso fingido);
-//   · IMPORTAR do armazenamento público (Download/Documents — o MESMO
-//     job de import da engine, com o progresso do snapshot);
+//   · IMPORTAR pelo seletor Android (SAF), com o job de import da engine;
 //   · os ESTADOS de carregamento/erro/vazio de cada operação.
 //
 // O scoped storage é respeitado POR CONSTRUÇÃO: tudo passa pelo
 // ProjectStorage da engine (SAF no device) — a UI nunca toca no disco.
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +47,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -52,7 +54,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,26 +64,33 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable as clickableDep
+import vv.goni.VvActivity
 
 private enum class ViewMode { LIST, GRID }
 private enum class SortMode { NAME, SIZE, KIND }
 
-private data class PublicEntry(
-    val name: String,
-    val abs: String,
-    val isDir: Boolean,
-    val kind: String,
-)
+private tailrec fun Context.editorActivity(): VvActivity? = when (this) {
+    is VvActivity -> this
+    is ContextWrapper -> baseContext?.takeUnless { it === this }?.editorActivity()
+    else -> null
+}
 
 /** O painel de ASSETS (a folha de baixo). */
 @Composable
-fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
-    var dir by remember { mutableStateOf("") }              // pasta atual (rel)
+internal fun AssetsPanel(
+    snap: EditorSnapshot,
+    modifier: Modifier = Modifier,
+    onChooseScript: (String) -> Unit,
+    onOpenScript: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    var dir by remember { mutableStateOf("") } // relativo à pasta do projeto
     var entries by remember { mutableStateOf<List<FsEntry>?>(null) }
-    var loading by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var viewMode by remember { mutableStateOf(ViewMode.GRID) }
     var sortMode by remember { mutableStateOf(SortMode.NAME) }
@@ -99,47 +107,61 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     var copyText by remember { mutableStateOf("") }
     var mkdirOpen by remember { mutableStateOf(false) }
     var mkdirText by remember { mutableStateOf("") }
-    var importOpen by remember { mutableStateOf(false) }
+    var importPicking by remember { mutableStateOf(false) }
+    var importError by remember { mutableStateOf<String?>(null) }
+    var importFile by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val importBusy = importPicking || importFile != null || snap.importState.active
 
-    // correlação dos resultados fs por reqId
-    var lastReq by remember { mutableStateOf(0L) }
-    // a ÁRVORE LATERAL (1.1.0): as pastas da RAIZ (buscadas 1×) + os
-    // subdiretórios da pasta ATUAL — a hierarquia REAL do storage (o SAF
-    // não enumera diretórios: as pastas canónicas chegam pelo probe da
-    // bridge — o MESMO dado do breadcrumb, agora em árvore)
+    var revision by remember { mutableStateOf(0) }
     var rootDirs by remember { mutableStateOf<List<FsEntry>>(emptyList()) }
-    var rootReq by remember { mutableStateOf(0L) }
-    LaunchedEffect(Unit) {
-        rootReq = EditorClient.sendFs("fsList", "dir" to "")
-    }
 
-    // (re)lista quando a pasta muda ou chega resultado novo
-    LaunchedEffect(dir) {
+    LaunchedEffect(dir, revision) {
         loading = true
         error = null
-        lastReq = EditorClient.sendFs("fsList", "dir" to dir)
-    }
-    LaunchedEffect(snap.fsResults) {
-        val root = snap.fsResults.lastOrNull { it.reqId == rootReq }
-        if (root != null && root.ok) {
-            rootDirs = root.entries.filter { it.isDir }
-        }
-    }
-    LaunchedEffect(snap.fsResults) {
-        val r = snap.fsResults.lastOrNull { it.reqId == lastReq } ?: return@LaunchedEffect
+        entries = null
+        val r = EditorClient.listProject(context, "Assets", dir)
         loading = false
         if (r.ok) {
             entries = r.entries
-            error = null
-        } else {
-            entries = emptyList()
-            error = r.err ?: "falha desconhecida"
+        }
+        if (dir.isEmpty()) rootDirs = entries.orEmpty().filter { it.isDir }.distinctBy { it.rel }
+        if (!r.ok) error = "Não foi possível abrir esta pasta do projeto."
+    }
+
+    fun refresh() { revision++ }
+
+    fun pickImport() {
+        if (importBusy) return
+        val activity = context.editorActivity()
+        if (activity == null) {
+            importError = "Não foi possível abrir o seletor de ficheiros."
+            return
+        }
+        importError = null
+        importPicking = true
+        activity.pickProjectImport { path, name, failure ->
+            importPicking = false
+            when {
+                failure != null -> importError = failure
+                path != null && name != null -> importFile = path to name
+                else -> Unit // o utilizador cancelou o seletor
+            }
         }
     }
 
-    fun refresh() {
-        loading = true
-        lastReq = EditorClient.sendFs("fsList", "dir" to dir)
+    LaunchedEffect(importFile) {
+        val (path, name) = importFile ?: return@LaunchedEffect
+        val result = EditorClient.requestFs("fsImport", "src" to path, "name" to name)
+        // Áudio pode terminar antes deste ACK. Para jobs em curso, voltamos
+        // a listar quando o motor reporta que o trabalho deixou de estar ativo.
+        if (result.ok) refresh()
+        else importError = "Não foi possível iniciar a importação. Verifique o formato e tente novamente."
+        importFile = null
+    }
+    var wasImporting by remember { mutableStateOf(false) }
+    LaunchedEffect(snap.importState.active) {
+        if (wasImporting && !snap.importState.active) refresh()
+        wasImporting = snap.importState.active
     }
 
     Column(modifier) {
@@ -171,7 +193,8 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                 Breadcrumb(dir) { dir = it }
             }
             IconButton(
-                onClick = { importOpen = true },
+                onClick = { pickImport() },
+                enabled = !importBusy,
                 modifier = Modifier.size(34.dp),
             ) {
                 Icon(
@@ -179,6 +202,12 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                     contentDescription = "importar",
                     tint = IllusionTokens.sapphire,
                 )
+            }
+            IconButton(
+                onClick = { onChooseScript(dir) },
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(IllusionIcons.script, "Elegen Script", tint = IllusionTokens.sapphire)
             }
             IconButton(
                 onClick = { mkdirOpen = true },
@@ -267,8 +296,20 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
         }
 
         HorizontalDividerColor()
-
-        HorizontalDividerColor()
+        if (importFile != null || snap.importState.active) {
+            val progress = snap.importState
+            val percent = if (progress.bytesTotal > 0) {
+                " ${(100.0 * progress.bytesDone / progress.bytesTotal).toInt().coerceIn(0, 100)}%"
+            } else ""
+            Text("A importar…$percent", modifier = Modifier.padding(horizontal = 8.dp))
+        }
+        importError?.let { message ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(message, Modifier.weight(1f).padding(horizontal = 8.dp))
+                TextButton(onClick = { pickImport() }, enabled = !importBusy) { Text("Tentar de novo") }
+                TextButton(onClick = { importError = null }) { Text("Fechar") }
+            }
+        }
 
         // ---- o conteúdo: a ÁRVORE de pastas (nos ecrãs com espaço) +
         // o loading/erro/vazio/lista de sempre --------------------------------
@@ -330,7 +371,7 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
 
     // as ações (renomear/mover/copiar/apagar/metadata)
     actionEntry?.let { e ->
-        AlertDialog(
+        EditorAlertDialog(
             onDismissRequest = { actionEntry = null },
             containerColor = IllusionTokens.elevated,
             title = { Text(e.name) },
@@ -359,6 +400,11 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
             },
             confirmButton = {
                 Row {
+                    if (e.kind == "script") {
+                        TextButton(onClick = { actionEntry = null; onOpenScript(e.rel) }) {
+                            Text("Abrir")
+                        }
+                    }
                     TextButton(onClick = {
                         renameEntry = e; renameText = e.name; actionEntry = null
                     }) { Text("Renomear") }
@@ -431,7 +477,7 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
 
     // apagar COM CONFIRMAÇÃO
     confirmDelete?.let { e ->
-        AlertDialog(
+        EditorAlertDialog(
             onDismissRequest = { confirmDelete = null },
             containerColor = IllusionTokens.elevated,
             title = { Text("Apagar «${e.name}»?") },
@@ -464,13 +510,6 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
             mkdirOpen = false
             refresh()
         }
-    }
-
-    // importar (o browser do armazenamento público — Download/Documents)
-    if (importOpen) {
-        ImportDialog(
-            onDismiss = { importOpen = false },
-        )
     }
 }
 
@@ -562,7 +601,7 @@ private fun AssetsContent(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            "erro: $error",
+                            error,
                             color = IllusionTokens.danger,
                             style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                         )
@@ -571,20 +610,26 @@ private fun AssetsContent(
                 }
             }
             filtered(entries, query, typeFilter, sortMode).isEmpty() -> {
+                val emptyFolder = query.isEmpty() && typeFilter == null
                 EmptyState(
                     icon = IllusionIcons.folder,
-                    title = if (query.isEmpty() && typeFilter == null) {
+                    title = if (emptyFolder) {
                         "pasta vazia"
                     } else {
                         "sem resultados"
                     },
-                    hint = if (query.isEmpty() && typeFilter == null) {
+                    hint = if (emptyFolder) {
                         "Importe um ficheiro ou crie uma pasta"
                     } else {
                         "Ajuste a pesquisa ou o filtro"
                     },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
+                if (emptyFolder) {
+                    TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Text("Tentar de novo")
+                    }
+                }
             }
             viewMode == ViewMode.GRID -> {
                 LazyVerticalGrid(
@@ -594,7 +639,7 @@ private fun AssetsContent(
                 ) {
                     items(filtered(entries, query, typeFilter, sortMode),
                         key = { EditorRowType.Asset.key(it.rel) }) { e ->
-                        AssetGridCell(e) { onAction(it) }
+                        AssetGridCell(e, onDir, onAction)
                     }
                 }
             }
@@ -602,9 +647,7 @@ private fun AssetsContent(
                 LazyColumn(Modifier.weight(1f)) {
                     listItems(filtered(entries, query, typeFilter, sortMode),
                         key = { EditorRowType.Asset.key(it.rel) }) { e ->
-                        AssetListRow(e, dir, { newDir ->
-                            onDir(newDir)
-                        }) { onAction(it) }
+                        AssetListRow(e, onDir, onAction)
                     }
                 }
             }
@@ -629,7 +672,7 @@ private fun FolderTree(
             .padding(vertical = 4.dp),
     ) {
         TreeRow(
-            label = "raiz",
+            label = "Projeto",
             depth = 0,
             selected = dir.isEmpty(),
             onClick = { onNavigate("") },
@@ -726,14 +769,19 @@ private fun Breadcrumb(dir: String, onNavigate: (String) -> Unit) {
 }
 
 /** A célula da GRELHA (a miniatura da engine + o nome). */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AssetGridCell(entry: FsEntry, onAction: (FsEntry) -> Unit) {
+private fun AssetGridCell(entry: FsEntry, onOpenDir: (String) -> Unit, onAction: (FsEntry) -> Unit) {
     Column(
         Modifier
             .padding(4.dp)
             .width(IllusionDims.thumbSize)
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-            .clickableDep { onAction(entry) }
+            .combinedClickable(
+                onClick = { if (entry.isDir) onOpenDir(entry.rel) else onAction(entry) },
+                onLongClick = if (entry.isDir) ({ onAction(entry) }) else null,
+                onLongClickLabel = "Ações da pasta",
+            )
             .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -753,7 +801,6 @@ private fun AssetGridCell(entry: FsEntry, onAction: (FsEntry) -> Unit) {
 @Composable
 private fun AssetListRow(
     entry: FsEntry,
-    currentDir: String,
     onOpenDir: (String) -> Unit,
     onAction: (FsEntry) -> Unit,
 ) {
@@ -762,14 +809,7 @@ private fun AssetListRow(
             .fillMaxWidth()
             .height(46.dp)
             .clickableDep {
-                if (entry.isDir) {
-                    onOpenDir(
-                        if (currentDir.isEmpty()) entry.name
-                        else "$currentDir/${entry.name}",
-                    )
-                } else {
-                    onAction(entry)
-                }
+                if (entry.isDir) onOpenDir(entry.rel) else onAction(entry)
             }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -877,7 +917,7 @@ private fun TextInputDialog(
     onConfirm: (String) -> Unit,
 ) {
     var text by remember { mutableStateOf(initial) }
-    AlertDialog(
+    EditorAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = IllusionTokens.elevated,
         title = { Text(title) },
@@ -892,137 +932,6 @@ private fun TextInputDialog(
         confirmButton = {
             TextButton(onClick = { onConfirm(text) }) { Text("OK") }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
-        },
-    )
-}
-
-/**
- * O DIÁLOGO DE IMPORT: o browser do armazenamento público (as raízes do
- * FileApi — Download/Documents), o toque num ficheiro lança o MESMO job
- * de import da engine (o progresso chega pelo snapshot).
- */
-@Composable
-private fun ImportDialog(onDismiss: () -> Unit) {
-    var publicDir by remember { mutableStateOf("/storage/emulated/0/Download") }
-    var entries by remember { mutableStateOf<List<PublicEntry>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var req by remember { mutableStateOf(0L) }
-    val snap by EditorClient.snapshot.collectAsState()
-
-    LaunchedEffect(publicDir) {
-        req = EditorClient.sendFs("fsListPublic", "dir" to publicDir)
-    }
-    LaunchedEffect(snap.fsResults) {
-        val r = snap.fsResults.lastOrNull { it.reqId == req } ?: return@LaunchedEffect
-        if (r.ok) {
-            entries = r.data?.optJSONArray("entries")?.let { arr ->
-                (0 until arr.length()).map {
-                    val o = arr.getJSONObject(it)
-                    PublicEntry(
-                        name = o.optString("name"),
-                        abs = o.optString("abs"),
-                        isDir = o.optBoolean("dir", false),
-                        kind = o.optString("kind", "file"),
-                    )
-                }
-            }
-            error = null
-        } else {
-            entries = emptyList()
-            error = r.err
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = IllusionTokens.elevated,
-        title = { Text("Importar de ${publicDir.substringAfterLast('/')}") },
-        text = {
-            Column {
-                // as raízes rápidas (o MESMO FileApi do overlay C++)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Download", "Documents").forEach { root ->
-                        Text(
-                            root,
-                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                            color = if (publicDir.endsWith(root)) {
-                                IllusionTokens.sapphire
-                            } else {
-                                IllusionTokens.textSecondary
-                            },
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickableDep {
-                                    publicDir = "/storage/emulated/0/$root"
-                                }
-                                .padding(6.dp),
-                        )
-                    }
-                }
-                // o progresso do job (os atómicos da engine)
-                if (snap.importState.active && snap.importState.bytesTotal > 0) {
-                    val pct = (100.0 * snap.importState.bytesDone /
-                        snap.importState.bytesTotal).toInt()
-                    Text(
-                        "a importar… $pct%",
-                        color = IllusionTokens.sapphire,
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
-                }
-                when {
-                    entries == null -> Text("a carregar…")
-                    error != null -> Text("erro: $error", color = IllusionTokens.danger)
-                    entries!!.isEmpty() -> Text("pasta vazia (ou sem acesso)")
-                    else -> LazyColumn(
-                        Modifier
-                            .height(260.dp)
-                            .fillMaxWidth(),
-                    ) {
-                        listItems(entries.orEmpty().distinctBy { it.abs },
-                            key = { EditorRowType.PublicAsset.key(it.abs) }) { e ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickableDep {
-                                        if (e.isDir) {
-                                            publicDir = e.abs
-                                        } else {
-                                            EditorClient.sendFs(
-                                                "fsImport",
-                                                "src" to e.abs,
-                                                "name" to e.name,
-                                            )
-                                            onDismiss()
-                                        }
-                                    }
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(
-                                    if (e.isDir) IllusionIcons.folder else kindIconOf(
-                                        FsEntry(e.name, e.abs, e.isDir, e.kind, -1, -1.0),
-                                    ),
-                                    contentDescription = e.kind,
-                                    tint = IllusionTokens.textSecondary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Text(
-                                    e.name,
-                                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancelar") }
         },

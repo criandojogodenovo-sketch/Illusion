@@ -3462,7 +3462,14 @@ int drawFileBrowser(UiContext& ui, const InputState& in, f32 sw, f32 sh,
     // (surface + borda cinza + texto text2) — a linha 48dp da casa mantém-se
     // (o alvo é a linha; o pin picker_compacto aferra a geometria)
     {
-        const f32 rootW = (w - 2.0f * kPadB -
+        const f32 navWidth = w - 2.0f * kPadB;
+        const f32 upWidth = L.compactNavigation
+                                ? std::min(theme::dp(112.0f), navWidth * 0.25f)
+                                : navWidth;
+        const f32 rootsWidth = L.compactNavigation
+                                   ? navWidth - upWidth - theme::dp(6.0f)
+                                   : navWidth;
+        const f32 rootW = (rootsWidth -
                            static_cast<f32>(fileapi::kBrowserRootCount - 1) *
                                theme::dp(6.0f)) /
                           static_cast<f32>(fileapi::kBrowserRootCount);
@@ -3502,7 +3509,7 @@ int drawFileBrowser(UiContext& ui, const InputState& in, f32 sw, f32 sh,
         // chevron-up (2 traços) + «Subir» à esquerda, o chip quieto de
         // sempre (o BOTÃO âmbar gigante morreu com o feedback)
         {
-            const UiRect ur = {x + kPadB, L.upY, w - 2.0f * kPadB, rowH};
+            const UiRect ur = {x + w - kPadB - upWidth, L.upY, upWidth, rowH};
             ui.auditRowFloorNext(layout::kRowFloorDp);
             if (ui.widgetHit(kBrowserUpId, ur.x, ur.y, ur.w, ur.h)) {
                 chosen = fileapi::kBrowserRootCount + 1;
@@ -3527,9 +3534,10 @@ int drawFileBrowser(UiContext& ui, const InputState& in, f32 sw, f32 sh,
                         uy + theme::dp(2.5f), theme::dp(2.0f), colU);
             if (ui.hasFont()) {
                 const TextMetrics tmU = ui.textMetrics();
-                ui.label(ux + theme::dp(12.0f),
-                         ur.y + (ur.h - tmU.block()) * 0.5f + tmU.ascent,
-                         "Subir", theme::kTheme.text2);
+                ui.labelFitted(ux + theme::dp(12.0f),
+                               ur.y + (ur.h - tmU.block()) * 0.5f + tmU.ascent,
+                               "Subir", theme::kTheme.text2,
+                               ur.w - theme::dp(32.0f));
             }
         }
         if (chosen != 0) {

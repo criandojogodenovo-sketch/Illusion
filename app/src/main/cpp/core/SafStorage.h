@@ -31,6 +31,7 @@ public:
     SafStorage(storage::SafIo* io, std::string treeUri);
 
     std::string root() const override { return root_; }   // URI da árvore
+    const char* storageKind() const override { return "SAF"; }
 
     bool makeDirs(const std::string& relDir) override;
     bool exists(const std::string& relPath) const override;
@@ -38,6 +39,7 @@ public:
     // provider → Unknown (NUNCA "não existe" por erro alheio)
     Presence probe(const std::string& relPath) const override;
     bool writeText(const std::string& relPath, const std::string& text) override;
+    bool writeNewText(const std::string& relPath, const std::string& text) override;
     bool readText(const std::string& relPath, std::string& out) const override;
     bool writeBytes(const std::string& relPath, const void* data, size_t n) override;
     bool readBytes(const std::string& relPath, std::vector<u8>& out) const override;
@@ -66,8 +68,11 @@ public:
     void closeWriteStream(int handle) override;
     // 0.8.10 — remove ficheiro (setting "largar a fonte")
     bool remove(const std::string& relPath) override;
-    bool listDir(const std::string& relDir,
-                 std::vector<std::string>& outFiles) const override;
+    bool listDirEntries(const std::string& relDir,
+                       std::vector<ProjectDirEntry>& out) const override;
+    bool listDir(const std::string& relDir, std::vector<std::string>& out) const override {
+        return listDirFiles(relDir, out);
+    }
 
 private:
     // resolve o URI de um diretório ("" = raiz); createMissing=true cria os

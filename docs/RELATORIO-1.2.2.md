@@ -243,3 +243,10 @@ mas reproduziu um crash ao abrir as Definições pelo editor.
 A janela da NativeActivity não fornecia o dispatcher AndroidX de voltar.
 A RC15 fornece esse dispatcher e liga-o à navegação da janela. Confirmar
 abertura, voltar e reabertura no Android. O capturador permanece ativo.
+
+## Ensaio de Assets e Elegen Script — `versionCode 158`
+
+Derivado da RC15. A listagem dos dois seletores usa a raiz do projeto e o
+armazenamento SAF mantém o documento e a autorização de árvore originais.
+O editor Elegen e o capturador da RC15 são mantidos. Para recolher logs e
+capturas no Realme C33, seguir `C33-ASSETS.md`. Sem validação física.

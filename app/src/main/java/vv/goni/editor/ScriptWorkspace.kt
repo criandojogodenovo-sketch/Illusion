@@ -506,7 +506,7 @@ private fun ScriptFilePicker(workspace: ScriptWorkspaceState, picker: ScriptPick
                 ScriptInput(path, { path = it }, "Caminho do novo script", Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false),
                     keyboardActions = KeyboardActions(onDone = { scriptEvent { create() } }))
-                ScriptControl("Criar", enabled = path.isNotBlank() && !workspace.busy, action = create)
+                ScriptControl("Criar e abrir", enabled = path.isNotBlank() && !workspace.busy, action = create)
                 ScriptControl("Voltar", enabled = !workspace.busy) { workspace.choose(picker.handle, picker.dir) }
             }
         }
@@ -515,7 +515,7 @@ private fun ScriptFilePicker(workspace: ScriptWorkspaceState, picker: ScriptPick
     Column(modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (picker.dir.isEmpty()) "Assets /" else "Assets / ${picker.dir}",
+                if (picker.dir.isEmpty()) "Projeto" else "Projeto / ${picker.dir}",
                 modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 color = IllusionTokens.sapphireSoft, fontSize = 12.sp,
             )
@@ -526,8 +526,17 @@ private fun ScriptFilePicker(workspace: ScriptWorkspaceState, picker: ScriptPick
             }
             ScriptControl("Voltar", enabled = !workspace.busy) { workspace.cancelPicker() }
         }
-        if (!workspace.busy && workspace.entries.isEmpty() && workspace.status.isEmpty()) {
-            Text("Sem pastas ou ficheiros .voni.", color = IllusionTokens.textPrimary, fontSize = 13.sp)
+        if (!workspace.busy && workspace.entries.isEmpty()) {
+            val failed = workspace.listingFailed
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (failed) "Não foi possível abrir esta pasta do projeto." else "Sem pastas ou ficheiros .voni.",
+                    color = if (failed) IllusionTokens.danger else IllusionTokens.textPrimary,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                ScriptControl("Tentar de novo") { workspace.choose(picker.handle, picker.dir) }
+            }
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(workspace.entries, key = { it.rel }) { entry ->

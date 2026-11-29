@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -173,7 +172,7 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
 
     // as ações do TIC (renomear/duplicar/reparent à raiz/apagar)
     actionTic?.let { tic ->
-        AlertDialog(
+        EditorAlertDialog(
             onDismissRequest = { actionTic = null },
             containerColor = IllusionTokens.elevated,
             title = { Text(tic.name) },
@@ -213,7 +212,7 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
 
     // renomear
     renaming?.let { tic ->
-        AlertDialog(
+        EditorAlertDialog(
             onDismissRequest = { renaming = null },
             containerColor = IllusionTokens.elevated,
             title = { Text("Renomear TIC") },
@@ -244,7 +243,7 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
 
     // apagar COM CONFIRMAÇÃO (a regra da casa: nunca sem o 2.º toque)
     confirmDelete?.let { tic ->
-        AlertDialog(
+        EditorAlertDialog(
             onDismissRequest = { confirmDelete = null },
             containerColor = IllusionTokens.elevated,
             title = { Text("Apagar «${tic.name}»?") },

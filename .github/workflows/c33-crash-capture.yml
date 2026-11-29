@@ -2,7 +2,7 @@ name: C33 — pré-lançamento 1.2.2
 
 on:
   push:
-    branches: [diagnostics/c33-editor-phases]
+    branches: [diagnostics/c33-editor-phases, c33-assets-elegen-1.2.2]
 
 permissions:
   contents: read
@@ -44,7 +44,10 @@ jobs:
           mkdir -p app/keystore app/src/main/assets
           trap 'rm -f app/keystore/vv-release.jks' EXIT
           printf '%s' "$VV_KEYSTORE" | base64 -d > app/keystore/vv-release.jks
-          printf 'version=1.2.2\nversionCode=157\ngit=%s\nvariant=c33-prerelease\n' "$GITHUB_SHA" > app/src/main/assets/build_info.txt
+          version_code=157
+          if [[ "$GITHUB_REF_NAME" == c33-assets-elegen-1.2.2 ]]; then version_code=158; fi
+          printf 'version=1.2.2\nversionCode=%s\ngit=%s\nvariant=c33-prerelease\n' "$version_code" "$GITHUB_SHA" > app/src/main/assets/build_info.txt
+          echo "C33_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
           ./gradlew assembleRelease --stacktrace --no-daemon
       - name: Validar APK final para Android 13
         run: |
@@ -61,7 +64,7 @@ jobs:
           "$tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > evidence/manifest.txt
           grep -F 'vv.goni.CrashCaptureApplication' evidence/manifest.txt
           "$tools/aapt2" dump badging "$apk" > evidence/badging.txt
-          grep -F "versionCode='157' versionName='1.2.2'" evidence/badging.txt
+          grep -F "versionCode='$C33_VERSION_CODE' versionName='1.2.2'" evidence/badging.txt
           (cd evidence && sha256sum "$(basename "$apk")" > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
@@ -70,6 +73,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    if: github.ref_name == 'diagnostics/c33-editor-phases'
     needs: build
     runs-on: ubuntu-latest
     permissions:

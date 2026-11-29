@@ -16,6 +16,13 @@
 //     (o MESMO caminho SAF/Fs do editor C++ — scoped storage respeitado
 //     por construção; uma operação que falhou devolve false e a CAUSA no
 //     fsResults do snapshot — nunca um sucesso fingido);
+//     fsList: {dir, source?}, com "" = raiz do projeto e rel paths nos
+//     filhos; «source» (Assets/Elegen Script) só serve para diagnóstico.
+//     O picker usa ScriptBridge: scriptOpen {rel}, scriptCreate {rel, handle?},
+//     scriptAttach {rel, handle} → data:{rel,text}; scriptSave {rel,text}
+//     → diagnóstico do compilador. Caminhos relativos .voni; texto ≤ 128 KiB.
+//     fsImport: {src, name} → data=true se o trabalho foi aceite,
+//     não se terminou; recusa do host → ok=false com err.
 //   · Miniaturas: o frameTick materializa até kThumbBudget PNGs por frame
 //     (ThumbIndex — o MESMO índice do browser C++) num registo de blobs
 //     limitado (LRU); o JNI copia os bytes sob mutex — decode fica no lado

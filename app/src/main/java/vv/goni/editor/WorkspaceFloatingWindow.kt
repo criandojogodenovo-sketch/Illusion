@@ -53,7 +53,7 @@ internal fun WorkspaceFloatingWindow(
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect { runCatching { dialogWindow?.setDimAmount(.22f) } }
         Surface(
-            modifier = Modifier.size(size.width.dp, size.height.dp),
+            modifier = Modifier.editorFloatingHeight().size(size.width.dp, size.height.dp),
             shape = RoundedCornerShape(14.dp),
             color = IllusionTokens.glassStrong,
             border = BorderStroke(1.dp, IllusionTokens.glassBorder),
@@ -78,7 +78,21 @@ internal fun WorkspaceFloatingWindow(
                     }
                     when (window) {
                         WorkspaceWindow.ASSETS -> {
-                            AssetsPanel(snap, Modifier.weight(1f).fillMaxWidth())
+                            AssetsPanel(
+                                snap, Modifier.weight(1f).fillMaxWidth(),
+                                onChooseScript = { dir ->
+                                    if (!scripts.busy) {
+                                        scripts.choose(dir = dir)
+                                        close()
+                                    }
+                                },
+                                onOpenScript = { rel ->
+                                    if (!scripts.busy) {
+                                        scripts.openFile(rel)
+                                        close()
+                                    }
+                                },
+                            )
                             AssetResizeGrip { dx, dy ->
                                 // Read the last saved drag sample, not the dimensions
                                 // captured by the last composition.

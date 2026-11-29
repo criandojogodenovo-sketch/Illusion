@@ -72,8 +72,8 @@ fun AddComponentDialog(
     ) {
         val focus = LocalFocusManager.current
         Surface(
-            modifier = Modifier.widthIn(max = 620.dp)
-                .fillMaxWidth(.95f).fillMaxHeight(.92f),
+            modifier = Modifier.editorFloatingHeight()
+                .widthIn(max = 620.dp).fillMaxWidth(.95f).fillMaxHeight(),
             shape = RoundedCornerShape(16.dp),
             color = IllusionTokens.elevated,
         ) {

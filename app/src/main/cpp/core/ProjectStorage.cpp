@@ -22,8 +22,8 @@ bool validRelPath(const std::string& rel) {
         return !seg.empty() && seg != "." && seg != "..";
     };
     for (const char c : rel) {
-        if (c == '\\') {
-            return false;   // só '/' como separador (refs portáveis)
+        if (c == '\\' || static_cast<unsigned char>(c) < 0x20 || c == '\x7f') {
+            return false;   // refs portáveis, sem controles/NUL nas APIs C
         }
         if (c == '/') {
             if (!checkSeg()) {
@@ -45,6 +45,34 @@ std::string joinRelPath(const std::string& root, const std::string& rel) {
         return rel;
     }
     return root + "/" + rel;
+}
+
+bool ProjectStorage::listDirEntries(const std::string& relDir,
+                                    std::vector<ProjectDirEntry>& out) const {
+    out.clear();
+    std::vector<std::string> files;
+    if (!listDir(relDir, files)) return false;
+    for (auto& file : files) out.push_back({std::move(file), false});
+    return true;
+}
+
+bool ProjectStorage::listDirFiles(const std::string& relDir,
+                                  std::vector<std::string>& outFiles) const {
+    outFiles.clear();
+    std::vector<ProjectDirEntry> entries;
+    if (!listDirEntries(relDir, entries)) {
+        return false;
+    }
+    for (auto& e : entries) {
+        if (!e.isDir) {
+            outFiles.push_back(std::move(e.name));
+        }
+    }
+    return true;
+}
+
+bool ProjectStorage::writeNewText(const std::string&, const std::string&) {
+    return false;   // sem primitiva de criação exclusiva, não arriscar overwrite
 }
 
 // ---- 0.8.10: default de escrita streaming (acumula com teto) ----------------

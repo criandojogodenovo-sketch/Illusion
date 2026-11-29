@@ -19,7 +19,6 @@ package vv.goni.editor
 // A BARRA DE ESTADO: fps · TICs · verts · draw calls · instâncias — a
 // FONTE ÚNICA DrawStats da engine (os MESMOS números da barra C++).
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -49,13 +48,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -92,8 +88,7 @@ fun EditorTopBar(
     }
 
     val projects = TopBarAction(IllusionIcons.home, "projetos", IllusionTokens.textPrimary, onClick = onExitEditor)
-    // Ordem de prioridade: painéis principais e guardar, navegação e histórico,
-    // janelas de ferramentas, e o fallback para a UI C++.
+    // Os painéis principais, guardar e Assets têm prioridade sobre o histórico.
     val actions = listOf(
         TopBarAction(IllusionIcons.hierarchy, "hierarquia", activeTint(layout.hierarchyOpen)) {
             layout.hierarchyOpen = !layout.hierarchyOpen
@@ -107,6 +102,9 @@ fun EditorTopBar(
             EditorClient.send("saveScene")
         },
         TopBarAction(IllusionIcons.script, "editor de script", onClick = onScriptEditor),
+        TopBarAction(IllusionIcons.assets, "assets", activeTint(layout.window == WorkspaceWindow.ASSETS)) {
+            toggleWindow(WorkspaceWindow.ASSETS)
+        },
         TopBarAction(IllusionIcons.settings, "definições", onClick = { runCatching(onSettings) }),
         projects,
         TopBarAction(IllusionIcons.undo, "desfazer", historyTint(snap.editor.canUndo), snap.editor.canUndo) {
@@ -115,11 +113,11 @@ fun EditorTopBar(
         TopBarAction(IllusionIcons.redo, "refazer", historyTint(snap.editor.canRedo), snap.editor.canRedo) {
             EditorClient.send("redo")
         },
+    )
+    // Estas ferramentas ficam no menu mesmo quando há largura para todos os atalhos.
+    val secondary = listOf(
         TopBarAction(IllusionIcons.console, "consola", activeTint(layout.window == WorkspaceWindow.CONSOLE)) {
             toggleWindow(WorkspaceWindow.CONSOLE)
-        },
-        TopBarAction(IllusionIcons.assets, "assets", activeTint(layout.window == WorkspaceWindow.ASSETS)) {
-            toggleWindow(WorkspaceWindow.ASSETS)
         },
         TopBarAction(IllusionIcons.timeline, "animação", activeTint(layout.window == WorkspaceWindow.ANIMATION)) {
             toggleWindow(WorkspaceWindow.ANIMATION)
@@ -156,9 +154,9 @@ fun EditorTopBar(
             } else {
                 1 // Só o menu cabe.
             }
-            val directCount = if (slots >= actions.size) actions.size else slots - 1
+            val directCount = (slots - 1).coerceIn(0, actions.size)
             val direct = actions.take(directCount)
-            val overflow = actions.drop(directCount)
+            val overflow = actions.drop(directCount) + secondary
 
             Row(
                 Modifier.fillMaxWidth().height(IllusionDims.topBarH - 1.dp),
@@ -173,7 +171,7 @@ fun EditorTopBar(
                 direct.forEach { action ->
                     if (action !== projects) TopBarButton(action)
                 }
-                if (overflow.isNotEmpty()) TopBarOverflow(overflow)
+                TopBarOverflow(overflow)
             }
         }
 
@@ -244,20 +242,8 @@ private fun TopBarButton(action: TopBarAction) {
 private fun TopBarOverflow(actions: List<TopBarAction>) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        Canvas(
-            Modifier
-                .size(topBarButtonSize)
-                .clip(CircleShape)
-                .clickable(role = Role.Button) { expanded = true }
-                .semantics { contentDescription = "mais ações" },
-        ) {
-            for (dot in -1..1) {
-                drawCircle(
-                    IllusionTokens.textPrimary,
-                    radius = 1.5.dp.toPx(),
-                    center = center + Offset(0f, dot * 6.dp.toPx()),
-                )
-            }
+        ToolIcon(IllusionIcons.more, "mais ações", IllusionTokens.textPrimary) {
+            expanded = true
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             actions.forEach { action ->

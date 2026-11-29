@@ -93,10 +93,18 @@ TEST(012c_picker_compacto) {
     // a LINHA do dono: 48dp em qualquer densidade
     {
         theme::setDensity(2.0f);
+        const f32 header = theme::dp(28.0f);
+        const f32 top = 48.0f + theme::dp(safe::kTopBarH);
+        const f32 bottom = 720.0f - 48.0f - theme::dp(safe::kBottomTabH);
         const BrowserSheetLayout ld = browserSheetLayout(
-            1600.0f, 720.0f, 0.0f, 48.0f, 0.0f, 48.0f, editor::kHeaderH,
-            30u, theme::dp(safe::kBottomTabH));   // FASE UI G
+            1600.0f, 720.0f, 0.0f, 48.0f, 0.0f, 48.0f, header,
+            30u, theme::dp(safe::kBottomTabH));
         EXPECT(nearEqF(ld.rowH, theme::dp(48.0f), 0.01f));
+        EXPECT(ld.y + (header - theme::dp(48.0f)) * 0.5f >= top);
+        EXPECT(ld.y + ld.h <= bottom);
+        EXPECT(nearEqF(ld.y + ld.h * 0.5f, (top + bottom) * 0.5f, 0.01f));
+        EXPECT(ld.h <= (720.0f - 96.0f) * 0.80f);
+        EXPECT(ld.listTop < ld.y + ld.h - theme::dp(8.0f));
         theme::setDensity(1.0f);
     }
     theme::setDensity(1.0f);

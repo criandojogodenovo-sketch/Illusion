@@ -21,11 +21,13 @@ public:
     explicit FsStorage(std::string rootPath);
 
     std::string root() const override { return root_; }
+    const char* storageKind() const override { return "POSIX"; }
     bool makeDirs(const std::string& relDir) override;
     bool exists(const std::string& relPath) const override;
     // F5.4-hotfix: tri-estado (ENOENT → Absent; outro errno → Unknown)
     Presence probe(const std::string& relPath) const override;
     bool writeText(const std::string& relPath, const std::string& text) override;
+    bool writeNewText(const std::string& relPath, const std::string& text) override;
     bool readText(const std::string& relPath, std::string& out) const override;
     bool writeBytes(const std::string& relPath, const void* data, size_t n) override;
     bool readBytes(const std::string& relPath, std::vector<u8>& out) const override;
@@ -37,8 +39,11 @@ public:
     bool remove(const std::string& relPath) override;
     // 0.12-QoL D — o mtime REAL (stat; o auto-save compara as datas)
     f64 modifiedTime(const std::string& relPath) const override;
-    bool listDir(const std::string& relDir,
-                 std::vector<std::string>& outFiles) const override;
+    bool listDirEntries(const std::string& relDir,
+                       std::vector<ProjectDirEntry>& out) const override;
+    bool listDir(const std::string& relDir, std::vector<std::string>& out) const override {
+        return listDirFiles(relDir, out);
+    }
 
     // 0.9.6 (G6 · R-017): stat real por ficheiro (o bench do relatório)
     bool statBytes(const std::string& relPath, u64& outBytes) const override;

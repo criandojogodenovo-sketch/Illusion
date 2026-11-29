@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import vv.goni.ProjectStorageDiagnostics
 import vv.goni.settings.AppSettingsStore
 import vv.goni.hub.hubAttempt
 
@@ -368,6 +369,16 @@ object EditorClient {
         return withTimeoutOrNull(8_000L) {
             snapshot.mapNotNull { snap -> snap.fsResults.lastOrNull { it.reqId == reqId } }.first()
         } ?: failure("O motor não confirmou o pedido a tempo.")
+    }
+
+    /** `dir` é relativo: "" representa a pasta do projeto, nunca "/". */
+    internal suspend fun listProject(context: Context, source: String, dir: String): FsResult {
+        // A sonda não alimenta a lista: a resposta do browser vem do nativo.
+        scope.launch {
+            runCatching { ProjectStorageDiagnostics.logBrowser(context, source, dir) }
+                .onFailure { Log.w(ProjectStorageDiagnostics.TAG, "$source: diagnóstico da listagem falhou", it) }
+        }
+        return requestFs("fsList", "source" to source, "dir" to dir)
     }
 
     /**

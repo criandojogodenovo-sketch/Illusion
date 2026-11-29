@@ -255,7 +255,9 @@ std::string execute(const Host& host, const std::string& op, const Json& cmd,
             return "Não foi possível criar a pasta do script.";
         }
         text = editor::scriptwin::kSkeleton;
-        if (!storage->writeText(rel, text)) return "Não foi possível criar o ficheiro de script.";
+        if (!storage->writeNewText(rel, text)) {
+            return "Não foi possível criar o ficheiro de script sem substituir um existente.";
+        }
     } else if (op == "scriptSave") {
         if (storage->probe(rel) != Presence::Present) return "Não foi possível confirmar o ficheiro para guardar.";
         if (!storage->writeText(rel, source->string)) return "Não foi possível guardar o ficheiro de script.";

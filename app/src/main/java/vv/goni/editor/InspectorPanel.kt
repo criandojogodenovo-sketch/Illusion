@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -314,7 +313,7 @@ private fun ComponentSection(
 
     // a remoção COM CONFIRMAÇÃO (a regra da casa)
     if (confirmRemove) {
-        AlertDialog(
+        EditorAlertDialog(
             onDismissRequest = { confirmRemove = false },
             containerColor = IllusionTokens.elevated,
             title = { Text("Remover «${comp.label}»?") },

@@ -11,6 +11,7 @@ on:
       - diagnostics/c33-editor-panels-review
       - diagnostics/c33-hub-portal
       - diagnostics/c33-editor-phases
+      - c33-assets-elegen-1.2.2
   workflow_dispatch:
     inputs:
       store_pw:

@@ -19,18 +19,22 @@
 //   · defesas: comando desconhecido → erro; JSON podre → ignorado com E/;
 //     fila cheia (512) → descarta com E/.
 #include <atomic>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <set>
 #include <string>
 #include <vector>
 
-#include "FakeStorage.h"
 #include "FakeSafIo.h"
+#include "FakeStorage.h"
 #include "TestFramework.h"
 #include "core/CameraUtil.h"
 #include "core/ComponentStore.h"
+#include "core/FsStorage.h"
 #include "core/Json.h"
 #include "core/Presets.h"   // 1.1.0: o catálogo nasce do PresetKind REAL
+#include "core/SafStorage.h"
 #include "components/AmbientEnvironment.h"
 #include "components/AudioPlayer.h"
 #include "components/CameraComp.h"
@@ -38,7 +42,6 @@
 #include "components/WindTIC.h"
 #include "core/Scene.h"
 #include "core/SceneSerializer.h"
-#include "core/SafStorage.h"
 #include "core/TransformSystem.h"
 #include "core/VoniSystem.h"
 #include "editor-bridge/EditorBridge.h"
@@ -104,6 +107,8 @@ struct TestHost {
     f32 fps = 60.0f;
     DrawStats stats{123, 4, 2};
     std::atomic<bool> importActive{false};
+    bool importAccepted = true;
+    int importCalls = 0;
     std::atomic<u64> importDone{0}, importTotal{0};
     // gravadores (os callbacks foram MESMO chamados?)
     int enterPlayCalls = 0, leavePlayCalls = 0, pauseCalls = 0;
@@ -159,7 +164,10 @@ inline bridge::Host TestHost::host() {
         t->name = n;
         return true;
         };
-        h.startImport = [](const char*, const char*) { return true; };
+        h.startImport = [](const char*, const char*) {
+            ++g_th->importCalls;
+            return g_th->importAccepted;
+        };
         h.refreshCatalog = [] { ++g_th->refreshCatalogCalls; };
         h.gizmoMode = [] { return 0; };
         h.setGizmoMode = [](int m) { g_th->gizmoModeSet = m; };
@@ -231,6 +239,21 @@ std::string tickForSnapshot(TestHost& th, const char* json) {
     EXPECT(sendCmd(json));
     bridge::frameTick(0.016f);
     return bridge::snapshotCopy();
+}
+
+Json fsReply(TestHost& th, const std::string& cmd, int id) {
+    const auto snapshot = tickForSnapshot(th, cmd.c_str());
+    Json root;
+    if (Json::parse(snapshot.c_str(), snapshot.size(), root)) {
+        if (const auto* results = root.find("fsResults")) {
+            for (const Json& r : results->items) {
+                const auto* req = r.find("reqId");
+                if (req && req->number == id) return r;
+            }
+        }
+    }
+    EXPECT_MSG(false, "sem fsResult para reqId=%d", id);
+    return {};
 }
 
 } // namespace
@@ -546,6 +569,116 @@ TEST(bridge_fs_ciclo_completo) {
     EXPECT(sErr.find("caminho invalido") != std::string::npos);
     // file-op chamou o refreshCatalog do Host (o catálogo segue os bytes)
     EXPECT(th.refreshCatalogCalls >= 4);
+    bridge::shutdown();
+}
+
+namespace {
+
+void checkProjectRoot(ProjectStorage& storage) {
+    bridge::shutdown();
+    TestHost th;
+    th.overrideStorage = &storage;
+    bridge::install(th.host());
+    {
+        const auto r = fsReply(th, R"({"op":"fsList","dir":"","source":"Assets","reqId":100})", 100);
+        const auto* data = r.find("data");
+        ASSERT(data);
+        ASSERT(data->find("dir") && data->find("dir")->string.empty());
+        const auto* entries = data->find("entries");
+        ASSERT(entries && entries->items.size() == 2);
+        const auto& folder = entries->items[0];
+        ASSERT(folder.find("rel") && folder.find("dir"));
+        EXPECT(folder.find("rel")->string == "custom" && folder.find("dir")->boolean);
+        const auto& file = entries->items[1];
+        ASSERT(file.find("rel") && file.find("dir"));
+        EXPECT(file.find("rel")->string == "project.goni" && !file.find("dir")->boolean);
+    }
+    {
+        const auto r = fsReply(th, R"({"op":"fsList","dir":"custom","source":"Elegen Script","reqId":101})", 101);
+        const auto* data = r.find("data");
+        ASSERT(data);
+        const auto* entries = data->find("entries");
+        ASSERT(entries && entries->items.size() == 2);
+        const auto* subdir = entries->items[0].find("rel");
+        const auto* picked = entries->items[1].find("rel");
+        const auto* kind = entries->items[1].find("kind");
+        ASSERT(subdir && picked && kind);
+        EXPECT(subdir->string == "custom/nested");
+        EXPECT(picked->string == "custom/hop.voni" && kind->string == "script");
+
+        // Picker: use the listed relative path with the RC15 script bridge,
+        // not a second file-only script read API.
+        Json open = Json::makeObject();
+        open.addMember("op", Json::makeString("scriptOpen"));
+        open.addMember("rel", *picked);
+        open.addMember("reqId", Json::makeNumber(110));
+        const auto opened = fsReply(th, open.dump(), 110);
+        const auto* script = opened.find("data");
+        ASSERT(script && script->find("rel") && script->find("text"));
+        EXPECT(script->find("rel")->string == picked->string);
+        EXPECT(script->find("text")->string == editor::scriptwin::kSkeleton);
+    }
+    {
+        const auto r = fsReply(th, R"({"op":"fsList","dir":"custom/nested","reqId":102})", 102);
+        const auto* data = r.find("data");
+        ASSERT(data && data->find("entries"));
+        EXPECT(data->find("entries")->items.empty());  // pasta vazia ≠ erro
+    }
+    int id = 103;
+    for (const std::string path : {R"("/")", R"("..")", R"("custom/../")", R"("custom\\nested")",
+                                  R"("pro\u0000ject")", R"("missing")", R"("escape")", "null"}) {
+        const auto r = fsReply(th, "{\"op\":\"fsList\",\"dir\":" + path
+                                  + ",\"reqId\":" + std::to_string(id) + "}", id);
+        EXPECT(r.find("ok") && !r.find("ok")->boolean && r.find("err") && !r.find("data"));
+        ++id;
+    }
+    const auto missing = fsReply(th, R"({"op":"fsList","reqId":111})", 111);
+    EXPECT(missing.find("ok") && !missing.find("ok")->boolean && missing.find("err"));
+    bridge::shutdown();
+}
+
+} // namespace
+
+TEST(bridge_fs_list_raiz_real_posix_e_saf) {
+    char temp[] = "/tmp/illusion-bridge-project-XXXXXX";
+    const char* parent = ::mkdtemp(temp);
+    ASSERT(parent);
+    const std::string base(parent);
+    FsStorage fs(base + "/project");
+    FsStorage other(base + "/outside");
+    EXPECT(other.writeText("not-in-project.voni", "fora"));
+    EXPECT(fs.makeDirs("custom/nested"));
+    std::error_code error;
+    std::filesystem::create_directory_symlink("../outside", fs.root() + "/escape", error);
+    EXPECT(!error);
+    FakeSafIo io;
+    SafStorage saf(&io, "content://tree/projeto");
+    for (ProjectStorage* st : {static_cast<ProjectStorage*>(&fs), static_cast<ProjectStorage*>(&saf)}) {
+        EXPECT(st->makeDirs("custom/nested"));
+        EXPECT(st->writeText("project.goni", "{}"));
+        EXPECT(st->writeText("custom/hop.voni", editor::scriptwin::kSkeleton));
+        if (st == &saf) io.flushWrites();
+        checkProjectRoot(*st);
+    }
+    std::filesystem::remove_all(base);
+}
+
+TEST(bridge_fs_import_recusa_do_host_vira_erro) {
+    bridge::shutdown();
+    TestHost th;
+    th.importAccepted = false;
+    bridge::install(th.host());
+    const auto failed = fsReply(th, R"({"op":"fsImport","src":"/tmp/staging/foo.obj","name":"foo.obj","reqId":1})", 1);
+    EXPECT(failed.find("ok") && !failed.find("ok")->boolean && failed.find("err") && !failed.find("data"));
+    th.importAccepted = true;
+    const auto ok = fsReply(th, R"({"op":"fsImport","src":"/tmp/staging/foo.obj","name":"foo.obj","reqId":2})", 2);
+    EXPECT(ok.find("ok") && ok.find("ok")->boolean);
+    EXPECT(ok.find("data") && ok.find("data")->boolean);
+    const auto invalidPath = fsReply(th, R"({"op":"fsImport","src":"foo.obj","name":"foo.obj","reqId":3})", 3);
+    EXPECT(invalidPath.find("ok") && !invalidPath.find("ok")->boolean);
+    const auto invalidName = fsReply(th, R"({"op":"fsImport","src":"/tmp/staging/foo.obj","name":"../foo.obj","reqId":4})", 4);
+    EXPECT(invalidName.find("ok") && !invalidName.find("ok")->boolean);
+    EXPECT(th.importCalls == 2);
     bridge::shutdown();
 }
 
@@ -1559,6 +1692,8 @@ TEST(bridge_script_saf_file_and_association_roundtrip) {
     expectDiagnostic(execScriptCommand("scriptSave", 105, {}, rel, &src), 0);
     EXPECT(sc1 && sc1->source == src);
     EXPECT(th.scene.components().scripts().find(second)->source == src);
+    EXPECT(!scriptOK(execScriptCommand("scriptCreate", 107, {}, rel)));
+    EXPECT(th.refreshCatalogCalls == 1);
     std::string stored;
     // New SAF storage instance exercises the actual provider path and on-disk names.
     SafStorage reopenedStorage(&provider, "content://tree/test");
