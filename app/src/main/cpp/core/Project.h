@@ -25,6 +25,7 @@
 #include <string>
 #include <vector>
 #include "core/Json.h"
+#include "core/ProjectStarter.h"
 #include "core/ProjectStorage.h"
 #include "core/SceneSerializer.h"
 
@@ -55,17 +56,19 @@ public:
     Json settings;                     // objeto aberto (verbatim; tipo Object)
 
     // Cria a estrutura completa: scenes/ meshes/ textures/ + manifesto com
-    // uma cena inicial "scenes/main.goni" (vazia, já escrita).
+    // uma cena inicial "scenes/main.goni" (vazia por omissão, já escrita).
     // FALHA sem tocar em nada se já existir manifesto (nunca destrói projeto).
-    static bool createNew(ProjectStorage& st, const std::string& name, Project& out);
+    static bool createNew(ProjectStorage& st, const std::string& name, Project& out,
+                          ProjectStarter starter = ProjectStarter::Empty);
 
     // Lê o manifesto existente (migra versão antiga → atual).
     // false se ausente, corrompido ou com refs inválidos.
     static bool open(ProjectStorage& st, Project& out);
 
     // Fluxo do boot: abre o projeto existente; se não houver, cria um novo
-    // com `name`. false só se ambas falharem (storage inutilizável).
-    static bool openOrCreate(ProjectStorage& st, const std::string& name, Project& out);
+    // com `name` e o modelo inicial. O modelo nunca altera uma cena existente.
+    static bool openOrCreate(ProjectStorage& st, const std::string& name,
+                             Project& out, ProjectStarter starter = ProjectStarter::Empty);
 
     // Escreve o manifesto (createNew e qualquer mudança de estado chamam isto).
     bool saveManifest(ProjectStorage& st) const;

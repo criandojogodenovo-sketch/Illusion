@@ -9,6 +9,7 @@ on:
       - diagnostics/c33-tic-keys
       - diagnostics/c33-editor-panels
       - diagnostics/c33-editor-panels-review
+      - diagnostics/c33-hub-portal
   workflow_dispatch:
     inputs:
       store_pw:

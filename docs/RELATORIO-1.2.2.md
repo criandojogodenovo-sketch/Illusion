@@ -152,3 +152,23 @@ recomposição. O filtro da Consola deixa de ser comprimido a 38 dp.
 
 O plano de capturas da RC5 vale também para a RC6. O ensaio no aparelho,
 incluindo os 17 resultados físicos, não está verificado.
+
+## RC7 — `versionCode 149` — Hub de entrada
+
+O fundo do Hub ocupa a janela. O centro inicial fica livre; o wordmark e
+as quatro ações são protegidos por um scrim vertical. Apenas a ação ativa
+abre painel. A coordenada medida do botão guia o olhar; Fechar, Voltar do
+sistema ou tocar novamente no botão limpa o alvo. A interface usa vidro
+translúcido sem blur. A preferência de movimento reduzido também respeita
+a duração de animação zero do sistema.
+
+Projetos abre em Recentes (editados nos últimos 30 dias). Antigos inclui
+os que antecedem esse prazo, e Todos ordena alfabeticamente. A lista rola
+no próprio painel. Importar usa o seletor de pastas existente. Criar
+separa projeto novo de Básico e Plataforma, que são gravados no primeiro
+arranque de um projeto novo; um projeto existente não é substituído.
+
+Os callbacks e operações do Hub passam por `runCatching`. Cancelamento
+não é engolido; erros fatais de composição ou Android mantêm o caminho
+para `CrashCaptureApplication`. A presença de uma build ou testes
+estruturais não comprova o layout num Realme C33 físico.

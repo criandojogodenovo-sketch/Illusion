@@ -1,40 +1,14 @@
 #!/usr/bin/env python3
-"""0.9.0 — CHECK ESTRUTURAL da tela de projetos.
-
-ILLUSION 1.0.0 (STAGE 1) — RECALIBRADO para o hub COMPOSE: a tela de
-projetos foi reconstruída em Kotlin + Jetpack Compose (a Etapa 2 do
-ROADMAP; a ProjectManagerActivity clássica de Views morreu). O CI não
-tem instrumentação Android; aferimos a ESTRUTURA pelo fonte (a mesma
-cultura do jni_parity.py — asserts determinísticos sobre o código que a
-suíte host não consegue instanciar). O INTUITO de cada check segue o
-MESMO da era Views (a recalibração legítima da casa — como a 0.12-C C-3):
-
-  1. o cabeçalho de ações: Criar (fill) + Importar (contorno) + Definições
-     + a pesquisa «pesquisar projetos» (o vocabulário de sempre);
-  2. o ESTADO VAZIO com AÇÃO REAL (o botão «Criar projeto» DENTRO do
-     vazio — a cláusula anti-superficialidade 0.12-C C-4);
-  3. a GRELHA ADAPTÁVEL (GridCells.Adaptive — o AUTO_FIT de sempre);
-  4. os ESTADOS do card: a pasta em falta (o estado F) com o rótulo
-     honesto e o caminho de recuperação (reabrir por Importar);
-  5. o menu de ações do cartão: Abrir/Renomear/Duplicar/Apagar (as 4 de
-     sempre — o Duplicar copia o conteúdo pela VvProjects.copyTreeInto);
-  6. APAGAR COM CONFIRMAÇÃO (AlertDialog danger) e SEM swipe-to-delete;
-  7. a data pelo ProjectsFormat (o formatador PURO aferrado pela suíte
-     JVM do CI — a fonte única continua Java/testável);
-  8. o tema: os TOKENS do design system (nenhum hex inline no hub — o
-     theme_hex_check aferra o IllusionTheme.kt);
-  9. os DIÁLOGOS escuros (containerColor do tema — o ContextThemeWrapper
-     de sempre, agora Material3);
- 10. a MARCA: o OLHO da ILLUSION (o asset estático) + a tagline — o
-     «G em chama» da era VV fica na história (o gone_logo PNG continua
-     proibido em card — D7).
-"""
+"""Contrato estrutural do Hub; não substitui screenshots ou testes em Android."""
 import re
 import sys
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ACT = ROOT / "app/src/main/java/vv/goni/ProjectManagerActivity.kt"
+PORTAL = ROOT / "app/src/main/java/vv/goni/hub/HubPortal.kt"
+EYE = ROOT / "app/src/main/java/vv/goni/hub/EyeBackground.kt"
+MANIFEST = ROOT / "app/src/main/AndroidManifest.xml"
 VVP = ROOT / "app/src/main/java/vv/goni/VvProjects.java"
 
 
@@ -50,116 +24,25 @@ def fail(msg):
 
 
 def main():
-    bad = 0
-    src = ACT.read_text(encoding="utf-8")
-    vvp = strip_comments(VVP.read_text(encoding="utf-8"))
-    code = strip_comments(src)
-
-    # 1) o cabeçalho de ações + a pesquisa
-    for frag, what in [
-        ('Text("Criar projeto")', "o botão Criar (fill)"),
-        ('Text("Importar")', "o botão Importar (contorno)"),
-        ('Text("Definições")', "o botão Definições"),
-        ('label = { Text("pesquisar projetos") }', "a pesquisa (o hint de sempre)"),
-    ]:
-        if frag not in code:
-            bad += fail(f"cabeçalho: falta {what}")
-    if bad == 0:
-        print("OK  cabeçalho: Criar (fill) · Importar (contorno) · Definições · pesquisa")
-
-    # 2) o vazio com AÇÃO REAL (0.12-C C-4)
-    m = re.search(r"if \(entries\.isEmpty\(\)\)(.*?)} else if", src, re.S)
-    if not m:
-        bad += fail("o estado vazio dos projetos não existe")
-    elif "Button(onClick = { createOpen = true })" not in m.group(1):
-        bad += fail("empty_projetos: o vazio sem CTA real (a cláusula C-4)")
-    else:
-        print("OK  empty_projetos: o CTA «Criar projeto» DENTRO do vazio")
-
-    # 3) a grelha adaptável (o AUTO_FIT de sempre em Compose)
-    if "GridCells.Adaptive(" not in code:
-        bad += fail("grelha adaptável ausente (GridCells.Adaptive)")
-    else:
-        print("OK  grelha ADAPTÁVEL (GridCells.Adaptive)")
-
-    # 4) os estados do card (a pasta em falta — o estado F)
-    for frag, what in [
-        ("pasta em falta", "o rótulo honesto do em falta"),
-        ("projectFolderExists", "a sonda de existência (o estado F)"),
-        ("toque para recuperar", "o caminho de recuperação"),
-    ]:
-        if frag not in code:
-            bad += fail(f"estados do card: falta {what}")
-    if bad == 0:
-        print("OK  card: o estado «pasta em falta» + a recuperação")
-
-    # 5) as ações do cartão (as 4 de sempre — incl. o DUPLICAR REAL)
-    for frag in ('Text("Renomear")', 'Text("Duplicar")', 'Text("Apagar"'):
-        if frag not in code:
-            bad += fail(f"menu do card: ação {frag} ausente")
-    if "copyTreeInto" not in code:
-        bad += fail("o Duplicar sem a cópia REAL (VvProjects.copyTreeInto)")
-    if "copyTreeInto" not in vvp:
-        bad += fail("VvProjects sem copyTreeInto (a cópia recursiva sumiu?)")
-    if bad == 0:
-        print("OK  ⋮: abrir/renomear/duplicar (cópia real)/apagar")
-
-    # 6) apagar COM confirmação + SEM swipe
-    if "confirmDelete" not in code:
-        bad += fail("apagar sem o card de confirmação")
-    if re.search(r"SwipeToDismiss|rememberSwipeToDismissBox", code):
-        bad += fail("swipe-to-delete presente (PROIBIDO — spec F)")
-    if bad == 0:
-        print("OK  apagar: confirmação danger · SEM swipe-to-delete")
-
-    # 7) a data pelo ProjectsFormat (a fonte única JVM-testável)
-    if "ProjectsFormat" not in code:
-        bad += fail("o hub não usa o ProjectsFormat (a fonte única da data/pasta)")
-    else:
-        print("OK  data/pasta pelo ProjectsFormat (a suíte JVM aferra)")
-
-    # 8) o tema: os TOKENS do design system (zero hex inline no hub)
-    if "IllusionTokens" not in code:
-        bad += fail("o hub não referencia os tokens do design system")
-    if re.search(r"0x[0-9A-Fa-f]{6,8}", code):
-        bad += fail("hex inline no hub (as cores vivem no IllusionTheme.kt — R-030)")
-    if bad == 0:
-        print("OK  tema: os tokens do design system (zero hex inline)")
-
-    # 9) os diálogos escuros (o Material3 do tema — o dark() de sempre)
-    n_dialogs = len(re.findall(r"AlertDialog\(", code))
-    n_dark = len(re.findall(r"containerColor = IllusionTokens\.elevated", code))
-    if n_dialogs == 0:
-        bad += fail("sem diálogos (a tela precisa: criar/renomear/apagar/definições)")
-    elif n_dark != n_dialogs:
-        bad += fail(f"diálogos sem o tema escuro ({n_dark}/{n_dialogs} com containerColor)")
-    else:
-        print(f"OK  os {n_dialogs} diálogos escuros (containerColor do tema)")
-
-    # 10) a MARCA (1.2.0 — recalibrado COM A MESMA INTENÇÃO da 1.1.0: o
-    # hub mostra O ASSET DA MARCA + a tagline; o asset é agora o OLHO
-    # ANIMADO em ecrã inteiro — o vv/goni/hub/EyeBackground.kt sobre as
-    # camadas do scripts/illusion_eye_hub_gen.py — em vez do PNG estático
-    # central illusion_identity_512; o eco estático (256) fica no VAZIO.
-    # A INTENÇÃO do check segue: o hub mostra O OLHO da marca + a tagline)
-    for frag, what in [
-        ("EyeBackground(", "o OLHO ANIMADO (a marca em ecrã inteiro)"),
-        ('"A New Beginning."', "a tagline"),
-        ("R.drawable.illusion_identity_256", "o eco estático da marca (o vazio)"),
-        ("HubMotion", "o modo de movimento reduzido (a cláusula low-power)"),
-    ]:
-        if frag not in code:
-            bad += fail(f"a marca: falta {what}")
-    if "R.drawable.gone_logo" in code:
-        bad += fail("card/header usa o PNG gone_logo — o ícone da app nunca "
-                    "é conteúdo de card (D7)")
-    if bad == 0:
-        print("OK  a marca: o OLHO ANIMADO + «A New Beginning.» + o modo reduzido")
-
+    activity, portal, eye, manifest, projects = [
+        strip_comments(path.read_text(encoding="utf-8")) for path in (ACT, PORTAL, EYE, MANIFEST, VVP)
+    ]
+    checks = [
+        (all(f'"{label}"' in portal for label in ("Criar", "Importar", "Projetos", "Definições")), "quatro ações flutuantes"),
+        ('"ILLUSION"' in portal and "letterSpacing" in portal and "softWrap = false" in portal, "marca numa linha"),
+        (all(f'"{label}"' in activity for label in ("Novo projeto", "A partir de modelo", "Importar projeto", "Recentes", "Antigos", "Todos")), "ações e separadores"),
+        ("StarterModel.EMPTY" in activity and "request.starter" in activity, "modelo chega ao fluxo de criação"),
+        ("LazyColumn(" in activity and 'HubPill("Criar projeto", onClick = onCreate)' in activity, "lista rolável e ação no vazio"),
+        ("Pasta em falta" in activity and "projectFolderExists" in activity, "estado de recuperação"),
+        (all(f'Text("{label}"' in activity for label in ("Renomear", "Duplicar", "Apagar")) and "copyTreeInto" in projects and "confirmDelete" in activity, "ações e confirmação"),
+        ("ProjectsFormat" in activity and not re.search(r"0x[0-9A-Fa-f]{6,8}", activity + portal), "formatador e tokens"),
+        ("runCatching" in portal and "hubAttempt" in activity and "CrashCaptureApplication" in manifest, "limites protegidos e capturador registado"),
+        ("graphicsLayer" in eye and "reducedMotion" in eye and not re.search(r"Modifier\.blur\(|RenderEffect", portal + eye), "movimento reduzido e sem blur animado"),
+    ]
+    bad = sum(fail(label) for ok, label in checks if not ok)
     if bad:
-        print(f"projects_ui_check: {bad} problema(s) — o hub Compose divergiu")
         sys.exit(1)
-    print("projects_ui_check: OK — o hub Compose cumpre o contrato da tela")
+    print("projects_ui_check: OK — contrato estrutural do Hub de entrada")
 
 
 if __name__ == "__main__":

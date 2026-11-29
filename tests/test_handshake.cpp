@@ -46,7 +46,7 @@ extern "C" void Java_vv_goni_VvActivity_nativeRegisterActivity(
 extern "C" void Java_vv_goni_VvActivity_nativeOnActivityResult(
         JNIEnv*, jclass, jint request, jint result, jobject uri, jint flags);
 extern "C" void Java_vv_goni_VvActivity_nativeOpenProject(
-        JNIEnv*, jclass, jstring treeUri, jstring name);
+        JNIEnv*, jclass, jstring treeUri, jstring name, jint starter);
 extern "C" jint JNI_OnLoad(JavaVM* vm, void*);
 
 namespace {
@@ -415,7 +415,7 @@ TEST(jni_onload_registers_two_natives) {
         }
         if (g_jni.register_natives_names[i] == "nativeOpenProject") {
             EXPECT(g_jni.register_natives_sigs[i] ==
-                   "(Ljava/lang/String;Ljava/lang/String;)V");
+                   "(Ljava/lang/String;Ljava/lang/String;I)V");
         }
     }
 
@@ -497,17 +497,24 @@ TEST(saf_native_open_project_enqueues) {
 
     Java_vv_goni_VvActivity_nativeOpenProject(
         g_jni.env, kFakeCls, g_jni.newString("content://tree/pasta-x"),
-        g_jni.newString("meu jogo"));
+        g_jni.newString("meu jogo"), 2);
 
     vv::storage::ProjectRequest got;
     EXPECT(vv::storage::projectSlot().tryPoll(&got));
     EXPECT(got.treeUri == "content://tree/pasta-x");
     EXPECT(got.name == "meu jogo");
+    EXPECT(got.starter == ProjectStarter::Platform);
     EXPECT(countContaining(logLines(), "java: openProject → fila") == 1);
+
+    Java_vv_goni_VvActivity_nativeOpenProject(
+        g_jni.env, kFakeCls, g_jni.newString("content://tree/pasta-x"),
+        g_jni.newString("meu jogo"), 99);
+    EXPECT(vv::storage::projectSlot().tryPoll(&got));
+    EXPECT(got.starter == ProjectStarter::Empty);
 
     // uri vazia = extras perdidos — NÃO enfileira (log diz a causa)
     Java_vv_goni_VvActivity_nativeOpenProject(
-        g_jni.env, kFakeCls, g_jni.newString(""), g_jni.newString("x"));
+        g_jni.env, kFakeCls, g_jni.newString(""), g_jni.newString("x"), 1);
     EXPECT(!vv::storage::projectSlot().tryPoll(&got));
     EXPECT(countContaining(logLines(), "treeUri VAZIA") == 1);
     vv::elog::init(kTestLogs);

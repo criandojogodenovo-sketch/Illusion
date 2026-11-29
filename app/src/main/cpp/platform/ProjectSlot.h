@@ -18,6 +18,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <string>
+#include "core/ProjectStarter.h"
 
 namespace vv::storage {
 
@@ -25,6 +26,7 @@ namespace vv::storage {
 struct ProjectRequest {
     std::string treeUri;   // content://…/tree/… (takePersistableUriPermission já feito na Java)
     std::string name;      // nome escolhido no gestor
+    ProjectStarter starter = ProjectStarter::Empty;   // só para primeira criação
 };
 
 class ProjectSlot {

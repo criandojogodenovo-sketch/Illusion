@@ -101,7 +101,7 @@ public class VvActivity extends NativeActivity {
     // ecrã inicial (URI da pasta SAF + nome) — o boot do android_main está
     // À ESPERA na fila ProjectSlot (timeout 3s). Chamado UMA vez, do
     // onCreate, após o handshake (a fila só faz sentido com a ponte viva).
-    private static native void nativeOpenProject(String treeUri, String name);
+    private static native void nativeOpenProject(String treeUri, String name, int starter);
 
     // 0.8.10 — IDENTIDADE DA BUILD: entrega BuildConfig + build_info.txt
     // (git/epoch/sha256 da .so, escrito pelo CI) ao native — vive nos crash
@@ -231,7 +231,8 @@ public class VvActivity extends NativeActivity {
                     + ((name != null && !name.isEmpty()) ? name : "projeto") + "')");
             try {
                 nativeOpenProject(treeUri,
-                        (name != null && !name.isEmpty()) ? name : "projeto");
+                        (name != null && !name.isEmpty()) ? name : "projeto",
+                        it.getIntExtra(VvProjects.EXTRA_PROJECT_STARTER, VvProjects.StarterModel.EMPTY.id));
             } catch (Throwable t) {
                 Log.e("GONI", "java: nativeOpenProject FALHOU (ponte?)", t);
             }

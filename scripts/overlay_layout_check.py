@@ -37,13 +37,8 @@ O CONTRATO (o briefing do dono, item a item):
         o pós-clamp da fonte única);
     C4. a janela + insets logados (OverlayDiag no OverlayHost e na raiz).
 
-  O HUB (o visual de engine):
-    D1. DUAS COLUNAS (pesos 0.40/0.60 — marca+acções | lista);
-    D2. a lista com o SCROLL PRÓPRIO (LazyVerticalGrid weight(1f)); o
-        hack `.height(((shown.size+1)/2*150).dp)` da 1.2.0 PROIBIDO;
-    D3. o olho REDUZIDO e CENTRADO (eyeScale sobre a dimensão MENOR — a
-        íris inteira; não 1.15× a MAIOR da 1.2.0);
-    D4. o SCRIM de legibilidade (o gradiente horizontal com os tokens).
+  O HUB (porta de entrada): olho full-bleed, scrim vertical, ação
+    medida como alvo do olhar e lista própria dentro do painel limitado.
 """
 import re
 import sys
@@ -55,7 +50,7 @@ DIAG = ROOT / "app/src/main/java/vv/goni/editor/OverlayDiagnostics.kt"
 OVER = ROOT / "app/src/main/java/vv/goni/editor/EditorOverlay.kt"
 THEME = ROOT / "app/src/main/java/vv/goni/editor/IllusionTheme.kt"
 ACT = ROOT / "app/src/main/java/vv/goni/ProjectManagerActivity.kt"
-EYE = ROOT / "app/src/main/java/vv/goni/hub/EyeBackground.kt"
+PORTAL = ROOT / "app/src/main/java/vv/goni/hub/HubPortal.kt"
 MAIN = ROOT / "app/src/main/cpp/platform/main.cpp"
 STYLES = ROOT / "app/src/main/res/values/styles.xml"
 STYLES27 = ROOT / "app/src/main/res/values-v27/styles.xml"
@@ -80,7 +75,7 @@ def main():
     theme = strip_comments(THEME.read_text(encoding="utf-8"))
     act_src = ACT.read_text(encoding="utf-8")
     act = strip_comments(act_src)
-    eye = strip_comments(EYE.read_text(encoding="utf-8"))
+    portal = strip_comments(PORTAL.read_text(encoding="utf-8"))
     main_cpp = strip_comments(MAIN.read_text(encoding="utf-8"))
     styles = STYLES.read_text(encoding="utf-8")
     styles27 = STYLES27.read_text(encoding="utf-8")
@@ -160,41 +155,29 @@ def main():
         print("OK  C a cadeia: janela+insets+origem+enviado+eco+usado — "
               "tudo no logcat (ILLUSION/OVERLAY)")
 
-    # ---- D: o hub ----------------------------------------------------------
+    # ---- D: o Hub, fora do editor -------------------------------------------
     d = 0
-    if "weight(0.40f)" not in act or "weight(0.60f)" not in act:
-        d += fail("D1: o hub não é DUAS colunas (pesos 0.40/0.60)")
-    if re.search(r"\.height\(\(\(shown\.size", act):
-        d += fail("D2: o hack .height(((shown.size…)) da 1.2.0 voltou — a "
-                  "lista cortava em baixo no C33")
-    if "LazyVerticalGrid(" not in act:
-        d += fail("D2: a grelha de projetos ausente")
-    else:
-        m = re.search(r"LazyVerticalGrid\((.*?)\)\s*\{", act, re.S)
-        if not m or ".weight(1f)" not in m.group(1):
-            d += fail("D2: a LazyVerticalGrid sem o weight(1f) — o scroll "
-                      "próprio (o painel é que limita)")
-    if "eyeScale: Float = 1.8f" not in eye:
-        d += fail("D3: o olho sem a escala 1.8× sobre a dimensão MENOR")
-    if "minOf(cfg.screenWidthDp, cfg.screenHeightDp)" not in eye:
-        d += fail("D3: o quadrado do olho não nasce da dimensão MENOR")
-    if "hubScrimSolid" not in act:
-        d += fail("D4: o scrim de legibilidade ausente no hub")
-    if "Brush.horizontalGradient" not in act:
-        d += fail("D4: o scrim não é o gradiente horizontal")
+    for frag, label in [
+        ("EyeBackground(Modifier.fillMaxSize()", "olho em ecrã inteiro"),
+        ("coordinates.boundsInRoot().center", "alvo calculado com a posição do botão"),
+        ("Brush.verticalGradient", "scrim sob a marca e a barra"),
+        ("heightIn(max = minOf(maxPanelHeight, maxHeight))", "altura limitada do painel"),
+    ]:
+        if frag not in portal:
+            d += fail(f"D: falta {label}")
+    if "LazyColumn(Modifier.weight(1f, fill = false)" not in act:
+        d += fail("D: falta uma lista com scroll e altura limitada pelo painel")
     for tok in ("hubScrimSolid", "hubScrimFade", "hubScrimClear", "hubEyeBack"):
         if tok not in theme:
-            d += fail(f"D4: o token {tok} ausente no IllusionTheme.kt (R-030)")
+            d += fail(f"D: falta o token {tok} no tema")
     if d == 0:
-        print("OK  D o hub: duas colunas 0.40/0.60 · lista com scroll próprio "
-              "· olho 1.8× min-dim · scrim de legibilidade nos tokens")
+        print("OK  D o hub: olho full-bleed · alvo real · scrim · lista com scroll próprio")
 
     total = a + b + c + d
     if total:
-        print(f"overlay_layout_check: {total} problema(s) — o modelo de medida "
-              "1.2.1 divergiu do briefing")
+        print(f"overlay_layout_check: {total} problema(s) — o layout divergiu do contrato")
         sys.exit(1)
-    print("overlay_layout_check: OK — o overlay 1.2.1 cumpre o briefing do dono")
+    print("overlay_layout_check: OK — contrato estrutural do overlay e Hub")
 
 
 if __name__ == "__main__":

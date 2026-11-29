@@ -2,7 +2,7 @@ name: C33 — pré-lançamento 1.2.2
 
 on:
   push:
-    branches: [diagnostics/c33-editor-panels-review]
+    branches: [diagnostics/c33-hub-portal]
 
 permissions:
   contents: read
@@ -20,7 +20,11 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Gate e testes da instrumentação do overlay
-        run: bash scripts/test_overlay_diag.sh
+        run: |
+          bash scripts/test_overlay_diag.sh
+          python3 scripts/projects_ui_check.py
+          python3 scripts/overlay_layout_check.py
+          python3 scripts/jni_parity.py
       - uses: gradle/actions/setup-gradle@v4
       - name: Instalar SDK / NDK
         run: |
@@ -40,7 +44,7 @@ jobs:
           mkdir -p app/keystore app/src/main/assets
           trap 'rm -f app/keystore/vv-release.jks' EXIT
           printf '%s' "$VV_KEYSTORE" | base64 -d > app/keystore/vv-release.jks
-          printf 'version=1.2.2\nversionCode=148\ngit=%s\nvariant=c33-prerelease\n' "$GITHUB_SHA" > app/src/main/assets/build_info.txt
+          printf 'version=1.2.2\nversionCode=149\ngit=%s\nvariant=c33-prerelease\n' "$GITHUB_SHA" > app/src/main/assets/build_info.txt
           ./gradlew assembleRelease --stacktrace --no-daemon
       - name: Validar APK final para Android 13
         run: |
@@ -57,7 +61,7 @@ jobs:
           "$tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > evidence/manifest.txt
           grep -F 'vv.goni.CrashCaptureApplication' evidence/manifest.txt
           "$tools/aapt2" dump badging "$apk" > evidence/badging.txt
-          grep -F "versionCode='148' versionName='1.2.2'" evidence/badging.txt
+          grep -F "versionCode='149' versionName='1.2.2'" evidence/badging.txt
           (cd evidence && sha256sum "$(basename "$apk")" > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
@@ -81,7 +85,7 @@ jobs:
         run: |
           set -euo pipefail
           (cd release && sha256sum -c SHA256SUMS)
-          gh release create "v1.2.2-rc.6-illusion" release/*.apk release/SHA256SUMS \
+          gh release create "v1.2.2-rc.7-illusion" release/*.apk release/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "ILLUSION 1.2.2 RC6 — revisão do Inspector, Assets e Consola" \
-            --notes "Build de teste. Enviar capturas reais das janelas, do Inspector (Input) e da lista de componentes, e resultados dos 17 componentes. Capturador mantido. Sem validação física nesta build."
+            --title "ILLUSION 1.2.2 RC7 — Hub de entrada" \
+            --notes "Hub de entrada interactivo. Capturador mantido. A validação física no Realme C33 é separada das capturas do emulador."

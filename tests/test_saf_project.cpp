@@ -32,6 +32,7 @@ extern "C" int memfd_create(const char* name, unsigned int flags);
 #include "core/Project.h"
 #include "core/SafStorage.h"
 #include "core/Scene.h"
+#include "components/ScriptComp.h"
 #include "components/MeshRenderer.h"
 #include "platform/ProjectSlot.h"
 #include "platform/SafIo.h"
@@ -58,12 +59,14 @@ TEST(saf_project_slot_wait_and_push) {
 
     r.treeUri = "content://tree/abc";
     r.name = "meu jogo";
+    r.starter = projectStarterFromId(2);
     s.push(r);
 
     storage::ProjectRequest got;
     EXPECT(s.waitFor(&got, 100));          // chega no wait
     EXPECT(got.treeUri == "content://tree/abc");
     EXPECT(got.name == "meu jogo");
+    EXPECT(got.starter == ProjectStarter::Platform);
     EXPECT(!s.tryPoll(&got));              // consumido (1 slot)
 }
 
@@ -82,6 +85,7 @@ TEST(saf_project_slot_overwrite_and_late) {
     storage::ProjectRequest got;
     EXPECT(s.tryPoll(&got));
     EXPECT(got.treeUri == "content://tree/novo");
+    EXPECT(got.starter == ProjectStarter::Empty);
 
     // push APÓS o wait desistir conta como "tarde" (diagnóstico no boot)
     storage::ProjectSlot s2;
@@ -94,6 +98,25 @@ TEST(saf_project_slot_overwrite_and_late) {
 // ---------------------------------------------------------------------------
 // SafStorage — estrutura do projeto, round-trip e resolução de caminhos
 // ---------------------------------------------------------------------------
+
+TEST(saf_project_starter_persiste_e_reabre_sem_reaplicar) {
+    FakeSafIo io;
+    const char* tree = "content://tree/projeto-de-modelo";
+    SafStorage st(&io, tree);
+    Project created;
+    EXPECT(Project::openOrCreate(st, "modelo", created, ProjectStarter::Platform));
+    io.flushWrites();
+
+    SafStorage reopenedStorage(&io, tree);
+    Project reopened;
+    EXPECT(Project::openOrCreate(reopenedStorage, "outro", reopened, ProjectStarter::Basic));
+    EXPECT(reopened.name == "modelo");
+    Scene scene;
+    EXPECT(reopened.loadActiveScene(reopenedStorage, scene, {}));
+    Tic* player = scene.get(scene.find("Jogador"));
+    EXPECT(player && player->getComponent<ScriptComp>());
+    EXPECT(!scene.find("Cubo").valid());
+}
 
 TEST(saf_storage_open_or_creates_full_structure) {
     FakeSafIo io;

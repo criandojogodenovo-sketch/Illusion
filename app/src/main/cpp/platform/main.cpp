@@ -10825,7 +10825,7 @@ void android_main(android_app* app) {
             if (storage::handshakeOk()) {
                 g_storage = std::make_unique<SafStorage>(storage::jniSafIo(),
                                                          req.treeUri);
-                if (Project::openOrCreate(*g_storage, req.name, g_project)) {
+                if (Project::openOrCreate(*g_storage, req.name, g_project, req.starter)) {
                     safReady = true;
                     g_projectReady = g_project.activeScenePath() != nullptr;
                     elog::info("projeto: '%s' pronto (SAF) — %u cena(s), "

@@ -40,6 +40,18 @@ public final class VvProjects {
     // VvActivity e reencaminhados ao native por nativeOpenProject)
     public static final String EXTRA_PROJECT_URI = "goni.project.uri";
     public static final String EXTRA_PROJECT_NAME = "goni.project.name";
+    static final String EXTRA_PROJECT_STARTER = "goni.project.starter";
+
+    /** Initial scene for a new project, ignored when opening an existing manifest. */
+    public enum StarterModel {
+        EMPTY(0), BASIC(1), PLATFORM(2);
+
+        final int id;  // ProjectStarter.h — don't use ordinal()
+
+        StarterModel(int id) {
+            this.id = id;
+        }
+    }
 
     /**
      * entrada da lista: nome + URI da pasta SAF + data de criação +
@@ -222,6 +234,11 @@ public final class VvProjects {
      * editar/abrir refresca a linha sem tocar na pasta do projeto).
      */
     public static void launchEditor(Activity a, Entry e) {
+        launchEditor(a, e, StarterModel.EMPTY);
+    }
+
+    /** Use on Create; the engine applies the model only when creating the project. */
+    public static void launchEditor(Activity a, Entry e, StarterModel starter) {
         List<Entry> ps = load(a);
         int i = indexOfUri(ps, e.uri);
         if (i >= 0) {
@@ -231,6 +248,7 @@ public final class VvProjects {
         Intent it = new Intent(a, VvActivity.class);
         it.putExtra(EXTRA_PROJECT_URI, e.uri);
         it.putExtra(EXTRA_PROJECT_NAME, e.name);
+        it.putExtra(EXTRA_PROJECT_STARTER, starter != null ? starter.id : StarterModel.EMPTY.id);
         a.startActivity(it);
     }
 

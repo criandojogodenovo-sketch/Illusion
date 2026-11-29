@@ -2,6 +2,12 @@
 #include "core/Project.h"
 #include "core/AutoSave.h"
 #include "core/Scene.h"
+#include "components/BodyComp.h"
+#include "components/CameraComp.h"
+#include "components/Environment.h"
+#include "components/MeshRenderer.h"
+#include "components/ScriptComp.h"
+#include "components/Transform3D.h"
 
 namespace vv {
 
@@ -54,9 +60,88 @@ bool manifestFromJson(const Json& root, Project& out) {
     return true;
 }
 
+Tic& starterTic(Scene& scene, const char* name, Vec3 pos, Vec3 scale = {1, 1, 1}) {
+    Tic& tic = *scene.get(scene.create(name));
+    Transform3D& transform = *tic.addComponent<Transform3D>();
+    transform.pos = pos;
+    transform.scale = scale;
+    return tic;
+}
+
+Tic& starterMesh(Scene& scene, const char* name, PrimKind kind, Vec3 pos, Vec3 scale,
+                 Vec3 tint) {
+    Tic& tic = starterTic(scene, name, pos, scale);
+    MeshRenderer& mesh = *tic.addComponent<MeshRenderer>();
+    // Store a primitive recipe, not a GPU handle or external asset dependency.
+    mesh.primOn = true;
+    mesh.prim = primDefaults(kind);
+    mesh.tint[0] = tint.x;
+    mesh.tint[1] = tint.y;
+    mesh.tint[2] = tint.z;
+    return tic;
+}
+
+// Adapted from the 0.12-U platformer exercise. Here the actors already exist
+// in the editor, so Play animates the same TICs rather than spawning duplicates.
+constexpr const char* kPlatformScript = R"VONI(
+v#jogador:TIC=Jogador
+v#moeda:TIC=Moeda
+v#porta:TIC=Porta
+v#tempo:Num=0
+central main {
+  on moment {
+    View P "Plataforma: demonstração em curso"
+  }
+  allmoments {
+    Deltatime.Increment(tempo, 1)
+    jogador.pos.z = 1 - clamp(tempo * 2, 0, 8)
+    jogador.pos.y = 0.4 + max(0, sin((1 - jogador.pos.z) * 72))
+    moeda.pos.y = 1.1 + sin(tempo * 180) * 0.2
+    when(distance(jogador, moeda) < 0.85) {
+      View P "Moeda apanhada"
+      moeda.pos.x = -2
+    }
+    after(2.8) {
+      porta.pos.y = 3.5
+      View P "Porta aberta"
+    }
+  }
+}
+)VONI";
+
+void populateStarter(Scene& scene, ProjectStarter starter) {
+    const bool platform = starter == ProjectStarter::Platform;
+    if (starter != ProjectStarter::Basic && !platform) {
+        return;
+    }
+    Tic& camera = starterTic(scene, "Camera", platform ? Vec3{0, 4, 8} : Vec3{0, 2, 4});
+    camera.getComponent<Transform3D>()->rot = Quat::fromEuler(platform ? -0.28f : -0.35f, 0, 0);
+    camera.addComponent<CameraComp>();
+    Environment& environment = *starterTic(scene, "Ambiente", {0, 0, 0})
+                                    .addComponent<Environment>();
+    environment.ambient = 1.15f;
+
+    if (!platform) {
+        starterMesh(scene, "Cubo", PrimKind::Box, {0, 0.5f, 0}, {1, 1, 1},
+                    {0.30f, 0.64f, 0.95f});
+        return;
+    }
+    starterMesh(scene, "Jogador", PrimKind::Box, {0, 0.4f, 1}, {0.8f, 0.8f, 0.8f},
+                {0.30f, 0.64f, 0.95f}).addComponent<ScriptComp>()->source = kPlatformScript;
+    starterMesh(scene, "Partida", PrimKind::Box, {0, -0.25f, 0.8f}, {3, 0.5f, 3.4f},
+                {0.30f, 0.54f, 0.43f}).addComponent<BodyComp>()->shape = phys::OBB{};
+    starterMesh(scene, "Plataforma", PrimKind::Box, {0, -0.25f, -4.7f}, {3, 0.5f, 6.3f},
+                {0.30f, 0.54f, 0.43f}).addComponent<BodyComp>()->shape = phys::OBB{};
+    starterMesh(scene, "Moeda", PrimKind::Sphere, {0, 1.1f, -3.3f}, {0.6f, 0.6f, 0.3f},
+                {1.0f, 0.70f, 0.20f});
+    starterMesh(scene, "Porta", PrimKind::Box, {0, 0.95f, -6.1f}, {1.5f, 1.9f, 0.35f},
+                {0.62f, 0.38f, 0.82f});
+}
+
 } // namespace
 
-bool Project::createNew(ProjectStorage& st, const std::string& name, Project& out) {
+bool Project::createNew(ProjectStorage& st, const std::string& name, Project& out,
+                        ProjectStarter starter) {
     // F5.4-hotfix: só criar com AUSÊNCIA CONFIRMADA (probe). Com um bool,
     // "verificação falhou" e "não existe" eram a mesma resposta — o boot
     // criava o projeto POR CIMA de ficheiros que estavam lá (o SAF nunca
@@ -80,9 +165,15 @@ bool Project::createNew(ProjectStorage& st, const std::string& name, Project& ou
     p.activeScene = 0;
     p.settings = Json::makeObject();
 
-    // cena inicial vazia, já no disco — o manifesto nunca refere fantasma
-    Scene empty;
-    if (!p.saveActiveScene(st, empty) || !p.saveManifest(st)) {
+    // Só escreve o modelo numa cena ausente. Uma cena sem manifesto pode
+    // pertencer a um projeto antigo/incompleto; nunca a substituir pelo modelo.
+    if (starter != ProjectStarter::Empty &&
+        st.probe(p.scenes.front()) != Presence::Absent) {
+        return false;
+    }
+    Scene scene;
+    populateStarter(scene, starter);
+    if (!p.saveActiveScene(st, scene) || !p.saveManifest(st)) {
         return false;
     }
     out = std::move(p);
@@ -113,13 +204,14 @@ bool Project::open(ProjectStorage& st, Project& out) {
     return true;
 }
 
-bool Project::openOrCreate(ProjectStorage& st, const std::string& name, Project& out) {
+bool Project::openOrCreate(ProjectStorage& st, const std::string& name, Project& out,
+                           ProjectStarter starter) {
     Project p;
     if (open(st, p)) {
         out = std::move(p);
         return true;
     }
-    return createNew(st, name, out);
+    return createNew(st, name, out, starter);
 }
 
 bool Project::saveManifest(ProjectStorage& st) const {

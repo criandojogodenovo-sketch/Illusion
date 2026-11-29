@@ -4,11 +4,15 @@
 // (a implementação POSIX real é testada em test_storage.cpp).
 #include "TestFramework.h"
 #include <cstdio>
+#include "components/Environment.h"
 #include "components/MeshRenderer.h"
+#include "components/ScriptComp.h"
 #include "components/Transform3D.h"
+#include "core/CameraUtil.h"
 #include "core/Presets.h"
 #include "core/Project.h"
 #include "core/Scene.h"
+#include "voni/VoniEngineHost.h"
 #include "FakeStorage.h"
 
 using namespace vv;
@@ -68,6 +72,90 @@ TEST(projeto_create_new_recusa_sobrescrever) {
     Project again;
     EXPECT(Project::open(st, again));
     EXPECT(again.name == "a");                 // projeto original intacto
+}
+
+TEST(projeto_modelos_vazio_e_basico) {
+    EXPECT(projectStarterFromId(-1) == ProjectStarter::Empty);
+    EXPECT(projectStarterFromId(123) == ProjectStarter::Empty);
+    EXPECT(projectStarterFromId(1) == ProjectStarter::Basic);
+    FakeStorage blank, explicitBlank, basic;
+    Project p;
+    EXPECT(Project::openOrCreate(blank, "vazio", p));
+    EXPECT(Project::openOrCreate(explicitBlank, "vazio", p, ProjectStarter::Empty));
+    EXPECT(blank.files == explicitBlank.files);
+    EXPECT(blank.dirs == explicitBlank.dirs);
+    Scene scene;
+    EXPECT(p.loadActiveScene(blank, scene, {}));
+    EXPECT(scene.count() == 0);
+
+    EXPECT(Project::openOrCreate(basic, "básico", p, ProjectStarter::Basic));
+    EXPECT(p.loadActiveScene(basic, scene, {}));
+    EXPECT(scene.count() == 3);
+    EXPECT(findActiveCamera(scene) != nullptr);
+    Tic* env = scene.get(scene.find("Ambiente"));
+    EXPECT(env && env->getComponent<Environment>());
+    Tic* cube = scene.get(scene.find("Cubo"));
+    const MeshRenderer* mesh = cube ? cube->getComponent<MeshRenderer>() : nullptr;
+    EXPECT(mesh && mesh->primOn && mesh->primPending && mesh->prim.kind == PrimKind::Box);
+    EXPECT(mesh && mesh->meshPath.empty()); // regenerado no load do editor
+}
+
+TEST(projeto_modelo_plataforma_corre_script_persistido_na_cena_real) {
+    FakeStorage st;
+    Project p;
+    EXPECT(Project::openOrCreate(st, "plataforma", p, ProjectStarter::Platform));
+    Scene scene;
+    EXPECT(p.loadActiveScene(st, scene, {}));
+    EXPECT(scene.count() == 7);
+    EXPECT(findActiveCamera(scene) != nullptr);
+    Tic* player = scene.get(scene.find("Jogador"));
+    Tic* platform = scene.get(scene.find("Plataforma"));
+    Tic* coin = scene.get(scene.find("Moeda"));
+    Tic* door = scene.get(scene.find("Porta"));
+    EXPECT(player && platform && coin && door);
+    if (!player || !platform || !coin || !door) return;
+    EXPECT(platform->getComponent<BodyComp>() != nullptr);
+    const ScriptComp* comp = player->getComponent<ScriptComp>();
+    EXPECT(comp && comp->autoPlay);
+    if (!comp) return;
+    voni::Error err;
+    auto script = voni::Script::compile(comp->source.c_str(), err);
+    EXPECT_MSG(err.ok, "linha %u: %s", err.line, err.message.c_str());
+    if (!err.ok) return;
+    voni::EngineHost host(scene, player->handle, nullptr, nullptr);
+    EXPECT_MSG(script.runStart(host, err), "%s", err.message.c_str());
+    for (int i = 0; i < 60; ++i) {
+        constexpr double dt = 0.05;
+        host.setDt(dt);
+        if (!script.runFrame(host, dt, err)) {
+            EXPECT_MSG(false, "linha %u: %s", err.line, err.message.c_str());
+            return;
+        }
+    }
+    EXPECT(scene.count() == 7);  // anima os TICs editáveis, não os duplica
+    EXPECT(player->getComponent<Transform3D>()->pos.z < -4.9f);
+    EXPECT(coin->getComponent<Transform3D>()->pos.x == -2.0f);
+    EXPECT(door->getComponent<Transform3D>()->pos.y == 3.5f);
+}
+
+TEST(projeto_modelo_nunca_sobrescreve_manifesto_ou_cena_orfa) {
+    FakeStorage st;
+    Project p;
+    EXPECT(Project::openOrCreate(st, "existente", p));
+    const auto before = st.files;
+    EXPECT(Project::openOrCreate(st, "modelo", p, ProjectStarter::Platform));
+    EXPECT(p.name == "existente");
+    EXPECT(st.files == before);
+
+    st.files[Project::kManifestFile] = "manifesto inválido";
+    const auto invalid = st.files;
+    EXPECT(!Project::openOrCreate(st, "modelo", p, ProjectStarter::Basic));
+    EXPECT(st.files == invalid);
+
+    st.files.erase(Project::kManifestFile);
+    const auto orphan = st.files;
+    EXPECT(!Project::openOrCreate(st, "modelo", p, ProjectStarter::Basic));
+    EXPECT(st.files == orphan);
 }
 
 TEST(projeto_manifesto_roundtrip_e_settings_verbatim) {

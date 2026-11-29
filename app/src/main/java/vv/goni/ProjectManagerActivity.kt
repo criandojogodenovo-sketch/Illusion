@@ -38,71 +38,35 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import vv.goni.editor.IllusionDims
+import androidx.core.view.WindowCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import vv.goni.editor.IllusionIcons
 import vv.goni.editor.IllusionTheme
 import vv.goni.editor.IllusionTokens
-import vv.goni.hub.EyeBackground
-import vv.goni.hub.HubMotion
+import vv.goni.hub.*
 
 /**
  * A memória do arranque no log (o Problema 3 da casa: o Gestor E o editor
@@ -122,17 +86,7 @@ private fun logStartupMemory(where: String) {
     }
 }
 
-/** O template de criação (as cenas iniciais REAIS — escritas pela engine). */
-private data class ProjectTemplate(
-    val label: String,
-    val hint: String,
-)
-
-private val templates = listOf(
-    ProjectTemplate("Vazio", "a cena fica limpa — você constrói"),
-    ProjectTemplate("Básico", "um TIC de malha + câmara + luz"),
-    ProjectTemplate("Plataforma", "o juiz da 0.12-U como ponto de partida"),
-)
+private data class PendingProject(val name: String, val starter: VvProjects.StarterModel)
 
 /**
  * O HUB DE PROJETOS ILLUSION (a LAUNCHER activity — o nome da classe é o
@@ -146,42 +100,61 @@ class ProjectManagerActivity : ComponentActivity() {
         kotlinx.coroutines.Dispatchers.IO,
     )
 
+    private fun launchHubIo(operation: String, work: suspend () -> Unit) {
+        ioScope.launch {
+            hubAttempt(operation) { work() }.onFailure {
+                withContext(Dispatchers.Main) { hubFailure(this@ProjectManagerActivity) }
+            }
+        }
+    }
+
     /** O pick de pasta SAF para CRIAR (a permissão persistente fica). */
     private val createPick =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            uri ?: return@registerForActivityResult
-            onCreateProjectPicked(uri)
+            if (uri == null) {
+                pendingCreate = null
+                return@registerForActivityResult
+            }
+            hubAttempt("pasta do novo projeto") { onCreateProjectPicked(uri) }
+                .onFailure { hubFailure(this) }
         }
 
     /** O pick de pasta SAF para ABRIR/IMPORTAR um projeto existente. */
     private val openPick =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             uri ?: return@registerForActivityResult
-            onOpenProjectPicked(uri)
+            hubAttempt("pasta a importar") { onOpenProjectPicked(uri) }
+                .onFailure { hubFailure(this) }
         }
 
     /** O pick da pasta PAI que recebe a CÓPIA (o duplicar da tela clássica). */
     private val dupPick =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             uri ?: return@registerForActivityResult
-            onDuplicateParentPicked(uri)
+            hubAttempt("pasta da cópia") { onDuplicateParentPicked(uri) }
+                .onFailure { hubFailure(this) }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         logStartupMemory("onCreate")
-        setContent {
-            IllusionTheme {
-                ProjectHubScreen(
-                    onPickCreate = { createPick.launch(null) },
-                    onPickOpen = { openPick.launch(null) },
-                    onDuplicate = { e ->
-                        ProjectManagerActivity.setPendingDuplicate(e)
-                        dupPick.launch(null)
-                    },
-                )
+        hubAttempt("instalar Hub") {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+            setContent {
+                IllusionTheme {
+                    ProjectHubScreen(
+                        onPickCreate = { createPick.launch(null) },
+                        onPickOpen = { openPick.launch(null) },
+                        onDuplicate = { e ->
+                            ProjectManagerActivity.setPendingDuplicate(e)
+                            dupPick.launch(null)
+                        },
+                    )
+                }
             }
-        }
+        }.getOrThrow() // a falha fatal conserva a stack no capturador da aplicação
         if (savedInstanceState == null) showPreviousCrash()
     }
 
@@ -216,23 +189,31 @@ class ProjectManagerActivity : ComponentActivity() {
             Intent.FLAG_GRANT_READ_URI_PERMISSION or
                 Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
         )
-        pendingCreateName?.let { name ->
+        pendingCreate?.let { request ->
             // a estrutura do projeto (scenes/meshes/textures) — o MESMO
             // VvProjects de sempre (o formato .goni não muda); o load/save
             // despachados (o IO NUNCA na main thread — o contrato R-005)
-            ioScope.launch {
+            launchHubIo("criar projeto") {
+                pendingCreate = null
+                val list = VvProjects.load(this@ProjectManagerActivity).toMutableList()
+                if (VvProjects.indexOfUri(list, uri.toString()) >= 0) {
+                    withContext(Dispatchers.Main) {
+                        android.widget.Toast.makeText(this@ProjectManagerActivity,
+                            "A pasta já pertence a um projeto. Escolha outra.",
+                            android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    return@launchHubIo
+                }
                 VvProjects.createStructure(this@ProjectManagerActivity, uri)
                 val entry = VvProjects.Entry(
-                    name, uri.toString(), System.currentTimeMillis(),
+                    request.name, uri.toString(), System.currentTimeMillis(),
                 )
-                val list = VvProjects.load(this@ProjectManagerActivity).toMutableList()
                 list.add(entry)
                 VvProjects.save(this@ProjectManagerActivity, list)
-                pendingCreateName = null
                 val fresh = VvProjects.load(this@ProjectManagerActivity).toMutableList()
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                     entriesSignal.value = fresh
-                    VvProjects.launchEditor(this@ProjectManagerActivity, entry)
+                    VvProjects.launchEditor(this@ProjectManagerActivity, entry, request.starter)
                 }
             }
         }
@@ -249,7 +230,7 @@ class ProjectManagerActivity : ComponentActivity() {
         // meshes, texturas, áudio — tudo o projeto tem) para a subpasta
         // «<nome> copia» da pasta pai escolhida
         val folderName = src.name + " copia"
-        ioScope.launch {
+        launchHubIo("copiar projeto") {
             val ok = VvProjects.copyTreeInto(
                 this@ProjectManagerActivity,
                 Uri.parse(src.uri), parent, folderName, null,
@@ -284,7 +265,7 @@ class ProjectManagerActivity : ComponentActivity() {
         // lança o editor — a engine deteta o manifesto na pasta escolhida
         // (o load/save despachados — o contrato R-005; o displayName é
         // PURO, pode correr em qualquer thread)
-        ioScope.launch {
+        launchHubIo("importar projeto") {
             val list = VvProjects.load(this@ProjectManagerActivity).toMutableList()
             val existing = VvProjects.indexOfUri(list, uri.toString())
             val entry = if (existing >= 0) {
@@ -312,9 +293,9 @@ class ProjectManagerActivity : ComponentActivity() {
     companion object {
         // o nome pendente da criação (o diálogo pede o nome ANTES do pick —
         // o fluxo: nome+template → escolher a pasta → criar)
-        private var pendingCreateName: String? = null
-        fun setPendingCreate(name: String?) {
-            pendingCreateName = name
+        private var pendingCreate: PendingProject? = null
+        fun setPendingCreate(name: String, starter: VvProjects.StarterModel) {
+            pendingCreate = PendingProject(name, starter)
         }
 
         // a entrada pendente do DUPLICAR (o pick da pasta pai vem a seguir)
@@ -352,400 +333,48 @@ private object HubThumbCache {
 private fun ProjectHubScreen(
     onPickCreate: () -> Unit,
     onPickOpen: () -> Unit,
-    onDuplicate: (VvProjects.Entry) -> Unit = {},
+    onDuplicate: (VvProjects.Entry) -> Unit,
 ) {
     val context = LocalContext.current
-    var entries by remember {
-        mutableStateOf<List<VvProjects.Entry>>(emptyList())
+    val scope = rememberCoroutineScope()
+    var entries by remember { mutableStateOf<List<VvProjects.Entry>?>(null) }
+    var loadFailed by remember { mutableStateOf(false) }
+    suspend fun load() {
+        hubAttempt("ler projetos") { withContext(Dispatchers.IO) { VvProjects.load(context) } }
+            .onSuccess { entries = it; loadFailed = false }
+            .onFailure { loadFailed = true }
     }
-    // o IO FORA da composição (o padrão ReloadGate da casa: projects.json
-    // NUNCA se lê na main thread — a LaunchedEffect corre despachada e o
-    // resultado chega ao estado quando pronto; o vazio até lá é honesto)
-    LaunchedEffect(Unit) {
-        entries = kotlinx.coroutines.withContext(
-            kotlinx.coroutines.Dispatchers.IO,
-        ) { VvProjects.load(context).toMutableList() }
-    }
-    // a cópia do duplicar termina em thread própria — o resultado chega
-    // pelo sinal da activity (a fonte continua o projects.json)
+    LaunchedEffect(Unit) { load() }
     val signal = ProjectManagerActivity.entriesSignal.value
-    LaunchedEffect(signal) {
-        if (signal.isNotEmpty()) {
-            entries = signal.toMutableList()
-        }
-    }
-    var query by remember { mutableStateOf("") }
-    var sortNewest by remember { mutableStateOf(true) }
-    var createOpen by remember { mutableStateOf(false) }
-    var settingsOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(signal) { if (signal.isNotEmpty()) entries = signal.toList() }
+    fun reload() { scope.launch { load() } }
+
+    var page by rememberSaveable { mutableStateOf<HubPage?>(null) }
+    var reducedMotion by remember { mutableStateOf(hubAttempt("ler movimento reduzido") { HubMotion.reduced(context) }.getOrDefault(true)) }
     var actionEntry by remember { mutableStateOf<VvProjects.Entry?>(null) }
     var confirmDelete by remember { mutableStateOf<VvProjects.Entry?>(null) }
     var renameEntry by remember { mutableStateOf<VvProjects.Entry?>(null) }
     var renameText by remember { mutableStateOf("") }
-    // 1.2.0 — o MODO DE MOVIMENTO REDUZIDO do olho (persiste; a cláusula
-    // low-power do briefing: um único asset estático, zero loop/sensores)
-    var reducedMotion by remember { mutableStateOf(HubMotion.reduced(context)) }
 
-    // o scope do composable (o IO despachado do reload cancela com a tela)
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    fun reload() {
-        // idem: o reload despacha o IO (nunca na main thread)
-        scope.launch {
-            entries = kotlinx.coroutines.withContext(
-                kotlinx.coroutines.Dispatchers.IO,
-            ) { VvProjects.load(context).toMutableList() }
-        }
-    }
-
-    fun launch(e: VvProjects.Entry) {
-        (context as? Activity)?.let { VvProjects.launchEditor(it, e) }
-    }
-
-    // 1.2.1 — O HUB EM DUAS COLUNAS (o visual de engine — Unity Hub/Godot):
-    // o OLHO REDUZIDO e CENTRADO ao fundo (a íris INTEIRA visível, sem o
-    // corte agressivo da 1.2.0 — o EyeBackground 1.2.1), o SCRIM escuro
-    // por baixo do TEXTO (a legibilidade) e a UI em cima: À ESQUERDA a
-    // marca + as acções (o Criar MANDA em cheio — a hierarquia do hub de
-    // engine); À DIREITA a lista de projectos com o SCROLL PRÓPRIO (a
-    // LazyVerticalGrid limitada pela ALTURA do painel — a 1.2.0 usava um
-    // .height() calculado dentro dum verticalScroll e a lista CORTAVA em
-    // baixo no C33; agora o painel é que limita e a grelha faz o scroll)
-    Box(Modifier.fillMaxSize()) {
-        EyeBackground(
-            modifier = Modifier.fillMaxSize(),
-            reducedMotion = reducedMotion,
-        )
-
-        // o SCRIM da legibilidade (o gradiente HORIZONTAL: SÓLIDO na
-        // coluna da marca/acções, a ABRIR para o lado da lista — o texto
-        // ganha contraste, o olho respira por trás do vidro)
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        listOf(
-                            IllusionTokens.hubScrimSolid,
-                            IllusionTokens.hubScrimSolid,
-                            IllusionTokens.hubScrimFade,
-                            IllusionTokens.hubScrimClear,
-                        ),
-                    ),
-                ),
-        )
-
-        // a entrada ESCALONADA (gentle opacity+slide — a cortesia do hub)
-        val entrance = remember {
-            MutableTransitionState(false).apply { targetState = true }
-        }
-
-        Row(
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(start = 22.dp, top = 14.dp, end = 22.dp, bottom = 12.dp),
-        ) {
-            // ---- A COLUNA DA ESQUERDA: a marca + as acções (o lado
-            //      PRIMÁRIO do hub de engine) -----------------------------
-            Column(
-                Modifier
-                    .weight(0.40f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-
-            // ---- A MARCA (o wordmark + a tagline sobre o SCRIM) ---------
-            AnimatedVisibility(
-                visibleState = entrance,
-                enter = fadeIn(tween(600)) +
-                    slideInVertically(tween(500)) { -it / 3 },
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        "ILLUSION",
-                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                        fontSize = 30.sp,
-                        color = IllusionTokens.textPrimary,
-                        letterSpacing = 6.sp,
-                    )
-                    Text(
-                        "A New Beginning.",
-                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                        color = IllusionTokens.violet,
-                    )
-                    Text(
-                        "O motor da casa — a evolução do G.One VV",
-                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                        color = IllusionTokens.textSecondary,
-                    )
-                }
+    HubPortal(page, reducedMotion, onSelect = { page = it }) { active ->
+        when (active) {
+            HubPage.CREATE -> CreateProjectPanel { name, model ->
+                ProjectManagerActivity.setPendingCreate(name, model)
+                onPickCreate()
             }
-
-            // ---- as ações principais (no VIDRO — a hierarquia de engine:
-            //      o Criar MANDA em cheio e ocupa a LINHA INTEIRA, o
-            //      Importar/Definições em contorno por baixo) ------------
-            AnimatedVisibility(
-                visibleState = entrance,
-                enter = fadeIn(tween(700, delayMillis = 90)) +
-                    slideInVertically(tween(550, delayMillis = 90)) { it / 4 },
-            ) {
-                val iiCreate = remember { MutableInteractionSource() }
-                val iiImport = remember { MutableInteractionSource() }
-                val iiSettings = remember { MutableInteractionSource() }
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .glassPanel()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = { createOpen = true },
-                        interactionSource = iiCreate,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .pressScale(iiCreate),
-                    ) { Text("Criar projeto") }
-                    OutlinedButton(
-                        onClick = onPickOpen,
-                        interactionSource = iiImport,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pressScale(iiImport),
-                    ) { Text("Importar") }
-                    OutlinedButton(
-                        onClick = { settingsOpen = true },
-                        interactionSource = iiSettings,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pressScale(iiSettings),
-                    ) { Text("Definições") }
-                }
+            HubPage.IMPORT -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HubLabel("Selecione a pasta de um projeto existente.")
+                HubPill("Importar projeto", IllusionIcons.importIcon, modifier = Modifier.fillMaxWidth(), onClick = onPickOpen)
             }
-
-            // o rodapé da marca (no fundo da coluna — o Spacer empurra)
-            Spacer(Modifier.weight(1f))
-            Text(
-                "ILLUSION — o núcleo, a linguagem Elegen Script e os formatos " +
-                    "«.goni»/«.gmesh» seguem exatamente como sempre",
-                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                color = IllusionTokens.textDisabled,
-            )
-            }   // fim da coluna da ESQUERDA
-
-            Spacer(Modifier.width(20.dp))
-
-            // o filtro/ordenação ANTES do painel (o cabeçalho conta os
-            // VISÍVEIS — a pesquisa reage no rótulo também)
-            val shown = entries
-                .filter { query.isEmpty() || it.name.contains(query, ignoreCase = true) }
-                .sortedWith(
-                    if (sortNewest) {
-                        compareByDescending<VvProjects.Entry> { it.editedAt }
-                    } else {
-                        compareBy { it.name.lowercase() }
-                    },
-                )
-
-            // ---- A COLUNA DA DIREITA: a lista com o SCROLL PRÓPRIO (o
-            //      lado de TRABALHO do hub de engine) --------------------
-            Column(
-                Modifier
-                    .weight(0.60f)
-                    .fillMaxHeight(),
-            ) {
-            AnimatedVisibility(
-                visibleState = entrance,
-                enter = fadeIn(tween(700, delayMillis = 150)) +
-                    slideInVertically(tween(550, delayMillis = 150)) { it / 5 },
-            ) {
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .glassPanel()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    // o cabeçalho do painel (o rótulo de engine + a contagem)
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "PROJETOS",
-                            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                            color = IllusionTokens.textPrimary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            "${shown.size}",
-                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                            color = IllusionTokens.textSecondary,
-                        )
-                    }
-
-            // ---- a pesquisa + a ordenação (no MESMO vidro da lista) ------
-                Row(
-                    Modifier
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        label = { Text("pesquisar projetos") },
-                        leadingIcon = {
-                            Icon(
-                                IllusionIcons.search,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { sortNewest = !sortNewest }) {
-                        Text(if (sortNewest) "recentes" else "A-Z")
-                    }
-                }
-
-            // ---- A LISTA (o scroll é DA GRELHA: o painel é que limita a
-            //      altura — nunca mais cortada em baixo no C33) -----------
-                    if (entries.isEmpty()) {
-                        // o VAZIO com AÇÃO (a regra 0.12-C C-4: o convite é
-                        // o botão REAL) — o eco da marca no vidro
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Image(
-                                painter = painterResource(R.drawable.illusion_identity_256),
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(84.dp),
-                            )
-                            Text(
-                                "Ainda não há projetos",
-                                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                                color = IllusionTokens.textSecondary,
-                            )
-                            Text(
-                                "Crie o primeiro — a estrutura de pastas nasce sozinha",
-                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                                color = IllusionTokens.textDisabled,
-                            )
-                            Button(onClick = { createOpen = true }) { Text("Criar projeto") }
-                        }
-                    } else if (shown.isEmpty()) {
-                        Text(
-                            "sem resultados para «$query»",
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                            color = IllusionTokens.textDisabled,
-                            modifier = Modifier.padding(vertical = 24.dp),
-                        )
-                    } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(220.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(shown, key = { it.uri }) { e ->
-                                ProjectCard(
-                                    entry = e,
-                                    exists = VvProjects.projectFolderExists(
-                                        context, Uri.parse(e.uri)),
-                                    onOpen = { launch(e) },
-                                    onAction = { actionEntry = e },
-                                )
-                            }
-                        }
-                    }
-                }
+            HubPage.PROJECTS -> ProjectsPanel(entries, loadFailed, ::reload,
+                onCreate = { page = HubPage.CREATE },
+                onOpen = { e -> (context as? Activity)?.let { VvProjects.launchEditor(it, e) } },
+                onAction = { actionEntry = it })
+            HubPage.SETTINGS -> SettingsPanel(reducedMotion) { enabled ->
+                HubMotion.setReduced(context, enabled)
+                reducedMotion = enabled
             }
-            }   // fim da coluna da DIREITA
         }
-    }
-
-    // ---- os DIÁLOGOS ------------------------------------------------------
-
-    // criar (nome + template → a pasta)
-    if (createOpen) {
-        var name by remember { mutableStateOf("") }
-        var template by remember { mutableStateOf(0) }
-        AlertDialog(
-            onDismissRequest = { createOpen = false },
-            containerColor = IllusionTokens.elevated,
-            title = { Text("Criar projeto") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        singleLine = true,
-                        label = { Text("nome do projeto") },
-                    )
-                    Text(
-                        "template",
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                        color = IllusionTokens.textSecondary,
-                    )
-                    templates.forEachIndexed { i, t ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(CircleShape)
-                                .clickable { template = i }
-                                .padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (template == i) IllusionTokens.sapphire
-                                        else IllusionTokens.border,
-                                    ),
-                            )
-                            Column {
-                                Text(t.label)
-                                Text(
-                                    t.hint,
-                                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                                    color = IllusionTokens.textDisabled,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (name.isNotBlank()) {
-                            ProjectManagerActivity.setPendingCreate(name.trim())
-                            createOpen = false
-                            onPickCreate()
-                        }
-                    },
-                ) { Text("Escolher a pasta") }
-            },
-            dismissButton = {
-                TextButton(onClick = { createOpen = false }) { Text("Cancelar") }
-            },
-        )
     }
 
     // as ações do cartão
@@ -769,7 +398,7 @@ private fun ProjectHubScreen(
                     }) { Text("Renomear") }
                     TextButton(onClick = {
                         actionEntry = null
-                        onDuplicate(e)
+                        hubAttempt("duplicar projeto") { onDuplicate(e) }.onFailure { hubFailure(context) }
                     }) { Text("Duplicar") }
                     TextButton(onClick = {
                         confirmDelete = e
@@ -801,7 +430,7 @@ private fun ProjectHubScreen(
                     if (renameText.isNotBlank()) {
                         val novo = renameText.trim()
                         scope.launch {
-                            kotlinx.coroutines.withContext(
+                            hubAttempt("renomear projeto") { withContext(
                                 kotlinx.coroutines.Dispatchers.IO,
                             ) {
                                 val list = VvProjects.load(context).toMutableList()
@@ -810,7 +439,7 @@ private fun ProjectHubScreen(
                                     list[idx].name = novo
                                     VvProjects.save(context, list)
                                 }
-                            }
+                            } }.onFailure { hubFailure(context) }
                             reload()
                         }
                     }
@@ -839,7 +468,7 @@ private fun ProjectHubScreen(
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        kotlinx.coroutines.withContext(
+                        hubAttempt("remover projeto da lista") { withContext(
                             kotlinx.coroutines.Dispatchers.IO,
                         ) {
                             val list = VvProjects.load(context).toMutableList()
@@ -848,7 +477,7 @@ private fun ProjectHubScreen(
                                 list.removeAt(idx)
                                 VvProjects.save(context, list)
                             }
-                        }
+                        } }.onFailure { hubFailure(context) }
                         confirmDelete = null
                         reload()
                     }
@@ -860,221 +489,135 @@ private fun ProjectHubScreen(
         )
     }
 
-    // definições (o estado do armazenamento + o acesso a ficheiros)
-    if (settingsOpen) {
-        val allFiles = if (Build.VERSION.SDK_INT >= 30) {
-            Environment.isExternalStorageManager()
+}
+
+@Composable
+private fun CreateProjectPanel(onCreate: (String, VvProjects.StarterModel) -> Unit) {
+    var mode by rememberSaveable { mutableStateOf(0) }
+    var model by rememberSaveable { mutableStateOf(VvProjects.StarterModel.BASIC) }
+    var name by rememberSaveable { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (mode == 0) {
+            HubPill("Novo projeto", IllusionIcons.plus, modifier = Modifier.fillMaxWidth()) { mode = 1 }
+            HubPill("A partir de modelo", IllusionIcons.folder, modifier = Modifier.fillMaxWidth()) { mode = 2 }
         } else {
-            false
+            if (mode == 2) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    HubPill("Básico", active = model == VvProjects.StarterModel.BASIC, modifier = Modifier.weight(1f), role = Role.Tab) { model = VvProjects.StarterModel.BASIC }
+                    HubPill("Plataforma", active = model == VvProjects.StarterModel.PLATFORM, modifier = Modifier.weight(1f), role = Role.Tab) { model = VvProjects.StarterModel.PLATFORM }
+                }
+            }
+            OutlinedTextField(name, { name = it }, singleLine = true,
+                label = { HubLabel("Nome do projeto") }, modifier = Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                HubPill("Voltar", modifier = Modifier.weight(1f)) { mode = 0 }
+                HubPill("Escolher pasta", modifier = Modifier.weight(1.45f), enabled = name.isNotBlank()) {
+                    onCreate(name.trim(), if (mode == 1) VvProjects.StarterModel.EMPTY else model)
+                }
+            }
         }
-        AlertDialog(
-            onDismissRequest = { settingsOpen = false },
-            containerColor = IllusionTokens.elevated,
-            title = { Text("Definições") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // 1.2.0 — o MODO DE MOVIMENTO REDUZIDO do olho (a cláusula
-                    // low-power: o composto estático, zero loop/sensores)
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Animação reduzida",
-                                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                "o olho fica estático (menos bateria)",
-                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                                color = IllusionTokens.textSecondary,
-                            )
-                        }
-                        Switch(
-                            checked = reducedMotion,
-                            onCheckedChange = {
-                                reducedMotion = it
-                                HubMotion.setReduced(context, it)
-                            },
-                        )
-                    }
-                    Text(
-                        "Armazenamento: pastas SAF por projeto (permissão " +
-                            "persistente) — o modo do editor de sempre.",
-                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                    )
-                    if (Build.VERSION.SDK_INT >= 30) {
-                        Text(
-                            if (allFiles) {
-                                "Acesso a todos os ficheiros: CONCEDIDO"
-                            } else {
-                                "Acesso a todos os ficheiros: desligado " +
-                                    "(só necessário ao IMPORTAR de pastas públicas)"
-                            },
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                            color = if (allFiles) IllusionTokens.ok
-                            else IllusionTokens.warn,
-                        )
-                    }
-                    Text(
-                        "A janela de permissões abre nas definições do sistema " +
-                            "(a exceção SAF documentada da casa).",
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                        color = IllusionTokens.textDisabled,
-                    )
-                }
-            },
-            confirmButton = {
-                if (Build.VERSION.SDK_INT >= 30) {
-                    TextButton(onClick = {
-                        try {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                    Uri.parse("package:" + context.packageName),
-                                ),
-                            )
-                        } catch (_: Throwable) {
-                        }
-                    }) { Text("Acesso a ficheiros…") }
-                } else {
-                    TextButton(onClick = {}) { Text("") }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { settingsOpen = false }) { Text("Fechar") }
-            },
-        )
     }
 }
 
-/**
- * O PAINEL DE VIDRO do hub (1.2.0): translúcido com a BORDA FINA — o
- * contraste vem do degrau de alpha sobre o olho, NUNCA de blur caro por
- * frame (a cláusula de performance; a legibilidade manda sobre o efeito)
- */
-private fun Modifier.glassPanel(): Modifier = this.then(
-    Modifier
-        .background(IllusionTokens.glass, RoundedCornerShape(14.dp))
-        .border(
-            1.dp,
-            IllusionTokens.glassBorder,
-            RoundedCornerShape(14.dp),
-        ),
-)
+private enum class ProjectTab(val label: String) { RECENT("Recentes"), OLD("Antigos"), ALL("Todos") }
 
-/**
- * A ANIMAÇÃO DE PRESSIONAR (subtil: 2% de escala — o botão AFUNDA um
- * pouco; o MESMO interactionSource do botão alimenta a escala e o ripple)
- */
 @Composable
-private fun Modifier.pressScale(
-    interaction: MutableInteractionSource,
-): Modifier {
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (pressed) 0.98f else 1f,
-        animationSpec = tween(90),
-        label = "pressScale",
-    )
-    return this.then(
-        Modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        },
-    )
-}
-
-/** O cartão de um projeto (miniatura + nome + data + pasta + o estado «em falta»). */
-@Composable
-private fun ProjectCard(
-    entry: VvProjects.Entry,
-    exists: Boolean,
-    onOpen: () -> Unit,
-    onAction: () -> Unit,
+private fun ColumnScope.ProjectsPanel(
+    entries: List<VvProjects.Entry>?, failed: Boolean, onRetry: () -> Unit,
+    onCreate: () -> Unit, onOpen: (VvProjects.Entry) -> Unit, onAction: (VvProjects.Entry) -> Unit,
 ) {
-    val context = LocalContext.current
-    // a miniatura 16:9 do projeto (thumb.png da pasta — a cache com teto 24;
-    // o decode é despachado, a composição só lê a cache)
-    var thumb by remember(entry.uri) {
-        mutableStateOf(HubThumbCache.get(entry.uri))
+    var tab by rememberSaveable { mutableStateOf(ProjectTab.RECENT) }
+    val recentSince = remember { System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000 }
+    val shown = remember(entries, tab) {
+        val unique = entries.orEmpty().distinctBy { it.uri }
+        when (tab) {
+            ProjectTab.RECENT -> unique.filter { it.editedAt >= recentSince }.sortedByDescending { it.editedAt }
+            ProjectTab.OLD -> unique.filter { it.editedAt < recentSince }.sortedBy { it.editedAt }
+            ProjectTab.ALL -> unique.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        }
     }
-    LaunchedEffect(entry.uri) {
-        if (thumb == null && exists) {
-            thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                try {
-                    val uri = VvProjects.thumbUri(context, Uri.parse(entry.uri))
-                    if (uri != null && VvProjects.hasThumb(context, Uri.parse(entry.uri))) {
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            android.graphics.BitmapFactory.decodeStream(input)
-                        }?.also { HubThumbCache.put(entry.uri, it) }
-                    } else {
-                        null
-                    }
-                } catch (_: Throwable) {
-                    null
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        ProjectTab.entries.forEach { item ->
+            HubPill(item.label, active = tab == item, modifier = Modifier.weight(1f), role = Role.Tab) { tab = item }
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    key(tab) {
+        LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (shown.isEmpty()) item {
+                Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    HubLabel(when {
+                        failed -> "Não foi possível ler a lista."
+                        entries == null -> "A carregar projetos…"
+                        entries.isEmpty() -> "Ainda não há projetos."
+                        tab == ProjectTab.RECENT -> "Nenhuma edição nos últimos 30 dias."
+                        tab == ProjectTab.OLD -> "Não há projetos mais antigos."
+                        else -> "Não há projetos nesta lista."
+                    })
+                    if (failed) HubPill("Tentar novamente", onClick = onRetry)
+                    else if (entries?.isEmpty() == true) HubPill("Criar projeto", onClick = onCreate)
                 }
             }
-        }
-    }
-    Column(
-        Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(IllusionTokens.elevated)
-            .clickable(onClick = onOpen)
-            .padding(12.dp),
-    ) {
-        if (thumb != null) {
-            Image(
-                bitmap = thumb!!.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(92.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .padding(bottom = 8.dp),
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    entry.name,
-                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                    color = if (exists) IllusionTokens.textPrimary
-                    else IllusionTokens.warn,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    dateLabel(entry.editedAt) + " · " +
-                        ProjectsFormat.folderLabel(entry.uri),
-                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                    color = IllusionTokens.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            items(shown, key = { it.uri }) { entry ->
+                ProjectRow(entry, { onOpen(entry) }, { onAction(entry) })
             }
-            Box(
-                Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onAction),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("⋮", color = IllusionTokens.textSecondary)
-            }
-        }
-        if (!exists) {
-            Text(
-                "pasta em falta — toque para recuperar",
-                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                color = IllusionTokens.warn,
-            )
         }
     }
 }
 
-// a data pela FONTE ÚNICA (o formatador PURO que a suíte JVM do CI aferra)
+@Composable
+private fun SettingsPanel(reducedMotion: Boolean, onReducedMotion: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val allFiles = hubAttempt("estado do armazenamento") {
+        Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+    }.getOrDefault(false)
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HubLabel("Animação reduzida")
+        HubPill(if (reducedMotion) "Ativada" else "Desativada", active = reducedMotion,
+            role = Role.Switch, modifier = Modifier.fillMaxWidth()) { onReducedMotion(!reducedMotion) }
+        if (Build.VERSION.SDK_INT >= 30) {
+            HubLabel(if (allFiles) "Acesso a ficheiros concedido" else "Acesso a ficheiros desativado")
+            HubPill("Acesso a ficheiros…", modifier = Modifier.fillMaxWidth()) {
+                context.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + context.packageName)))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectRow(entry: VvProjects.Entry, onOpen: () -> Unit, onAction: () -> Unit) {
+    val context = LocalContext.current
+    var thumb by remember(entry.uri) { mutableStateOf(HubThumbCache.get(entry.uri)) }
+    var exists by remember(entry.uri) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(entry.uri) {
+        hubAttempt("ler pasta do projeto") {
+            val tree = Uri.parse(entry.uri)
+            exists = withContext(Dispatchers.IO) { VvProjects.projectFolderExists(context, tree) }
+            if (exists == true && thumb == null) {
+                thumb = withContext(Dispatchers.IO) {
+                    val uri = VvProjects.thumbUri(context, tree)
+                    if (uri != null && VvProjects.hasThumb(context, tree)) context.contentResolver.openInputStream(uri)?.use {
+                        android.graphics.BitmapFactory.decodeStream(it)
+                    }?.also { HubThumbCache.put(entry.uri, it) } else null
+                }
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(interactionSource = null, indication = null) {
+            hubAttempt("abrir projeto", onOpen).onFailure { hubFailure(context) }
+        }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            thumb?.let { Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.size(width = 42.dp, height = 28.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp))) }
+            Column(Modifier.weight(1f)) {
+                HubLabel(entry.name)
+                HubLabel(if (exists == false) "Pasta em falta — toque para recuperar" else dateLabel(entry.editedAt),
+                    color = if (exists == false) IllusionTokens.warn else IllusionTokens.textSecondary)
+            }
+        }
+        HubPill("⋮", modifier = Modifier.width(48.dp), onClick = onAction)
+    }
+}
+
 private fun dateLabel(millis: Long): String = ProjectsFormat.dateLabel(millis)

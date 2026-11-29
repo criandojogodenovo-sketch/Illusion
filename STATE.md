@@ -1,8 +1,8 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 148 · 1.2.2 RC6: estado do Transform no
-catálogo, ajuste da janela de Assets e campo de filtro da Consola. Validação física e visual
-por realizar (RELATORIO-1.2.2.md).
+Atualizado: 2026-11-29 · vc: 149 · 1.2.2 RC7: Hub de entrada, olho
+interactivo, painéis de vidro e modelos de projeto. O ensaio no C33
+físico continua separado dos testes automatizados (RELATORIO-1.2.2.md).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.

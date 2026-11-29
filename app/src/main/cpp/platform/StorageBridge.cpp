@@ -92,7 +92,7 @@ Java_vv_goni_VvActivity_nativeSetBuildInfo(JNIEnv* env, jclass,
 
 extern "C" JNIEXPORT void JNICALL
 Java_vv_goni_VvActivity_nativeOpenProject(JNIEnv* env, jclass,
-                                          jstring treeUri, jstring name);
+                                          jstring treeUri, jstring name, jint starter);
 
 namespace vv::storage {
 
@@ -231,7 +231,7 @@ const JNINativeMethod kNativeMethods[] = {
     { const_cast<char*>("nativeOpenProject"),
       // F5.4 — Gestor de Projetos: a VvActivity entrega o projeto escolhido
       // no SAF (extras do Intent) → fila ProjectSlot → boot do android_main
-      const_cast<char*>("(Ljava/lang/String;Ljava/lang/String;)V"),
+      const_cast<char*>("(Ljava/lang/String;Ljava/lang/String;I)V"),
       reinterpret_cast<void*>(&Java_vv_goni_VvActivity_nativeOpenProject) },
     { const_cast<char*>("nativeSetBuildInfo"),
       // 0.8.10 — identidade da build (crash dumps + banner + badge ANTIGO)
@@ -1296,7 +1296,7 @@ Java_vv_goni_VvActivity_nativeOnActivityResult(JNIEnv* env, jclass,
 // timeout) e monta o SafStorage no thread da engine. Sobrepõe (1 slot).
 extern "C" JNIEXPORT void JNICALL
 Java_vv_goni_VvActivity_nativeOpenProject(JNIEnv* env, jclass,
-                                          jstring treeUri, jstring name) {
+                                          jstring treeUri, jstring name, jint starter) {
     if (!env || !treeUri) {
         vv::elog::error("jni: nativeOpenProject — uri ausente");
         return;
@@ -1308,6 +1308,7 @@ Java_vv_goni_VvActivity_nativeOpenProject(JNIEnv* env, jclass,
     vv::storage::ProjectRequest r;
     r.treeUri = u ? u : "";
     r.name = (n && n[0]) ? n : "projeto";
+    r.starter = vv::projectStarterFromId(starter);
     if (u) {
         env->ReleaseStringUTFChars(treeUri, u);
     }
