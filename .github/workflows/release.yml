@@ -195,6 +195,9 @@ jobs:
       - name: Gate overlay layout (1.2.1 — o modelo de medida do briefing)
         run: python3 scripts/overlay_layout_check.py
 
+      - name: Gate de formatação e regressão do diagnóstico do overlay
+        run: bash scripts/test_overlay_diag.sh
+
       # 0.9.3 (hotfix REG-001/R-005) — SENTINELAS JVM DO RELOAD: o portão
       # ReloadGate (single-flight + coalesce) + o modelo do esqueleto da
       # tela: 10/100 threads, projetos corrompidos, heap pressionada

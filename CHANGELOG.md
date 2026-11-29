@@ -8,6 +8,13 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.2 RC1] — diagnóstico do primeiro layout no C33
+
+- Remove o formatador posicional em `OverlayDiag.viewportOrigin` e protege os
+  logs de diagnóstico contra exceções. Mantém o capturador Java/Kotlin no Hub.
+- Adiciona teste JVM e gate contra formatadores posicionais no `OverlayDiag`.
+- A validação desta build no C33 ainda não foi realizada.
+
 ## [ILLUSION-1.2.1] — 2026-11-29 — a reparação do overlay no C33 real + o hub em duas colunas
 
 O dono testou a 1.2.0 no Realme C33 (1600×720, landscape) e ela FALHOU:

@@ -1,8 +1,8 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 142 · Último commit: a 1.2.1 — a
-REPARAÇÃO do overlay no C33 real + o hub em duas colunas
-(RELATORIO-1.2.1.md);
+Atualizado: 2026-11-29 · vc: 143 · 1.2.2 RC1: formatação da origem da
+viewport e isolamento do diagnóstico; capturador mantido. Validação no C33
+por realizar (RELATORIO-1.2.2.md).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.

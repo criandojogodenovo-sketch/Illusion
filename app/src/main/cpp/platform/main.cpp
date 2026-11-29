@@ -7801,12 +7801,16 @@ void frame() {
             viewRect.w != lastUsed[2] || viewRect.h != lastUsed[3]) {
             lastUsed[0] = viewRect.x; lastUsed[1] = viewRect.y;
             lastUsed[2] = viewRect.w; lastUsed[3] = viewRect.h;
-            elog::info("viewport USADO %.0fx%.0f em (%.0f,%.0f) px "
-                       "[content %.0fx%.0f%s]",
-                       (double)viewRect.w, (double)viewRect.h,
-                       (double)viewRect.x, (double)viewRect.y,
-                       (double)w, (double)h,
-                       composeOn ? ", compose" : ", fallback");
+            try {
+                elog::info("viewport USADO %.0fx%.0f em (%.0f,%.0f) px "
+                           "[content %.0fx%.0f%s]",
+                           (double)viewRect.w, (double)viewRect.h,
+                           (double)viewRect.x, (double)viewRect.y,
+                           (double)w, (double)h,
+                           composeOn ? ", compose" : ", fallback");
+            } catch (...) {
+                // O log de diagnóstico não pode interromper o frame.
+            }
         }
     }
     (void)tlVisible;

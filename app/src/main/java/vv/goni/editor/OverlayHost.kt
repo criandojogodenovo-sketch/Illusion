@@ -137,10 +137,13 @@ object OverlayHost {
                     View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             // 1.2.1 — A INSTRUMENTAÇÃO da janela (o diagnóstico com
             // evidência: o tamanho REAL + a origem + os layoutParams)
-            OverlayDiag.windowAttrs(
-                "attach", w.attributes.width, w.attributes.height,
-                w.attributes.gravity, w.attributes.layoutInDisplayCutoutMode,
-            )
+            runCatching {
+                val attrs = w.attributes
+                OverlayDiag.windowAttrs(
+                    "attach", attrs.width, attrs.height, attrs.gravity,
+                    if (Build.VERSION.SDK_INT >= 27) attrs.layoutInDisplayCutoutMode else 0,
+                )
+            }
         }
         val compose = ComposeView(activity).apply {
             setContent {
@@ -174,21 +177,18 @@ object OverlayHost {
         // 1.2.1 — A INSTRUMENTAÇÃO (antes de mais NADA: a janela REAL que
         // o WindowManager deu — decor + insets que o decor vê; o post e o
         // 600ms apanham o estado POUSADO depois do primeiro layout)
-        dialog.window?.decorView?.let { decor ->
-            OverlayDiag.windowFrame("attach", decor)
-            decor.rootWindowInsets?.let { OverlayDiag.decorInsets("attach", it) }
-            decor.post {
-                OverlayDiag.windowFrame("attach+post", decor)
-                decor.rootWindowInsets?.let {
-                    OverlayDiag.decorInsets("attach+post", it)
+        runCatching {
+            dialog.window?.decorView?.let { decor ->
+                fun trace(source: String) {
+                    runCatching {
+                        OverlayDiag.windowFrame(source, decor)
+                        decor.rootWindowInsets?.let { OverlayDiag.decorInsets(source, it) }
+                    }
                 }
+                trace("attach")
+                decor.post { trace("attach+post") }
+                decor.postDelayed({ trace("attach+600ms") }, 600)
             }
-            decor.postDelayed({
-                OverlayDiag.windowFrame("attach+600ms", decor)
-                decor.rootWindowInsets?.let {
-                    OverlayDiag.decorInsets("attach+600ms", it)
-                }
-            }, 600)
         }
 
         owner.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)

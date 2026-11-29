@@ -1,4 +1,4 @@
-name: C33 — captura de crash
+name: C33 — pré-lançamento 1.2.2
 
 on:
   push:
@@ -19,6 +19,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Gate e testes da instrumentação do overlay
+        run: bash scripts/test_overlay_diag.sh
       - uses: gradle/actions/setup-gradle@v4
       - name: Instalar SDK / NDK
         run: |
@@ -38,14 +40,14 @@ jobs:
           mkdir -p app/keystore app/src/main/assets
           trap 'rm -f app/keystore/vv-release.jks' EXIT
           printf '%s' "$VV_KEYSTORE" | base64 -d > app/keystore/vv-release.jks
-          printf 'version=1.2.1\nversionCode=142\ngit=%s\nvariant=crash-capture\n' "$GITHUB_SHA" > app/src/main/assets/build_info.txt
+          printf 'version=1.2.2\nversionCode=143\ngit=%s\nvariant=c33-prerelease\n' "$GITHUB_SHA" > app/src/main/assets/build_info.txt
           ./gradlew assembleRelease --stacktrace --no-daemon
       - name: Validar APK final para Android 13
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p evidence
-          apk=evidence/ILLUSION-1.2.1-C33-captura.apk
+          apk=evidence/ILLUSION-1.2.2-C33.apk
           cp app/build/outputs/apk/release/app-release.apk "$apk"
           unzip -t "$apk" > evidence/zip-test.txt
           "$tools/apksigner" verify --print-certs "$apk" | tee evidence/signature.txt
@@ -54,6 +56,8 @@ jobs:
           python3 scripts/native_apk_check.py "$tools" "$apk" | tee evidence/native-apk.txt
           "$tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > evidence/manifest.txt
           grep -F 'vv.goni.CrashCaptureApplication' evidence/manifest.txt
+          "$tools/aapt2" dump badging "$apk" > evidence/badging.txt
+          grep -F "versionCode='143' versionName='1.2.2'" evidence/badging.txt
           (cd evidence && sha256sum "$(basename "$apk")" > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
@@ -77,7 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           (cd release && sha256sum -c SHA256SUMS)
-          gh release create "c33-crash-capture-${GITHUB_SHA:0:8}" release/*.apk release/SHA256SUMS \
+          gh release create "v1.2.2-rc.1-illusion" release/*.apk release/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "ILLUSION 1.2.1 — captura de crash no C33" \
-            --notes "Não é uma correção. Reproduz a abertura normal do editor sem pré-carregar a biblioteca. Depois de uma exceção fatal Java/Kotlin, reabre o Hub e usa Copiar. Se a instalação falhar, verificar SHA256SUMS e enviar a mensagem completa de adb install -r."
+            --title "ILLUSION 1.2.2 RC1 — validação do primeiro layout no C33" \
+            --notes "O capturador no C33 identificou IllegalFormatConversionException em OverlayDiag.viewportOrigin. A formatação foi substituída por interpolação e o diagnóstico foi protegido. Testes JVM e assinatura verificados pelo CI. A abertura do editor nesta build ainda não foi verificada no C33. Se ocorrer uma exceção fatal Java/Kotlin, reabre o Hub e usa Copiar."
