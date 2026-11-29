@@ -57,6 +57,7 @@
 namespace vv {
 
 class Scene;
+class VoniSystem;
 struct Tic;
 
 namespace bridge {
@@ -89,6 +90,7 @@ constexpr size_t kBlobMaxBytes = 512u * 1024u;
 struct Host {
     // estado LIDO pela bridge (ponteiros vivos enquanto a engine viver)
     Scene*          scene = nullptr;        // a cena ATIVA
+    VoniSystem*     voni = nullptr;         // Phase 1: the classic Script VM
     // o storage vem por FUNÇÃO: o unique_ptr do main troca entre projetos
     // — um ponteiro cru instalado no boot ficaria VELHO (o acesso é no
     // frame, sempre ao ATIVO; nullptr = sem projeto aberto)

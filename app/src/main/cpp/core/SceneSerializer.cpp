@@ -56,12 +56,17 @@ bool readVec3(const Json* j, Vec3& out) {
 
 // 0.9.2 — Script: o fonte .voni viaja como string JSON (escapes do Json)
 void appendComponentJson(Json& arr, const ScriptComp* sc) {
-    if (!sc || sc->source.empty()) {
+    if (!sc) {
         return;
     }
     Json c = Json::makeObject();
     c.addMember("type", Json::makeString("Script"));
-    c.addMember("source", Json::makeString(sc->source));
+    if (sc->sourceSaved || !sc->source.empty() || !sc->sourceFile.empty()) {
+        c.addMember("source", Json::makeString(sc->source));
+    }
+    if (!sc->sourceFile.empty()) {
+        c.addMember("file", Json::makeString(sc->sourceFile));
+    }
     if (!sc->autoPlay) {
         c.addMember("auto", Json::makeNumber(0));
     }
@@ -891,6 +896,11 @@ void fillScriptComp(ScriptComp* sc, const Json& comp) {
     const Json* src = comp.find("source");
     if (src && src->type == Json::Type::String) {
         sc->source = src->string;   // escapes resolvidos pelo parser do Json
+        sc->sourceSaved = true;
+    }
+    const Json* file = comp.find("file");
+    if (file && file->type == Json::Type::String) {
+        sc->sourceFile = file->string;
     }
     const Json* autoJ = comp.find("auto");
     sc->autoPlay = !(autoJ && autoJ->type == Json::Type::Number &&

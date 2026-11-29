@@ -10,6 +10,7 @@ on:
       - diagnostics/c33-editor-panels
       - diagnostics/c33-editor-panels-review
       - diagnostics/c33-hub-portal
+      - diagnostics/c33-editor-phases
   workflow_dispatch:
     inputs:
       store_pw:

@@ -34,6 +34,8 @@
 #include "core/Presets.h"      // 1.1.0: o catálogo nasce do PresetKind REAL
 #include "core/Scene.h"
 #include "core/TransformSystem.h"
+#include "core/VoniSystem.h"   // Phase 1 Script: detach releases the live VM
+#include "editor-bridge/ScriptBridge.h"
 #include "platform/EngineLog.h"
 #include "platform/FileApi.h"   // ILLUSION 1.0.0: o fsListPublic (o import)
 #include "physics/Shapes.h"    // 1.1.0: os defaults dos shapes do BodyComp
@@ -311,7 +313,7 @@ Json* compBody(Json& list) {
     return &list.items.back();
 }
 
-Json componentsJson(const Scene& s, const Tic& t) {
+Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
     const auto& cs = s.components();
     Json list = jarr();
 
@@ -374,6 +376,7 @@ Json componentsJson(const Scene& s, const Tic& t) {
             std::count(sc->source.begin(), sc->source.end(), '\n')));
         prop(p, "linhas", "linhas", buf);
         put(o, "props", std::move(p));
+        script::describe(o, voni, s, t.handle, *sc);
     }
     if (const AudioPlayer* ap = cs.audioPlayers().find(t.handle)) {
         compHead(list, "AudioPlayer", "Áudio");
@@ -520,7 +523,7 @@ Json componentsJson(const Scene& s, const Tic& t) {
     return list;
 }
 
-Json inspectorJson(const Scene& s, Handle selected) {
+Json inspectorJson(Scene& s, Handle selected, VoniSystem* voni) {
     const Tic* t = s.get(selected);
     if (!t) return Json();   // Null = sem seleção
     const auto& cs = s.components();
@@ -545,7 +548,7 @@ Json inspectorJson(const Scene& s, Handle selected) {
         put(tr, "sz", jnum(tf->scale.z));
     }
     put(o, "t", std::move(tr));
-    put(o, "components", componentsJson(s, *t));
+    put(o, "components", componentsJson(s, *t, voni));
     return o;
 }
 
@@ -1197,6 +1200,23 @@ void execCommand(const Json& cmd) {
     Shared& S = g;
     const Host& H = S.host;
 
+    // Phase 1 Script — same fs result envelope and engine-thread scheduling.
+    if (script::isCommand(op)) {
+        Handle target = Handle::invalid();
+        if (get(cmd, "handle")) readHandle(cmd, "handle", target);
+        Json data, result;
+        bool changed = false;
+        const std::string error = script::execute(H, op, cmd, target, data, changed);
+        if (error.empty()) fsOk(result, reqId, std::move(data));
+        else fsErr(result, reqId, error);
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.fsResults.push_back(std::move(result));
+        if (S.fsResults.size() > 8) S.fsResults.erase(S.fsResults.begin());
+        S.dirty = S.dirty || changed;
+        S.snapshotDirty = true;
+        return;
+    }
+
     if (op == "ping") {
         return;   // o snapshot seguinte é a resposta
     }
@@ -1500,6 +1520,8 @@ void execCommand(const Json& cmd) {
                         comp.c_str());
             return;
         }
+        // Phase 1 Script: a same-frame reattach must not inherit the old VM.
+        if (comp == "Script" && H.voni) H.voni->invalidateSource(h);
         elog::info("bridge: '%s' removido de '%s'", comp.c_str(),
                    t->name.c_str());
         {
@@ -1959,7 +1981,7 @@ void frameTick(f32 dt) {
         const Handle sel = H.selected ? *H.selected : Handle::invalid();
         put(root, "selection", handleJson(sel));
         put(root, "hierarchy", hierarchyJson(*H.scene));
-        Json insp = inspectorJson(*H.scene, sel);
+        Json insp = inspectorJson(*H.scene, sel, H.voni);
         if (insp.type != Json::Type::Null) {
             put(root, "inspector", std::move(insp));
         }

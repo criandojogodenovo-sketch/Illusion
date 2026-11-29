@@ -23,6 +23,7 @@ package vv.goni.editor
 import android.util.Log
 import android.util.LruCache
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -93,7 +94,18 @@ data class TicComponent(
     val name: String,        // a chave do detach/setComponentProp
     val label: String,
     val props: List<PropInfo>,
+    val scriptFile: String = "",
+    val scriptExports: List<ScriptExport> = emptyList(),
+    val scriptHasSource: Boolean = false,
+    val scriptRunning: Boolean = false,
+    val scriptDiagnostic: ScriptDiagnostic? = null,
 )
+
+data class ScriptExport(val name: String, val type: String, val value: String, val writable: Boolean)
+data class ScriptDiagnostic(val line: Int, val message: String)
+
+internal fun JSONObject.scriptDiagnostic(): ScriptDiagnostic? =
+    optString("message").takeIf(String::isNotBlank)?.let { ScriptDiagnostic(optInt("line"), it) }
 
 /** O estado do Inspector do TIC selecionado. */
 data class InspectorState(
@@ -249,7 +261,7 @@ object EditorClient {
     private val scope = CoroutineScope(Dispatchers.IO)
 
     private val thumbCache = LruCache<String, ByteArray>(48)
-    private var reqCounter = 1L
+    private val reqCounter = AtomicLong(1L)
 
     /** O último ack de erro (o «vermelho honesto» da consola). */
     private val pendingThumbReq = HashSet<String>()
@@ -306,9 +318,22 @@ object EditorClient {
 
     /** Envia um comando fs e devolve o reqId (a correlação do resultado). */
     fun sendFs(op: String, vararg args: Pair<String, Any?>): Long {
-        val reqId = reqCounter++
+        val reqId = reqCounter.getAndIncrement()
         send(op, *args, "reqId" to reqId)
         return reqId
+    }
+
+    /** A aceitação na fila não confirma uma leitura, escrita ou compilação. */
+    internal suspend fun requestFs(op: String, vararg args: Pair<String, Any?>): FsResult {
+        val reqId = reqCounter.getAndIncrement()
+        fun failure(message: String) = FsResult(reqId, false, message, emptyList(), null)
+        val queued = runCatching {
+            nativeBridgeCommand(commandJson(op, *args, "reqId" to reqId))
+        }.getOrDefault(false)
+        if (!queued) return failure("A ponte não aceitou o pedido.")
+        return withTimeoutOrNull(8_000L) {
+            snapshot.mapNotNull { snap -> snap.fsResults.lastOrNull { it.reqId == reqId } }.first()
+        } ?: failure("O motor não confirmou o pedido a tempo.")
     }
 
     /**
@@ -551,6 +576,22 @@ object EditorClient {
                             hex = po.optBoolean("hex", false),
                         )
                     },
+                    scriptFile = co.optString("file"),
+                    scriptHasSource = co.optBoolean("hasSource", false),
+                    scriptRunning = co.optBoolean("running", false),
+                    scriptDiagnostic = co.optJSONObject("diagnostic")?.scriptDiagnostic(),
+                    scriptExports = co.optJSONArray("exports")?.let { exports ->
+                        (0 until exports.length()).mapNotNull { i ->
+                            val item = exports.optJSONObject(i) ?: return@mapNotNull null
+                            val name = item.optString("name").takeIf(String::isNotBlank)
+                                ?: return@mapNotNull null
+                            ScriptExport(
+                                name, item.optString("type", "other"),
+                                if (item.isNull("value")) "" else item.optString("value"),
+                                item.optBoolean("writable", false),
+                            )
+                        }.distinctBy { it.name }
+                    }.orEmpty(),
                 )
             },
         )
@@ -559,7 +600,7 @@ object EditorClient {
     private fun decodeFsResults(arr: JSONArray): List<FsResult> {
         return (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
-            val data = o.optJSONObject("data")
+            val data = o.optJSONObject("data") ?: o.optJSONObject("payload")
             val entries = data?.optJSONArray("entries")?.let { ea ->
                 (0 until ea.length()).map { j ->
                     val e = ea.getJSONObject(j)
@@ -574,9 +615,9 @@ object EditorClient {
                 }
             } ?: emptyList()
             FsResult(
-                reqId = o.optDouble("reqId", 0.0).toLong(),
+                reqId = o.optLong("reqId", 0L),
                 ok = o.optBoolean("ok", false),
-                err = if (o.has("err")) o.optString("err") else null,
+                err = (o.optString("err").ifBlank { o.optString("error") }).ifBlank { null },
                 entries = entries,
                 data = data,
             )

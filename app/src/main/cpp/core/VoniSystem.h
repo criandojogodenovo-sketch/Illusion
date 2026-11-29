@@ -45,6 +45,9 @@ public:
     bool editorStart(Scene& scene, Handle tic, voni::Error& err);
     void editorStop(Handle tic);
     bool editorRunning(Handle tic) const;
+    bool running(Handle tic) const;
+    void invalidateSource(Handle tic);
+    voni::Error diagnostic(Handle tic) const;
 
     // o fonte mudou no editor → (re)compila e recomeça a run do editor
     bool editorRestart(Scene& scene, Handle tic, const char* source,
@@ -95,6 +98,7 @@ private:
         Handle tic{};            // TIC dono (handle vivo)
         bool editorDriven = false;   // veio do Run do editor
         bool deadLogged = false;     // erro fatal já reportado
+        voni::Error diagnostic;
     };
 
     Run* findRun(Handle tic);

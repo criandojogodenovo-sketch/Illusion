@@ -4303,16 +4303,8 @@ void closeScriptEditor() {
     // FASE UI H: TODAS as abas salvam (o ativo E os snapshots inativos —
     // cada um revalidado pelo SEU nome; a fonte de nenhum se perde)
     editor::scriptwin::revalidateTic(g_editor.scriptWin, g_scene);
-    if (Tic* t = g_scene.get(g_editor.scriptWin.tic)) {
-        if (ScriptComp* sc = t->getComponent<ScriptComp>()) {
-            sc->source = g_editor.scriptWin.buf;
-        } else {
-            // o TIC existe mas perdeu o componente (cena trocada?) — cria
-            // um novo e salva (o fonte não se perde por um ciclo)
-            ScriptComp& sc2 = *t->addComponent<ScriptComp>();
-            sc2.source = g_editor.scriptWin.buf;
-        }
-    } else {
+    if (!editor::scriptwin::saveSource(g_scene, g_editor.scriptWin.tic,
+                                       g_editor.scriptWin.buf, true)) {
         elog::warn("voni: fonte do editor PERDIDA no fecho (TIC '%s' não "
                    "existe na cena)",
                    g_editor.scriptWin.ticName);
@@ -4324,13 +4316,7 @@ void closeScriptEditor() {
         if (!g_scene.get(h) && tb.ticName[0]) {
             h = g_scene.find(tb.ticName);
         }
-        if (Tic* t = g_scene.get(h)) {
-            if (ScriptComp* sc = t->getComponent<ScriptComp>()) {
-                sc->source = tb.buf;
-            } else {
-                ScriptComp& sc2 = *t->addComponent<ScriptComp>();
-                sc2.source = tb.buf;
-            }
+        if (editor::scriptwin::saveSource(g_scene, h, tb.buf, true)) {
             elog::info("voni: aba inativa salva ('%s', %zu chars)",
                        tb.ticName, tb.buf.size());
         } else {
@@ -10946,6 +10932,7 @@ void android_main(android_app* app) {
     {
         bridge::Host bh;
         bh.scene = &g_scene;
+        bh.voni = &g_voni;
         bh.selected = &g_editor.selected;
         bh.playMode = &g_editor.playMode;
         bh.paused = &g_editor.paused;

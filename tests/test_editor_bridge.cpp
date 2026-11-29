@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "FakeStorage.h"
+#include "FakeSafIo.h"
 #include "TestFramework.h"
 #include "core/CameraUtil.h"
 #include "core/ComponentStore.h"
@@ -36,12 +37,16 @@
 #include "components/ParticleEmitter.h"
 #include "components/WindTIC.h"
 #include "core/Scene.h"
+#include "core/SceneSerializer.h"
+#include "core/SafStorage.h"
 #include "core/TransformSystem.h"
+#include "core/VoniSystem.h"
 #include "editor-bridge/EditorBridge.h"
 #include "math/Math.h"
 #include "platform/InputState.h"
 #include "render/Camera.h"
 #include "ui/EditorUi.h"
+#include "ui/ScriptEditor.h"
 #include "ui/UiEditor.h"
 
 using namespace vv;
@@ -55,6 +60,8 @@ namespace {
 struct TestHost {
     Scene scene;
     FakeStorage storage;
+    ProjectStorage* overrideStorage = nullptr;
+    VoniSystem voni;
     Handle selected = Handle::invalid();
     bool playMode = false;
     bool paused = false;
@@ -85,7 +92,10 @@ inline bridge::Host TestHost::host() {
     g_th = this;
     bridge::Host h;
     h.scene = &scene;
-        h.storage = []() -> ProjectStorage* { return &g_th->storage; };
+    h.voni = &voni;
+        h.storage = []() -> ProjectStorage* {
+            return g_th->overrideStorage ? g_th->overrideStorage : &g_th->storage;
+        };
         h.selected = &selected;
         h.playMode = &playMode;
         h.paused = &paused;
@@ -1413,4 +1423,198 @@ TEST(bridge_viewport_rect_clamp_puro) {
     EXPECT(!bridge::clampViewportToContent(0, 0, 4, 200, 800, 360, o));
     // o content IMPOSSÍVEL: invalid honesto
     EXPECT(!bridge::clampViewportToContent(0, 0, 100, 100, 0, 0, o));
+}
+
+namespace {
+Json execScriptCommand(const char* op, int req, Handle h = Handle::invalid(),
+                       const char* rel = nullptr, const std::string* text = nullptr,
+                       const char* name = nullptr, Json value = {}) {
+    Json cmd = Json::makeObject();
+    cmd.addMember("op", Json::makeString(op));
+    cmd.addMember("reqId", Json::makeNumber(req));
+    if (h.valid()) cmd.addMember("handle", Json::makeString(std::to_string(rawOf(h))));
+    if (rel) cmd.addMember("rel", Json::makeString(rel));
+    if (text) cmd.addMember("text", Json::makeString(*text));
+    if (name) {
+        cmd.addMember("name", Json::makeString(name));
+        cmd.addMember("value", std::move(value));
+    }
+    EXPECT(sendCmd(cmd.dump().c_str()));
+    bridge::frameTick(0.016f);
+    Json snap;
+    const auto raw = bridge::snapshotCopy();
+    EXPECT(Json::parse(raw.data(), raw.size(), snap));
+    const auto* results = snap.find("fsResults");
+    if (results) {
+        for (const auto& result : results->items) {
+            const auto* id = result.find("reqId");
+            if (id && id->number == req) return result;
+        }
+    }
+    EXPECT(false);
+    return {};
+}
+
+bool scriptOK(const Json& result) {
+    const auto* ok = result.find("ok");
+    return ok && ok->boolean;
+}
+
+Json scriptInspector() {
+    Json snap;
+    const auto raw = bridge::snapshotCopy();
+    EXPECT(Json::parse(raw.data(), raw.size(), snap));
+    if (const auto* insp = snap.find("inspector")) {
+        if (const auto* components = insp->find("components")) {
+            for (const auto& c : components->items) {
+                if (c.find("name") && c.find("name")->string == "Script") return c;
+            }
+        }
+    }
+    EXPECT(false);
+    return {};
+}
+
+std::string scriptResultText(const Json& result) {
+    const auto* data = result.find("data");
+    const auto* text = data ? data->find("text") : nullptr;
+    EXPECT(text != nullptr);
+    return text ? text->string : "";
+}
+
+void expectDiagnostic(const Json& result, int line) {
+    EXPECT(scriptOK(result));
+    const auto* data = result.find("data");
+    const auto* lineJson = data ? data->find("line") : nullptr;
+    const auto* message = data ? data->find("message") : nullptr;
+    EXPECT(lineJson && lineJson->number == line);
+    EXPECT(message && (line == 0 ? message->string.empty() : !message->string.empty()));
+}
+} // namespace
+
+TEST(bridge_script_saf_file_and_association_roundtrip) {
+    bridge::shutdown();
+    TestHost th;
+    FakeSafIo provider;
+    SafStorage storage(&provider, "content://tree/test");
+    th.overrideStorage = &storage;
+    const Handle first = th.scene.create("Primeiro");
+    const Handle second = th.scene.create("Segundo");
+    auto* sc1 = th.scene.components().add<ScriptComp>(first);
+    th.scene.components().add<ScriptComp>(second);
+    th.selected = first;
+    bridge::install(th.host());
+
+    const std::string skeleton = editor::scriptwin::kSkeleton;
+    constexpr const char* rel = "scripts/jogador.voni";
+    auto result = execScriptCommand("scriptOpen", 101, first);
+    EXPECT(scriptOK(result) && scriptResultText(result) == skeleton);
+    const Json before = scriptInspector();
+    EXPECT(before.find("hasSource") && !before.find("hasSource")->boolean);
+    result = execScriptCommand("scriptCreate", 102, first, rel);
+    EXPECT(scriptOK(result) && scriptResultText(result) == skeleton);
+    // Reacquire storage-of pointers after adding components.
+    sc1 = th.scene.components().scripts().find(first);
+    EXPECT(sc1 && sc1->sourceFile == rel);
+    EXPECT(!scriptOK(execScriptCommand("scriptCreate", 103, {}, rel)));
+    EXPECT(scriptOK(execScriptCommand("scriptAttach", 104, second, rel)));
+
+    const std::string src = "v#@+nome:Txt=\"ação\"\n" + skeleton;
+    expectDiagnostic(execScriptCommand("scriptSave", 105, {}, rel, &src), 0);
+    EXPECT(sc1 && sc1->source == src);
+    EXPECT(th.scene.components().scripts().find(second)->source == src);
+    std::string stored;
+    // New SAF storage instance exercises the actual provider path and on-disk names.
+    SafStorage reopenedStorage(&provider, "content://tree/test");
+    EXPECT(reopenedStorage.readText(rel, stored) && stored == src);
+    EXPECT(scriptResultText(execScriptCommand("scriptOpen", 106, first)) == src);
+    const Json script = scriptInspector();
+    EXPECT(script.find("file") && script.find("file")->string == rel);
+    EXPECT(script.find("hasSource") && script.find("hasSource")->boolean);
+    EXPECT(script.find("exports") && script.find("exports")->items.empty()); // Save did not Run.
+
+    Scene reopened;
+    EXPECT(SceneSerializer::loadText(reopened, SceneSerializer::dump(th.scene), {}));
+    const ScriptComp* sc = reopened.components().scripts().find(reopened.find("Primeiro"));
+    EXPECT(sc && sc->sourceFile == rel && sc->source == src && sc->sourceSaved);
+    bridge::shutdown();
+}
+
+TEST(bridge_script_compiler_run_and_export_guards) {
+    bridge::shutdown();
+    TestHost th;
+    const Handle tic = th.scene.create("Programa");
+    th.selected = tic;
+    auto* sc = th.scene.components().add<ScriptComp>(tic);
+    bridge::install(th.host());
+    const std::string bad = "v++x=1\nv#y:Float=1.0\n";
+    expectDiagnostic(execScriptCommand("scriptCheck", 201, {}, nullptr, &bad), 2);
+    EXPECT(sc && sc->source.empty());
+    // Invalid source is still user data: Save and diagnostics are orthogonal.
+    expectDiagnostic(execScriptCommand("scriptSave", 202, tic, "", &bad), 2);
+    EXPECT(scriptResultText(execScriptCommand("scriptOpen", 203, tic)) == bad);
+    expectDiagnostic(execScriptCommand("scriptRun", 204, tic), 2);
+
+    const std::string good = R"VONI(v++@+vida=100
+v++privada=2
+central main { on moment { } allmoments { vida+=1 } }
+)VONI";
+    expectDiagnostic(execScriptCommand("scriptSave", 205, tic, "", &good), 0);
+    expectDiagnostic(execScriptCommand("scriptRun", 206, tic), 0);
+    EXPECT(th.voni.editorRunning(tic));
+    EXPECT(!scriptOK(execScriptCommand("scriptSetExport", 207, tic, nullptr, nullptr,
+                                      "privada", Json::makeNumber(42))));
+    EXPECT(!scriptOK(execScriptCommand("scriptSetExport", 208, tic, nullptr, nullptr,
+                                      "vida", Json::makeNumber(4.5))));
+    EXPECT(scriptOK(execScriptCommand("scriptSetExport", 209, tic, nullptr, nullptr,
+                                     "vida", Json::makeNumber(42))));
+    // SetExport changes the existing VM; the real frame consumes the new value.
+    th.voni.tick(th.scene, 0.016f);
+    auto vars = th.voni.exported(th.scene, tic);
+    EXPECT(vars.size() == 1 && vars[0].value.i == 43);
+    const Json inspector = scriptInspector();
+    auto* exports = inspector.find("exports");
+    EXPECT(exports && exports->items.size() == 1);
+    if (exports && exports->items.size() == 1) {
+        const auto& var = exports->items.front();
+        EXPECT(var.find("value") && var.find("value")->number == 42);
+        EXPECT(var.find("writable") && var.find("writable")->boolean);
+    }
+    // Saving new source must not rerun or overwrite the active VM.
+    const std::string empty;
+    expectDiagnostic(execScriptCommand("scriptSave", 210, tic, "", &empty), 0);
+    EXPECT(th.voni.editorRunning(tic));
+    EXPECT(scriptResultText(execScriptCommand("scriptOpen", 211, tic)).empty());
+    EXPECT(scriptOK(execScriptCommand("scriptStop", 212, tic)));
+    EXPECT(!th.voni.editorRunning(tic));
+    EXPECT(!scriptOK(execScriptCommand("scriptSetExport", 213, tic, nullptr, nullptr,
+                                      "vida", Json::makeNumber(42))));
+    bridge::shutdown();
+}
+
+TEST(bridge_script_refuses_unsafe_paths_storage_failure_and_stale_handles) {
+    bridge::shutdown();
+    TestHost th;
+    const Handle tic = th.scene.create("Programa");
+    const Handle noScript = th.scene.create("SemScript");
+    auto* sc = th.scene.components().add<ScriptComp>(tic);
+    bridge::install(th.host());
+    EXPECT(!scriptOK(execScriptCommand("scriptCreate", 301, tic, "../fora.voni")));
+    EXPECT(!scriptOK(execScriptCommand("scriptCreate", 302, tic, "/fora.voni")));
+    EXPECT(!scriptOK(execScriptCommand("scriptCreate", 303, tic, "project.goni")));
+    EXPECT(!scriptOK(execScriptCommand("scriptCreate", 304, noScript, "x.voni")));
+    th.storage.failProbe = true;
+    EXPECT(!scriptOK(execScriptCommand("scriptCreate", 305, tic, "x.voni")));
+    th.storage.failProbe = false;
+    th.storage.failWrites = true;
+    EXPECT(!scriptOK(execScriptCommand("scriptCreate", 306, tic, "x.voni")));
+    EXPECT(sc && sc->source.empty() && sc->sourceFile.empty());
+    EXPECT(th.storage.files.empty());
+    EXPECT(th.scene.destroy(tic));
+    EXPECT(!scriptOK(execScriptCommand("scriptOpen", 307, tic)));
+    th.storage.files["long.voni"] = std::string(128 * 1024 + 1, ' ');
+    EXPECT(!scriptOK(execScriptCommand("scriptOpen", 308, {}, "long.voni")));
+    th.storage.files["binary.voni"] = std::string("a\0b", 3);
+    EXPECT(!scriptOK(execScriptCommand("scriptOpen", 309, {}, "binary.voni")));
+    bridge::shutdown();
 }

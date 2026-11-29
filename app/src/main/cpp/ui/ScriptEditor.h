@@ -282,6 +282,10 @@ bool revalidateTic(State& st, Scene& scene);
 // abre para o TIC dado (carrega o source do ScriptComp; SEM fonte guardada
 // abre com o ESQUELETO base e o cursor no interior — G0-2)
 void open(State& st, Scene& scene, Handle tic);
+// Shared buffer commit for the classic window and the Compose bridge.
+// Only the classic close may recreate a component after a lifecycle reload.
+bool saveSource(Scene& scene, Handle tic, const std::string& source,
+                bool allowAttach = false);
 // fecha (o main pede landscape + imeHide — o par exato do textWin)
 void close(State& st);
 

@@ -190,3 +190,13 @@ Na captura RC8 com o teclado aberto, o Android deslocava o painel para
 cima e escondia o campo. O Hub solicita redimensionamento pelo IME e
 reserva a altura restante ao campo e às ações enquanto se escreve.
 O botão Concluir do teclado termina a edição sem descartar o nome.
+
+## RC10 — `versionCode 152` — fase 1: script
+
+O editor C++ clássico existe (`ui/ScriptEditor.cpp`; histórico a partir
+pelo menos de `5c6c5c9`) e permanece acessível pela UI clássica. O novo
+workspace Compose usa o compilador V.ONI, dados do componente do TIC e
+armazenamento do projeto através da ponte. Verificar a criação, a escolha
+por Assets, associação e reabertura, erros com linha, e a área de edição
+com teclado aberto em landscape. Capturas de emulador não equivalem ao
+Realme C33 físico.

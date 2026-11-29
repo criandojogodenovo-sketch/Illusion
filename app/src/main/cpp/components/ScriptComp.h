@@ -24,6 +24,10 @@ class ScriptComp : public Component {
 public:
     // fonte V.ONI (extensão .voni — spec 0.9.2 §2); vazio = sem script
     std::string source;
+    // A linked asset keeps a source snapshot in the scene, so classical
+    // projects and Play still use the same self-contained ScriptComp.
+    std::string sourceFile;
+    bool sourceSaved = false; // distinguishes a saved empty buffer from a new TIC
 
     // correr automaticamente no Play (o runStart 1× + allmoments/frame
     // acontece pela "central" — VoniSystem::tick com playEnabled)

@@ -65,7 +65,9 @@ bool VoniSystem::editorStart(Scene& scene, Handle tic, voni::Error& err) {
     r.editorDriven = true;
     r.deadLogged = false;
     r.script.stop();   // runStart idempotente exige stop prévio
-    if (!ensureStarted(scene, r, err)) {
+    const bool started = ensureStarted(scene, r, err);
+    r.diagnostic = err;
+    if (!started) {
         r.deadLogged = true;   // o erro já vai no return — não duplicar
         return false;
     }
@@ -87,6 +89,20 @@ bool VoniSystem::editorRunning(Handle tic) const {
     auto it = runs_.find(keyOf(tic));
     return it != runs_.end() && it->second.editorDriven &&
            it->second.script.running();
+}
+
+bool VoniSystem::running(Handle tic) const {
+    auto it = runs_.find(keyOf(tic));
+    return it != runs_.end() && it->second.script.running();
+}
+
+void VoniSystem::invalidateSource(Handle tic) {
+    runs_.erase(keyOf(tic));  // changed code may not expose the old VM's globals
+}
+
+voni::Error VoniSystem::diagnostic(Handle tic) const {
+    auto it = runs_.find(keyOf(tic));
+    return it == runs_.end() ? voni::Error::fine() : it->second.diagnostic;
 }
 
 bool VoniSystem::editorRestart(Scene& scene, Handle tic, const char* source,
@@ -111,12 +127,15 @@ bool VoniSystem::editorRestart(Scene& scene, Handle tic, const char* source,
         return false;
     }
     sc->source = source ? source : "";
+    sc->sourceSaved = true;
     Run& r = runs_[keyOf(tic)];
     r.tic = tic;
     r.editorDriven = true;
     r.deadLogged = false;
     r.script.stop();
-    return ensureStarted(scene, r, err);
+    const bool started = ensureStarted(scene, r, err);
+    r.diagnostic = err;
+    return started;
 }
 
 std::vector<voni::ExportedVar> VoniSystem::exported(Scene& scene,
@@ -164,6 +183,7 @@ void VoniSystem::tick(Scene& scene, f32 dt) {
             r.tic = tic.handle;
             voni::Error err;
             if (!ensureStarted(scene, r, err)) {
+                r.diagnostic = err;
                 if (!r.deadLogged) {
                     r.deadLogged = true;
                     lastFatal_ = err;
@@ -178,7 +198,7 @@ void VoniSystem::tick(Scene& scene, f32 dt) {
     for (auto it = runs_.begin(); it != runs_.end();) {
         Run& r = it->second;
         Tic* tic = scene.get(r.tic);
-        if (!tic) {
+        if (!tic || !tic->getComponent<ScriptComp>()) {
             it = runs_.erase(it);   // TIC destruído — a run morre
             continue;
         }
@@ -187,6 +207,7 @@ void VoniSystem::tick(Scene& scene, f32 dt) {
                                   &sceneNameFn_, &lookDeltaFn_);
             voni::Error err;
             if (!r.script.runFrame(host, (f64)dt, err)) {
+                r.diagnostic = err;
                 if (!r.deadLogged) {
                     r.deadLogged = true;
                     lastFatal_ = err;

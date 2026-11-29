@@ -501,6 +501,18 @@ void open(State& st, Scene& scene, Handle tic) {
     rememberTicName(st, scene);
 }
 
+bool saveSource(Scene& scene, Handle tic, const std::string& source,
+                bool allowAttach) {
+    Tic* t = scene.get(tic);
+    if (!t) return false;
+    ScriptComp* sc = t->getComponent<ScriptComp>();
+    if (!sc && allowAttach) sc = t->addComponent<ScriptComp>();
+    if (!sc) return false;
+    sc->source = source;
+    sc->sourceSaved = true;
+    return true;
+}
+
 void close(State& st) {
     st.open = false;
     // o buffer NÃO se descarta ao fechar por acidente: o main salva no

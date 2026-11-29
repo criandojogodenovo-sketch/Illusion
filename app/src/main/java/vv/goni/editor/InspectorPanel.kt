@@ -65,11 +65,12 @@ import java.util.Locale
 
 /** O mesmo painel no dock, na gaveta ou na vista expandida. */
 @Composable
-fun InspectorPanel(
+internal fun InspectorPanel(
     snap: EditorSnapshot,
     modifier: Modifier = Modifier,
     onExpand: (() -> Unit)? = null,
     onCollapse: (() -> Unit)? = null,
+    scripts: ScriptWorkspaceState? = null,
 ) {
     // As secções colapsadas (por nome) sobrevivem à seleção.
     var collapsed by rememberSaveable { mutableStateOf(setOf<String>()) }
@@ -111,6 +112,7 @@ fun InspectorPanel(
                         insp = insp,
                         catalog = snap.catalogComponents,
                         collapsed = collapsed,
+                        scripts = scripts,
                         onToggleComponent = { name ->
                             collapsed = if (name in collapsed) collapsed - name else collapsed + name
                         },
@@ -126,6 +128,7 @@ private fun InspectorContents(
     insp: InspectorState,
     catalog: List<CompInfo>,
     collapsed: Set<String>,
+    scripts: ScriptWorkspaceState?,
     onToggleComponent: (String) -> Unit,
 ) {
     var name by remember(insp.name) { mutableStateOf(insp.name) }
@@ -172,6 +175,7 @@ private fun InspectorContents(
             ComponentSection(
                 comp = comp,
                 handle = insp.handle,
+                scripts = scripts,
                 collapsed = comp.name in collapsed,
                 onToggle = { onToggleComponent(comp.name) },
                 onRemove = {
@@ -238,6 +242,7 @@ private fun AddComponentAction(insp: InspectorState, catalog: List<CompInfo>) {
 private fun ComponentSection(
     comp: TicComponent,
     handle: Long,
+    scripts: ScriptWorkspaceState?,
     collapsed: Boolean,
     onToggle: () -> Unit,
     onRemove: () -> Unit,
@@ -287,6 +292,9 @@ private fun ComponentSection(
             }
         }
         if (!collapsed) {
+            if (comp.name == "Script" && scripts != null) {
+                ScriptInspectorActions(handle, comp, scripts)
+            }
             comp.props.forEach { p ->
                 key(p.id) { ComponentProperty(prop = p, handle = handle, comp = comp.name) }
             }

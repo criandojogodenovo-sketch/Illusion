@@ -231,6 +231,7 @@ class EditorLayoutState(
 fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Modifier) {
     val snap by EditorClient.snapshot.collectAsState()
     val bridgeOk by EditorClient.bridgeOk.collectAsState()
+    val scripts = rememberScriptWorkspace()
     val density = LocalDensity.current
     val layoutDir = LocalLayoutDirection.current
 
@@ -310,6 +311,11 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                         bridgeOk = bridgeOk,
                         layout = layout,
                         wide = wide,
+                        onScriptEditor = {
+                            runCatching { scripts.open() }.onFailure {
+                                android.util.Log.e("ILLUSION-SCRIPT", "Abrir editor pela barra", it)
+                            }
+                        },
                         onExitEditor = {
                             activity.finish()
                         },
@@ -372,7 +378,7 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                                     .background(IllusionTokens.panel),
                             ) {
                                 InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize(),
-                                    onExpand = { layout.window = WorkspaceWindow.INSPECTOR })
+                                    onExpand = { layout.window = WorkspaceWindow.INSPECTOR }, scripts = scripts)
                             }
                         }
                     }
@@ -406,7 +412,7 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                                 .background(IllusionTokens.panel),
                         ) {
                             InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize(),
-                                onExpand = { layout.window = WorkspaceWindow.INSPECTOR })
+                                onExpand = { layout.window = WorkspaceWindow.INSPECTOR }, scripts = scripts)
                             VerticalDivider(
                                 Modifier
                                     .align(Alignment.CenterStart)
@@ -421,9 +427,10 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                     StatusBar(snap = snap)
                 }
             }
-            WorkspaceFloatingWindow(snap, layout.window, WorkspaceSize(maxW, maxH)) {
+            WorkspaceFloatingWindow(snap, layout.window, WorkspaceSize(maxW, maxH), scripts) {
                 layout.window = WorkspaceWindow.NONE
             }
+            ScriptWorkspace(scripts)
         }
     }
 }

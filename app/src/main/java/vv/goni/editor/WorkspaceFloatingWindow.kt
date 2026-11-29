@@ -34,7 +34,8 @@ import androidx.compose.ui.window.DialogProperties
 /** A separate modal window; opening it never remeasures the underlying 3D viewport. */
 @Composable
 internal fun WorkspaceFloatingWindow(
-    snap: EditorSnapshot, window: WorkspaceWindow, available: WorkspaceSize, onClose: () -> Unit,
+    snap: EditorSnapshot, window: WorkspaceWindow, available: WorkspaceSize,
+    scripts: ScriptWorkspaceState, onClose: () -> Unit,
 ) {
     var assetWidth by rememberSaveable { mutableFloatStateOf(0f) }
     var assetHeight by rememberSaveable { mutableFloatStateOf(0f) }
@@ -50,7 +51,7 @@ internal fun WorkspaceFloatingWindow(
             color = IllusionTokens.panel,
         ) {
             if (window == WorkspaceWindow.INSPECTOR) {
-                InspectorPanel(snap, Modifier.fillMaxSize(), onCollapse = onClose)
+                InspectorPanel(snap, Modifier.fillMaxSize(), onCollapse = onClose, scripts = scripts)
             } else {
                 Column(Modifier.fillMaxSize()) {
                     val title = when (window) {

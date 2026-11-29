@@ -1,8 +1,8 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 151 · 1.2.2 RC9: Hub de entrada, olho
-interactivo, painéis de vidro e modelos de projeto. O ensaio no C33
-físico continua separado dos testes automatizados (RELATORIO-1.2.2.md).
+Atualizado: 2026-11-29 · vc: 152 · 1.2.2 RC10: fase 1, editor de
+script em Compose e acesso ao compilador e aos ficheiros do projeto.
+Sem validação visual no Realme C33 físico (RELATORIO-1.2.2.md).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.

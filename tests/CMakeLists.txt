@@ -211,6 +211,7 @@ add_executable(test_core
         # snapshots; os testes test_editor_bridge.cpp + o main.cpp da app
         # consomem — a regra dos DOIS CMakeLists segue)
         ${CORE_DIR}/editor-bridge/EditorBridge.cpp
+        ${CORE_DIR}/editor-bridge/ScriptBridge.cpp
         # GL-free (cubo e câmara são lógica pura — sem contexto OpenGL)
         ${CORE_DIR}/render/Cube.cpp
         ${CORE_DIR}/render/Primitives.cpp
@@ -464,6 +465,7 @@ set(GONI_CORE_SRCS
         # ILLUSION 1.0.0 (STAGE 1): a ponte editor↔engine — o
         # c33_virtual compila o main.cpp (que instala a bridge)
         ${CORE_DIR}/editor-bridge/EditorBridge.cpp
+        ${CORE_DIR}/editor-bridge/ScriptBridge.cpp
         ${CORE_DIR}/render/Cube.cpp
         ${CORE_DIR}/render/Primitives.cpp
         ${CORE_DIR}/render/ThumbPng.cpp   # 0.9.0: miniatura do projeto (paridade com o test_core — o harness captura a thumb)
