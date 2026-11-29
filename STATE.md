@@ -31,7 +31,8 @@ FECHADAS
   CENTRADO (íris INTEIRA: 1.8× a dimensão menor) + o SCRIM de
   legibilidade (tokens hubScrim*); o gate overlay_layout_check.py NOVO
   no CI. **NÃO VERIFICADO em ecrã real** (sandbox/CI sem SDK/emulador —
-  as screenshots e o logcat são do dono; §5 do relatório).
+  as screenshots/logcat são do dono; §5). O R do tema é
+  Illusion_EditorOverlay (o ponto vira UNDERSCORE no R — a lição do CI).
 
 - **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: (a) o
   REPAIR DO WORKSPACE LANDSCAPE com o MODELO DE MEDIDA AUTORITATIVO (o
@@ -42,9 +43,8 @@ FECHADAS
   pela 1.2.1 (a janela FLUTUANTE e o double-inset eram invisíveis ao
   audit da 1.2.0, que só via o dispositivo virtual); (b) O OLHO
   HIPER-REALISTA ANIMADO do hub (as 9 camadas + as 7 animações A..G em
-  FloatState — zero bitmap por frame) e o hub em PAINÉIS DE VIDRO; (c)
-  O ÍCONE «ILS» (monograma safira→elétrico + monochrome Android 13+;
-  o bug do over() uint8 curado com prova numérica).
+  FloatState — zero bitmap por frame); (c) O ÍCONE «ILS» (monograma
+  safira→elétrico + monochrome Android 13+; o over() uint8 curado).
 
 - **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a PONTE
   1.1.0 (o CATÁLOGO publicado PELA ENGINE — 13 PresetKind + a Camera

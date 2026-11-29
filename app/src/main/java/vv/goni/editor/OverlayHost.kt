@@ -92,7 +92,7 @@ object OverlayHost {
         // setLayout passa a valer o ECRÃ INTEIRO (o tema por defeito da
         // 1.2.0 fazia a janela FLUTUANTE — apertada à largura-padrão dos
         // diálogos e com o decor a consumir os insets)
-        val dialog = Dialog(activity, R.style.IllusionEditorOverlay)
+        val dialog = Dialog(activity, R.style.Illusion_EditorOverlay)
         dialog.window?.let { w ->
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             w.setLayout(

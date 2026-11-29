@@ -87,7 +87,7 @@ def main():
 
     # ---- A: a janela do overlay ------------------------------------------
     a = 0
-    if "R.style.IllusionEditorOverlay" not in host:
+    if "R.style.Illusion_EditorOverlay" not in host:
         a += fail("A1: o Dialog não usa o tema NÃO-flutuante (styles.xml)")
     if "setDecorFitsSystemWindows(false)" not in host:
         a += fail("A2: falta o decorFitsSystemWindows(false) (o decor não consome insets)")
