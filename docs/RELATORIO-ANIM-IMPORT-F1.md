@@ -183,3 +183,109 @@ dono) vive em `RELATORIO-ANIM-IMPORT-F0-1.2.2.md`.
 
 Cada fase: UM commit; STATE.md no mesmo commit; gates verdes antes do
 push; pins novos por sistema; nada concluído sem a screenshot do C33.
+
+## §6 A REPARAÇÃO CI — a herança vermelha do merge 1.2.2 (o mesmo ramo,
+o commit imediatamente a seguir à F1)
+
+**O que aconteceu**: o push da F1 foi a PRIMEIRA vez que a suíte
+completa correu sobre a linhagem 1.2.2. A base `c33-assets-elegen-1.2.2`
+vive no `branches-ignore` do `release.yml:14` (a CI da base era o
+`c33-crash-capture` — só build/publish, nunca testes) e o lado
+`c33-rendering-mobile` da integração (00ac323) JÁ corria vermelho nos
+mesmos dois jobs (a run 46316934193: `C33 virtual` + `Testes do core`).
+Nenhum vermelho é da campanha — mas sem a CI verde a campanha não anda.
+
+**O método**: TUDO provado na BASE intocada antes de curar (worktree de
+`8ae3ebd`, a mesma suíte): os mesmos 3 pins vermelhos, o MESMO SEGFAULT
+do `c33_virtual` na FASE 18 e o MESMO crash do `regress_streaming_paralelo`
+em suíte completa. Curado o que a CI viu; deixado fora o que a CI não vê
+(a corrida latente).
+
+### (1) O CANCEL CEGO dos toques injectados — a causa comum dos dois jobs
+
+O bloco da 1.2.2 RC (o commit e9f8219, «preservar gestos e multitouch
+no viewport Compose») corria ao início de CADA `frame()`:
+
+```cpp
+if (!overlayActive || (!g_editor.playMode && !g_editor.uiMode)) {
+    for (u32 slot = 0; slot < kMaxPointerSlots; ++slot)
+        if (g_input.isInjected(slot)) g_input.injectCancel(slot);
+}
+```
+
+No device é um no-op em regime permanente (com o overlay desligado nada
+injecta — o `handleTouch` retorna cedo; com o overlay ligado em editor 3D
+os toques do Compose vão pelo `ViewportTouchStream`). Mas os hooks de
+TESTE do `InputState.h:51-79` (o `injectDown/injectMove/injectUp`) são a
+ÚNICA entrada do `c33_virtual` e do `test_core` — e injetam com o overlay
+DESLIGADO em modo editor: o cancel matava o toque ao início do frame
+SEGUINTE, ANTES da UI o ler. A cadeia inteira do vermelho:
+
+- `c33_virtual` FASE 2: o picker que não aplica (o tap morto); FASE 17.2
+  e 18.1: o menu ⋯ que não abre → o export PNG nomeado pelo ECRÃ errado
+  → o `loadPng` falha → o `probePx18` indexa o `rgba` vazio → **SIGSEGV**
+  (o crash APAGOU a prova em vez de a mostrar).
+- `test_core` `viewport_drag_sem_teleporte`: o gizmo nunca agarra (o
+  injectDown morre no primeiro frame — `test_012v_viewport.cpp:424`).
+
+**A cura** (mesma intenção, raio menor — `main.cpp:7843-7866`): a limpeza
+corre SÓ na TRANSIÇÃO aberta→fechada da rota da bridge (o overlay desligou
+ou o modo saiu de Play/UI a meio de um gesto do Compose — o slot injectado
+ficaria DOWN para sempre). O regime permanente fechado não toca em nada.
+O device mantém a higiene do gesto; o harness volta a ter dedos.
+**Prova**: o `c33_virtual` volta a **1113/0** (o replay inteiro até à
+FASE 35, zero falhas); o `viewport_drag_sem_teleporte` VERDE.
+
+### (2) As camadas GL ao 9
+
+A 1.2.2 integrou a camada `viewport-fbo` (o alvo offscreen do meter do
+rect Compose, com o DONO do invalidate registado no arranque —
+`main.cpp:1144-1148`). O pin `glresources_ciclo` vivia no 8 da 1.2.1
+(`test_012z_ctx.cpp:413-419`) e acusava o produto de ter uma camada a
+mais — a camada é produto; o pin é que estava velho. **Aferido ao 9 com
+o porquê no comentário.**
+
+### (3) A sentinela do glViewport — a fronteira segue sendo o vp3d
+
+O padrão antigo (`glViewport(static_cast<i32>(vp3d.x)...`) morreu com o
+caminho offscreen do viewport-fbo: o rect nasce do vp3d em
+`renderX = static_cast<i32>(vp3d.x)` / `renderY` e o `glViewport`
+consome-os no passe 3D direto (`main.cpp:8304-8306,8322`). A sentinela
+`regress_viewport_rect_segue` (`test_sentinels.cpp:4354-4369`) agora
+aferra os DOIS passos — a fonte ÚNICA e a fronteira. **Nada de glViewport
+por fora do vp3d voltou.**
+
+### (4) O gate R-005 — o hub que a 1.2.2 reescreveu e o gate que não viu
+
+A 1.2.2 calçou os loads do hub no helper `launchHubIo(label) { .. }`
+(`ProjectManagerActivity.kt:110-116` — o corpo é `ioScope.launch` e o
+`ioScope` é `CoroutineScope(Dispatchers.IO)`, `:106-108`) e um call-site
+na forma CURTA `withContext(Dispatchers.IO)` com o import (`:355`). O
+gate `reload_concurrency_check.py:81-101` só conhecia a forma QUALIFICADA
+e acusava R-005.2 em loads JÁ confinados (6 falsos vermelhos — os loads
+`:223,238,263,281,297,355`). **Cura com zero confiança**: o gate
+reconhece o helper E AFERA o seu corpo (o span conta porque o despacho
+é verificado — `launchHubIo` sem `ioScope.launch` no corpo é vermelho),
+e a forma curta só conta com o `import kotlinx.coroutines.Dispatchers`
+presente. O passo nunca correu na CI (o job morria antes, no ctest) —
+com a suíte verde ele CORRE e agora passa.
+
+### (5) O guarda do probePx18 — o harness nunca morre por causa própria
+
+`c33_virtual.cpp:7189-7197`: o check REGISTA e segue; uma sonda sem
+pixel CALA-SE em vez de indexar o `rgba` vazio. O SEGFAULT da FASE 18
+escondia a causa real (o toque morto) atrás do próprio crash.
+
+### O que fica FORA desta reparação (declarado)
+
+- **A corrida latente §4.1** (o SIGSEGV no `pthread_join` do
+  `convertGltfToV3`): pré-existente da base (provada no worktree
+  `8ae3ebd` — a suíte completa da base crasha no MESMO teste neste
+  sandbox de 2 núcleos), NÃO disparou na CI (as 2 corridas com 4
+  workers passaram esse teste). A caça segue no passo TSAN do workflow
+  (`release.yml:155-167` (o passo TSAN), `continue-on-error: true`) com o relatório ao
+  dono — o CI é o árbitro desta campanha e o TSAN é o caçador do §4.1.
+- **O `sentinela_r039_50m_verts_ram_pico_512mb`**: verde na CI (pico
+  241 MB), vermelho no sandbox por RAM limitada — flake do ambiente.
+- Nada verificado em ecrã real (a regra da campanha: a screenshot do
+  Realme C33 é do dono).

@@ -8,6 +8,65 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.2 ANIM-IMPORT F1 · REPARAÇÃO CI] — a herança vermelha do merge 1.2.2 curada (a CI volta a ser o árbitro)
+
+O push da F1 foi a PRIMEIRA vez que a suíte completa correu sobre a
+linhagem 1.2.2: a base `c33-assets-elegen-1.2.2` vive no
+branches-ignore do release.yml (a CI dela era o c33-crash-capture —
+só build/publish) e o lado `c33-rendering-mobile` da integração já
+corria VERMELHO nos mesmos dois jobs (a run 46316934193). Nada disto
+é da campanha ANIM-IMPORT — mas sem a CI verde a campanha não anda.
+Tudo provado NA BASE intocada (worktree de 8ae3ebd, a mesma suíte, os
+mesmos vermelhos) antes de curar. O diagnóstico com ficheiro:linha:
+docs/RELATORIO-ANIM-IMPORT-F1.md §REPARAÇÃO CI.
+
+### Feito
+- O CANCEL CEGO DOS TOQUES INJECTADOS (a causa comum dos dois jobs):
+  o bloco da 1.2.2 RC (e9f8219, «preservar gestos e multitouch no
+  viewport Compose») limpava TODOS os slots injectados do InputState ao
+  início de CADA frame com a rota da bridge fechada — no device é um
+  no-op (com o overlay desligado nada injecta), mas os hooks de TESTE
+  do InputState são a ÚNICA entrada do c33_virtual e do test_core: os
+  toques morreram TODOS (o menu ⋯ que não abre → o export PNG sem
+  ficheiro → o probePx18 a indexar o rgba vazio → o SEGFAULT da FASE
+  18 do replay; o viewport_drag_sem_teleporte idem — o arrasto no
+  gizmo nunca agarrava). A cura com a MESMA intenção num raio menor:
+  a limpeza corre SÓ na TRANSIÇÃO aberta→fechada da rota (o overlay
+  desligou ou o modo saiu de Play/UI a MEIO de um gesto do Compose —
+  o slot injectado ficaria DOWN para sempre); o regime permanente
+  fechado não toca em nada. O c33_virtual volta a 1113/0.
+- A CONTAGEM DAS CAMADAS GL (9): a 1.2.2 integrou a camada
+  «viewport-fbo» (o alvo offscreen do meter do rect Compose, com o
+  DONO do invalidate registado no arranque — main.cpp:1144); o pin
+  glresources_ciclo vivia preso no 8 da 1.2.1 e acusava o produto de
+  ter uma camada a mais.
+- A SENTINELA regress_viewport_rect_segue: o padrão antigo (o cast
+  colado à expressão do glViewport) morreu com o caminho offscreen do
+  viewport-fbo — a fronteira SEGUE a nascer do vp3d (renderX/renderY)
+  e o glViewport CONSOME-O no passe 3D direto; a sentinela agora
+  aferra os DOIS passos (a fonte ÚNICA e a fronteira).
+- O GATE R-005 (reload_concurrency_check.py): a 1.2.2 calçou os loads
+  do hub no helper launchHubIo (o corpo é ioScope.launch e o ioScope é
+  CoroutineScope(Dispatchers.IO)) e um call-site na forma CURTA
+  withContext(Dispatchers.IO) com o import; o gate só conhecia a forma
+  QUALIFICADA e acusava R-005.2 em loads JÁ confinados. Agora conhece
+  as DUAS formas e AFERA o corpo do helper (zero confiança: o span
+  conta porque o despacho é verificado, não porque o nome promete).
+- O probePx18 do c33_virtual ganhou o guarda: o check REGISTA e segue
+  — uma sonda sem pixel CALA-SE (o harness nunca morre por causa
+  própria; o SEGFAULT da FASE 18 escondia a causa real atrás do
+  crash — o crash APAGOU a prova em vez de a mostrar).
+
+### Não feito / limitações declaradas
+- A corrida latente §4.1 (o SIGSEGV no pthread_join do
+  convertGltfToV3) segue FORA desta reparação: é pré-existente da base
+  (provada no worktree 8ae3ebd), dispara no sandbox de 2 núcleos em
+  regime de suíte completa e NÃO disparou na CI (2 corridas com 4
+  workers, as duas verdes nesse teste); a caça vive no passo TSAN do
+  workflow com o continue-on-error e o relatório ao dono.
+- Nada verificado em ecrã real (a regra da campanha: a screenshot do
+  Realme C33 é do dono).
+
 ## [ILLUSION-1.2.2 ANIM-IMPORT F1] — GLB/glTF completo (pele em blocos + o .gm no expand + os avisos honestos)
 
 A F1 da campanha ANIM-IMPORT (a auditoria F0 confirmada pelo dono): fecha

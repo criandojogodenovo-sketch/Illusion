@@ -410,9 +410,12 @@ TEST(glresources_ciclo) {
     javaRegistersGranted();
     bootEditor();
 
-    // o arranque registou as 8 camadas do produto
-    EXPECT_MSG(g_glResources.count() == 8,
-               "0.12-Z F1: o gestor tem %u camadas (esperado 8)",
+    // o arranque registou as 9 camadas do produto (REPARAÇÃO CI: a 1.2.2
+    // integrou a 9.ª — «viewport-fbo», o alvo offscreen do meter do rect
+    // Compose, com o DONO do invalidate no arranque; a contagem vivia
+    // presa no 8 da 1.2.1 e o test_core ficava vermelho desde o merge)
+    EXPECT_MSG(g_glResources.count() == 9,
+               "0.12-Z F1: o gestor tem %u camadas (esperado 9)",
                (unsigned)g_glResources.count());
 
     // ---- o CICLO com camadas de TESTE (a ordem + a falha sob controlo) --

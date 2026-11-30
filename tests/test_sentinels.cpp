@@ -4351,8 +4351,17 @@ TEST(regress_viewport_rect_segue) {
         EXPECT_MSG(src.find("vp3d: viewport set to") != std::string::npos,
                    "o log de diagnóstico vp3d desapareceu do main.cpp — a "
                    "spec J3 (o dono diagnostica o rect por esta linha)");
-        EXPECT_MSG(src.find("glViewport(static_cast<i32>(vp3d.x)") !=
+        // REPARAÇÃO CI: a 1.2.2 (meter do rect Compose) partiu a linha em
+        // DOIS: o rect continua a NASCER de vp3d (renderX/renderY) e o
+        // glViewport CONSOME-O no passe 3D direto (o padrão antigo colava
+        // o cast na MESMA expressão e morria com o caminho offscreen do
+        // viewport-fbo — a fronteira SEGUE sendo o vp3d, só o texto mudou)
+        EXPECT_MSG(src.find("renderX = static_cast<i32>(vp3d.x)") !=
                        std::string::npos,
+                   "o rect do passe 3D deixou de nascer do vp3d no main.cpp "
+                   "(a fonte ÚNICA — gizmo/orbit/tap idem)");
+        EXPECT_MSG(src.find("glViewport(renderX, renderY, viewport.width, "
+                            "viewport.height)") != std::string::npos,
                    "o glViewport do rect desapareceu do main.cpp (a "
                    "fronteira do passe 3D)");
     }

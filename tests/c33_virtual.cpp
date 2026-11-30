@@ -7186,6 +7186,14 @@ int main() {
                       "18 o PNG do export decodifica (loadPng de produção)");
                 check(px < img.width && py < img.height,
                       "18 o pixel da sonda está dentro do ecrã");
+                // REPARAÇÃO CI: o check REGISTA e segue — o decode falhado
+                // deixava rgba VAZIO e a sonda indexava o nullptr (o SEGFAULT
+                // da FASE 18 que escondia a causa real: o toque morto do
+                // injectCancel). Uma sonda sem pixel REGISTA os dois FAILs
+                // acima e CALA-SE — o harness nunca morre por causa própria.
+                if (!img.ok() || px >= img.width || py >= img.height) {
+                    return;
+                }
                 const size_t pi = (size_t(py) * img.width + px) * 4;
                 const int dr = (int)img.rgba[pi] - er;
                 const int dg = (int)img.rgba[pi + 1] - eg;

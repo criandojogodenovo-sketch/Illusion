@@ -2,20 +2,20 @@
 
 Atualizado: 2026-11-30 · vc: 159
 
+> ANIM-IMPORT F1 · REPARAÇÃO CI: a LIMPEZA DOS SLOTS INJECTADOS do
+> InputState vive na TRANSIÇÃO da rota da bridge (main.cpp:7843-7866) ·
+> as camadas GL são 9 · o gate R-005 conhece o launchHubIo (corpo
+> AFERIDO). O detalhe: RELATORIO-ANIM-IMPORT-F1.md §6.
+
 > ANIM-IMPORT F1: a PELE no CONVERSOR STREAMING (GmeshV3Stream.cpp:
-> JOINTS_0/WEIGHTS_0 por primitiva → kAttrBones u8×4 + kAttrWeights
-> f32×4 + kGmeshV3FlagSkinned, o layout do writeGMesh; pele >65535
-> entra; a verificação compara-a) · o REMAP dos JOINTS_0
-> (GltfSkin::origToJoint; merge E corte) · o .gm no EXPANDIDO
-> (gltfExpandAttachAnim) · os AVISOS honestos (Stats
-> mixedSkin/formatWarn).
+> kAttrBones u8×4 + kAttrWeights f32×4 + kGmeshV3FlagSkinned — o layout
+> do writeGMesh) · o REMAP dos JOINTS_0 (GltfSkin::origToJoint) · o .gm no
+> EXPANDIDO (gltfExpandAttachAnim) · os AVISOS honestos (Stats).
 
 > 1.2.1: A REPARAÇÃO DO OVERLAY NO C33 REAL — o OverlayDiagnostics.kt
-> (a cadeia de medida no logcat ILLUSION/OVERLAY), o tema NÃO-flutuante
-> da janela (values*/styles.xml + decorFitsSystemWindows(false) do
-> OverlayHost.kt), o MODELO DE MEDIDA EditorMeasure (hier 20% · insp 24%
-> · viewport NUNCA <50%) e o hub em DUAS COLUNAS; o gate
-> scripts/overlay_layout_check.py aferra o contrato no CI.
+> (a cadeia de medida no logcat), o tema NÃO-flutuante da janela
+> (OverlayHost.kt), o MODELO DE MEDIDA EditorMeasure e o hub em DUAS
+> COLUNAS; o gate overlay_layout_check.py aferra o contrato no CI.
 
 > 1.2.0 (STAGE 1.2): o MODELO DE MEDIDA AUTORITÁTIVO do espaço de
 > trabalho — a UI Compose publica o rect do viewport pela bridge

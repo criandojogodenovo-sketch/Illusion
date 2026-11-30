@@ -7840,12 +7840,28 @@ void frame() {
 
     // F4: TouchControls primeiro (só em modo Play) — os dedos que nasceram
     // nos controlos não vão para a câmara
+    // REPARAÇÃO CI (ANIM-IMPORT): a limpeza dos slots INJETADOS corre SÓ
+    // na TRANSIÇÃO da rota da bridge (aberta→fechada — o overlay desligou
+    // ou o modo saiu de Play/UI a MEIO de um gesto do Compose: o slot
+    // injectado ficaria DOWN para sempre porque o handleTouch nunca mais
+    // lhe manda o Up; O cancel da 1.2.2 RC limpava TODOS os frames com a
+    // rota fechada e MATAVA os hooks de TESTE do InputState — o c33_virtual
+    // e o test_core injetam com overlay DESLIGADO em modo editor e viam
+    // TODOS os toques cancelados ao início de CADA frame (o replay da
+    // FASE 2 ao crash da FASE 18 e o viewport_drag_sem_teleporte eram
+    // ISTO). No device a rota fechada em regime PERMANENTE não tem nada
+    // injectado (o handleTouch retorna cedo com o overlay desligado) —
+    // a limpeza por transição cobre o caso real sem tocar no harness.
     const bool overlayActive = bridge::composeOverlayActive();
-    if (!overlayActive || (!g_editor.playMode && !g_editor.uiMode)) {
+    const bool bridgeRouteOpen =
+        overlayActive && (g_editor.playMode || g_editor.uiMode);
+    static bool s_bridgeRouteWasOpen = bridgeRouteOpen;   // a 1.ª observação
+    if (s_bridgeRouteWasOpen && !bridgeRouteOpen) {
         for (u32 slot = 0; slot < kMaxPointerSlots; ++slot) {
             if (g_input.isInjected(slot)) g_input.injectCancel(slot);
         }
     }
+    s_bridgeRouteWasOpen = bridgeRouteOpen;
     bool tcDrawn = false;
     TouchControls* tcDraw = nullptr;
     const f32 tcW = w - g_ui.safeLeft() - g_ui.safeRight();   // F4.2: área útil

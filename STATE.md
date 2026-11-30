@@ -1,16 +1,25 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-30 · vc: 159 · ANIM-IMPORT F1 (RELATORIO-ANIM-IMPORT-F1.md):
-o streaming escreve pele em blocos (0.10-A (1)), o expand anexa o .gm
-(0.10-A (2)), o remap dos JOINTS_0 e os avisos honestos. Sem validação
-visual no Realme C33 físico (RELATORIO-1.2.2.md §ANIM-IMPORT F1).
+Atualizado: 2026-11-30 · vc: 159 · ANIM-IMPORT F1 + a REPARAÇÃO CI da
+herança 1.2.2 (o §6 do RELATORIO-ANIM-IMPORT-F1.md): o c33_virtual 1113/0;
+os três pins herdados CURADOS. Sem validação visual no C33 físico.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2
-e a ANIM-IMPORT F1 FECHADAS
+e a ANIM-IMPORT F1 + a REPARAÇÃO CI FECHADAS
+
+- **REPARAÇÃO CI — a herança vermelha do merge 1.2.2 (vc 159; o detalhe
+  no RELATORIO-ANIM-IMPORT-F1.md §6)**: provada na base intocada antes de
+  curar. O CANCEL CEGO dos toques injectados (e9f8219) matava os hooks de
+  TESTE do InputState (o menu ⋯ morto → o export sem PNG → o SEGFAULT da
+  FASE 18; o viewport_drag idem) — CURA: a limpeza SÓ na transição da
+  rota da bridge (o c33_virtual 1113/0). Camadas GL ao 9 (a viewport-fbo
+  é produto 1.2.2), sentinela do glViewport no padrão novo, gate R-005
+  com o launchHubIo e o guarda do probePx18. A corrida §4.1 segue FORA
+  (a caça vive no passo TSAN).
 
 - **ANIM-IMPORT F1 (vc 159) — GLB/glTF COMPLETO
   (RELATORIO-ANIM-IMPORT-F1.md)**: o BACKLOG 0.10-A FECHA — (1) o
@@ -45,7 +54,6 @@ e a ANIM-IMPORT F1 FECHADAS
   ecrã real** (as screenshots são do dono; §5). O R do tema é
   Illusion_EditorOverlay (o ponto vira UNDERSCORE — a lição do CI).
 
-
 - **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: (a) o
   REPAIR DO WORKSPACE LANDSCAPE com o MODELO DE MEDIDA AUTORITATIVO (o
   `viewportRect` com eco, pins ×3; insets UMA vez; larguras
@@ -55,14 +63,12 @@ e a ANIM-IMPORT F1 FECHADAS
   FloatState — zero bitmap por frame); (c) O ÍCONE «ILS» (monograma
   safira→elétrico + monochrome; o over() uint8 curado).
 
-
 - **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a PONTE
   1.1.0 (o CATÁLOGO publicado PELA ENGINE; a EDIÇÃO por componente com
   a lista branca e as MESMAS clamps do Inspector C++; undo/redo/dirty;
   o protocolo 1→2; O BUG DA CÂMARA da 1.0.0 curado; pins ×7) · a
   IDENTIDADE «buraco negro + olho» · o LAYOUT responsivo (§0 do
   RELATORIO-1.1.0.md pelo detalhe).
-
 
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
   reconstruída em Kotlin + Compose (o hub + o overlay do editor pela
@@ -84,7 +90,6 @@ e a ANIM-IMPORT F1 FECHADAS
   int` + goldens re-baselined) · o kSunDirDefault passa a fixo
   bit-a-bit. Pins ×10 + R-076 + o raster --w1 (13/0).
 
-
 - **Campanha 0.12-Z2 — F0..F5 (vc 130..137) FECHADAS** (a história nos
   RELATORIO-0.12-Z2-*.md): F0 o raster_z2 (a engine contra o DRIVER GLES
   REAL, píxeis LIDOS, bisseção por passe); F1/F1-R o fuzzing 1500 ciclos
@@ -100,7 +105,6 @@ e a ANIM-IMPORT F1 FECHADAS
   VS com `+ (uWind * localTime)` · o FS do céu com uThunderFlash · os
   presets Wind/Rain/Snow/Storm · o .goni transporta. pins ×5 (test_
   012y_f2.cpp) + R-064 + M-Yg1/M-Yg2 ao vivo.
-
 
 - **Campanha 0.12-V (OS 3 BUGS DO VIEWPORT 3D) — FECHADA no código
   (vc 123; o CI VERDE)** (a cláusula calma: SÓ viewport/gizmo/render do

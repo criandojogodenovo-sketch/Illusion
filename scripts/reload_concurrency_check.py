@@ -79,10 +79,29 @@ def main():
         return spans
 
     dispatched_spans = block_span(r"withContext\(\s*kotlinx\.coroutines\.Dispatchers\.IO")
+    # REPARAÇÃO CI: a forma CURTA withContext(Dispatchers.IO) é o MESMO
+    # confinamento — o import kotlinx.coroutines.Dispatchers (aferido abaixo
+    # nos imports do ficheiro) resolve ao MESMO dispatcher; a 1.2.2 calçou
+    # um call-site na forma curta e o gate acusava R-005.2 num load que
+    # JÁ estava no IO
+    if re.search(r"^import kotlinx\.coroutines\.Dispatchers$", code, re.M):
+        dispatched_spans += block_span(r"withContext\(\s*Dispatchers\.IO")
     dispatched_spans += block_span(r"ioScope\.launch")
+    # REPARAÇÃO CI (ANIM-IMPORT): a 1.2.2 calçou os loads do hub no helper
+    # launchHubIo(label) { .. } — o confinamento é O MESMO (o corpo do
+    # helper é ioScope.launch, e o ioScope é CoroutineScope(Dispatchers.IO)
+    # — aferido logo abaixo pelo ioScope = CoroutineScope(Dispatchers.IO));
+    # o gate não conhecia o helper e acusava R-005.2 em TODOS os loads que
+    # JÁ estavam confinados. O span do launchHubIo conta como despachado.
+    dispatched_spans += block_span(r"launchHubIo\(")
     if "ioScope = kotlinx.coroutines.CoroutineScope(" not in code or \
        "Dispatchers.IO" not in code.split("ioScope = ")[1][:120]:
         bad = fail("R-005.2: o ioScope da activity não é Dispatchers.IO")
+    # e o CORPO do helper tem de SER o ioScope.launch (confiança ZERO: o
+    # span conta porque o helper despacha, e o despacho é aferido AQUI)
+    if "ioScope.launch" not in code.split("private fun launchHubIo(")[1][:80]:
+        bad = fail("R-005.2: o launchHubIo não despacha no ioScope "
+                   "(o confinamento mentiria)")
 
     for pos in loads:
         if not any(a <= pos <= b for a, b in dispatched_spans):
