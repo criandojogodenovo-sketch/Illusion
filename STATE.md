@@ -1,15 +1,27 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-30 · vc: 159 · ANIM-IMPORT F1 + a REPARAÇÃO CI da
-herança 1.2.2 (o §6 do RELATORIO-ANIM-IMPORT-F1.md): o c33_virtual 1113/0;
-os três pins herdados CURADOS. Sem validação visual no C33 físico.
+Atualizado: 2026-11-30 · vc: 160 · 1.2.3 A CI VERDE NA PONTA DE SCRIPT +
+AS 10 CORREÇÕES ACUMULADAS AUDITADAS (RELATORIO-1.2.3.md): a reparação
+CI (a32ed11) entra por rebase na flegen-script-game-core, a auditoria
+ficheiro:linha das 10 correções fechada (as dez existem) e o APK de
+teste 1.2.3/vc160 sai do CI. Sem validação visual no C33 físico.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
-## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2
-e a ANIM-IMPORT F1 + a REPARAÇÃO CI FECHADAS
+## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
+a ANIM-IMPORT F1, a REPARAÇÃO CI e a 1.2.3 FECHADAS
+
+- **1.2.3 (vc 160) — A CI VERDE NA PONTA DE SCRIPT + AS 10 CORREÇÕES
+  AUDITADAS (RELATORIO-1.2.3.md)**: a REPARAÇÃO CI (a32ed11) entra na
+  `flegen-script-game-core` por rebase (os diffs re-verificados nesta
+  ponta; a run 35 da branch irmã é a prova da cura); a auditoria das
+  10 correções acumuladas fecha com as dez EXISTENTES (ficheiro:linha
+  no RELATORIO-1.2.3.md §3); a auditoria «não quebrar» (runCatching,
+  capturador, chaves únicas, %d=0, blur=0) no §4 do mesmo relatório;
+  o APK de teste é o artefacto assinado do CI (vc 160 > 159 > 158).
+  **NÃO VERIFICADO em ecrã real** (o C33 físico é do dono).
 
 - **REPARAÇÃO CI — a herança vermelha do merge 1.2.2 (vc 159; o detalhe
   no RELATORIO-ANIM-IMPORT-F1.md §6)**: provada na base intocada antes de
@@ -251,6 +263,10 @@ Commits puramente documentais não são afetados.
 
 ## §8 Onde ir buscar detalhe
 
+- `docs/RELATORIO-1.2.3.md` — o relatório da 1.2.3 (as causas da
+  reparação CI com o veredito teste-vs-código, a tabela das 10
+  correções com ficheiro:linha, a auditoria «não quebrar» e os limites
+  do não-verificado).
 - `CODEMAP.md` — onde vive o quê + receitas de extensão (o ler código).
 - `ARCHITECTURE.md` — o mapa dos módulos (o porquê das camadas).
 - `docs/REGRESSOES.md` — sentinelas R-NNN (consulta, não leitura inteira).

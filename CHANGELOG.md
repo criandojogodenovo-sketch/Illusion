@@ -8,6 +8,50 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.3 CI VERDE NA PONTA DE SCRIPT · C33 TESTE] — a herança curada entra na flegen-script-game-core e as 10 correções acumuladas ficam auditadas (vc 160)
+
+O pedido do dono: CI verde na ponta de script (sem desligar nem
+enfraquecer testes), a auditoria ficheiro:linha das 10 correções
+acumuladas e o APK assinado da ponta como pré-lançamento de teste —
+versão 1.2.3, versionCode 160 (> 159 da 1.2.2, > 158 do APK
+instalado no C33). A reparação da CI chega pela branch irmã
+`fase/anim-import-1.2.2-f1` (`a32ed11` — a run 35 VERDE nos 4 jobs,
+com o replay do c33_virtual inteiro `Passed 13.50 sec`, 0 falhas) e
+entra nesta ponta por REBASE, sem re-implementação: os diffs foram
+re-verificados linha a linha (as causas, os veredictos
+teste-vs-código e as provas em `docs/RELATORIO-1.2.3.md` §2). Fora do
+pedido e fora desta versão: Fase B, água, luzes, funcionalidade nova,
+renomear a linguagem.
+
+### Feito
+- A AUDITORIA DAS 10 (RELATORIO-1.2.3.md §3): as dez EXISTEM na ponta
+  com ficheiro:linha — o overlay com os insets uma vez e a viewport
+  nunca abaixo de 50%, a ponte viewportRect com o multitoque
+  (orbit/pan/pinch/pick/gizmo), o OverlayDiagnostics sem «%d» e com
+  runCatching, o capturador de crashes com a stack no Hub, as chaves
+  únicas nas 5 listas, os diálogos «Criar TIC»/«Adicionar componente»
+  com altura máxima e lista que roda, os Assets presos à raiz do
+  projeto, as janelas flutuantes Assets/Consola/Animação com o
+  Inspector sem texto truncado, o editor de script + Definições com a
+  resolução de render, e o Hub (olho + 4 botões de vidro).
+- A AUDITORIA «NÃO QUEBRAR» (RELATORIO-1.2.3.md §4): runCatching nos
+  limites da UI, o capturador de crashes mantido, chaves únicas,
+  ZERO «%d» no OverlayDiagnostics e ZERO blur por frame (a lei da
+  casa citada em 4 ficheiros).
+- A VERSÃO 1.2.3/vc160 (app/build.gradle:39-40) + o STATE.md + este
+  changelog + o RELATORIO-1.2.3.md NO MESMO commit (a regra §6).
+- O APK DE TESTE sai do job `APK release arm64 (assinado via
+  secrets)` — a mesma keystore e os mesmos 4 secrets `VV_*`; o
+  pré-lançamento no GitHub Releases leva o SHA256 e a tabela do §3
+  nas notas; `unzip -l` (o libgoni_vv.so dentro) e
+  `aapt2 dump badging` (a versão e o native-code) verificados antes
+  de publicar. O link do run verde vive nas notas.
+
+### Não verificado
+- O Realme C33 físico: nenhum teste no telemóvel — o CI corre o
+  c33_virtual (o device headless do CI). A validação em ecrã real é
+  do dono (as screenshots dele), e com ela fecha a versão.
+
 ## [ILLUSION-1.2.2 ANIM-IMPORT F1 · REPARAÇÃO CI] — a herança vermelha do merge 1.2.2 curada (a CI volta a ser o árbitro)
 
 O push da F1 foi a PRIMEIRA vez que a suíte completa correu sobre a
