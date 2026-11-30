@@ -9216,7 +9216,8 @@ int main() {
             }
             check(ok && out.meshes.size() == 1 &&
                       out.meshes[0] == "assets/pele.gmesh",
-                  "26.1b o import COMPLETA (pele ≤65535 pelo caminho fundido)");
+                  "26.1b o import COMPLETA (pele entra com ossos+pesos nos "
+                  "blocos do streaming — F1 ANIM-IMPORT)");
             check(out.anim == "assets/pele.gm",
                   "26.1c o .gm IRMÃO escrito (clips + esqueleto)");
             check(stats.clips == 2u && stats.joints == 2u,

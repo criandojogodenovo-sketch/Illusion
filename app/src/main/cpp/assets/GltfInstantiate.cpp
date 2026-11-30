@@ -6,6 +6,7 @@
 // `gltfExpandConfigureOne` — o resultado final é o MESMO estado (o pin
 // compara; a mutação «na thread de UI» morre na LEI DO LOTE do tick).
 #include "assets/GltfInstantiate.h"
+#include "assets/GltfAnim.h"   // F1: attachGAnim (o .gm no expand)
 #include "components/MeshRenderer.h"
 #include "components/Transform3D.h"
 #include "core/Scene.h"
@@ -202,6 +203,45 @@ void GltfExpandBatch::cancel() {
     done_ = 0;
     total_ = 0;
     canceled = true;
+}
+
+// F1 (ANIM-IMPORT) — o ATTACH do .gm no import EXPANDIDO (BACKLOG
+// 0.10-A (2)): o TIC da PEÇA SKINADA (o callback diz-o; o main lê o
+// BlockMesh/meta) recebe esqueleto+clips pelo attachGAnim — o MESMO código
+// do apply do merge. Sem peça skinada (ou sem callback): os clips do root
+// vão ao 1.º TIC válido. O alvo ganha SkeletonComp + AnimationPlayer; os
+// tracks de joint seguem por NOME (o attachGAnim de sempre).
+Handle gltfExpandAttachAnim(
+        Scene& scene, const std::vector<Handle>& created,
+        const GAnimFile& anim,
+        bool (*pieceSkinned)(void* user, Scene&, Handle), void* user) {
+    if (created.empty() || (anim.clips.empty() && anim.joints.empty())) {
+        return Handle::invalid();   // nada a anexar — o .gm vazio
+    }
+    Handle target = Handle::invalid();
+    if (pieceSkinned != nullptr) {
+        for (const Handle h : created) {
+            if (h.valid() && pieceSkinned(user, scene, h)) {
+                target = h;
+                break;
+            }
+        }
+    }
+    if (!target.valid()) {
+        // sem peça skinada: os clips do ROOT animam o 1.º TIC (a meta
+        // de quem os converteu era o nó raiz do glTF)
+        for (const Handle h : created) {
+            if (h.valid()) {
+                target = h;
+                break;
+            }
+        }
+    }
+    if (!target.valid()) {
+        return Handle::invalid();
+    }
+    (void)attachGAnim(scene, target, anim);   // o chamador LOGA o alvo
+    return target;
 }
 
 // 0.10-M HOTFIX (f) — a composição dos mundos (memo — um pai pode ter

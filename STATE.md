@@ -1,64 +1,69 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 157 · 1.2.2 RC15: as Definições do
-editor recebem o dispatcher de voltar da janela nativa.
-Sem validação visual no Realme C33 físico (RELATORIO-1.2.2.md).
+Atualizado: 2026-11-30 · vc: 159 · ANIM-IMPORT F1 (RELATORIO-ANIM-IMPORT-F1.md):
+o streaming escreve pele em blocos (0.10-A (1)), o expand anexa o .gm
+(0.10-A (2)), o remap dos JOINTS_0 e os avisos honestos. Sem validação
+visual no Realme C33 físico (RELATORIO-1.2.2.md §ANIM-IMPORT F1).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
-## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2 e a 1.2.1
-FECHADAS
+## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2
+e a ANIM-IMPORT F1 FECHADAS
+
+- **ANIM-IMPORT F1 (vc 159) — GLB/glTF COMPLETO
+  (RELATORIO-ANIM-IMPORT-F1.md)**: o BACKLOG 0.10-A FECHA — (1) o
+  CONVERSOR STREAMING escreve ossos+pesos nos blocos (kAttrBones u8×4 +
+  kAttrWeights f32×4 + kGmeshV3FlagSkinned, o MESMO layout do
+  writeGMesh; o modelo com pele >65535 ENTRA em vez de falhar; a
+  verificação bit a bit compara a pele); o REMAP dos JOINTS_0 pela
+  ordem do esqueleto (`GltfSkin::origToJoint` — o bug latente do array
+  «joints» fora-de-ordem, CURADO no merge E no streaming com pin); (2)
+  o import EXPANDIDO anexa o .gm à PEÇA SKINADA no finalize
+  (`gltfExpandAttachAnim` — os clips deixam de ficar órfãos); o modelo
+  MISTO entra ESTÁTICO com aviso (a regra «skin parcial não vale nada»;
+  o expand por peças resolve); (3) os AVISOS honestos de morph
+  targets/câmaras/luzes KHR/jpeg contam no parse, logam uma linha por
+  causa e chegam ao toast (stats.formatWarn/mixedSkin). Pins F1 ×5
+  (test_gmeshv3stream/test_skin). O c33_virtual 26.1 segue verde pelo
+  streaming. **NÃO VERIFICADO em ecrã real** (a regra da campanha: a
+  screenshot do C33 é do dono).
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
-  (RELATORIO-1.2.1.md)**: o dono viu a 1.2.0 FALHAR no Realme C33
-  (Inspector solto no centro, viewport em fatia de ~64px, faixas pretas,
-  hierarquia escura). O AUDIT achou a CADEIA: a JANELA do Dialog nascia
-  com o tema POR DEFEITO (FLUTUANTE e apertada + o decor a CONSUMIR os
-  insets, que a raiz Compose aplicava UMA SEGUNDA vez — os painéis
-  desancorados), os DEFAULTS liam cfg.screenWidthDp enquanto a decisão
-  media o maxWidth do diálogo (defaults «largo» em layout de GAVETAS: o
-  scrim da 1.2.0 cobria a hierarquia) e o INVARIANTE da viewport não
-  existia. A CURA: o tema NÃO-flutuante translúcido (res/values*/
-  styles.xml + cutout shortEdges) + decorFitsSystemWindows(false) +
-  insets UMA vez; o MODELO DE MEDIDA EditorMeasure (hier ~20%/160dp ·
-  insp ~24%/280dp · viewport NUNCA <50% — gavetas SEM scrim se não
-  couber); a INSTRUMENTAÇÃO OverlayDiagnostics.kt (janela+insets+
-  origem+enviado+eco on-change no logcat ILLUSION/OVERLAY + o «viewport
-  USADO» pós-clamp do main.cpp); o HUB em DUAS COLUNAS (marca+acções |
-  lista com o SCROLL PRÓPRIO — nunca mais cortada) com o olho REDUZIDO
-  CENTRADO (íris INTEIRA: 1.8× a dimensão menor) + o SCRIM de
-  legibilidade (tokens hubScrim*); o gate overlay_layout_check.py NOVO
-  no CI. **NÃO VERIFICADO em ecrã real** (sandbox/CI sem SDK/emulador —
-  as screenshots/logcat são do dono; §5). O R do tema é
-  Illusion_EditorOverlay (o ponto vira UNDERSCORE no R — a lição do CI).
+  (RELATORIO-1.2.1.md)**: o dono viu a 1.2.0 FALHAR no C33 (Inspector
+  solto, viewport em fatia, faixas pretas). O AUDIT achou a CADEIA: a
+  JANELA do Dialog com o tema POR DEFEITO (FLUTUANTE + o decor a
+  CONSUMIR os insets que a raiz Compose aplicava DUAS vezes) + os
+  DEFAULTS a medir cfg em vez do maxWidth do diálogo + o INVARIANTE da
+  viewport inexistente. A CURA: o tema NÃO-flutuante translúcido +
+  decorFitsSystemWindows(false) + insets UMA vez; o MODELO DE MEDIDA
+  EditorMeasure (hier ~20%/160dp · insp ~24%/280dp · viewport
+  NUNCA <50%); o OverlayDiagnostics.kt (a cadeia inteira no logcat
+  ILLUSION/OVERLAY); o HUB em DUAS COLUNAS (scroll próprio; olho com a
+  íris INTEIRA); o gate overlay_layout_check.py. **NÃO VERIFICADO em
+  ecrã real** (as screenshots são do dono; §5). O R do tema é
+  Illusion_EditorOverlay (o ponto vira UNDERSCORE — a lição do CI).
+
 
 - **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: (a) o
   REPAIR DO WORKSPACE LANDSCAPE com o MODELO DE MEDIDA AUTORITATIVO (o
-  comando bridge `viewportRect` com o eco no snapshot, pins ×3; os
-  insets UMA vez; as larguras proporcionais; a toolbar com a SUA região
-  + os toggles cedo; a TOOLBAR DO VIEWPORT flutuante; os toques em
-  coords do ecrã) — os sintomas que o dono ainda viu no C33 são curados
-  pela 1.2.1 (a janela FLUTUANTE e o double-inset eram invisíveis ao
-  audit da 1.2.0, que só via o dispositivo virtual); (b) O OLHO
-  HIPER-REALISTA ANIMADO do hub (as 9 camadas + as 7 animações A..G em
+  `viewportRect` com eco, pins ×3; insets UMA vez; larguras
+  proporcionais; a TOOLBAR DO VIEWPORT flutuante) — os sintomas restantes
+  no C33 eram da 1.2.1 (a janela FLUTUANTE e o double-inset); (b) O OLHO
+  HIPER-REALISTA ANIMADO do hub (as 9 camadas + as 7 animações em
   FloatState — zero bitmap por frame); (c) O ÍCONE «ILS» (monograma
-  safira→elétrico + monochrome Android 13+; o over() uint8 curado).
+  safira→elétrico + monochrome; o over() uint8 curado).
+
 
 - **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a PONTE
-  1.1.0 (o CATÁLOGO publicado PELA ENGINE — 13 PresetKind + a Camera
-  especial + os 17 do registo com as regras; a EDIÇÃO por componente
-  attach/detach/setComponentProp com a lista branca e as MESMAS clamps
-  do Inspector C++; undo/redo/duplicate/save/reparent/snap às MESMAS
-  funções dos botões C++; o dirty; o protocolo 1→2; O BUG DA CÂMARA da
-  1.0.0 curado; pins ×7) · a IDENTIDADE «buraco negro + olho» (a
-  pupila=horizonte com o anel de fótons + o fosso, a íris de fibras em
-  espiral de acreção, o disco com doppler extremo, o arco da lente; 7
-  rondas de crítica até ACCEPT; o hub com a peça central) · o LAYOUT
-  responsivo (largos: hierarquia-esq + viewport-centro + inspector-dir
-  DOCKADOS + o baixo em abas; estreitos: drawers; o offset da janela
-  nos toques) — pendências no §9 do RELATORIO.
+  1.1.0 (o CATÁLOGO publicado PELA ENGINE; a EDIÇÃO por componente com
+  a lista branca e as MESMAS clamps do Inspector C++; undo/redo/dirty;
+  o protocolo 1→2; O BUG DA CÂMARA da 1.0.0 curado; pins ×7) · a
+  IDENTIDADE «buraco negro + olho» · o LAYOUT responsivo (§0 do
+  RELATORIO-1.1.0.md pelo detalhe).
+
+
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
   reconstruída em Kotlin + Compose (o hub + o overlay do editor pela
   PONTE cpp/editor-bridge/ — comandos assíncronos + snapshots ≤10 Hz;
@@ -72,49 +77,30 @@ FECHADAS
 ## §1 Onde estamos
 
 - **Campanha 0.12-W-1 — FECHADA (vc 138): A ARQUITETURA DO CÉU E DO
-  CLIMA** (RELATORIO-0.12-W-1-ARCHITECTURE.md): o céu POR DEFEITO
-  (Params::fromEnvironment) · o AmbientEnvironment CONTROLADOR com o
-  ALVO POR NOME (targetEmitter; o RENAME adota) · a grelha na janela GL
-  EXATA da W-1 dentro do pass3D (céu→grelha→geometria — a ordem
-  «grelha antes do céu» REFUTADA AO VIVO) · a LUA + as estrelas com
-  densidade/brilho · **O ACHADO GPU P0**: int/uint MEDIUMP no FS do
-  ES 3.0 — NUVENS/ESTRELAS NUNCA desenharam no GPU real; a cura
-  `precision highp int` + goldens re-baselined ao céu VIVO (9/9 EXATO)
-  · o ACHADO DO ROUND-TRIP (o kSunDirDefault não-unitário — o default
-  passa a ponto fixo bit-a-bit). Pins ×10 + R-076 + M-W1/M-W2/M-W3
-  VERMELHAS ao vivo + o raster --w1 (13/0). Divergências do prompt
-  reportadas (o vc real 137→138; R-065 ocupado — a nova é R-076;
-  WorldEnvironment.h/SkyShader.h são Environment.h/SkyRenderer).
-- **Campanha 0.12-Z2 — F5 FECHADA (vc 137): O FECHO**
-  (RELATORIO-0.12-Z2-F5.md): as GOLDEN IMAGES + a R-074 + OS 2 GATES
-  REPARADOS (PROVADO pela API: o CI da F4 estava vermelho).
-- **Campanha 0.12-Z2 — F4 (vc 136), F1-R (vc 135), F3 (vc 134),
-  F1-BIS/F0/F1/F2 (vc 130..133) FECHADAS** (a história COMPLETA nos
-  RELATORIO-0.12-Z2-{F1,F4,RASTER,AUDIT}.md — o índice não é o
-  arquivo): F0 construiu o raster_z2 (a engine contra o DRIVER GLES
-  REAL, os píxeis LIDOS, a bisseção por passe); F1/F1-R o contexto GL
-  por fuzzing 1500 ciclos + o ATLAS FANTASMA + a cena que sumia
-  (R-070); F1-BIS os 9 achados disjuntos do ciclo de vida (R-072); F2
-  o tom de chão do céu + o varrimento 200 poses + o «Repor câmara»
-  (R-071); F3 o P0 do uLifetime + o clima visível + o piso em píxeis
-  (R-073); F4 os 9 bugs 4.2 + os P2 herdados + a CAIXA NEGRA.
+  CLIMA** (RELATORIO-0.12-W-1-ARCHITECTURE.md): o céu POR DEFEITO · o
+  AmbientEnvironment com o ALVO POR NOME · a grelha na janela GL exata ·
+  a LUA/estrelas · **O ACHADO GPU P0**: int/uint MEDIUMP no FS —
+  NUVENS/ESTRELAS NUNCA desenharam no GPU real (a cura `precision highp
+  int` + goldens re-baselined) · o kSunDirDefault passa a fixo
+  bit-a-bit. Pins ×10 + R-076 + o raster --w1 (13/0).
+
+
+- **Campanha 0.12-Z2 — F0..F5 (vc 130..137) FECHADAS** (a história nos
+  RELATORIO-0.12-Z2-*.md): F0 o raster_z2 (a engine contra o DRIVER GLES
+  REAL, píxeis LIDOS, bisseção por passe); F1/F1-R o fuzzing 1500 ciclos
+  + o ATLAS FANTASMA + a cena que sumia (R-070); F1-BIS os 9 achados do
+  ciclo de vida (R-072); F2 o tom de chão + o «Repor câmara» (R-071);
+  F3 o P0 do uLifetime + o piso em píxeis (R-073); F4 os 9 bugs 4.2 +
+  a CAIXA NEGRA; F5 as GOLDEN IMAGES + R-074 + os 2 gates reparados.
 
 - **Campanha 0.12-Y-F2 (O CLIMA E O VENTO) — FECHADA no código
-  (vc 124; a história no RELATORIO-0.12-Y-F2-WEATHER.md)** (a cláusula
-  calma: SÓ o prompt; a DECISÃO DE ARQUITETURA honrada: o clima NÃO
-  renderiza — CONFIGURA o ParticleEmitter do MESMO TIC). **F2 (vc
-  124)**: o WindTIC (o vento GLOBAL, a fonte pura windVector) · o
-  AmbientEnvironment (o applyWeatherPreset com os valores EXATOS corre
-  NA CRIAÇÃO E no Inspector; o updateStorm do flash) · o VS ganha
-  `+ (uWind * localTime)` · o FS do céu ganha o uThunderFlash · os
-  presets Wind/Rain/Snow/Storm · o .goni transporta (o runtime NUNCA
-  viaja) · as secções Wind/Ambient no Inspector.
-  pins ×5 (wind_tic_cria · ambient_rain_preset · ambient_snow_preset ·
-  ambient_serialize · wind_uniform_passed — tests/test_012y_f2.cpp
-  NOVO) + R-064 regress_weather + M-Yg1/M-Yg2 VERMELHAS AO VIVO. O
-  HOTFIX do CI (o mesmo vc): o repoRoot() do pin devolvia "." e o ctest
-  corre com cwd = build-tests — a macro REPO_ROOT do cmake manda (o
-  padrão test_012y.cpp).
+  (vc 124; RELATORIO-0.12-Y-F2-WEATHER.md)**: o clima NÃO renderiza —
+  CONFIGURA o ParticleEmitter do MESMO TIC. O WindTIC · o
+  AmbientEnvironment (applyWeatherPreset na criação E no Inspector) · o
+  VS com `+ (uWind * localTime)` · o FS do céu com uThunderFlash · os
+  presets Wind/Rain/Snow/Storm · o .goni transporta. pins ×5 (test_
+  012y_f2.cpp) + R-064 + M-Yg1/M-Yg2 ao vivo.
+
 
 - **Campanha 0.12-V (OS 3 BUGS DO VIEWPORT 3D) — FECHADA no código
   (vc 123; o CI VERDE)** (a cláusula calma: SÓ viewport/gizmo/render do
@@ -178,10 +164,20 @@ FECHADAS
 - 0.12-W-1 (vc 138) — A ARQUITETURA DO CÉU E DO CLIMA (o céu por defeito,
   o AmbientEnvironment alvo-por-nome, o ACHADO GPU mediump→highp, o
   kSunDirDefault fixo; R-076).
+- ANIM-IMPORT F0/F1 (vc 158/159) — a auditoria confirmada (existe/parcial/
+  não-existe com ficheiro:linha) + o streaming com pele, o remap, o .gm no
+  expand e os avisos honestos (RELATORIO-ANIM-IMPORT-F0-1.2.2.md /
+  -F1.md).
 
 ## §3 O que está PENDENTE (por ordem)
 
-1. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
+1. **ANIM-IMPORT F2..F4 (a campanha confirmada pelo dono)** — F2: o FBX
+   binário 7.x/ASCII (subset REAL documentado; limites no ficheiro de
+   formato); F3: a animação SEPARADA aplicada ao esqueleto por nome +
+   retarget básico; F4: blend/estados na UI Compose + faixas de joints
+   editáveis (a 1.2.2 já tem a timeline TRS). Cada fase: UM commit, gates
+   verdes, pins novos, a screenshot real do C33 antes de concluído.
+2. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
    RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md; o pin
    C33 (§1) entra no §3 do fecho.
 2. **3 métricas qualitativas da CTX** fecham no relatório da campanha

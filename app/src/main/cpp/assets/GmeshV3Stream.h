@@ -30,9 +30,15 @@
 //   • ERROS só de armazenamento/RAM com mensagem clara — a string
 //     «limite de vértices» MORREU (não existe neste caminho).
 //
-// FRONTEIRAS (decisões do PASSO 3, no relatório):
-//   • modelo com PELE (skins) → o chamador usa o caminho de sempre (o
-//     merge preserva joints/weights; o streaming não tem skin);
+// FRONTEIRAS (decisões do PASSO 3, no relatório — atualizadas pela F1
+// ANIM-IMPORT):
+//   • modelo com PELE (skins): o STREAMING escreve ossos+pesos nos blocos
+//     (kAttrBones u8×4 + kAttrWeights f32×4 — o MESMO layout do writeGMesh
+//     do merge; o BACKLOG 0.10-A (1) fechado). Primitivas de um modelo COM
+//     skins que fiquem sem JOINTS_0/WEIGHTS_0 válidos: o ficheiro entra
+//     ESTÁTICO (a regra «skin parcial não vale nada» do merge — pesos a
+//     zero colapsariam os vértices no shader) com o aviso claro no log +
+//     stats.mixedSkin; o import EXPANDIDO resolve o misto POR PEÇA;
 //   • .obj gigante → fora daqui (o OBJ ≤65535 segue o caminho vigente;
 //     o OBJ sem teto está no BACKLOG como PASSO 3-b).
 //

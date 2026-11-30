@@ -799,21 +799,47 @@ bool convertGltfCommon(const char* json, size_t jsonLen, FILE* binFile,
                binFile ? " (o scan de ranges do bin — as imagens)"
                        : " (sem ranges — o bin não é ficheiro)");
     if (canStream && !model.skins.empty()) {
-        // a pele preserva joints/weights no MERGE — o caminho de sempre
-        // (o re-parse é o JSON outra vez: pequeno, honesto, no log)
-        elog::info("asset: modelo com %u skin(s) — o caminho de sempre "
-                   "(o merge preserva a pele; o streaming não tem skin)",
+        // F1 (ANIM-IMPORT) — o BACKLOG 0.10-A (1) FECHOU: o modelo com
+        // pele segue AGORA no STREAMING — o corte lê JOINTS_0/WEIGHTS_0
+        // por primitiva, remapeia os índices pela ordem do esqueleto
+        // (GltfSkin::origToJoint — pais-primeiro) e escreve ossos+pesos
+        // nos blocos (kAttrBones u8×4 + kAttrWeights f32×4, o MESMO
+        // layout do writeGMesh). O re-parse «caminho de sempre» MORREU
+        // (era o que prendia o modelo com pele >65535 vértices no teto
+        // do merge). O modelo MISTO (pele em algumas primitivas) avisa
+        // no corte (GmeshV3Stream) — a regra continua tudo-ou-nada.
+        elog::info("asset: modelo com %u skin(s) — o STREAMING escreve "
+                   "ossos+pesos nos blocos (BACKLOG 0.10-A (1) fechado; "
+                   "o remap dos joints pela ordem do esqueleto vai no "
+                   "corte)",
                    static_cast<u32>(model.skins.size()));
-        model = GltfModel{};
-        ownedBin.clear();   // os bytes data-uri voltam ao parse de sempre
-        if (!parseGltf(json, jsonLen, {}, resolver, model, err,
-                       binFile ? &loader : nullptr, false)) {
-            err = "glTF invalido: " + err;
-            return false;
-        }
-        canStream = false;
     }
     stats.primWarn = model.primsDropped;   // 0.9.6.12 (A2): as quedas no toast
+    // F1 (ANIM-IMPORT) — os AVISOS HONESTOS do import: morph targets,
+    // câmaras e luzes são PARSEADOS como CONTAGEM (GltfModel) mas NÃO
+    // entram nos convertidos — cada um LOGA o seu aviso (nunca silêncio)
+    // e o stats.formatWarn soma para o toast do main dizer.
+    if (model.morphPrims > 0 || model.cameras > 0 || model.lights > 0) {
+        if (model.morphPrims > 0) {
+            elog::warn("import: %u primitiva(s) com MORPH TARGETS — o .gmesh "
+                       "de hoje não os guarda (a geometria entra na pose "
+                       "básica; reexporta sem targets se precisares deles)",
+                       model.morphPrims);
+        }
+        if (model.cameras > 0) {
+            elog::warn("import: %u câmara(s) do glTF ignoradas — a câmara do "
+                       "editor é a da engine (o glTF de cena cheio traz-as "
+                       "à mesma; nenhuma entra)",
+                       model.cameras);
+        }
+        if (model.lights > 0) {
+            elog::warn("import: %u luz(es) do KHR_lights_punctual ignoradas "
+                       "— a engine ainda não tem luzes por componente (o "
+                       "BACKLOG da FASE 5)",
+                       model.lights);
+        }
+        stats.formatWarn = model.morphPrims + model.cameras + model.lights;
+    }
     if (model.primsDropped > 0) {
         elog::warn(
             "import: %u primitiva(s) ficaram FORA (bufferView fora do "
@@ -1421,8 +1447,18 @@ bool convertGltfCommon(const char* json, size_t jsonLen, FILE* binFile,
     const std::vector<char> marks = normalMarks(model);
     for (size_t i = 0; i < model.images.size(); ++i) {
         GltfImage im = model.images[i];   // cópia: as externas ganham bytes
-        if (im.broken) {
+        // F1 (ANIM-IMPORT): cada salto do passe de texturas LOGA a SUA
+        // linha (o aviso do §3 do RELATORIO-ANIM-IMPORT-F0: a causa de CADA
+        // textura fora vive no engine.log — o toast só conta). O jpeg/
+        // webp dizem o mime; a externa ausente diz o caminho.
+        auto texSkip = [&](const char* why) {
             ++stats.texWarn;
+            elog::warn("textura: imagem %zu fora — %s (mime '%s' · uri '%s')",
+                       i, why, im.mime.empty() ? "-" : im.mime.c_str(),
+                       im.uriPath.empty() ? "-" : im.uriPath.c_str());
+        };
+        if (im.broken) {
+            texSkip("bufferView inválido no parse (imagem podre)");
             continue;
         }
         if (im.bytes.empty() && !im.uriPath.empty()) {
@@ -1439,20 +1475,21 @@ bool convertGltfCommon(const char* json, size_t jsonLen, FILE* binFile,
                     im.bytes.size() <= kMaxImageBytes) {
                     im.mime = "image/png";
                 } else {
-                    ++stats.texWarn;
+                    texSkip("irmão ausente/ilegível ou acima do orçamento");
                     continue;
                 }
             } else {
-                ++stats.texWarn;
+                texSkip("uri externa sem diretório irmão (http/data: fora)");
                 continue;
             }
         }
         if (im.mime != "image/png") {
-            ++stats.texWarn;
+            texSkip("mime não-PNG — o engine só consome PNG (reexporta em "
+                    "PNG)");
             continue;
         }
         if (im.bytes.size() > kMaxImageBytes) {
-            ++stats.texWarn;
+            texSkip("acima do orçamento de decode (64 MB)");
             continue;
         }
         CompressedImage comp;
@@ -1464,7 +1501,7 @@ bool convertGltfCommon(const char* json, size_t jsonLen, FILE* binFile,
             std::string perr;
             if (!pipeline->process(im.bytes.data(), im.bytes.size(),
                                    keynm, comp, info, perr, job)) {
-                ++stats.texWarn;
+                texSkip("o pipeline falhou (bytes podre?)");
                 continue;
             }
         } else {
@@ -1472,12 +1509,12 @@ bool convertGltfCommon(const char* json, size_t jsonLen, FILE* binFile,
             RawImage img;
             std::string pngErr;
             if (!loadPng(im.bytes.data(), im.bytes.size(), img, pngErr)) {
-                ++stats.texWarn;
+                texSkip("decode PNG falhou (bytes podre?)");
                 continue;
             }
             std::string cerr2;
             if (!kPassthrough.compress(img, comp, cerr2)) {
-                ++stats.texWarn;
+                texSkip("a compressão passthrough falhou");
                 continue;
             }
         }
@@ -1535,15 +1572,17 @@ bool convertGltfCommon(const char* json, size_t jsonLen, FILE* binFile,
                 return false;
             }
             out.anim = rel;
-            // 0.10-M (EXT) — o import EXPANDIDO não ata os clips (os alvos
-            // de um clip são NÓS do glTF, não peças soltas — os clips ficam
-            // para o import fundido e para o BACKLOG 0.10-A; o .gm fica
-            // escrito para o merge futuro)
+            // F1 (ANIM-IMPORT) — o BACKLOG 0.10-A (2) FECHOU: o import
+            // EXPANDIDO ATA o .gm no finalize do main (gltfExpandAttachAnim:
+            // o TIC da peça skinada ganha esqueleto+clips — a linha do log
+            // do finalize diz o alvo). O .gm escreve-se AQUI (as peças
+            // nascem nos lotes do expand — o attach corre depois delas).
             if (!out.expandNodes.empty()) {
-                elog::info("asset: expandir em sub-TICs — %u clip(s)/esqueleto "
-                           "ficam em %s SEM attach (os clips animam NÓS do "
-                           "glTF; o expand é para PEÇAS — o BACKLOG 0.10-A "
-                           "traz os clips)",
+                elog::info("asset: expandir em sub-TICs — %u clip(s)/"
+                           "esqueleto ficam em %s para o ATTACH no finalize "
+                           "(o TIC da peça skinada recebe-os — o BACKLOG "
+                           "0.10-A (2) fechou; os clips deixam de ficar "
+                           "órfãos)",
                            static_cast<u32>(anim.clips.size()),
                            rel.c_str());
             }

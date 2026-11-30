@@ -3296,6 +3296,11 @@ struct ExpandJob {
     GltfExpandBatch batch;
     std::vector<convert::Output::NodeOut> nodes;   // A CÓPIA (dono)
     std::vector<std::string> refs;                 // A CÓPIA (dono)
+    // F1 (ANIM-IMPORT): o .gm do modelo (clips+esqueleto) — o FINALIZE
+    // ata-o ao TIC da peça skinada (gltfExpandAttachAnim — BACKLOG
+    // 0.10-A (2): os clips deixam de ficar órfãos no import expandido)
+    std::string animRel;
+    std::string fileName;   // o nome da fonte (o log do attach diz)
 } g_expandJob;
 
 // progresso do job (chamado na THREAD do job): atualiza os atómicos e
@@ -3571,6 +3576,8 @@ static void expandJobPerPiece(Scene& scene, Handle h, void* /*user*/) {
 void expandJobStart(const convert::Output& out) {
     g_expandJob.nodes = out.expandNodes;
     g_expandJob.refs = out.meshes;
+    g_expandJob.animRel = out.anim;   // F1: o .gm ata-se no finalize
+    g_expandJob.fileName = g_importJob.fileName;
     static GltfInstantiateCtx ictx;   // os ponteiros do batch vivem além
     ictx.user = &g_gpu;
     ictx.bindMesh = [](void* user, const std::string& ref) -> Mesh* {
@@ -3700,6 +3707,61 @@ static void expandJobFinalize() {
                       static_cast<unsigned>(created.size()));
         showToast(emsg);
     }
+    // ---- F1 (ANIM-IMPORT) · O ATTACH DO .gm NO EXPANDIDO (0.10-A (2)) ----
+    // Os clips+esqueleto deixam de ficar ÓRFÃOS: o TIC da PEÇA SKINADA
+    // recebe-os pelo gltfExpandAttachAnim (o MESMO attachGAnim do apply do
+    // merge — o CALLBACK lê o BlockMesh da peça pelo meshPath: o meta
+    // flags&1 diz «skinada»). Sem peça skinada: os clips do root vão ao
+    // 1.º TIC. O cancelamento do job MORRE AQUI: o attach só corre no
+    // finalize (as peças existem TODAS — o batch acabou).
+    if (!g_expandJob.animRel.empty() && g_storage) {
+        // o callback: o TIC tem MeshRenderer com .gmesh skinado (o BlockMesh
+        // aberto pelo blockHull do configure — ou o mapa do GpuAssets)
+        struct SkinnedCb {
+            static bool check(void* /*user*/, Scene& scene, Handle h) {
+                Tic* t = scene.get(h);
+                const MeshRenderer* mr =
+                    t ? t->getComponent<MeshRenderer>() : nullptr;
+                if (mr == nullptr || mr->meshPath.empty()) {
+                    return false;
+                }
+                const BlockMesh* bm =
+                    mr->blocks ? mr->blocks
+                               : g_gpu.blockMeshIfOpen(mr->meshPath);
+                return bm != nullptr && bm->skinned();
+            }
+        };
+        std::vector<u8> gmb;
+        if (g_storage->readBytes(g_expandJob.animRel, gmb) &&
+            !gmb.empty()) {
+            GAnimFile anim;
+            std::string aerr;
+            if (readGAnim(gmb.data(), gmb.size(), anim, aerr)) {
+                const Handle animTic = gltfExpandAttachAnim(
+                    g_scene, created, anim, &SkinnedCb::check, nullptr);
+                if (animTic.valid()) {
+                    const Tic* at = g_scene.get(animTic);
+                    showToast("clips importados (timeline)");
+                    elog::info(
+                        "import: EXPANDIDO — %u clip(s)/%u joint(s) de %s "
+                        "ATADOS ao TIC '%s' (o BACKLOG 0.10-A (2) fechou: o "
+                        "expand deixa de deixar os clips órfãos)",
+                        static_cast<u32>(anim.clips.size()),
+                        static_cast<u32>(anim.joints.size()),
+                        g_expandJob.animRel.c_str(),
+                        at ? at->name.c_str() : "?");
+                } else if (!anim.clips.empty() || !anim.joints.empty()) {
+                    elog::warn(
+                        "import: EXPANDIDO — o .gm %s não achou TIC para o "
+                        "attach (peças sem pele e sem TIC válido)",
+                        g_expandJob.animRel.c_str());
+                }
+            } else {
+                elog::warn("import: EXPANDIDO — o .gm %s não relê (%s)",
+                           g_expandJob.animRel.c_str(), aerr.c_str());
+            }
+        }
+    }
     elog::info("import: EXPANDIDO — %u TIC(s) criados em lotes de %u (um "
                "por nó com mesh; nomes do glTF; sub-árvore real — sub-TICs "
                "com TRS local; culling por TIC pelos blocos)",
@@ -3735,6 +3797,8 @@ void expandJobTick() {
         g_expandJob.active = false;
         g_expandJob.nodes.clear();
         g_expandJob.refs.clear();
+        g_expandJob.animRel.clear();
+        g_expandJob.fileName.clear();
     }
 }
 
@@ -3799,6 +3863,26 @@ void importJobFinish() {
     }
     const convert::Output& out = g_importJob.out;
     char msg[128];
+    // F1 (ANIM-IMPORT) — o SUFIXO dos avisos honestos no toast: a pele
+    // fora (modelo misto — a regra «skin parcial não vale nada»; o expand
+    // por peças resolve) e as funcionalidades do glTF ignoradas (morph/
+    // câmaras/luzes — as causas estão no engine.log, uma linha por uma).
+    char fextra[96];
+    fextra[0] = 0;
+    {
+        char* w = fextra;
+        const char* const end = fextra + sizeof(fextra);
+        if (g_importJob.stats.mixedSkin > 0) {
+            w += std::snprintf(w, static_cast<size_t>(end - w),
+                               " · pele fora (%u prim mista; expande por nós)",
+                               g_importJob.stats.mixedSkin);
+        }
+        if (g_importJob.stats.formatWarn > 0) {
+            w += std::snprintf(w, static_cast<size_t>(end - w),
+                               " · %u funcionalidade(s) glTF fora (log)",
+                               g_importJob.stats.formatWarn);
+        }
+    }
     // 0.9.6.4 (GRUPO A · A3 — NUNCA SILENCIOSO): texturas que falharam
     // (imagem podre, bufferView fora do buffer, mime não-PNG) DIZEM-SE no
     // toast — o import SEGUE sem elas e o dono SABE (as causas estão no
@@ -3836,7 +3920,15 @@ void importJobFinish() {
                       static_cast<unsigned long long>(
                           g_importJob.stats.outputBytes));
     }
-    showToast(msg);
+    // F1 (ANIM-IMPORT): o sufixo dos avisos entra no toast (msg 128 +
+    // fextra 96 — com precisões para NUNCA estourar os 224 do buffer)
+    if (fextra[0] != 0) {
+        char full[224];
+        std::snprintf(full, sizeof(full), "%.126s%.96s", msg, fextra);
+        showToast(full);
+    } else {
+        showToast(msg);
+    }
     if (g_importJob.stats.texWarn > 0) {
         elog::warn("import: %u textura(s) ficaram FORA (causas acima — o "
                    "modelo entrou com material por defeito)",

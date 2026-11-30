@@ -21,11 +21,19 @@
 // sítio EXATO sem hierarquia; a geometria da peça ficou CRUA no espaço
 // local do nó (o bake é a identidade).
 //
+// F1 (ANIM-IMPORT) — gltfExpandAttachAnim: o import expandido também ATA
+// o .gm (clips + esqueleto — o BACKLOG 0.10-A (2) fechado): o esqueleto
+// e os clips vão para o TIC da PEÇA SKINADA (a que abre por blocos com
+// pele — a pose anima-a); sem pele no modelo, os clips do root vão para
+// o 1.º TIC. Antes os clips ficavam ÓRFÃOS no ficheiro (o log dizia
+// «SEM attach» — o merge de sempre aplicava-os só no diálogo).
+//
 // GL-free: testável no CI Linux (bindMesh com sentinelas).
 #include <string>
 #include <vector>
 #include "assets/AssetConverter.h"   // 0.10-M (EXT): convert::Output::NodeOut
 #include "assets/GltfImporter.h"
+#include "assets/GOwnFormats.h"      // F1: GAnimFile (o .gm do expand)
 #include "core/Handle.h"
 #include "render/Material.h"   // Material = alias de LitMaterial (não admite fwd-decl)
 
@@ -71,6 +79,19 @@ std::vector<Handle> gltfExpandInstantiate(
 void gltfExpandComposeWorlds(
         const std::vector<convert::Output::NodeOut>& nodes,
         const std::vector<Handle>& created, Scene& scene);
+
+// F1 (ANIM-IMPORT) — o ATTACH do .gm no import EXPANDIDO (BACKLOG
+// 0.10-A (2)): percorre os TICs criados, escolhe o TIC da PEÇA SKINADA
+// (o callback `pieceSkinned` diz-o — o main lê o BlockMesh/meta do
+// .gmesh da peça; os testes leem o meta) e ata o esqueleto+clips do
+// `.gm` NELE (attachGAnim: SkeletonComp + AnimationPlayer — o MESMO
+// código do apply do merge). Sem peça skinada, os clips vão ao 1.º TIC
+// (os tracks do root animam-no). Devolve o handle anexado (invalid
+// quando não há clips nem joints — nada a anexar).
+Handle gltfExpandAttachAnim(
+        Scene& scene, const std::vector<Handle>& created,
+        const GAnimFile& anim,
+        bool (*pieceSkinned)(void* user, Scene&, Handle), void* user);
 
 // ---------------------------------------------------------------------------
 // 0.10-M HOTFIX P0 — A EXPANSÃO EM LOTES (o dono: «expansão assíncrona com

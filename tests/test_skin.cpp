@@ -161,6 +161,29 @@ std::vector<u8> skinnedGlb() {
     return glb;
 }
 
+// F1 (ANIM-IMPORT) — a MESMA fixture com o array «joints» INVERTIDO
+// ([2,1]: o FILHO declarado primeiro). Os bytes do bin ficam IGUAIS —
+// o que muda é a ORDEM DECLARADA da skin (os valores de JOINTS_0 passam
+// a indexar a ordem INVERTIDA). O patch é cirúrgico: troca [1,2] por
+// [2,1] no chunk JSON (mesmo comprimento — os limites do GLB ficam).
+std::vector<u8> skinnedGlbJointsInvertidos() {
+    std::vector<u8> glb = skinnedGlb();
+    // o GLB: header 12 + [lenJSON u32 + 'JSON' + json] + [lenBIN + 'BIN'...]
+    u32 jsonLen = 0;
+    std::memcpy(&jsonLen, glb.data() + 12, 4);
+    const size_t jsonStart = 20;
+    std::string json(reinterpret_cast<const char*>(glb.data() + jsonStart),
+                     jsonLen);
+    const std::string de = "\"joints\":[1,2]";
+    const std::string para = "\"joints\":[2,1]";
+    if (json.find(de) == std::string::npos) {
+        return {};
+    }
+    json.replace(json.find(de), de.size(), para);
+    std::memcpy(glb.data() + jsonStart, json.data(), json.size());
+    return glb;
+}
+
 } // namespace
 
 // ---- 1. parser: joints + IBM + JOINTS_0/WEIGHTS_0 -----------------------------
@@ -440,4 +463,45 @@ TEST(skin_sem_skin_nao_mexe_em_nada) {
     EXPECT(s.get(h)->getComponent<SkeletonComp>() == nullptr);
     // clips: o canal do nó 2 (não-raiz, sem skin) é SALTADO
     EXPECT(gltfAttachClips(s, h, model) == 0);
+}
+
+// ---- F1 (ANIM-IMPORT): o REMAP dos JOINTS_0 fora-de-ordem ------------------
+// O bug latente: os valores de JOINTS_0 indexam a ordem ORIGINAL do array
+// «joints» do glTF; o esqueleto (gltfAttachSkin) vive na REORDENADA
+// pais-primeiro. Um glTF que declara o FILHO primeiro ([2,1]) fazia os
+// vértices apontarem o joint ERRADO — só não aparecia porque os exporters
+// escrevem pais-primeiro. O parse (F1) remapeia via GltfSkin::origToJoint.
+TEST(skin_remap_joints_declarados_fora_de_ordem) {
+    // a MESMA fixture de sempre, com o array «joints» INVERTIDO: [2,1]
+    // (o filho declara-se primeiro). Os JOINTS_0 ficam como no original:
+    // v0→joint ORIGINAL 0 (filho), v1→ORIGINAL 1 (pai), v2→ORIGINAL 0.
+    const std::vector<u8> glb = skinnedGlbJointsInvertidos();
+    GltfModel model;
+    std::string err;
+    ASSERT(parseGlb(glb.data(), glb.size(), {}, model, err));
+    ASSERT(model.skins.size() == 1);
+    const GltfSkin& sk = model.skins[0];
+    // a REORDENAÇÃO continua pais-primeiro (o contrato de sempre)
+    EXPECT(sk.joints[0].name == "pai");
+    EXPECT(sk.joints[1].name == "filho");
+    EXPECT(sk.joints[1].parent == 0);
+    // O REMAP: ORIGINAL 0 = filho (nó 2) → reordenado 1; ORIGINAL 1 = pai
+    // (nó 1) → reordenado 0
+    ASSERT(sk.origToJoint.size() == 2u);
+    EXPECT(sk.origToJoint[0] == 1);
+    EXPECT(sk.origToJoint[1] == 0);
+    // o nodeToJoint segue o MESMO contrato de sempre (nó → reordenado)
+    EXPECT(sk.nodeToJoint[1] == 0);
+    EXPECT(sk.nodeToJoint[2] == 1);
+    // O MESH: os skinJoints REMAPEADOS para a ordem do esqueleto — o
+    // vértice v1 (joint ORIGINAL 1 = «pai») aponta o reordenado 0, e o
+    // runtime (computeSkinMatrices por SkeletonComp) lê o joint CERTO
+    ASSERT(model.meshes.size() == 1);
+    const MeshData& md = model.meshes[0];
+    ASSERT(md.skinned());
+    ASSERT(md.skinJoints.size() == 12);
+    EXPECT(md.skinJoints[0] == 1);   // v0: ORIGINAL 0 (filho) → 1
+    EXPECT(md.skinJoints[4] == 0);   // v1: ORIGINAL 1 (pai) → 0
+    EXPECT(md.skinJoints[8] == 0);   // v2: ORIGINAL 1 (pai) → 0 (a
+                                     // fixture de sempre escreve v1/v2→1)
 }

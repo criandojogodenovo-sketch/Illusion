@@ -8,6 +8,43 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.2 ANIM-IMPORT F1] — GLB/glTF completo (pele em blocos + o .gm no expand + os avisos honestos)
+
+A F1 da campanha ANIM-IMPORT (a auditoria F0 confirmada pelo dono): fecha
+o BACKLOG 0.10-A. O relatório próprio com ficheiro:linha e os pins:
+docs/RELATORIO-ANIM-IMPORT-F1.md.
+
+### Feito
+- O CONVERSOR STREAMING escreve ossos+pesos nos blocos (0.10-A (1)):
+  JOINTS_0/WEIGHTS_0 lidos por primitiva, kAttrBones u8×4 +
+  kAttrWeights f32×4 + kGmeshV3FlagSkinned (o MESMO layout do
+  writeGMesh — o leitor/runtime de sempre consume); o modelo com pele
+  acima de 65535 vértices ENTRA em vez de falhar; a verificação bit a
+  bit compara a pele; o LOD decimado carrega os joints/weights.
+- O REMAP dos JOINTS_0 (o bug latente CURADO): o glTF indexa a ordem
+  ORIGINAL do array «joints»; o esqueleto vive na REORDENADA
+  pais-primeiro. GltfSkin::origToJoint remapeia no merge E no
+  streaming — um glTF com o filho declarado primeiro deixava de
+  apontar o joint ERRADO.
+- O ATTACH do .gm no import EXPANDIDO (0.10-A (2)): o finalize anexa
+  esqueleto+clips ao TIC da PEÇA SKINADA (gltfExpandAttachAnim) — os
+  clips deixam de ficar órfãos no ficheiro.
+- O modelo MISTO (pele em parte das primitivas): entra ESTÁTICO com o
+  aviso claro (log + stats.mixedSkin + toast) — a regra «skin parcial
+  não vale nada» preservada (pesos a zero colapsariam no shader); o
+  import expandido por nós resolve por PEÇA.
+- Os AVISOS honestos: morph targets, câmaras, luzes
+  KHR_lights_punctual e jpeg/mime não-PNG contam no parse, logam uma
+  linha por causa e chegam ao toast (stats.formatWarn) — nunca
+  silêncio.
+- Pins F1 ×5 + o c33_virtual FASE 26 segue verde pelo caminho novo.
+
+### Não feito / limitações declaradas
+- Nada verificado em ecrã real (a regra da campanha: a screenshot do
+  Realme C33 é do dono). O remap >128 joints segue o cap do UBO
+  (skeleton recusado com log); a pele no MERGE sem fonte de bin
+  (multi-buffer .gltf) mantém o teto de 65535 com a mensagem honesta.
+
 ## [ILLUSION-1.2.2 RC1] — diagnóstico do primeiro layout no C33
 
 - Remove o formatador posicional em `OverlayDiag.viewportOrigin` e protege os

@@ -162,14 +162,27 @@ struct GltfSkin {
     std::string name;
     std::vector<GltfJoint> joints;       // pais antes de filhos
     std::vector<i32> nodeToJoint;        // alinhado com GltfModel::nodes
+    // F1 (ANIM-IMPORT): o REMAP dos JOINTS_0 do glTF — os valores do
+    // accessor indexam a ORDEM ORIGINAL do array «joints» do ficheiro;
+    // `joints` (acima) vive na ordem REORDENADA pais-primeiro (a composição
+    // iterativa do computeSkinMatrices). Sem este mapa, um glTF cujo array
+    // declara o FILHO antes do PAI fazia os vértices apontar o joint ERRADO
+    // (o bug latente: só não aparecia porque os exporters escrevem
+    // pais-primeiro). Alinhado com o array «joints» ORIGINAL: -1 = joint
+    // caído (nó inválido) — o vértice fica 0xFF e o runtime ignora o peso.
+    std::vector<i32> origToJoint;
 };
 
 // 0.10-M (PASSO 3): a REFERÊNCIA de uma primitiva SEM materializar a
 // geometria — o conversor streaming (GmeshV3Stream) lê os accessors POR
 // BLOCO via mmap do ficheiro copiado; o parse nunca segura o modelo.
+// F1 (ANIM-IMPORT): jntAcc/wgtAcc — os accessors de JOINTS_0/WEIGHTS_0; o
+// conversor streaming escreve ossos+pesos nos blocos (BACKLOG 0.10-A (1)).
 struct GltfPrimRef {
     i32 posAcc = -1, nrmAcc = -1, uvAcc = -1;
     i32 idxAcc = -1;        // -1 = primitiva não indexada (0..count-1)
+    i32 jntAcc = -1;       // JOINTS_0 (VEC4 u8/u16) — -1 = sem pele
+    i32 wgtAcc = -1;       // WEIGHTS_0 (VEC4 f32) — -1 = sem pele
     u32 posCount = 0;       // o count do accessor POSITION
     i32 material = -1;      // índice em GltfModel::materials (-1 = nenhum)
     i32 node = -1;          // o nó dono (a transformação mundo que baked)
@@ -210,6 +223,15 @@ struct GltfModel {
     // TODAS caem nomeia a comparação completa — nunca truncado)
     u32 primsDropped = 0;
     std::string primDropCause;
+
+    // F1 (ANIM-IMPORT): funcionalidades que o parse NÃO consome — contadas
+    // AQUI (um só passe de JSON, sem materializar nada) para o AVISO
+    // honesto no import: morph targets (primitivas com «targets»),
+    // câmaras e luzes (KHR_lights_punctual). O conversor loga + conta no
+    // stats.formatWarn — NUNCA silêncio (o §3 do RELATORIO-ANIM-IMPORT-F0).
+    u32 morphPrims = 0;   // primitivas com morph targets (ignoradas)
+    u32 cameras = 0;      // câmaras do glTF (não importadas)
+    u32 lights = 0;       // luzes KHR_lights_punctual (não importadas)
 
     bool ok() const { return !meshes.empty(); }
 };

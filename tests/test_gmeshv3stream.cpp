@@ -74,6 +74,33 @@ bool fileHas(const std::string& path, const char* needle) {
     return found;
 }
 
+// (movidos para o TOPO pela F1: os pins da pele em blocos usam-nos
+// antes da secção EXT — mesmas funções, mesmas assinaturas)
+// conta as OCORRÊNCIAS de uma linha no log (o «verificado=1» ×72 das peças)
+int fileCount(const std::string& path, const char* needle) {
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return 0;
+    char buf[4096];
+    int n = 0;
+    while (std::fgets(buf, sizeof(buf), f)) {
+        if (std::strstr(buf, needle) != nullptr) ++n;
+    }
+    std::fclose(f);
+    return n;
+}
+
+// a leitura da meta de UMA peça (o helper das provas abaixo)
+bool pieceMeta(FsStorage& st, const std::string& rel, GMeshV3Meta& meta,
+               std::vector<GMeshV3Block>& blocks,
+               std::vector<std::string>& mats) {
+    std::vector<u8> gmesh;
+    if (!st.readBytes(rel, gmesh)) return false;
+    std::string err;
+    return readGMeshV3Meta(gmesh.data(), gmesh.size(), meta, blocks, mats,
+                           err);
+}
+
+
 // ---- o GERADOR GLB (determinístico; prims 1×mesh, nós com TRS) ------------
 
 struct BW {
@@ -1336,9 +1363,10 @@ TEST(safstream_fase_ranges_linha_propria) {
     rmRf(dir);
 }
 
-// 21.7 · o modelo COM PELE acima do teto: a mensagem clara do BACKLOG (nunca
-// a mensagem de storage; a pele segue o merge — o contrato do PASSO 3)
-TEST(safstream_pele_grande_mensagem_backlog) {
+// 21.7 · o modelo COM PELE acima do teto — F1 (ANIM-IMPORT): o BACKLOG
+// 0.10-A (1) FECHOU — a pele entra nos BLOCOS do streaming (o pin era a
+// MENSAGEM do backlog; agora é o CONTRÁRIO: o import COMPLETA com pele)
+TEST(safstream_pele_grande_entra_com_pele_em_blocos) {
     const std::string dir = "/tmp/goni_saf_pele_" + std::to_string(::getpid());
     rmRf(dir);
     ASSERT(mkDir(dir));
@@ -1347,7 +1375,9 @@ TEST(safstream_pele_grande_mensagem_backlog) {
     // 70 000 verts COM JOINTS_0/WEIGHTS_0 + skin de 2 joints (o padrão do
     // test_skin.cpp, esticado para além do teto do merge)
     constexpr u32 kVerts = 70000;
-    constexpr u32 kTris = 20000;
+    constexpr u32 kTris = 30000;   // 90000 índices: cobrem os 70000
+                                   // vértices TODOS (o pool do 1.º bloco
+                                   // enche o cap 65535 → ≥2 blocos)
     std::vector<u8> bin;
     auto pushF32x3 = [&bin](f32 x, f32 y, f32 z) {
         const f32 v[3] = {x, y, z};
@@ -1430,7 +1460,7 @@ TEST(safstream_pele_grande_mensagem_backlog) {
         "\"scenes\":[{\"nodes\":[0]}],"
         "\"skins\":[{\"joints\":[1,2],\"inverseBindMatrices\":5}]}",
         bin.size(), posLen, posLen, posLen, jntOff, size_t(kVerts) * 4,
-        wgtOff, size_t(kVerts) * 16, idxOff, size_t(kTris) * 3,
+        wgtOff, size_t(kVerts) * 16, idxOff, size_t(kTris) * 3 * 2,
         ibmOff, size_t(2) * 64,
         kVerts, kVerts, kVerts, kVerts, u64(kTris) * 3);
     const std::string json(j);
@@ -1466,16 +1496,76 @@ TEST(safstream_pele_grande_mensagem_backlog) {
     std::string err;
     const bool ok = convert::importFile(src, "dragao.glb", st, nullptr, out,
                                         stats, err, nullptr, nullptr);
-    // COM PELE acima do teto: FALHA com a MENSAGEM CLARA do BACKLOG (o
-    // streaming não tem skin — o merge é o que preserva joints/weights)
-    EXPECT(!ok);
-    // 0.10-A (SKELETAL): a mensagem APONTA a entrada do BACKLOG pelo nome
-    // (a spec do dono: «mantém-se clara e com apontador para este BACKLOG»)
-    EXPECT(err.find("pele ainda não suportada no streaming (BACKLOG "
-                    "0.10-A)") != std::string::npos);
-    // ...e NUNCA a mensagem de storage do texto antigo
-    EXPECT(err.find("SAF sem ficheiro real") == std::string::npos);
-    EXPECT(err.find("excede 65535") == std::string::npos);
+    if (!ok) {
+        std::printf("    [pele-ERR] import falhou: %.200s\n", err.c_str());
+    }
+    // F1 (ANIM-IMPORT) — o BACKLOG 0.10-A (1) FECHOU: o modelo COM PELE
+    // acima do teto de 65535 ENTRA pelo STREAMING — ossos+pesos nos blocos
+    // (kAttrBones u8×4 + kAttrWeights f32×4, bit 0 do meta), o .gm irmão
+    // com esqueleto+clips, a verificação bit a bit VERDE.
+    ASSERT(ok);
+    ASSERT(out.meshes.size() == 1u);
+    EXPECT(out.meshes[0] == "assets/dragao.gmesh");
+    EXPECT(out.anim == "assets/dragao.gm");
+    EXPECT(stats.clips == 0u);     // a fixture grande não traz animações
+    EXPECT(stats.joints == 2u);    // pai + filho
+    EXPECT(stats.mixedSkin == 0u); // TUDO-OU-NADA: as prims têm pele
+    // a META: skinada, 5 atributos (pos/nrm/uv/bones/weights), stride 52
+    GMeshV3Meta meta;
+    std::vector<GMeshV3Block> blocks;
+    std::vector<std::string> mats;
+    ASSERT(pieceMeta(st, out.meshes[0], meta, blocks, mats));
+    EXPECT((meta.flags & kGmeshV3FlagSkinned) != 0u);
+    EXPECT(meta.attrCount == 5u);
+    EXPECT(meta.hasAttr(kAttrBones) && meta.hasAttr(kAttrWeights));
+    EXPECT(meta.vertexStride() == 52u);
+    EXPECT(meta.vertexCount >= 70000ull);   // + a duplicação do corte
+    EXPECT(meta.blockCount >= 2ull);        // 70000 > cap 65535
+    // O BLOCO materializa COM PELE (o leitor de produção de sempre):
+    // skinJoints 4/vértice, todos no joint 0 ("pai" — a fixture enche
+    // JOINTS_0 a 0 e a skin é pais-primeiro → remap identidade)
+    ASSERT(!blocks.empty());
+    {
+        std::vector<u8> gmesh;
+        ASSERT(st.readBytes(out.meshes[0], gmesh));
+        MeshData part;
+        std::string berr;
+        ASSERT(readGMeshV3Block(gmesh.data(), gmesh.size(), meta,
+                                blocks[0], part, berr));
+        EXPECT(part.skinned());
+        EXPECT(part.skinJoints.size() == part.vertices.size() * 4);
+        EXPECT(part.skinWeights.size() == part.vertices.size() * 4);
+        bool jOk = true, wOk = true;
+        for (size_t i = 0; i < part.skinJoints.size(); ++i) {
+            if (part.skinJoints[i] != 0u) jOk = false;
+        }
+        for (size_t i = 0; i + 3 < part.skinWeights.size(); i += 4) {
+            if (part.skinWeights[i] != 1.0f || part.skinWeights[i + 1] != 0.0f)
+                wOk = false;
+        }
+        EXPECT(jOk);
+        EXPECT(wOk);
+    }
+    // O .gm irmão: esqueleto de 2 joints + o clip
+    {
+        std::vector<u8> gmb;
+        ASSERT(st.readBytes(out.anim, gmb) && !gmb.empty());
+        GAnimFile anim;
+        std::string aerr;
+        ASSERT(readGAnim(gmb.data(), gmb.size(), anim, aerr));
+        EXPECT(anim.joints.size() == 2u);
+        EXPECT(anim.joints[0].name == "pai");
+        EXPECT(anim.joints[1].name == "filho");
+        EXPECT(anim.clips.empty());   // a fixture grande não traz animações
+    }
+    // A VERIFICAÇÃO bit a bit do streaming correu (a linha contrato)
+    EXPECT(fileCount(dir + "/logs/engine.log", "verificado=1") >= 1);
+    // A LINHA do backlog fechado (o produtor de pele em blocos)
+    EXPECT(fileHas(dir + "/logs/engine.log",
+                   "ossos+pesos nos blocos"));
+    // ...e NUNCA mais a mensagem antiga do BACKLOG
+    EXPECT(err.find("pele ainda não suportada no streaming") ==
+           std::string::npos);
     elog::shutdown();
     rmRf(dir);
 }
@@ -1496,19 +1586,6 @@ TEST(safstream_pele_grande_mensagem_backlog) {
 #include "core/Scene.h"
 #include "render/GpuAssets.h"
 #include "render/Mesh.h"
-
-// conta as OCORRÊNCIAS de uma linha no log (o «verificado=1» ×72 das peças)
-int fileCount(const std::string& path, const char* needle) {
-    FILE* f = std::fopen(path.c_str(), "rb");
-    if (!f) return 0;
-    char buf[4096];
-    int n = 0;
-    while (std::fgets(buf, sizeof(buf), f)) {
-        if (std::strstr(buf, needle) != nullptr) ++n;
-    }
-    std::fclose(f);
-    return n;
-}
 
 // o GLB de HIERARQUIA (pai→filho, TRS explícitos no JSON): as posições são
 // uma rede 3×3×3 em {-1,0,1}³ — o AABB LOCAL é EXATAMENTE [-1,1]³ (a prova
@@ -1599,17 +1676,6 @@ bool buildGlbHier(const std::string& node0Json, const std::string& node1Json,
     const bool ok = std::fwrite(glb.data(), 1, glb.size(), f) == glb.size();
     std::fclose(f);
     return ok;
-}
-
-// a leitura da meta de UMA peça (o helper das provas abaixo)
-bool pieceMeta(FsStorage& st, const std::string& rel, GMeshV3Meta& meta,
-               std::vector<GMeshV3Block>& blocks,
-               std::vector<std::string>& mats) {
-    std::vector<u8> gmesh;
-    if (!st.readBytes(rel, gmesh)) return false;
-    std::string err;
-    return readGMeshV3Meta(gmesh.data(), gmesh.size(), meta, blocks, mats,
-                           err);
 }
 
 // EXT-1 · o city EXPANDIDO: 72 PEÇAS com nomes, a flag em todas, a
@@ -2103,6 +2169,561 @@ TEST(ext_a_peça_abre_por_blocos_no_gpuassets) {
     }
     EXPECT(porBlocos == 2u);
     EXPECT(gpu.blockMeshCount() == 2u);
+    elog::shutdown();
+    rmRf(dir);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// F1 (ANIM-IMPORT) · os pins da fase — a pele no streaming (BACKLOG
+// 0.10-A (1)), o REMAP dos joints fora-de-ordem (o bug latente do
+// JOINTS_0 vs esqueleto pais-primeiro) e o ATTACH do .gm no EXPANDIDO
+// (BACKLOG 0.10-A (2): os clips deixam de ficar órfãos).
+// ═══════════════════════════════════════════════════════════════════════════
+
+// F1-R · o REMAP no streaming: um glTF cujo array «joints» declara o
+// FILHO primeiro ([2,1] — nodes 1=pai, 2=filho). Os valores crus de
+// JOINTS_0 indexam a ordem ORIGINAL (0=filho, 1=pai); o esqueleto vive na
+// REORDENADA pais-primeiro (0=pai, 1=filho). O corte remapeia pelos
+// GltfSkin::origToJoint — sem o remap, o vértice apontava o joint ERRADO
+// (o bug latente que os exporters pais-primeiro escondiam).
+TEST(f1_remap_dos_joints_no_streaming_pele_fora_de_ordem) {
+    const std::string dir = "/tmp/goni_f1_remap_" + std::to_string(::getpid());
+    rmRf(dir);
+    ASSERT(mkDir(dir));
+    elog::init((dir + "/logs").c_str());
+    // 3 verts · 1 tri · skin de 2 joints DECLARADOS FILHO-PRIMEIRO
+    // bin: pos(3×12) nrm(3×12) jnt(3×4 u8) wgt(3×16) idx(3×2) ibm(2×64)
+    std::vector<u8> bin;
+    auto f32x3 = [&bin](f32 x, f32 y, f32 z) {
+        const f32 v[3] = {x, y, z};
+        for (int c = 0; c < 3; ++c) {
+            const u32 b = *reinterpret_cast<const u32*>(&v[c]);
+            for (int i = 0; i < 4; ++i) bin.push_back((u8)((b >> (8 * i)) & 0xFF));
+        }
+    };
+    f32x3(0, 0, 0); f32x3(1, 0, 0); f32x3(0, 1, 0);   // positions
+    for (int i = 0; i < 3; ++i) f32x3(0, 1, 0);         // normals
+    // JOINTS_0 (u8×4): v0 → joint ORIGINAL 0 (=filho), v1 → 1 (=pai),
+    // v2 → 0 (=filho)
+    const u8 jnt[12] = {0,0,0,0, 1,0,0,0, 0,0,0,0};
+    bin.insert(bin.end(), jnt, jnt + 12);
+    // WEIGHTS_0 (f32×4): (1,0,0,0) nos três
+    for (int v = 0; v < 3; ++v) {
+        const f32 w[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+        for (int c = 0; c < 4; ++c) {
+            const u32 b = *reinterpret_cast<const u32*>(&w[c]);
+            for (int i = 0; i < 4; ++i) bin.push_back((u8)((b >> (8 * i)) & 0xFF));
+        }
+    }
+    const u16 idx[3] = {0, 1, 2};
+    for (u16 i : idx) {
+        bin.push_back((u8)(i & 0xFF));
+        bin.push_back((u8)(i >> 8));
+    }
+    // IBM ×2 (identidade — só o remap interessa aqui)
+    for (int j = 0; j < 2; ++j) {
+        for (int i = 0; i < 16; ++i) {
+            const f32 v = i % 5 == 0 ? 1.0f : 0.0f;
+            const u32 b = *reinterpret_cast<const u32*>(&v);
+            for (int k = 0; k < 4; ++k) bin.push_back((u8)((b >> (8 * k)) & 0xFF));
+        }
+    }
+    const size_t posLen = 36, jntOff = 72, wgtOff = 84, idxOff = 132, ibmOff = 138;
+    char j[1024];
+    std::snprintf(j, sizeof(j),
+        "{\"asset\":{\"version\":\"2.0\"},"
+        "\"buffers\":[{\"byteLength\":%zu}],"
+        "\"bufferViews\":["
+        "{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},"
+        "{\"buffer\":0,\"byteOffset\":36,\"byteLength\":36},"
+        "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":12},"
+        "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":48},"
+        "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":6},"
+        "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":128}],"
+        "\"accessors\":["
+        "{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
+        "{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
+        "{\"bufferView\":2,\"componentType\":5121,\"count\":3,\"type\":\"VEC4\"},"
+        "{\"bufferView\":3,\"componentType\":5126,\"count\":3,\"type\":\"VEC4\"},"
+        "{\"bufferView\":4,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"},"
+        "{\"bufferView\":5,\"componentType\":5126,\"count\":2,\"type\":\"MAT4\"}],"
+        "\"meshes\":[{\"primitives\":[{\"attributes\":{"
+        "\"POSITION\":0,\"NORMAL\":1,\"JOINTS_0\":2,\"WEIGHTS_0\":3},"
+        "\"indices\":4}]}],"
+        "\"nodes\":["
+        "{\"mesh\":0,\"name\":\"raiz\"},"
+        "{\"name\":\"pai\",\"children\":[2]},"
+        "{\"name\":\"filho\",\"translation\":[1,0,0]}],"
+        "\"scenes\":[{\"nodes\":[0]}],"
+        "\"skins\":[{\"joints\":[2,1],\"inverseBindMatrices\":5}]}",
+        bin.size(), jntOff, wgtOff, idxOff, ibmOff);
+    std::string jsonP(j);
+    while (jsonP.size() % 4 != 0) jsonP += ' ';
+    std::vector<u8> binP = bin;
+    while (binP.size() % 4 != 0) binP.push_back(0);
+    std::vector<u8> glb;
+    auto u32push = [&glb](u32 v) {
+        for (int b = 0; b < 4; ++b) glb.push_back((u8)((v >> (8 * b)) & 0xFF));
+    };
+    u32push(0x46546C67u); u32push(2);
+    u32push(12 + 8 + (u32)jsonP.size() + 8 + (u32)binP.size());
+    u32push((u32)jsonP.size());
+    u32push(0x4E4F534Au);
+    glb.insert(glb.end(), jsonP.begin(), jsonP.end());
+    u32push((u32)binP.size());
+    u32push(0x004E4942u);
+    glb.insert(glb.end(), binP.begin(), binP.end());
+    const std::string src = dir + "/invertido.glb";
+    FILE* f = std::fopen(src.c_str(), "wb");
+    ASSERT(f != nullptr);
+    std::fwrite(glb.data(), 1, glb.size(), f);
+    std::fclose(f);
+
+    // (1) o PARSE: o origToJoint da skin inverte (orig 0→1 «filho», 1→0 «pai»)
+    {
+        GltfModel model;
+        std::string perr;
+        ASSERT(parseGlb(glb.data(), glb.size(), {}, model, perr));
+        ASSERT(model.skins.size() == 1);
+        const GltfSkin& sk = model.skins[0];
+        EXPECT(sk.joints.size() == 2u);
+        EXPECT(sk.joints[0].name == "pai");    // reordenada: pais-primeiro
+        EXPECT(sk.joints[1].name == "filho");
+        ASSERT(sk.origToJoint.size() == 2u);
+        EXPECT(sk.origToJoint[0] == 1);   // ORIGINAL 0 = filho → 1
+        EXPECT(sk.origToJoint[1] == 0);   // ORIGINAL 1 = pai → 0
+    }
+    // (2) o MERGE: o remap pós-skins do parse materializa CERTO
+    {
+        GltfModel model;
+        std::string perr;
+        ASSERT(parseGlb(glb.data(), glb.size(), {}, model, perr));
+        const MeshData& md = model.meshes[0];
+        ASSERT(md.skinned());
+        // v0 joint ORIGINAL 0 (filho) → REMAPEADO 1; v1 original 1 (pai) → 0
+        EXPECT(md.skinJoints[0] == 1u);
+        EXPECT(md.skinJoints[4] == 0u);
+        EXPECT(md.skinJoints[8] == 1u);
+    }
+    // (3) o STREAMING: os BLOCOS carregam os joints REMAPEADOS
+    FsStorage st((dir + "/proj").c_str());
+    convert::Output out;
+    convert::Stats stats;
+    std::string err;
+    const bool ok = convert::importFile(src, "invertido.glb", st, nullptr,
+                                        out, stats, err, nullptr, nullptr);
+    if (!ok) {
+        std::printf("    [f1-remap-ERR] %.200s\n", err.c_str());
+    }
+    ASSERT(ok);
+    ASSERT(out.meshes.size() == 1u);
+    GMeshV3Meta meta;
+    std::vector<GMeshV3Block> blocks;
+    std::vector<std::string> mats;
+    ASSERT(pieceMeta(st, out.meshes[0], meta, blocks, mats));
+    EXPECT((meta.flags & kGmeshV3FlagSkinned) != 0u);
+    ASSERT(!blocks.empty());
+    {
+        std::vector<u8> gmesh;
+        ASSERT(st.readBytes(out.meshes[0], gmesh));
+        MeshData part;
+        std::string berr;
+        ASSERT(readGMeshV3Block(gmesh.data(), gmesh.size(), meta,
+                                blocks[0], part, berr));
+        ASSERT(part.skinned());
+        // a pool sai em ordem ascendente do índice original: v0, v1, v2 →
+        // joints remapeados 1, 0, 1 (o MESMO contrato do merge)
+        EXPECT(part.skinJoints[0] == 1u);
+        EXPECT(part.skinJoints[4] == 0u);
+        EXPECT(part.skinJoints[8] == 1u);
+    }
+    // o .gm: o esqueleto na ordem PAIS-PRIMEIRO (a mesma do remap)
+    {
+        std::vector<u8> gmb;
+        ASSERT(st.readBytes(out.anim, gmb) && !gmb.empty());
+        GAnimFile anim;
+        std::string aerr;
+        ASSERT(readGAnim(gmb.data(), gmb.size(), anim, aerr));
+        ASSERT(anim.joints.size() == 2u);
+        EXPECT(anim.joints[0].name == "pai");
+        EXPECT(anim.joints[1].name == "filho");
+    }
+    elog::shutdown();
+    rmRf(dir);
+}
+
+// F1-M · o modelo MISTO (com skins; UMA primitiva sem JOINTS_0): o import
+// fundido entra ESTÁTICO (a regra «skin parcial não vale nada» — pesos a
+// zero colapsariam os vértices no shader) com o aviso CLARO no log e no
+// stats.mixedSkin (o toast do main lê) — NUNCA silêncio, NUNCA falha.
+TEST(f1_modelo_misto_a_pele_fica_fora_com_aviso) {
+    const std::string dir = "/tmp/goni_f1_misto_" + std::to_string(::getpid());
+    rmRf(dir);
+    ASSERT(mkDir(dir));
+    elog::init((dir + "/logs").c_str());
+    // o mesmo invertido.glb do F1-R, MAS com a primitiva SEM JOINTS_0/
+    // WEIGHTS_0 (o modelo declara a skin — a primitiva não usa)
+    std::vector<u8> bin;
+    auto f32x3 = [&bin](f32 x, f32 y, f32 z) {
+        const f32 v[3] = {x, y, z};
+        for (int c = 0; c < 3; ++c) {
+            const u32 b = *reinterpret_cast<const u32*>(&v[c]);
+            for (int i = 0; i < 4; ++i) bin.push_back((u8)((b >> (8 * i)) & 0xFF));
+        }
+    };
+    f32x3(0, 0, 0); f32x3(1, 0, 0); f32x3(0, 1, 0);
+    for (int i = 0; i < 3; ++i) f32x3(0, 1, 0);
+    const u16 idx[3] = {0, 1, 2};
+    for (u16 i : idx) {
+        bin.push_back((u8)(i & 0xFF));
+        bin.push_back((u8)(i >> 8));
+    }
+    for (int j = 0; j < 2; ++j) {
+        for (int i = 0; i < 16; ++i) {
+            const f32 v = i % 5 == 0 ? 1.0f : 0.0f;
+            const u32 b = *reinterpret_cast<const u32*>(&v);
+            for (int k = 0; k < 4; ++k) bin.push_back((u8)((b >> (8 * k)) & 0xFF));
+        }
+    }
+    char j[1024];
+    std::snprintf(j, sizeof(j),
+        "{\"asset\":{\"version\":\"2.0\"},"
+        "\"buffers\":[{\"byteLength\":%zu}],"
+        "\"bufferViews\":["
+        "{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},"
+        "{\"buffer\":0,\"byteOffset\":36,\"byteLength\":36},"
+        "{\"buffer\":0,\"byteOffset\":72,\"byteLength\":6},"
+        "{\"buffer\":0,\"byteOffset\":78,\"byteLength\":128}],"
+        "\"accessors\":["
+        "{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
+        "{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
+        "{\"bufferView\":2,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"},"
+        "{\"bufferView\":3,\"componentType\":5126,\"count\":2,\"type\":\"MAT4\"}],"
+        "\"meshes\":[{\"primitives\":[{\"attributes\":{"
+        "\"POSITION\":0,\"NORMAL\":1},\"indices\":2}]}],"
+        "\"nodes\":["
+        "{\"mesh\":0,\"name\":\"raiz\"},"
+        "{\"name\":\"pai\",\"children\":[2]},"
+        "{\"name\":\"filho\",\"translation\":[1,0,0]}],"
+        "\"scenes\":[{\"nodes\":[0]}],"
+        "\"skins\":[{\"joints\":[1,2],\"inverseBindMatrices\":3}]}",
+        bin.size());
+    std::string jsonP(j);
+    while (jsonP.size() % 4 != 0) jsonP += ' ';
+    std::vector<u8> binP = bin;
+    while (binP.size() % 4 != 0) binP.push_back(0);
+    std::vector<u8> glb;
+    auto u32push = [&glb](u32 v) {
+        for (int b = 0; b < 4; ++b) glb.push_back((u8)((v >> (8 * b)) & 0xFF));
+    };
+    u32push(0x46546C67u); u32push(2);
+    u32push(12 + 8 + (u32)jsonP.size() + 8 + (u32)binP.size());
+    u32push((u32)jsonP.size());
+    u32push(0x4E4F534Au);
+    glb.insert(glb.end(), jsonP.begin(), jsonP.end());
+    u32push((u32)binP.size());
+    u32push(0x004E4942u);
+    glb.insert(glb.end(), binP.begin(), binP.end());
+    const std::string src = dir + "/misto.glb";
+    FILE* f = std::fopen(src.c_str(), "wb");
+    ASSERT(f != nullptr);
+    std::fwrite(glb.data(), 1, glb.size(), f);
+    std::fclose(f);
+
+    FsStorage st((dir + "/proj").c_str());
+    convert::Output out;
+    convert::Stats stats;
+    std::string err;
+    const bool ok = convert::importFile(src, "misto.glb", st, nullptr, out,
+                                        stats, err, nullptr, nullptr);
+    if (!ok) {
+        std::printf("    [f1-misto-ERR] %.200s\n", err.c_str());
+    }
+    ASSERT(ok);   // o misto ENTRA (estático) — nunca falha
+    ASSERT(out.meshes.size() == 1u);
+    EXPECT(stats.mixedSkin == 1u);   // a primitiva sem pele contou
+    GMeshV3Meta meta;
+    std::vector<GMeshV3Block> blocks;
+    std::vector<std::string> mats;
+    ASSERT(pieceMeta(st, out.meshes[0], meta, blocks, mats));
+    EXPECT((meta.flags & kGmeshV3FlagSkinned) == 0u);   // ESTÁTICO
+    EXPECT(meta.attrCount == 3u);
+    EXPECT(meta.vertexStride() == 32u);
+    // o AVISO no log (nunca silêncio) + o .gm continua com o esqueleto
+    EXPECT(fileHas(dir + "/logs/engine.log", "MISTO"));
+    EXPECT(out.anim == "assets/misto.gm");
+    elog::shutdown();
+    rmRf(dir);
+}
+
+// F1-E · o EXPANDIDO anexa o .gm (BACKLOG 0.10-A (2)): a peça skinada
+// ganha o esqueleto + os clips (gltfExpandAttachAnim) — os clips deixam
+// de ficar ÓRFÃOS no ficheiro. O pin corre o MESMO caminho do finalize do
+// main: instantiate com blockHull + o attach pelo callback do meta.
+TEST(f1_expandido_anexa_o_gm_a_peca_skinada) {
+    const std::string dir = "/tmp/goni_f1_expand_" + std::to_string(::getpid());
+    rmRf(dir);
+    ASSERT(mkDir(dir));
+    elog::init((dir + "/logs").c_str());
+    // um glb skinado MINÚSCULO: nó 0 «corpo» com o mesh skinado; joints
+    // nos nós 1/2 (estruturais); 1 animação no «filho»
+    std::vector<u8> bin;
+    auto f32x3 = [&bin](f32 x, f32 y, f32 z) {
+        const f32 v[3] = {x, y, z};
+        for (int c = 0; c < 3; ++c) {
+            const u32 b = *reinterpret_cast<const u32*>(&v[c]);
+            for (int i = 0; i < 4; ++i) bin.push_back((u8)((b >> (8 * i)) & 0xFF));
+        }
+    };
+    f32x3(0, 0, 0); f32x3(1, 0, 0); f32x3(0, 1, 0);   // pos
+    for (int i = 0; i < 3; ++i) f32x3(0, 1, 0);         // nrm
+    const u8 jnt[12] = {0,0,0,0, 1,0,0,0, 0,0,0,0};     // jnt
+    bin.insert(bin.end(), jnt, jnt + 12);
+    for (int v = 0; v < 3; ++v) {                        // wgt (1,0,0,0)
+        const f32 w[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+        for (int c = 0; c < 4; ++c) {
+            const u32 b = *reinterpret_cast<const u32*>(&w[c]);
+            for (int i = 0; i < 4; ++i) bin.push_back((u8)((b >> (8 * i)) & 0xFF));
+        }
+    }
+    const u16 idx[3] = {0, 1, 2};                         // idx
+    for (u16 i : idx) {
+        bin.push_back((u8)(i & 0xFF));
+        bin.push_back((u8)(i >> 8));
+    }
+    // times (1 f32) + quat (4 f32) para o clip «abracar»
+    {
+        const f32 t[1] = {0.0f};
+        const u32 b = *reinterpret_cast<const u32*>(&t[0]);
+        for (int i = 0; i < 4; ++i) bin.push_back((u8)((b >> (8 * i)) & 0xFF));
+    }
+    {
+        const f32 q[4] = {0.0f, 0.38268f, 0.0f, 0.92388f};
+        for (int c = 0; c < 4; ++c) {
+            const u32 b = *reinterpret_cast<const u32*>(&q[c]);
+            for (int i = 0; i < 4; ++i) bin.push_back((u8)((b >> (8 * i)) & 0xFF));
+        }
+    }
+    for (int j = 0; j < 2; ++j) {                        // ibm ×2
+        for (int i = 0; i < 16; ++i) {
+            const f32 v = i % 5 == 0 ? 1.0f : 0.0f;
+            const u32 b = *reinterpret_cast<const u32*>(&v);
+            for (int k = 0; k < 4; ++k) bin.push_back((u8)((b >> (8 * k)) & 0xFF));
+        }
+    }
+    const size_t posLen = 36, jntOff = 72, wgtOff = 84, idxOff = 132;
+    const size_t timeOff = 138, quatOff = 142, ibmOff = 158;
+    char j[1400];
+    std::snprintf(j, sizeof(j),
+        "{\"asset\":{\"version\":\"2.0\"},"
+        "\"buffers\":[{\"byteLength\":%zu}],"
+        "\"bufferViews\":["
+        "{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},"
+        "{\"buffer\":0,\"byteOffset\":36,\"byteLength\":36},"
+        "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":12},"
+        "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":48},"
+        "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":6},"
+        "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":4},"
+        "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":16},"
+        "{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":128}],"
+        "\"accessors\":["
+        "{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
+        "{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
+        "{\"bufferView\":2,\"componentType\":5121,\"count\":3,\"type\":\"VEC4\"},"
+        "{\"bufferView\":3,\"componentType\":5126,\"count\":3,\"type\":\"VEC4\"},"
+        "{\"bufferView\":4,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"},"
+        "{\"bufferView\":5,\"componentType\":5126,\"count\":1,\"type\":\"SCALAR\"},"
+        "{\"bufferView\":6,\"componentType\":5126,\"count\":1,\"type\":\"VEC4\"},"
+        "{\"bufferView\":7,\"componentType\":5126,\"count\":2,\"type\":\"MAT4\"}],"
+        "\"meshes\":[{\"primitives\":[{\"attributes\":{"
+        "\"POSITION\":0,\"NORMAL\":1,\"JOINTS_0\":2,\"WEIGHTS_0\":3},"
+        "\"indices\":4}]}],"
+        "\"nodes\":["
+        "{\"mesh\":0,\"name\":\"corpo\"},"
+        "{\"name\":\"pai\",\"children\":[2]},"
+        "{\"name\":\"filho\",\"translation\":[1,0,0]}],"
+        "\"scenes\":[{\"nodes\":[0]}],"
+        "\"skins\":[{\"joints\":[1,2],\"inverseBindMatrices\":7}],"
+        "\"animations\":[{\"name\":\"abracar\",\"channels\":["
+        "{\"sampler\":0,\"target\":{\"node\":2,\"path\":\"rotation\"}}],"
+        "\"samplers\":[{\"input\":5,\"output\":6}]}]}",
+        bin.size(), jntOff, wgtOff, idxOff, timeOff, quatOff, ibmOff);
+    std::string jsonP(j);
+    while (jsonP.size() % 4 != 0) jsonP += ' ';
+    std::vector<u8> binP = bin;
+    while (binP.size() % 4 != 0) binP.push_back(0);
+    std::vector<u8> glb;
+    auto u32push = [&glb](u32 v) {
+        for (int b = 0; b < 4; ++b) glb.push_back((u8)((v >> (8 * b)) & 0xFF));
+    };
+    u32push(0x46546C67u); u32push(2);
+    u32push(12 + 8 + (u32)jsonP.size() + 8 + (u32)binP.size());
+    u32push((u32)jsonP.size());
+    u32push(0x4E4F534Au);
+    glb.insert(glb.end(), jsonP.begin(), jsonP.end());
+    u32push((u32)binP.size());
+    u32push(0x004E4942u);
+    glb.insert(glb.end(), binP.begin(), binP.end());
+    const std::string src = dir + "/boneco.glb";
+    FILE* f = std::fopen(src.c_str(), "wb");
+    ASSERT(f != nullptr);
+    std::fwrite(glb.data(), 1, glb.size(), f);
+    std::fclose(f);
+
+    // o import EXPANDIDO: a peça do «corpo» com pele + o .gm
+    FsStorage st((dir + "/proj").c_str());
+    convert::Output out;
+    convert::Stats stats;
+    std::string err;
+    const bool ok = convert::importFile(src, "boneco.glb", st, nullptr, out,
+                                        stats, err, nullptr, nullptr,
+                                        /*expandNodes=*/true);
+    if (!ok) {
+        std::printf("    [f1-expand-ERR] %.200s\n", err.c_str());
+    }
+    ASSERT(ok);
+    ASSERT(out.meshes.size() == 1u);
+    ASSERT(out.expandNodes.size() == 1u);
+    EXPECT(out.expandNodes[0].name == "corpo");
+    EXPECT(out.anim == "assets/boneco.gm");
+    EXPECT(stats.joints == 2u && stats.clips == 1u);
+    EXPECT(stats.mixedSkin == 0u);
+    // a peça é SKINADA (o meta flags&1 — F1 (1) no caminho das peças)
+    GMeshV3Meta meta;
+    std::vector<GMeshV3Block> blocks;
+    std::vector<std::string> mats;
+    ASSERT(pieceMeta(st, out.meshes[0], meta, blocks, mats));
+    EXPECT((meta.flags & kGmeshV3FlagSkinned) != 0u);
+    EXPECT((meta.flags & kGmeshV3FlagPiece) != 0u);
+    // o attach: o MESMO caminho do finalize do main — o callback lê o meta
+    // (o main lê o BlockMesh aberto; aqui lê-se o ficheiro, o MESMO
+    // contrato flags&1) e o gltfExpandAttachAnim escolhe a peça skinada
+    {
+        Scene scene;
+        const GltfInstantiateCtx ictx;   // sem binder — só o TIC preciso
+        const std::vector<Handle> tics =
+            gltfExpandInstantiate(scene, out.expandNodes, out.meshes, ictx);
+        ASSERT(tics.size() == 1u && tics[0].valid());
+        // lê o .gm
+        std::vector<u8> gmb;
+        ASSERT(st.readBytes(out.anim, gmb) && !gmb.empty());
+        GAnimFile anim;
+        std::string aerr;
+        ASSERT(readGAnim(gmb.data(), gmb.size(), anim, aerr));
+        EXPECT(anim.joints.size() == 2u);
+        EXPECT(anim.clips.size() == 1u);
+        // o callback: o TIC tem MeshRenderer cujo .gmesh é skinado (meta)
+        struct CbCtx {
+            FsStorage* st;
+        } cb{&st};
+        const Handle animTic = gltfExpandAttachAnim(
+            scene, tics, anim,
+            [](void* user, Scene& s, Handle h) -> bool {
+                Tic* t = s.get(h);
+                const MeshRenderer* mr =
+                    t ? t->getComponent<MeshRenderer>() : nullptr;
+                if (mr == nullptr || mr->meshPath.empty()) return false;
+                std::vector<u8> gm;
+                GMeshV3Meta m;
+                std::vector<GMeshV3Block> bs;
+                std::vector<std::string> ms;
+                std::string e;
+                return static_cast<CbCtx*>(user)->st->readBytes(
+                           mr->meshPath, gm) &&
+                       gmeshV3PeekMeta(gm.data(), gm.size(), m, e) &&
+                       (m.flags & kGmeshV3FlagSkinned) != 0;
+            },
+            &cb);
+        EXPECT(animTic.valid());
+        EXPECT(animTic == tics[0]);   // a ÚNICA peça (skinada) recebe
+        const Tic* corpo = scene.get(animTic);
+        ASSERT(corpo != nullptr);
+        const SkeletonComp* sk = corpo->getComponent<SkeletonComp>();
+        ASSERT(sk != nullptr);
+        EXPECT(sk->joints.size() == 2u);   // o esqueleto ATADO (0.10-A (2))
+        EXPECT(sk->joints[0].name == "pai");
+        EXPECT(sk->joints[1].name == "filho");
+        const AnimationPlayer* pl = corpo->getComponent<AnimationPlayer>();
+        ASSERT(pl != nullptr);
+        EXPECT(pl->clips.size() == 1u);   // o clip «abracar» ATADO
+        EXPECT(pl->clips[0].name == "abracar");
+        EXPECT(!pl->clips[0].tracks.empty());
+        EXPECT(pl->clips[0].tracks[0].target == AnimTarget::JointRot);
+        EXPECT(pl->clips[0].tracks[0].element == "filho");
+    }
+    // o log do conversor NÃO diz mais «SEM attach» (a linha antiga morreu)
+    EXPECT(!fileHas(dir + "/logs/engine.log", "SEM attach"));
+    elog::shutdown();
+    rmRf(dir);
+}
+
+// F1-W · os AVISOS honestos do import: morph targets, câmaras e luzes
+// KHR_lights_punctual contam-se (GltfModel) e LOGAM (o stats.formatWarn
+// leva-os ao toast) — o silêncio do parse morre (o §3 da auditoria F0).
+TEST(f1_avisos_honestos_morph_cameras_luzes) {
+    const std::string dir = "/tmp/goni_f1_avisos_" + std::to_string(::getpid());
+    rmRf(dir);
+    ASSERT(mkDir(dir));
+    elog::init((dir + "/logs").c_str());
+    // um glb mínimo COM morph targets (2 prims), câmara e luz (o parse não
+    // materializa NENHUM — só a CONTAGEM para o aviso)
+    const char* j =
+        "{\"asset\":{\"version\":\"2.0\"},"
+        "\"buffers\":[{\"byteLength\":8}],"
+        "\"bufferViews\":[],"
+        "\"accessors\":[],"
+        "\"meshes\":[{\"primitives\":[{\"attributes\":{},\"targets\":"
+        "[{\"POSITION\":0},{\"POSITION\":1}]},{\"attributes\":{},"
+        "\"targets\":[{}]}]}],"
+        "\"nodes\":[{\"mesh\":0,\"name\":\"n\"}],"
+        "\"scenes\":[{\"nodes\":[0]}],"
+        "\"cameras\":[{\"type\":\"perspective\"},{\"type\":\"orthographic\"}],"
+        "\"extensions\":{\"KHR_lights_punctual\":{\"lights\":"
+        "[{\"type\":\"directional\"},{\"type\":\"point\"}]}}}";
+    std::string jsonP(j);
+    while (jsonP.size() % 4 != 0) jsonP += ' ';
+    std::vector<u8> glb;
+    auto u32push = [&glb](u32 v) {
+        for (int b = 0; b < 4; ++b) glb.push_back((u8)((v >> (8 * b)) & 0xFF));
+    };
+    u32push(0x46546C67u); u32push(2);
+    u32push(12 + 8 + (u32)jsonP.size() + 8 + 8);
+    u32push((u32)jsonP.size());
+    u32push(0x4E4F534Au);
+    glb.insert(glb.end(), jsonP.begin(), jsonP.end());
+    u32push(8);                     // um BIN de 8 B (o parse exige bin
+    u32push(0x004E4942u);           // não-vazio p/ o buffer sem URI)
+    for (int i = 0; i < 8; ++i) glb.push_back(0);
+    // (1) o PARSE conta (sem crash — os targets são só contados)
+    {
+        GltfModel model;
+        std::string perr;
+        const bool pok = parseGlb(glb.data(), glb.size(), {}, model, perr);
+        EXPECT(pok || !perr.empty());   // sem meshes: o ok() é false —
+        // o que interessa é a CONTAGEM (o parse NÃO morre pelos targets)
+        EXPECT(model.morphPrims == 2u);
+        EXPECT(model.cameras == 2u);
+        EXPECT(model.lights == 2u);
+    }
+    // (2) o CONVERSOR avisa + conta no formatWarn
+    const std::string src = dir + "/comextra.glb";
+    FILE* f = std::fopen(src.c_str(), "wb");
+    ASSERT(f != nullptr);
+    std::fwrite(glb.data(), 1, glb.size(), f);
+    std::fclose(f);
+    FsStorage st((dir + "/proj").c_str());
+    convert::Output out;
+    convert::Stats stats;
+    std::string err;
+    const bool ok = convert::importFile(src, "comextra.glb", st, nullptr, out,
+                                        stats, err, nullptr, nullptr);
+    // SEM meshes válidas: o import FALHA com o erro de sempre («glTF sem
+    // meshes») — MAS os avisos JÁ logaram (nunca silêncio ANTES da falha)
+    EXPECT(!ok);
+    EXPECT(stats.formatWarn == 6u);   // 2 morph + 2 câmaras + 2 luzes
+    EXPECT(fileHas(dir + "/logs/engine.log", "MORPH TARGETS"));
+    EXPECT(fileHas(dir + "/logs/engine.log", "c\u00e2mara(s) do glTF ignoradas"));
+    EXPECT(fileHas(dir + "/logs/engine.log", "KHR_lights_punctual ignoradas"));
     elog::shutdown();
     rmRf(dir);
 }

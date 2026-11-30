@@ -1,30 +1,33 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-11-29 · vc: 142
+Atualizado: 2026-11-30 · vc: 159
+
+> ANIM-IMPORT F1: a PELE no CONVERSOR STREAMING (GmeshV3Stream.cpp:
+> JOINTS_0/WEIGHTS_0 por primitiva → kAttrBones u8×4 + kAttrWeights
+> f32×4 + kGmeshV3FlagSkinned, o layout do writeGMesh; pele >65535
+> entra; a verificação compara-a) · o REMAP dos JOINTS_0
+> (GltfSkin::origToJoint; merge E corte) · o .gm no EXPANDIDO
+> (gltfExpandAttachAnim) · os AVISOS honestos (Stats
+> mixedSkin/formatWarn).
 
 > 1.2.1: A REPARAÇÃO DO OVERLAY NO C33 REAL — o OverlayDiagnostics.kt
-> (a instrumentação da cadeia de medida no logcat ILLUSION/OVERLAY), o
-> tema NÃO-flutuante da janela do overlay (app/src/main/res/values*/
-> styles.xml + o decorFitsSystemWindows(false) do OverlayHost.kt), o
-> MODELO DE MEDIDA EditorMeasure (hier 20%/160dp · insp 24%/280dp ·
-> viewport NUNCA <50%; gavetas sem scrim) e o hub em DUAS COLUNAS com o
-> olho 1,8× a dimensão menor (a íris inteira); o gate
+> (a cadeia de medida no logcat ILLUSION/OVERLAY), o tema NÃO-flutuante
+> da janela (values*/styles.xml + decorFitsSystemWindows(false) do
+> OverlayHost.kt), o MODELO DE MEDIDA EditorMeasure (hier 20% · insp 24%
+> · viewport NUNCA <50%) e o hub em DUAS COLUNAS; o gate
 > scripts/overlay_layout_check.py aferra o contrato no CI.
 
 > 1.2.0 (STAGE 1.2): o MODELO DE MEDIDA AUTORITÁTIVO do espaço de
-> trabalho — a UI Compose publica o rect do buraco do viewport pela
-> bridge (`viewportRect`, protocolo 2 ADITIVO com o eco no snapshot) e
-> o main.cpp recorta o pass 3D/aspect/gizmo/orbit/pick por ELE; o olho
-> animado do hub (vv/goni/hub/ + scripts/illusion_eye_hub_gen.py) e o
+> trabalho — a UI Compose publica o rect do viewport pela bridge
+> (`viewportRect`, protocolo 2 ADITIVO com eco) e o main.cpp recorta o
+> pass 3D/aspect/gizmo/orbit/pick por ELE; o olho animado do hub
+> (vv/goni/hub/ + scripts/illusion_eye_hub_gen.py) e o
 > ícone ILS (scripts/ils_icon_gen.py) entram no mapa.
 
 > 0.12-W-1: a FONTE ÚNICA WE→params
-> (app/src/main/cpp/render/SkyRenderer.h Params::fromEnvironment) +
-> a LUA/estrelas (starThreshFromDensity + a INVERSA dirToNdc) +
-> `precision highp int;` no FS (O ACHADO GPU: int/uint MEDIOMP
-> matavam o hash) + o clima por NOME (app/src/main/cpp/components/
-> AmbientEnvironment.h targetEmitter) + a grelha na janela GL EXATA
-> (app/src/main/cpp/render/Grid.cpp).
+> (app/src/main/cpp/render/SkyRenderer.h) + a LUA/estrelas + `precision
+> highp int;` no FS (o ACHADO GPU) + o clima por NOME (o
+> AmbientEnvironment.h targetEmitter) + a grelha na janela GL EXATA.
 > 0.12-V: a composição parent∘local tem FONTE ÚNICA no
 > app/src/main/cpp/core/TransformSystem.h (composeWorld +
 > worldToLocalPos); a geometria do gizmo (a fórmula dist·tan(fov/2)·k

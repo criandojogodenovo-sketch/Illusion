@@ -13,6 +13,7 @@
 #include "assets/GmeshV3Stream.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -165,9 +166,14 @@ inline void bakeNrm(const Vec3& n, const Mat4& R, f32 out[3]) {
 }
 
 // ---- o bloco convertido (em RAM só ENTRE o fecho e o append) ---------------
+// F1 (ANIM-IMPORT): bones/weights — 4+4 por vértice da pool quando a
+// tarefa é skinada (o layout do blob/temp e do ficheiro: 32 B de
+// pos/nrm/uv + 4 B de joints u8 + 16 B de weights f32 = stride 52).
 struct BlockOut {
     std::vector<Vertex> pool;
     std::vector<u16> idx;
+    std::vector<u8> bones;      // 4/vértice (vazio = bloco estático)
+    std::vector<f32> weights;   // 4/vértice (vazio = bloco estático)
     Vec3 aabbMin{}, aabbMax{};
     u32 materialOrder = 0;
     u32 taskIdx = 0;
@@ -235,6 +241,9 @@ struct BlockRec {
     u64 triCount = 0;
     Vec3 aabbMin{}, aabbMax{};
     u32 crc = 0;
+    // F1 (ANIM-IMPORT): o bloco tem pele (o blob do temp tem 52 B/vértice
+    // e os bytes de joints/weights seguem os 32 B de pos/nrm/uv).
+    bool skinned = false;
     // 0.11-T (FASE 3.5a): o LOD ½ do bloco (a cauda GLOD) — os bytes
     // vivem DEPOIS do blob normal no MESMO temporário (o assembly emite
     // para a cauda do ficheiro final). lodIdxCount == 0 = sem LOD.
@@ -252,29 +261,47 @@ struct BlockRec {
 
 // 0.11-T (FASE 3.5a): o LOD do bloco NO ASSEMBLY (single-thread — os
 // workers do corte ficam byte a byte pré-3.5a: o intercalamento das
-// threads não muda). Decodifica o blob do corte (poolVerts×32 de pos/
-// normal/uv + índices u16 LOCAIS), decima (o parity-weld determinístico
-// gmeshDecimateHalf) e preenche os campos lod* do rec. Os bytes LOD
-// serializados saem SEMPRE (o chamador larga-os; a 2.ª passada de
-// emissão re-decima e CONFERE o CRC contra o daqui — a determinismo é
-// o pin). false = o bloco não tem LOD (os campos ficam a 0).
+// threads não muda). Decodifica o blob do corte (poolVerts×stride de
+// pos/normal/uv [+ joints/weights quando skinado] + índices u16 LOCAIS),
+// decima (o parity-weld determinístico gmeshDecimateHalf — com a PELE:
+// os vértices soldos levam os SEUS joints/weights, o MESMO contrato do
+// escritor fundido de sempre) e preenche os campos lod* do rec. Os bytes
+// LOD serializados saem SEMPRE no MESMO layout (52/vértice quando
+// skinado — a cauda lê-se com o MESMO meta do ficheiro). false = o bloco
+// não tem LOD (os campos ficam a 0).
+// F1 (ANIM-IMPORT): `skinned` — o blob tem 52 B/vértice (4 B de joints
+// u8 + 16 B de weights f32 após os 32 B de sempre).
 bool blockLodFromBlob(const u8* blob, size_t blobLen, u32 poolVerts,
                       const Vec3& aabbMin, const Vec3& aabbMax,
-                      BlockRec& rec, std::vector<u8>& outBlob) {
+                      bool skinned, BlockRec& rec,
+                      std::vector<u8>& outBlob) {
     rec.lodIdxCount = 0;
     rec.lodVerts = 0;
     rec.lodCrc = 0;
     outBlob.clear();
-    const size_t vb = static_cast<size_t>(poolVerts) * 32;
+    const size_t stride = skinned ? 52u : 32u;
+    const size_t vb = static_cast<size_t>(poolVerts) * stride;
     if (blobLen < vb || ((blobLen - vb) % 2) != 0) {
         return false;
     }
     std::vector<Vertex> pool(poolVerts);
+    std::vector<u8> bones;
+    std::vector<f32> weights;
     for (u32 v = 0; v < poolVerts; ++v) {
-        const u8* p = blob + static_cast<size_t>(v) * 32;
+        const u8* p = blob + static_cast<size_t>(v) * stride;
         std::memcpy(&pool[v].pos, p, 12);
         std::memcpy(&pool[v].normal, p + 12, 12);
         std::memcpy(&pool[v].uv, p + 24, 8);
+        if (skinned) {
+            for (int c = 0; c < 4; ++c) {
+                bones.push_back(p[32 + c]);
+            }
+            std::array<f32, 4> w{};
+            std::memcpy(w.data(), p + 36, 16);
+            for (int c = 0; c < 4; ++c) {
+                weights.push_back(w[static_cast<size_t>(c)]);
+            }
+        }
     }
     const size_t ni = (blobLen - vb) / 2;
     std::vector<u32> idx(ni);
@@ -284,22 +311,32 @@ bool blockLodFromBlob(const u8* blob, size_t blobLen, u32 poolVerts,
     }
     std::vector<Vertex> lodPool;
     std::vector<u32> lodIdx;
+    std::vector<u8> lodBones;
+    std::vector<f32> lodWeights;
     Vec3 mn, mx;
-    if (!gmeshDecimateHalf(pool, idx, nullptr, nullptr, aabbMin, aabbMax,
-                           lodPool, lodIdx, nullptr, nullptr, mn, mx)) {
+    if (!gmeshDecimateHalf(pool, idx, skinned ? &bones : nullptr,
+                           skinned ? &weights : nullptr, aabbMin, aabbMax,
+                           lodPool, lodIdx, skinned ? &lodBones : nullptr,
+                           skinned ? &lodWeights : nullptr, mn, mx)) {
         return false;   // sem LOD para este bloco (a entrada fica vazia)
     }
     rec.lodVerts = static_cast<u32>(lodPool.size());
     rec.lodIdxCount = static_cast<u32>(lodIdx.size());
     rec.lodAabbMin = mn;
     rec.lodAabbMax = mx;
-    outBlob.reserve(lodPool.size() * 32 + lodIdx.size() * 2);
-    for (const Vertex& v : lodPool) {
-        u8 raw[32];
-        std::memcpy(raw, &v.pos, 12);
-        std::memcpy(raw + 12, &v.normal, 12);
-        std::memcpy(raw + 24, &v.uv, 8);
-        outBlob.insert(outBlob.end(), raw, raw + 32);
+    outBlob.reserve(lodPool.size() * stride + lodIdx.size() * 2);
+    for (size_t v = 0; v < lodPool.size(); ++v) {
+        u8 raw[52];
+        std::memcpy(raw, &lodPool[v].pos, 12);
+        std::memcpy(raw + 12, &lodPool[v].normal, 12);
+        std::memcpy(raw + 24, &lodPool[v].uv, 8);
+        if (skinned) {
+            for (int c = 0; c < 4; ++c) {
+                raw[32 + c] = lodBones[v * 4 + static_cast<size_t>(c)];
+            }
+            std::memcpy(raw + 36, &lodWeights[v * 4], 16);
+        }
+        outBlob.insert(outBlob.end(), raw, raw + stride);
     }
     for (const u32 i : lodIdx) {
         outBlob.push_back(static_cast<u8>(i & 0xFF));
@@ -317,6 +354,15 @@ bool blockLodFromBlob(const u8* blob, size_t blobLen, u32 poolVerts,
 // vizinhos — a lição F3 do PASSO 3 — e o caminho dos ranges NUNCA dropa).
 struct TaskCtx {
     AccInfo pos, nrm, uv, idx;
+    // F1 (ANIM-IMPORT): a PELE da primitiva — JOINTS_0 (VEC4 u8/u16) e
+    // WEIGHTS_0 (VEC4 f32). Só quando AMBOS resolvem (skin parcial não
+    // vale nada — a MESMA regra do merge de sempre).
+    AccInfo jnt, wgt;
+    bool hasSkin = false;
+    // o remap dos JOINTS_0: o glTF indexa a ordem ORIGINAL da skin; o
+    // esqueleto/.gm vive na REORDENADA pais-primeiro (GltfSkin::origToJoint
+    // da 1.ª skin — o mesmo mapa do passe do merge). null = sem skins.
+    const std::vector<i32>* jointRemap = nullptr;
     bool hasNrm = false, hasUv = false, hasIdx = false;
     const u8* base = nullptr;
     bool canDrop = true;   // false = base é HEAP (ranges/data:) — sem madvise
@@ -371,12 +417,31 @@ bool cutPrimitive(TaskCtx* c, std::atomic<u64>& trisDone, u64 trisTotal,
         });
         std::vector<u32> newPos(cur.pool.size());
         std::vector<Vertex> sorted(cur.pool.size());
+        // F1 (ANIM-IMPORT): a pele segue a pool na MESMA ordenação (4+4 por
+        // vértice — os joints/weights do vértice original desta posição)
+        std::vector<u8> sortedBones;
+        std::vector<f32> sortedWeights;
+        if (c->hasSkin) {
+            sortedBones.resize(cur.bones.size());
+            sortedWeights.resize(cur.weights.size());
+        }
         for (u32 n = 0; n < order.size(); ++n) {
-            newPos[order[n]] = n;
-            sorted[n] = cur.pool[order[n]];
+            const u32 oldPos = order[n];
+            newPos[oldPos] = n;
+            sorted[n] = cur.pool[oldPos];
+            if (c->hasSkin) {
+                for (int cc = 0; cc < 4; ++cc) {
+                    sortedBones[n * 4 + cc] = cur.bones[oldPos * 4 + cc];
+                    sortedWeights[n * 4 + cc] = cur.weights[oldPos * 4 + cc];
+                }
+            }
         }
         for (u16& li : cur.idx) li = static_cast<u16>(newPos[li]);
         cur.pool = std::move(sorted);
+        if (c->hasSkin) {
+            cur.bones = std::move(sortedBones);
+            cur.weights = std::move(sortedWeights);
+        }
         cur.triCount = t - cur.tStart;
         // a AABB do bloco (sobre a pool JÁ baked — min/max exatos, a
         // ordem não muda o resultado)
@@ -469,6 +534,44 @@ bool cutPrimitive(TaskCtx* c, std::atomic<u64>& trisDone, u64 trisTotal,
                     v.uv = Vec2{0.0f, 0.0f};
                 }
                 cur.pool.push_back(v);
+                // F1 (ANIM-IMPORT): a PELE do vértice — 4 joints + 4
+                // weights lidos crus do accessor e REMAPEADOS para a ordem
+                // do esqueleto (pais-primeiro — o MESMO remap do merge:
+                // GltfSkin::origToJoint). Joint fora do mapa/da faixa →
+                // 0xFF (o runtime ignora o peso — o MESMO contrato do
+                // skinVertex); joint u16 acima de 255 → 255 (o cap do UBO é
+                // 128 e o gltfAttachSkin recusa o esqueleto acima disso).
+                if (c->hasSkin) {
+                    for (int cc = 0; cc < 4; ++cc) {
+                        u32 rawJ = c->jnt.compSize == 1
+                              ? c->base[c->jnt.offset +
+                                        gi * c->jnt.stride + cc]
+                              : 0;
+                        if (c->jnt.compSize == 2) {
+                            u16 q;
+                            std::memcpy(&q, c->base + c->jnt.offset +
+                                        gi * c->jnt.stride + cc * 2, 2);
+                            rawJ = q;
+                        }
+                        const std::vector<i32>* rm = c->jointRemap;
+                        i32 mapped = -1;
+                        if (rm == nullptr) {
+                            mapped = static_cast<i32>(rawJ);
+                        } else if (rawJ < rm->size()) {
+                            mapped = (*rm)[static_cast<size_t>(rawJ)];
+                        }
+                        cur.bones.push_back(
+                            mapped >= 0 && mapped <= 255
+                                ? static_cast<u8>(mapped)
+                                : 0xFFu);
+                    }
+                    for (int cc = 0; cc < 4; ++cc) {
+                        f32 w;
+                        std::memcpy(&w, c->base + c->wgt.offset +
+                                          gi * c->wgt.stride + cc * 4, 4);
+                        cur.weights.push_back(w);
+                    }
+                }
             }
             cur.idx.push_back(static_cast<u16>(remap[gi]));
         }
@@ -554,16 +657,24 @@ struct TempStore {
         return true;
     }
     bool append(const BlockOut& b, BlockRec& rec, std::string& err) {
-        // serializa os bytes do bloco (pool f32 + índices u16 — o MESMO
-        // layout que o escritor v3 emite: pos, normal, uv)
+        // serializa os bytes do bloco (o MESMO layout que o escritor v3
+        // emite: pos, normal, uv [+ joints u8×4, weights f32×4 quando
+        // skinado — F1 ANIM-IMPORT, o MESMO contrato do writeGMesh)
+        const bool skinned = !b.bones.empty() &&
+                             b.bones.size() == b.pool.size() * 4;
         std::vector<u8> blob;
-        blob.reserve(b.pool.size() * 32 + b.idx.size() * 2);
-        for (const Vertex& v : b.pool) {
-            u8 raw[32];
-            std::memcpy(raw, &v.pos, 12);
-            std::memcpy(raw + 12, &v.normal, 12);
-            std::memcpy(raw + 24, &v.uv, 8);
-            blob.insert(blob.end(), raw, raw + 32);
+        blob.reserve(b.pool.size() * (skinned ? 52u : 32u) + b.idx.size() * 2);
+        for (size_t v = 0; v < b.pool.size(); ++v) {
+            const Vertex& vertex = b.pool[v];
+            u8 raw[52];
+            std::memcpy(raw, &vertex.pos, 12);
+            std::memcpy(raw + 12, &vertex.normal, 12);
+            std::memcpy(raw + 24, &vertex.uv, 8);
+            if (skinned) {
+                std::memcpy(raw + 32, &b.bones[v * 4], 4);
+                std::memcpy(raw + 36, &b.weights[v * 4], 16);
+            }
+            blob.insert(blob.end(), raw, raw + (skinned ? 52u : 32u));
         }
         for (const u16 i : b.idx) {
             blob.push_back(static_cast<u8>(i & 0xFF));
@@ -602,6 +713,7 @@ struct TempStore {
         rec.blockIdx = b.blockIdx;
         rec.tStart = b.tStart;
         rec.triCount = b.triCount;
+        rec.skinned = skinned;
         // (o LOD é do assembly — os campos lod* do rec preenchem-se LÁ,
         // single-thread, quando o blob do corte é re-lido e re-decimado)
         return true;
@@ -687,6 +799,25 @@ bool verifySink(void* user, BlockOut& b, std::string& err) {
             }
         }
         return false;
+    }
+    // F1 (ANIM-IMPORT): a PELE também se aferre bit a bit — os joints
+    // remapeados e os weights crus têm de virar IGUAIS do ficheiro (o
+    // leitor de produção readGMeshV3Block materializa-os do mesmo layout)
+    if (b.bones.size() == b.pool.size() * 4) {
+        if (part.skinJoints.size() != b.bones.size() ||
+            std::memcmp(part.skinJoints.data(), b.bones.data(),
+                        b.bones.size()) != 0) {
+            *c->dev = where + ", joints: o ficheiro diverge da origem "
+                      "(a pele do bloco)";
+            return false;
+        }
+        if (part.skinWeights.size() != b.weights.size() ||
+            std::memcmp(part.skinWeights.data(), b.weights.data(),
+                         b.weights.size() * sizeof(f32)) != 0) {
+            *c->dev = where + ", weights: o ficheiro diverge da origem "
+                      "(a pele do bloco)";
+            return false;
+        }
     }
     if (part.indices.size() != b.idx.size() ||
         std::memcmp(part.indices.data(), b.idx.data(),
@@ -787,6 +918,17 @@ bool convertGltfToV3(const GltfModel& model, const Json& doc,
     // (o contrato R-014: a primitiva sai com W — o resto entra); a
     // estrutura inválida (índices não múltiplos de 3) é FATAL, como no
     // caminho de sempre.
+    // F1 (ANIM-IMPORT) — a PELE no streaming: cada primitiva com
+    // JOINTS_0 (VEC4 u8/u16) + WEIGHTS_0 (VEC4 f32) válidos entra
+    // SKINADA (ossos+pesos nos blocos — BACKLOG 0.10-A (1)); o REMAP
+    // de GltfSkin::origToJoint converte os índices para a ordem do
+    // esqueleto (pais-primeiro) — a MESMA regra do merge. Modelo MISTO
+    // (pele em ALGUMAS primitivas): a pele fica FORA no import FUNDido
+    // deste ficheiro (a regra «skin parcial não vale nada» do merge — o
+    // meta do v3 é por FICHEIRO; pesos a zero COLLAPARIAM os vértices
+    // no shader) — o log + o stats avisam, NUNCA silencioso. O caminho
+    // das PEÇAS (convertGltfToV3Nodes) decide POR PEÇA: cada peça tem o
+    // SEU ficheiro/meta e o misto resolve-se por peça.
     std::vector<TaskCtx> tasks;
     tasks.reserve(model.primRefs.size());
     std::map<std::string, u32> matOrder;
@@ -795,6 +937,11 @@ bool convertGltfToV3(const GltfModel& model, const Json& doc,
     std::string lastDropCause;   // a causa da ÚLTIMA queda (o contrato
                                  // R-032: a comparação completa nunca
                                  // truncada — a mesma do caminho de sempre)
+    const std::vector<i32>* jointRemap =
+        !model.skins.empty()
+            ? &model.skins.front().origToJoint
+            : nullptr;
+    u32 skinlessPrims = 0;   // primitivas SEM pele num modelo COM skins
     for (size_t i = 0; i < model.primRefs.size(); ++i) {
         const GltfPrimRef& r = model.primRefs[i];
         TaskCtx t;
@@ -857,6 +1004,52 @@ bool convertGltfToV3(const GltfModel& model, const Json& doc,
                 return false;
             } else {
                 t.hasIdx = true;
+            }
+        }
+        // F1 (ANIM-IMPORT): a PELE — JOINTS_0 (VEC4, u8 ou u16) e
+        // WEIGHTS_0 (VEC4 f32). Só AMBOS valem (a regra do merge); a
+        // primitiva que declara um e falha o outro (ou declara layout
+        // fora da spec) entra ESTÁTICA com o W no log — NUNCA mata o
+        // import, NUNCA silêncio.
+        if (ok) {
+            bool wantSkin = r.jntAcc >= 0 && r.wgtAcc >= 0;
+            if (wantSkin) {
+                // o componentType do JOINTS_0 (5121 u8 · 5123 u16)
+                u32 jc = 1;
+                if (r.jntAcc < static_cast<i32>(jaccs->items.size())) {
+                    if (const Json* ct =
+                            jaccs->items[static_cast<size_t>(r.jntAcc)]
+                                .find("componentType");
+                        ct && ct->type == Json::Type::Number) {
+                        jc = static_cast<u32>(ct->number) == 5123u ? 2u : 1u;
+                    }
+                }
+                std::string jerr, werr;
+                const bool jOk =
+                    r.jntAcc < static_cast<i32>(jaccs->items.size()) &&
+                    resolveAccessor(
+                        jaccs->items[static_cast<size_t>(r.jntAcc)], *jviews,
+                        binLen, 4, jc, t.jnt, jerr);
+                const bool wOk =
+                    r.wgtAcc < static_cast<i32>(jaccs->items.size()) &&
+                    resolveAccessor(
+                        jaccs->items[static_cast<size_t>(r.wgtAcc)], *jviews,
+                        binLen, 4, 4, t.wgt, werr);
+                if (jOk && wOk && t.jnt.count == t.pos.count &&
+                    t.wgt.count == t.pos.count) {
+                    t.hasSkin = true;
+                    t.jointRemap = jointRemap;
+                } else {
+                    elog::warn(
+                        "import: primitiva %zu com pele MALFORMADA — entra "
+                        "estática (joints: %s · weights: %s; o resto do "
+                        "modelo entra)",
+                        i, jOk ? "ok" : jerr.c_str(),
+                        wOk ? "ok" : werr.c_str());
+                }
+            }
+            if (jointRemap != nullptr && !t.hasSkin) {
+                ++skinlessPrims;
             }
         }
         if (ok && !t.hasIdx && t.posCount % 3 != 0) {
@@ -971,6 +1164,10 @@ bool convertGltfToV3(const GltfModel& model, const Json& doc,
         if (t.hasNrm) spanOf(t.nrm);
         if (t.hasUv) spanOf(t.uv);
         if (t.hasIdx) spanOf(t.idx);
+        if (t.hasSkin) {
+            spanOf(t.jnt);
+            spanOf(t.wgt);
+        }
         t.spanOff = mn;
         t.spanLen = mx > mn ? mx - mn : 0;
         tasks.push_back(std::move(t));
@@ -980,6 +1177,29 @@ bool convertGltfToV3(const GltfModel& model, const Json& doc,
               "buffer — " + lastDropCause;
         return false;
     }
+    // F1 (ANIM-IMPORT) — o MISTO decide-se AQUI (tudo-ou-nada por
+    // ficheiro): um modelo COM skins onde alguma primitiva ficou sem
+    // pele entra INTEIRO ESTÁTICO (a pele parcial nunca vale — pesos a
+    // zero colapsariam os vértices estáticos no shader; o meta do v3 é
+    // por FICHEIRO). O aviso é CLARO no log E no stats (o toast do main
+    // diz) — a PELE volta a entrar no import EXPANDIDO (uma peça por
+    // nó: cada peça tem o SEU ficheiro/meta).
+    if (jointRemap != nullptr && skinlessPrims > 0) {
+        elog::warn(
+            "asset: modelo MISTO — pele em %zu de %zu primitiva(s) DESTE "
+            "ficheiro: a pele fica FORA (o meta do v3 é por ficheiro; pesos "
+            "a zero colapsariam os vértices estáticos no shader)%s",
+            tasks.size() - skinlessPrims, tasks.size(),
+            (metaFlags & kGmeshV3FlagPiece) == 0
+                ? " — importa EXPANDIDO por nós para as peças skinadas "
+                  "ficarem com pele (o .gm continua com esqueleto+clips)"
+                : "");
+        stats.mixedSkin = skinlessPrims;
+        for (TaskCtx& t : tasks) {
+            t.hasSkin = false;
+            t.jointRemap = nullptr;
+        }
+    }
     stats.primWarn += droppedPrims;
     u64 totalTris = 0;
     for (const TaskCtx& t : tasks) totalTris += t.trisTotal;
@@ -988,10 +1208,14 @@ bool convertGltfToV3(const GltfModel& model, const Json& doc,
         return false;
     }
     elog::info("asset: v3 streaming '%s' — %u tarefa(s), %llu triângulo(s), "
-               "%u material(is), %u primitiva(s) largada(s)",
+               "%u material(is), %u primitiva(s) largada(s)%s",
                stem.c_str(), static_cast<u32>(tasks.size()),
                static_cast<unsigned long long>(totalTris),
-               static_cast<u32>(matNames.size()), droppedPrims);
+               static_cast<u32>(matNames.size()), droppedPrims,
+               jointRemap != nullptr && skinlessPrims == 0 &&
+                       !model.skins.empty()
+                   ? " — COM PELE em blocos (BACKLOG 0.10-A (1) fechado)"
+                   : "");
 
     // ---- 2. o TEMP (os blocos appendam-se; o assembly ordena) ---------
     // A CASCATA do stagingWrite (0.8.12 — a convenção da casa; o C33
@@ -1229,18 +1453,41 @@ bool convertGltfToV3(const GltfModel& model, const Json& doc,
     // blocos — o culling por TIC). 0.11-T (FASE 3.5a): o streaming é
     // caminho de IMPORT — a cauda GLOD nasce SEMPRE (as entradas sem LOD
     // ficam vazias; os leitores antigos ignoram a cauda inteira)
+    //
+    // F1 (ANIM-IMPORT): a PELE nos blocos — o MESMO layout do writeGMesh
+    // (kAttrBones u8×4 + kAttrWeights f32×4 após pos/nrm/uv; bit 0 do
+    // flags). O leitor de produção (readGMeshV3Block) já o consume e o
+    // runtime BlockMesh já faz createSkinned por bloco — só faltava o
+    // PRODUTOR (este conversor).
+    bool anySkinnedBlock = false;
+    for (const BlockRec& r : sorted) {
+        if (r.skinned) {
+            anySkinnedBlock = true;
+            break;
+        }
+    }
+    if (anySkinnedBlock) {
+        meta.flags |= kGmeshV3FlagSkinned;
+    }
+    const u32 vStride = anySkinnedBlock ? 52u : 32u;
     meta.blockVertexCap = kGmeshV3BlockVertexCap;
     meta.attrs[0] = GMeshV3Attr{kAttrPosition, kAttrF32, 0, 0, 0};
     meta.attrs[1] = GMeshV3Attr{kAttrNormal, kAttrF32, 0, 0, 0};
     meta.attrs[2] = GMeshV3Attr{kAttrUv0, kAttrF32, 0, 0, 0};
-    meta.attrCount = 3;
+    if (anySkinnedBlock) {
+        meta.attrs[3] = GMeshV3Attr{kAttrBones, kAttrU8, 0, 0, 0};
+        meta.attrs[4] = GMeshV3Attr{kAttrWeights, kAttrF32, 0, 0, 0};
+        meta.attrCount = 5;
+    } else {
+        meta.attrCount = 3;
+    }
     std::vector<GMeshV3Block> entries(sorted.size());
     u64 totalV = 0, totalI = 0;
     Vec3 gmn{1e30f, 1e30f, 1e30f}, gmx{-1e30f, -1e30f, -1e30f};
     for (size_t p = 0; p < sorted.size(); ++p) {
         const BlockRec& r = sorted[p];
         GMeshV3Block& e = entries[p];
-        e.dataSize = u64(r.poolVerts) * 32 + u64(r.idxCount) * 2;
+        e.dataSize = u64(r.poolVerts) * vStride + u64(r.idxCount) * 2;
         e.vertexCount = r.poolVerts;
         e.indexCount = r.idxCount;
         e.aabbMin = r.aabbMin;
@@ -1355,6 +1602,8 @@ bool convertGltfToV3(const GltfModel& model, const Json& doc,
     u64 written = 0;
     // o tamanho do ficheiro final (o denominador do progresso) — a cauda
     // GLOD (0.11-T 3.5a) entra: índice + blobs 16-alinhados dos recs
+    // (F1 ANIM-IMPORT: com pele quando o ficheiro tem — o MESMO stride)
+    const u32 lodStride = anySkinnedBlock ? 52u : 32u;
     u64 lodTailBytes = gmeshV3LodIndexBytes(sorted.size());
     {
         u64 c = meta.materialTableOffset + sk.materials.size() +
@@ -1362,7 +1611,7 @@ bool convertGltfToV3(const GltfModel& model, const Json& doc,
         for (const BlockRec& r : sorted) {
             if (r.lodIdxCount == 0) continue;
             c += (16 - c % 16) % 16;
-            c += u64(r.lodVerts) * 32 + u64(r.lodIdxCount) * 2;
+            c += u64(r.lodVerts) * lodStride + u64(r.lodIdxCount) * 2;
         }
         lodTailBytes = c - (meta.materialTableOffset + sk.materials.size());
     }
@@ -1403,7 +1652,9 @@ bool convertGltfToV3(const GltfModel& model, const Json& doc,
     // device a meio de um render)
     static const u8 kZero[16] = {0};
     std::vector<u8> blob;
-    blob.reserve(static_cast<size_t>(kGmeshV3BlockVertexCap) * 32 +
+    // F1 (ANIM-IMPORT): o stride com pele (52) no reserve do blob de
+    // leitura do temporário (só a dica — o resize é dataSize exato)
+    blob.reserve(static_cast<size_t>(kGmeshV3BlockVertexCap) * vStride +
                  kGmeshV3BlockVertexCap * 6);
     u64 cursor = kGHeaderBytes + kGmeshV3MetaBytes;
     for (size_t p = 0; p < sorted.size(); ++p) {
@@ -1446,7 +1697,8 @@ bool convertGltfToV3(const GltfModel& model, const Json& doc,
         {
             std::vector<u8> lodDiscard;
             blockLodFromBlob(blob.data(), blob.size(), r.poolVerts,
-                             r.aabbMin, r.aabbMax, r, lodDiscard);
+                             r.aabbMin, r.aabbMax, r.skinned, r,
+                             lodDiscard);
         }
         if (!wchunk(blob.data(), blob.size(), "bloco")) {
             return failWrite("a escrita de '" + outRel +
@@ -1496,7 +1748,8 @@ bool convertGltfToV3(const GltfModel& model, const Json& doc,
             if (r.lodIdxCount == 0) {
                 continue;   // sem LOD para este bloco (entrada vazia)
             }
-            e.dataSize = u64(r.lodVerts) * 32 + u64(r.lodIdxCount) * 2;
+            e.dataSize = u64(r.lodVerts) * lodStride +
+                         u64(r.lodIdxCount) * 2;
             e.vertexCount = r.lodVerts;
             e.indexCount = r.lodIdxCount;
             e.aabbMin = r.lodAabbMin;
@@ -1563,7 +1816,8 @@ bool convertGltfToV3(const GltfModel& model, const Json& doc,
             std::vector<u8> lodBlob2;
             BlockRec rec2;   // só para a assinatura do helper
             if (!blockLodFromBlob(blob.data(), blob.size(), r.poolVerts,
-                                  r.aabbMin, r.aabbMax, rec2, lodBlob2)) {
+                                  r.aabbMin, r.aabbMax, r.skinned, rec2,
+                                  lodBlob2)) {
                 return failWrite("o bloco #" + std::to_string(p) +
                                  " decimou na passada A mas não na B "
                                  "(bug interno — o decimate é "
@@ -1895,10 +2149,15 @@ bool convertGltfToV3Nodes(const GltfModel& model, const Json& doc,
     }
     // (2) a peça MODELO partilhada (o que o convertGltfToV3 LÊ: os nós —
     // o chain walk do bake do caso shear — e os materiais; as primRefs
-    // trocam-se por nó; NADA de imagens/anims duplicado em RAM)
+    // trocam-se por nó; NADA de imagens/anims duplicado em RAM).
+    // F1 (ANIM-IMPORT): as SKINS viajam também — o remap dos JOINTS_0
+    // (GltfSkin::origToJoint) lê-se da 1.ª skin na hora de cortar a peça
+    // skinada (a pele é POR PEÇA: cada peça tem o SEU ficheiro/meta — o
+    // misto de um modelo resolve-se AQUI por peça).
     GltfModel piece;
     piece.nodes = model.nodes;
     piece.materials = model.materials;
+    piece.skins = model.skins;
     // o progresso monótono (o ratchet acima)
     PieceProg prog{onProgress, user, 0, 0};
     std::unordered_set<std::string> usedStems;

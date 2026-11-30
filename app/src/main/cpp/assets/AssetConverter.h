@@ -84,6 +84,16 @@ struct Stats {
     u32 joints = 0;
     u32 verts = 0;
     u32 indices = 0;
+    // F1 (ANIM-IMPORT): primitivas SEM pele num modelo COM skins — o
+    // ficheiro entra ESTÁTICO (a regra «skin parcial não vale nada»;
+    // pesos a zero colapsariam vértices no shader); o log explica e o
+    // toast do main diz «pele fora (misto)». 0 = tudo-ou-nada fechado.
+    u32 mixedSkin = 0;
+    // F1 (ANIM-IMPORT): funcionalidades do glTF IGNORADAS pelo import de
+    // hoje — morph targets (primitivas com «targets»), câmaras e luzes
+    // (KHR_lights_punctual) — o parse não as lê; cada uma LOGA um aviso
+    // próprio (nunca silêncio) e conta AQUI para o toast dizer.
+    u32 formatWarn = 0;
     // 0.10-M HOTFIX P0: os nós com mesh que ficaram FORA pelo limite
     // declarado do expand (kGmeshV3ExpandMaxTics abaixo) — o toast/log do
     // dono diz o nº (o aviso claro acima do limite; NUNCA silencioso)

@@ -354,11 +354,15 @@ merge do teto de 65.535):
 
 O 4.º canto: um `.gltf` SEM ficheiro de buffer (`data:` URI) também
 streama — o `parseGltf` exporta os bytes embutidos (`streamOwnedBin`) e o
-conversor corre sobre eles. Com isto, o teto de 65.535 deixa de ser
-visível a um modelo SEM pele em qualquer storage; a PELE acima do teto
-falha com a mensagem clara «pele ainda não suportada no streaming
-(BACKLOG 0.10-A)» (o merge é o que preserva joints/weights — ver o
-BACKLOG.md, entrada 0.10-A SKELETAL).
+conversor corre sobre eles. A PELE (ANIM-IMPORT F1, `versionCode 159`):
+o corte lê JOINTS_0/WEIGHTS_0 por primitiva, remapeia os joints pela
+ordem do esqueleto (`GltfSkin::origToJoint`) e escreve-os nos blocos
+(kAttrBones u8×4 + kAttrWeights f32×4, `kGmeshV3FlagSkinned`, stride 52
+— o MESMO layout do writeGMesh); a verificação compara a pele bit a bit
+e o LOD decimado leva os joints/weights. O modelo MISTO (pele em parte
+das primitivas) entra ESTÁTICO com aviso (a regra «skin parcial não
+vale nada»: pesos a zero colapsariam os vértices no shader); o teto de
+65.535 permanece SÓ ao merge sem fonte de bin (multi-buffer .gltf).
 
 A linha contrato de tempos ganhou a fase que faltava: `gmesh:
 fase=parse` cobre SÓ o JSON; o SCAN DE RANGES do bin (as imagens que
@@ -484,9 +488,10 @@ união dos AABBs das peças transformados pelos seus TICs; `pos*=s` e
 `scale*=s` em cada TIC novo — a translação FORA do TRS encolhe o
 conjunto NO SÍTIO sem partir o layout relativo; o mesmo alvo
 `kImportTargetSize` do apply), o 1º TIC selecionado e o toast «expandido:
-N TIC(s) na cena». Animações: os clips de um .gm ficam SEM attach no
-modo expandido (os alvos de um clip são NÓS do glTF — o expand é para
-peças; o BACKLOG 0.10-A traz os clips) — o log diz.
+N TIC(s) na cena». Animações (ANIM-IMPORT F1): o finalize do main anexa
+o .gm à PEÇA SKINADA (`gltfExpandAttachAnim` — esqueleto+clips no TIC
+dela; sem peça skinada, os clips do root vão ao 1.º TIC) — o log diz o
+TIC alvo.
 
 As sentinelas: 5 TESTs `ext_*` no `test_gmeshv3stream.cpp` (peças com
 nomes/flag/verificação + a geometria TOTAL igual à do fundido; o AABB

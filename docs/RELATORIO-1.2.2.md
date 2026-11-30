@@ -250,3 +250,16 @@ Derivado da RC15. A listagem dos dois seletores usa a raiz do projeto e o
 armazenamento SAF mantém o documento e a autorização de árvore originais.
 O editor Elegen e o capturador da RC15 são mantidos. Para recolher logs e
 capturas no Realme C33, seguir `C33-ASSETS.md`. Sem validação física.
+
+## ANIM-IMPORT F1 — GLB/glTF completo — `versionCode 159`
+
+A fase F1 da campanha ANIM-IMPORT (a auditoria F0 confirmada pelo dono):
+o conversor STREAMING escreve ossos+pesos nos blocos (BACKLOG 0.10-A (1)
+fechado — o modelo com pele acima de 65535 vértices entra em vez de falhar),
+o import EXPANDIDO anexa o .gm à peça skinada (BACKLOG 0.10-A (2) fechado
+— os clips deixam de ficar órfãos), o REMAP dos JOINTS_0 corrige o bug
+latente da ordem original vs esqueleto pais-primeiro, e os avisos honestos
+de morph targets/câmaras/luzes/jpeg chegam ao log e ao toast (nunca
+silêncio). O relatório próprio: `RELATORIO-ANIM-IMPORT-F1.md`. Sem
+validação visual no Realme C33 físico (as regras da campanha: nada
+declarado concluído sem a screenshot real do dispositivo).

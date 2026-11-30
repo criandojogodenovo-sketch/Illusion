@@ -1003,6 +1003,41 @@ bool parseGltf(const char* json, size_t len, const std::vector<u8>& bin,
     };
 
     // ---- meshes/primitives ----------------------------------------------------
+    // F1 (ANIM-IMPORT) — os AVISOS contam-se AQUI, CEDO (antes do corte de
+    // primitivas inválidas — um glTF que morre por «sem triângulos» ainda
+    // diz o que ignora): morph targets por primitiva, câmaras e luzes do
+    // KHR_lights_punctual. Um passe de JSON leve, sem materializar nada;
+    // o conversor converte as contas no aviso honesto (elog +
+    // stats.formatWarn) — nunca silêncio.
+    if (const Json* jms = doc.find("meshes");
+        jms && jms->type == Json::Type::Array) {
+        for (const Json& jm : jms->items) {
+            if (const Json* jprims = jm.find("primitives");
+                jprims && jprims->type == Json::Type::Array) {
+                for (const Json& jp : jprims->items) {
+                    if (const Json* jt = jp.find("targets");
+                        jt && jt->type == Json::Type::Array &&
+                        !jt->items.empty()) {
+                        ++out.morphPrims;
+                    }
+                }
+            }
+        }
+    }
+    if (const Json* jcams = doc.find("cameras");
+        jcams && jcams->type == Json::Type::Array) {
+        out.cameras = static_cast<u32>(jcams->items.size());
+    }
+    if (const Json* jext = doc.find("extensions");
+        jext && jext->type == Json::Type::Object) {
+        if (const Json* jlp = jext->find("KHR_lights_punctual");
+            jlp && jlp->type == Json::Type::Object) {
+            if (const Json* jls = jlp->find("lights");
+                jls && jls->type == Json::Type::Array) {
+                out.lights = static_cast<u32>(jls->items.size());
+            }
+        }
+    }
     const Json* jmeshes = doc.find("meshes");
     if (!jmeshes || jmeshes->type != Json::Type::Array || jmeshes->items.empty()) {
         err = "glTF: sem meshes";
@@ -1150,21 +1185,18 @@ bool parseGltf(const char* json, size_t len, const std::vector<u8>& bin,
             // funde a primitiva no MeshData do mesh (rebase de índices)
             const u16 base = static_cast<u16>(md.vertices.size());
             if (md.vertices.size() + pos.size() > 65536) {
-                // 0.10-M (SAF-STREAM) — este teto SÓ é alcançável no parse
-                // INTEGRAL (o legado): modelo COM PELE (o streaming não tem
-                // skin — o merge é o que preserva joints/weights) ou a
-                // geometria num buffer que NÃO o 0 (multi-buffer .gltf).
-                // A mensagem NUNCA culpa o storage (o streaming corre sob
-                // QUALQUER armazenamento desde o hotfix SAF-STREAM).
+                // F1 (ANIM-IMPORT): o streaming JÁ escreve pele em blocos —
+                // este teto do parse INTEGRAL só é alcançável quando o
+                // STREAMING não pôde correr (sem fonte do bin: geometria em
+                // buffer ≠ 0 de um multi-buffer .gltf). A mensagem aponta a
+                // CURA em vez do BACKLOG (que fechou).
                 if (!out.skins.empty() || jnt.size() == pos.size() * 4) {
-                    // 0.10-A (SKELETAL) — o apontador EXPLÍCITO que o dono
-                    // pediu: a mensagem nomeia a entrada do BACKLOG
-                    err = "pele ainda não suportada no streaming (BACKLOG "
-                          "0.10-A) — o modelo com pele passa o teto de "
-                          "65535 vértices do caminho de mesh única (o "
-                          "merge é o que preserva joints/weights; ossos+"
-                          "pesos em blocos e skinning por GPU estão no "
-                          "BACKLOG 0.10-A do 0.10-M)";
+                    err = "o modelo COM PELE passa o teto de 65535 vértices "
+                          "do caminho fundido — o STREAMING já escreve "
+                          "ossos+pesos em blocos, mas este import ficou SEM "
+                          "fonte do bin para streamar (geometria num buffer "
+                          "que não o 0 — multi-buffer .gltf); exporta com UM "
+                          ".bin único ou GLB";
                 } else {
                     err = "o mesh passa o teto de 65535 vértices do "
                           "caminho de mesh única SEM pele e SEM falta de "
@@ -1301,6 +1333,18 @@ bool parseGltf(const char* json, size_t len, const std::vector<u8>& bin,
                 if (const Json* j = jattrs->find("TEXCOORD_0");
                     j && j->type == Json::Type::Number) {
                     ref.uvAcc = static_cast<i32>(j->number);
+                }
+                // F1 (ANIM-IMPORT): os accessors da PELE — o conversor
+                // streaming resolve-os (JOINTS_0 VEC4 u8/u16 + WEIGHTS_0
+                // VEC4 f32); primitiva sem AMBOS entra estática (a regra
+                // «skin parcial não vale nada» do merge de sempre).
+                if (const Json* j = jattrs->find("JOINTS_0");
+                    j && j->type == Json::Type::Number) {
+                    ref.jntAcc = static_cast<i32>(j->number);
+                }
+                if (const Json* j = jattrs->find("WEIGHTS_0");
+                    j && j->type == Json::Type::Number) {
+                    ref.wgtAcc = static_cast<i32>(j->number);
                 }
                 if (const Json* j = jp.find("indices");
                     j && j->type == Json::Type::Number) {
@@ -1640,7 +1684,40 @@ bool parseGltf(const char* json, size_t len, const std::vector<u8>& bin,
                 }
             }
             if (!skin.joints.empty()) {
+                // F1 (ANIM-IMPORT): o REMAP original→reordenado — os valores
+                // de JOINTS_0 indexam ESTA ordem (a do ficheiro); o remap
+                // fica para o corte do streaming e para o merge (o passe
+                // pós-skins abaixo) — o esqueleto vive na reordenada.
+                skin.origToJoint.assign(nodes.size(), -1);
+                for (size_t k = 0; k < nodes.size(); ++k) {
+                    if (nodes[k] >= 0 &&
+                        nodes[k] < static_cast<i32>(skin.nodeToJoint.size())) {
+                        skin.origToJoint[k] =
+                            skin.nodeToJoint[static_cast<size_t>(nodes[k])];
+                    }
+                }
                 out.skins.push_back(std::move(skin));
+            }
+        }
+    }
+    // F1 (ANIM-IMPORT) — o REMAP dos JOINTS_0 do MERGE: os valores crus
+    // indexam a ordem ORIGINAL da skin; o esqueleto (gltfAttachSkin) vive
+    // na REORDENADA pais-primeiro. Os meshes materializam-se ANTES do
+    // parse das skins (a ordem do ficheiro), por isso o remap corre AQUI,
+    // em passe único sobre a 1.ª skin (a skin do attach de sempre).
+    // Modelo misto (pele parcial — skinJoints sem cobertura total) fica
+    // como está: o skinned() já o trata (mesh estático).
+    if (!out.skins.empty() && !out.meshes.empty()) {
+        const std::vector<i32>& o2j = out.skins.front().origToJoint;
+        for (MeshData& md : out.meshes) {
+            if (md.skinJoints.size() != md.vertices.size() * 4) {
+                continue;
+            }
+            for (u8& j : md.skinJoints) {
+                const size_t v = j;
+                j = v < o2j.size() && o2j[v] >= 0 && o2j[v] <= 255
+                         ? static_cast<u8>(o2j[v])
+                         : 0xFFu;   // fora do mapa — o runtime ignora o peso
             }
         }
     }
