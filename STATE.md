@@ -1,10 +1,8 @@
 # STATE.md — estado do projeto
 
 Atualizado: 2026-11-30 · vc: 160 · 1.2.3 A CI VERDE NA PONTA DE SCRIPT +
-AS 10 CORREÇÕES ACUMULADAS AUDITADAS (RELATORIO-1.2.3.md): a reparação
-CI (a32ed11) entra por rebase na flegen-script-game-core, a auditoria
-ficheiro:linha das 10 correções fechada (as dez existem) e o APK de
-teste 1.2.3/vc160 sai do CI. Sem validação visual no C33 físico.
+AS 10 CORREÇÕES AUDITADAS (RELATORIO-1.2.3.md): a reparação CI entra
+por rebase, as dez correções existem, o APK sai do CI. C33 físico: do dono.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -14,57 +12,44 @@ teste 1.2.3/vc160 sai do CI. Sem validação visual no C33 físico.
 a ANIM-IMPORT F1, a REPARAÇÃO CI e a 1.2.3 FECHADAS
 
 - **1.2.3 (vc 160) — A CI VERDE NA PONTA DE SCRIPT + AS 10 CORREÇÕES
-  AUDITADAS (RELATORIO-1.2.3.md)**: a REPARAÇÃO CI (a32ed11) entra na
-  `flegen-script-game-core` por rebase (os diffs re-verificados nesta
-  ponta; a run 35 da branch irmã é a prova da cura); a auditoria das
-  10 correções acumuladas fecha com as dez EXISTENTES (ficheiro:linha
-  no RELATORIO-1.2.3.md §3); a auditoria «não quebrar» (runCatching,
-  capturador, chaves únicas, %d=0, blur=0) no §4 do mesmo relatório;
-  o APK de teste é o artefacto assinado do CI (vc 160 > 159 > 158).
+  AUDITADAS (RELATORIO-1.2.3.md)**: a REPARAÇÃO CI (a32ed11) entra
+  nesta ponta por rebase (os diffs re-verificados; a run 35 é a prova
+  da cura); a auditoria das 10 fecha com as dez EXISTENTES (§3) e a
+  «não quebrar» no §4 (runCatching, capturador, chaves, %d=0, blur=0);
+  o APK de teste é o artefacto assinado do CI (160 > 159 > 158).
   **NÃO VERIFICADO em ecrã real** (o C33 físico é do dono).
 
 - **REPARAÇÃO CI — a herança vermelha do merge 1.2.2 (vc 159; o detalhe
-  no RELATORIO-ANIM-IMPORT-F1.md §6)**: provada na base intocada antes de
-  curar. O CANCEL CEGO dos toques injectados (e9f8219) matava os hooks de
-  TESTE do InputState (o menu ⋯ morto → o export sem PNG → o SEGFAULT da
-  FASE 18; o viewport_drag idem) — CURA: a limpeza SÓ na transição da
-  rota da bridge (o c33_virtual 1113/0). Camadas GL ao 9 (a viewport-fbo
-  é produto 1.2.2), sentinela do glViewport no padrão novo, gate R-005
-  com o launchHubIo e o guarda do probePx18. A corrida §4.1 segue FORA
-  (a caça vive no passo TSAN).
+  no RELATORIO-ANIM-IMPORT-F1.md §6 e no RELATORIO-1.2.3.md §2, com os
+  veredictos teste-vs-código)**: o CANCEL CEGO dos toques injectados
+  (e9f8219) matava os hooks de TESTE do InputState (o menu ⋯ morto → o
+  export sem PNG → o SEGFAULT da FASE 18) — CURA: a limpeza SÓ na
+  transição da rota da bridge (o c33_virtual 1113/0). Camadas GL ao 9
+  (a viewport-fbo é produto 1.2.2), sentinela do glViewport no padrão
+  novo, gate R-005 com o launchHubIo e o guarda do probePx18. A corrida
+  §4.1 segue FORA (a caça vive no passo TSAN).
 
 - **ANIM-IMPORT F1 (vc 159) — GLB/glTF COMPLETO
   (RELATORIO-ANIM-IMPORT-F1.md)**: o BACKLOG 0.10-A FECHA — (1) o
-  CONVERSOR STREAMING escreve ossos+pesos nos blocos (kAttrBones u8×4 +
-  kAttrWeights f32×4 + kGmeshV3FlagSkinned, o MESMO layout do
-  writeGMesh; o modelo com pele >65535 ENTRA em vez de falhar; a
-  verificação bit a bit compara a pele); o REMAP dos JOINTS_0 pela
-  ordem do esqueleto (`GltfSkin::origToJoint` — o bug latente do array
-  «joints» fora-de-ordem, CURADO no merge E no streaming com pin); (2)
-  o import EXPANDIDO anexa o .gm à PEÇA SKINADA no finalize
-  (`gltfExpandAttachAnim` — os clips deixam de ficar órfãos); o modelo
-  MISTO entra ESTÁTICO com aviso (a regra «skin parcial não vale nada»;
-  o expand por peças resolve); (3) os AVISOS honestos de morph
-  targets/câmaras/luzes KHR/jpeg contam no parse, logam uma linha por
-  causa e chegam ao toast (stats.formatWarn/mixedSkin). Pins F1 ×5
-  (test_gmeshv3stream/test_skin). O c33_virtual 26.1 segue verde pelo
-  streaming. **NÃO VERIFICADO em ecrã real** (a regra da campanha: a
-  screenshot do C33 é do dono).
+  streaming escreve pele nos blocos (o MESMO layout do writeGMesh; a
+  verificação bit a bit compara a pele) + o REMAP dos JOINTS_0 pela
+  ordem do esqueleto (`GltfSkin::origToJoint`, o bug latente CURADO no
+  merge E no streaming com pin); (2) o import EXPANDIDO anexa o .gm à
+  PEÇA SKINADA no finalize (`gltfExpandAttachAnim`); (3) os AVISOS
+  honestos de morph/câmaras/luzes/jpeg chegam ao toast. Pins F1 ×5. O
+  c33_virtual 26.1 segue verde pelo streaming. **NÃO VERIFICADO em
+  ecrã real** (a screenshot do C33 é do dono).
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
-  (RELATORIO-1.2.1.md)**: o dono viu a 1.2.0 FALHAR no C33 (Inspector
-  solto, viewport em fatia, faixas pretas). O AUDIT achou a CADEIA: a
+  (RELATORIO-1.2.1.md)**: o dono viu a 1.2.0 FALHAR no C33. A CADEIA: a
   JANELA do Dialog com o tema POR DEFEITO (FLUTUANTE + o decor a
-  CONSUMIR os insets que a raiz Compose aplicava DUAS vezes) + os
-  DEFAULTS a medir cfg em vez do maxWidth do diálogo + o INVARIANTE da
-  viewport inexistente. A CURA: o tema NÃO-flutuante translúcido +
-  decorFitsSystemWindows(false) + insets UMA vez; o MODELO DE MEDIDA
-  EditorMeasure (hier ~20%/160dp · insp ~24%/280dp · viewport
-  NUNCA <50%); o OverlayDiagnostics.kt (a cadeia inteira no logcat
-  ILLUSION/OVERLAY); o HUB em DUAS COLUNAS (scroll próprio; olho com a
-  íris INTEIRA); o gate overlay_layout_check.py. **NÃO VERIFICADO em
-  ecrã real** (as screenshots são do dono; §5). O R do tema é
-  Illusion_EditorOverlay (o ponto vira UNDERSCORE — a lição do CI).
+  CONSUMIR os insets DUAS vezes) + os DEFAULTS a medir cfg + o
+  INVARIANTE da viewport inexistente. A CURA: o tema NÃO-flutuante
+  translúcido + decorFitsSystemWindows(false) + insets UMA vez; o
+  MODELO DE MEDIDA EditorMeasure (viewport NUNCA <50%); o
+  OverlayDiagnostics.kt (logcat ILLUSION/OVERLAY); o HUB em DUAS
+  COLUNAS; o gate overlay_layout_check.py. **NÃO VERIFICADO em ecrã
+  real** (§5). O R do tema é Illusion_EditorOverlay (a lição do CI).
 
 - **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: (a) o
   REPAIR DO WORKSPACE LANDSCAPE com o MODELO DE MEDIDA AUTORITATIVO (o
@@ -263,10 +248,8 @@ Commits puramente documentais não são afetados.
 
 ## §8 Onde ir buscar detalhe
 
-- `docs/RELATORIO-1.2.3.md` — o relatório da 1.2.3 (as causas da
-  reparação CI com o veredito teste-vs-código, a tabela das 10
-  correções com ficheiro:linha, a auditoria «não quebrar» e os limites
-  do não-verificado).
+- `docs/RELATORIO-1.2.3.md` — o relatório da 1.2.3 (a reparação CI
+  com veredictos teste-vs-código, a tabela das 10, a auditoria «não quebrar»).
 - `CODEMAP.md` — onde vive o quê + receitas de extensão (o ler código).
 - `ARCHITECTURE.md` — o mapa dos módulos (o porquê das camadas).
 - `docs/REGRESSOES.md` — sentinelas R-NNN (consulta, não leitura inteira).
