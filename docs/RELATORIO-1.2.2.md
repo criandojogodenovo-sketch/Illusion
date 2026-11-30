@@ -277,3 +277,22 @@ saída é um `GltfModel`: o MESMO downstream do glTF (merge em mundo →
 .gmesh → .gm). O relatório próprio: `RELATORIO-ANIM-IMPORT-F2.md`. Sem
 validação visual no Realme C33 físico (as regras da campanha: nada
 declarado concluído sem a screenshot real do dispositivo).
+
+## ANIM-IMPORT F2 · A CURA DO CACHE STALE — a Perna 3 do 0.11-T-FIX (mesmo `versionCode 160`)
+
+A caça ao crash intermitente da suíte que BARAVA o push da F2 (o perfil
+§4.1 de sempre: wild-write invisível ao TSAN/ASan): a causa PROVADA era o
+cache `thread_local` do `rangeIsFileBacked` que SOBREVIVIA ao munmap —
+o malloc reciclava o buraco do ficheiro desmapeado para heap/anónimas e
+um `dropRange` seguinte acertava o REGISTO MORTO: `madvise` sobre
+anónimas, páginas inteiras a zero (o KERNEL a escrever — por isso o TSAN
+não via corrida nenhuma). A CURA: a GERAÇÃO (`gMapGeneration` sobe em
+cada `unmapFile64`; o cache só responde com a geração IGUAL) + o span do
+madvise confinado às páginas inteiras do range. Red→green provado no pin
+`fix_p1_cache_stale_morre_no_munmap` (a anónima NO buraco: FALSE +
+conteúdo intacto; antes: TRUE + ZEROADA). As manifestações ≤4-workers
+desta sandbox MORRERAM; o residual ≥7 workers forçados segue ABERTO
+(pré-existente na base — o §3 do relatório da Perna 3). O relatório
+próprio: `RELATORIO-0.11-T-FIX-PERNA3-CACHE.md`. Sem validação visual
+no Realme C33 físico (as regras da campanha: nada declarado concluído
+sem a screenshot real do dispositivo).

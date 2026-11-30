@@ -187,6 +187,12 @@ Atualizado: 2026-11-30 · vc: 159
   FileApi **0.12-C C-4**: o listDirEntries OCULTA as pastas ponto
   (as DIRETORIAS que começam por ponto saem; os ficheiros ponto ficam —
   a decisão 0.8.5 intacta).
+  FileApi **1.2.2 ANIM-IMPORT · Perna 3 (0.11-T-FIX)**: o
+  `rangeIsFileBacked` TEM GERAÇÃO — `gMapGeneration` sobe em cada
+  `unmapFile64` e o cache thread-local só responde com a geração IGUAL
+  (o registro «file-backed» MORRE com o mapeamento; a reciclagem do
+  malloc não o faz mentir) e o `dropRange` confina o madvise às páginas
+  INTEIRAS do range (céu/floor — nunca fora de [addr, addr+len)).
   **0.12-B**: o "+" em modo UI cria pela ÁRVORE (uiAddTreeElement/
   uiAddTreeJoystick); o Play arma/aplica os botões da árvore
   (hitTestUiTree/uiElementFromHit) e desenha a árvore + TODOS os

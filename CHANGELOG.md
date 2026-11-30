@@ -8,6 +8,37 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.2 ANIM-IMPORT F2 · CURA DO CACHE STALE] — a Perna 3 do 0.11-T-FIX: o madvise que mentia pelo cache morto
+
+A caça ao crash intermitente da suíte que BARAVA o push da F2: o MESMO
+perfil do §4.1 (wild-write invisível ao TSAN/ASan) — a causa PROVADA era o
+cache `thread_local` do `rangeIsFileBacked` que sobrevivia ao munmap: o
+malloc reciclava o buraco do ficheiro desmapeado para heap/anónimas e um
+`dropRange` seguinte acertava o REGISTO MORTO → `madvise(MADV_DONTNEED)`
+sobre anónimas → páginas inteiras a zero (é o KERNEL a escrever — por isso
+o TSAN não via corrida e o ASan via o runtime dele zeroado). O relatório
+com a prova red→green: `docs/RELATORIO-0.11-T-FIX-PERNA3-CACHE.md`.
+
+### Feito
+- A GERAÇÃO dos mapeamentos: `gMapGeneration` sobe em cada `unmapFile64` —
+  o cache do `rangeIsFileBacked` carimba a geração e só responde com a
+  geração IGUAL (um unmap QUALQUER, de qualquer thread, mata todos os
+  caches: a reciclagem de endereços nunca volta a mentir).
+- O span do madvise CONFINADO às páginas inteiras dentro de [addr, addr+len)
+  (defesa em profundidade no ponto único do FileApi).
+- O pin `fix_p1_cache_stale_morre_no_munmap` (a anónima NO buraco do
+  ficheiro desmapeado: o cache diz FALSE e o drop é no-op; sem a cura
+  dizia TRUE e ZEROAVA — red→green reproduzível).
+- Os binários de `tests/build-c33` refeitos com a cura (c33_virtual
+  1113/0).
+
+### Não feito / limitações declaradas
+- O residual ≥7 workers forçados do `regress_streaming_paralelo` segue
+  ABERTO (pré-existente na base 8ae3ebd; a ablação TOTAL do madvise não o
+  mata — é um write de dados de pesos f32 em memória reciclada, sensível
+  ao layout; as manifestações ≤4-workers desta sandbox MORRERAM com a
+  cura). A caça continua documentada no §3 do relatório da Perna 3.
+
 ## [ILLUSION-1.2.2 ANIM-IMPORT F2] — FBX 7.x: binário E ASCII (o subconjunto REAL documentado)
 
 A F2 da campanha ANIM-IMPORT (a prioridade 2 do dono): o .fbx deixa de ser

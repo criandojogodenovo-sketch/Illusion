@@ -7,6 +7,7 @@
 #include "platform/EngineLog.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cerrno>
 #include <cstdio>
@@ -549,6 +550,21 @@ void clearReadonlyPrefix() {
 
 
 // ---- 0.10-M (PASSO 2): mmap com offsets de 64 bits -------------------------
+// 0.11-T-FIX (Perna 3 — a CURA REAL da corrida §4.1): a GERAÇÃO dos
+// mapeamentos. Cada unmapFile64 bem-sucedido incrementa-a; o cache do
+// rangeIsFileBacked só responde com a geração IGUAL. O cache thread-local
+// de uma entrada SOBREVIVIA ao munmap: um ficheiro mapeado/droppado
+// deixava o intervalo registado como «file-backed»; o malloc reciclava o
+// buraco para heap/anónimas; um dropRange seguinte com ponteiro lá dentro
+// acertava o registro MORTO → madvise(MADV_DONTNEED) sobre heap → páginas
+// INTEIRAS zeroadas (o wild-write que o TSAN não via: é o KERNEL a
+// escrever) → a corrupção intermitente do corte paralelo (crash na
+// destruição do std::map do ~FakeSafIo, no pthread_join, o CHECK do ASan
+// com h->map_size=0 — o runtime do ASan também foi zeroado). Um unmap
+// QUALQUER (desta ou de outra thread) mata TODOS os caches: a reciclagem
+// de endereços nunca volta a mentir.
+static std::atomic<u64> gMapGeneration{1};
+
 void* mapFile64(const char* path, unsigned long long offset,
                 unsigned long long len, unsigned long long* mappedLen) {
     if (mappedLen != nullptr) *mappedLen = 0;
@@ -615,7 +631,13 @@ void unmapFile64(void* ptr, unsigned long long mappedLen) {
     if (::munmap(reinterpret_cast<void*>(base), guess) != 0) {
         elog::warn("fileapi: unmapFile64: munmap falhou — errno=%d (%s)",
                    errno, std::strerror(errno));
+        return;
     }
+    // 0.11-T-FIX (Perna 3): o mapeamento morreu — a geração sobe e TODOS
+    // os caches do rangeIsFileBacked (de TODAS as threads) ficam mortos:
+    // o buraco que fica pode ser reciclado pelo malloc para heap e o
+    // registro antigo «file-backed» NÃO pode sobreviver para o responder
+    gMapGeneration.fetch_add(1, std::memory_order_relaxed);
 }
 
 // 0.10-M (SAF-STREAM) — o mmap POR FD (sem caminho): o fd do bridge
@@ -679,14 +701,17 @@ bool rangeIsFileBacked(const void* addr, size_t len) {
     const uintptr_t hi = lo + static_cast<uintptr_t>(len);
     // o cache thread-local de UMA entrada (os chamadores perguntam em
     // sequência ascendente — o verifySink pergunta bloco a bloco; o
-    // corte por janela de 32 MB idem)
+    // corte por janela de 32 MB idem). A geração carimba a resposta: só
+    // vale enquanto NENHUM mapeamento foi largado (Perna 3)
     struct LastMap {
         uintptr_t lo = 0, hi = 0;
+        u64 gen = 0;
         bool valid = false;
         bool backed = false;
     };
     thread_local LastMap last;
-    if (last.valid && lo >= last.lo && hi <= last.hi) {
+    if (last.valid && last.gen == gMapGeneration.load(std::memory_order_relaxed) &&
+        lo >= last.lo && hi <= last.hi) {
         return last.backed;
     }
     FILE* f = std::fopen("/proc/self/maps", "r");
@@ -696,6 +721,7 @@ bool rangeIsFileBacked(const void* addr, size_t len) {
         last.valid = true;
         last.lo = lo;
         last.hi = hi;
+        last.gen = gMapGeneration.load(std::memory_order_relaxed);
         last.backed = false;
         return false;
     }
@@ -733,6 +759,7 @@ bool rangeIsFileBacked(const void* addr, size_t len) {
     last.valid = true;
     last.lo = mlo;
     last.hi = mhi;
+    last.gen = gMapGeneration.load(std::memory_order_relaxed);
     last.backed = found && backed;
     return found && backed;
 }
@@ -751,10 +778,25 @@ void dropRange(const void* base, unsigned long long off,
     }
     const long pz = ::sysconf(_SC_PAGESIZE);
     if (pz <= 0) return;
+    // 0.11-T-FIX (Perna 3 — defesa em profundidade): o span confina-se às
+    // páginas TOTALMENTE dentro de [addr, addr+len) — céu no início, chão
+    // no fim. O span antigo incluía as páginas PARCIAIS dos extremos; num
+    // mapeamento alinhado isso era inócuo (as páginas parciais eram do
+    // PRÓPRIO ficheiro) — mas a garantia vivia POR CONVENÇÃO do chamador
+    // trazer `b` dentro de um mapeamento alinhado. POR CONSTRUÇÃO agora:
+    // o madvise NUNCA toca fora do range pedido, haja o que houver nas
+    // páginas vizinhas (no máximo UMA página de higiene fica por largar
+    // em cada extremo — a correção antes da higiene).
     const uintptr_t addr = reinterpret_cast<uintptr_t>(b) + off;
-    const uintptr_t aligned = addr & ~static_cast<uintptr_t>(pz - 1);
-    const size_t span = static_cast<size_t>(addr + len - aligned);
-    ::madvise(reinterpret_cast<void*>(aligned), span, MADV_DONTNEED);
+    const uintptr_t endRaw =
+        addr + static_cast<uintptr_t>(len);   // len ≤ SIZE_MAX (u64 = 64-bit)
+    const uintptr_t ceilStart =
+        (addr + static_cast<uintptr_t>(pz) - 1) &
+        ~static_cast<uintptr_t>(pz - 1);
+    const uintptr_t floorEnd = endRaw & ~static_cast<uintptr_t>(pz - 1);
+    if (floorEnd <= ceilStart) return;   // o range não cobre uma página inteira
+    ::madvise(reinterpret_cast<void*>(ceilStart),
+              static_cast<size_t>(floorEnd - ceilStart), MADV_DONTNEED);
 }
 
 } // namespace vv::fileapi

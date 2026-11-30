@@ -1,15 +1,37 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-30 · vc: 160 · ANIM-IMPORT F2 — o FBX 7.x entra
-(binário E ASCII; docs/FBX_formato.md). Abaixo: a F1 e a REPARAÇÃO CI.
-Sem validação visual no C33 físico (RELATORIO-1.2.2.md §ANIM-IMPORT F2).
+Atualizado: 2026-11-30 · vc: 160 · ANIM-IMPORT F2 + A CURA DO CACHE STALE
+(0.11-T-FIX Perna 3 — docs/RELATORIO-0.11-T-FIX-PERNA3-CACHE.md; o
+madvise que mentia pelo cache morto MORREU — o pin
+fix_p1_cache_stale_morre_no_munmap). Abaixo: a F2, a REPARAÇÃO CI e a
+F1. Sem validação visual no C33 físico (RELATORIO-1.2.2.md §ANIM-IMPORT
+F2).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2
-e a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 FECHADAS
+e a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE FECHADAS
+
+- **A CURA DO CACHE STALE (0.11-T-FIX PERNA 3 — RELATORIO-0.11-T-FIX-
+  PERNA3-CACHE.md)**: o `rangeIsFileBacked` guardava o intervalo
+  «file-backed» num cache thread-local que SOBREVIVIA ao munmap — o
+  malloc reciclava o buraco para heap e um dropRange seguinte acertava o
+  REGISTO MORTO: madvise(MADV_DONTNEED) sobre anónimas, páginas INTEIRAS
+  a zero (o wild-write que o TSAN não via — é o KERNEL a escrever; o
+  CHECK do ASan com o runtime zeroado). A CURA: a GERAÇÃO
+  (gMapGeneration sobe em cada unmapFile64 — o cache só responde com a
+  geração IGUAL; um unmap QUALQUER mata TODOS os caches) + o span do
+  madvise confinado às páginas inteiras do range. Red→green provado com
+  o pin `fix_p1_cache_stale_morre_no_munmap` (a anónima NO buraco:
+  FALSE + conteúdo intacto; antes: TRUE + ZEROADA). Os 6 pins da Perna 1
+  verdes; o c33_virtual 1113/0 com o FileApi.o de tests/build-c33
+  refeito. **As manifestações ≤4-workers desta sandbox (a cidade e a
+  cena sintética do §4.1) MORRERAM** — o residual ≥7 workers forçados
+  segue ABERTO (pré-existente na base 8ae3ebd; dados de pesos f32 em
+  memória reciclada; sensível ao layout; a ablação do madvise não o
+  mata — a caça continua documentada no §3 do relatório).
 
 - **ANIM-IMPORT F2 (vc 160) — FBX 7.x BINÁRIO E ASCII
   (RELATORIO-ANIM-IMPORT-F2.md · docs/FBX_formato.md)**: o .fbx IMPORTA —
@@ -25,7 +47,9 @@ e a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 FECHADAS
   (e9f8219) matava os hooks de TESTE do InputState — CURA: a limpeza SÓ
   na transição da rota (o c33_virtual 1113/0); camadas GL ao 9, a
   sentinela no padrão novo, o gate R-005 com o launchHubIo e o guarda do
-  probePx18. A corrida §4.1 segue FORA (o passo TSAN caça-a).
+  probePx18. A corrida §4.1 das manifestações ≤4 workers desta sandbox
+  FECHOU com a cura do cache (acima); a de ≥7 workers forçados segue
+  FORA (o passo TSAN caça-a).
 
 - **ANIM-IMPORT F1 (vc 159) — GLB/glTF COMPLETO
   (RELATORIO-ANIM-IMPORT-F1.md)**: o BACKLOG 0.10-A FECHA — a PELE nos
