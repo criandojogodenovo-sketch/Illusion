@@ -62,6 +62,70 @@ public:
     f32  tint[3] = {kTintDefault[0], kTintDefault[1], kTintDefault[2]};
     std::string texPath;   // "" = o tint só (a T3 traz as camadas de pesos)
 
+    // ---- fase/terreno T3 — AS CAMADAS DE TEXTURA PINTÁVEIS -----------------
+    // 4 camadas no TOTAL: a 0 é a BASE (o texPath de sempre — o .goni antigo
+    // carrega byte a byte) + as camadas 1..3 com PESO POR VÉRTICE (o clássico
+    // splat: a base ganha 1−Σw). Os pesos vivem em 3 grelhas GÉMEAS da de
+    // alturas (mesmo row-major [z*gridX+x], 0 = a camada não pinta nada).
+    // Orçamento honesto: 3×65×65 f32 ≈ 51 KB no 2×2 típico (8×8 ≈ 800 KB no
+    // pior absoluto — documentado no RELATORIO-TERRENO §T3).
+    static constexpr u32 kTexLayers = 4;   // a base + 3 pintáveis
+    std::string texLayer[kTexLayers - 1];   // as camadas 1..3 ("" = sem)
+    // as GÉMEAS da grelha de alturas (65×65 zeros no 2×2 de fábrica)
+    std::vector<f32> w[kTexLayers - 1] = {
+        std::vector<f32>((2u * kQuads + 1u) * (2u * kQuads + 1u), 0.0f),
+        std::vector<f32>((2u * kQuads + 1u) * (2u * kQuads + 1u), 0.0f),
+        std::vector<f32>((2u * kQuads + 1u) * (2u * kQuads + 1u), 0.0f),
+    };
+
+    // o peso da camada k (1..3) no vértice — 0 fora/clampado (a defesa de
+    // sempre); k 0 devolve a parte da BASE (1 − Σw, nunca negativa)
+    f32 weightAt(u32 layer, u32 gx, u32 gz) const {
+        if (gx >= gridX()) gx = gridX() - 1;
+        if (gz >= gridZ()) gz = gridZ() - 1;
+        if (layer == 0 || layer >= kTexLayers || !gridOk() ||
+            w[layer - 1].size() != heights.size()) {
+            return layer == 0 && gridOk() ? 1.0f : 0.0f;
+        }
+        return w[layer - 1][static_cast<size_t>(gz) * gridX() + gx];
+    }
+    // escreve o peso de UM vértice (a camada 0 é IMPLÍCITA — nunca se escreve)
+    void setWeight(u32 layer, u32 gx, u32 gz, f32 v) {
+        if (layer == 0 || layer >= kTexLayers || gx >= gridX() ||
+            gz >= gridZ() || !gridOk() ||
+            w[layer - 1].size() != heights.size()) {
+            return;
+        }
+        if (v < 0.0f) v = 0.0f;
+        if (v > 1.0f) v = 1.0f;
+        w[layer - 1][static_cast<size_t>(gz) * gridX() + gx] = v;
+        markVertexChunksDirty(gx, gz);   // o chunk re-sobe o splat
+    }
+    // alguma camada com peso (o serializer grava SÓ quando sim)
+    bool anyWeightNonZero(u32 layer) const {
+        if (layer == 0 || layer >= kTexLayers || w[layer - 1].size() != heights.size()) {
+            return false;
+        }
+        for (const f32 v : w[layer - 1]) {
+            if (v != 0.0f) return true;
+        }
+        return false;
+    }
+    bool anyLayerTexSet() const {
+        for (u32 k = 1; k < kTexLayers; ++k) {
+            if (!texLayer[k - 1].empty()) return true;
+        }
+        return false;
+    }
+    // o somatório dos pesos de UM vértice (o pin aferra: ≤ 1 depois do pincel)
+    f32 weightSum(u32 gx, u32 gz) const {
+        f32 s = 0.0f;
+        for (u32 k = 1; k < kTexLayers; ++k) {
+            s += weightAt(k, gx, gz);
+        }
+        return s;
+    }
+
     // ---- a grelha de alturas (runtime + persistida quando esculpida) ------
     // (chunksZ*kQuads+1) linhas × (chunksX*kQuads+1) colunas, row-major por
     // [gz*gridX + gx]. Flat de fábrica (tudo 0.0f). A grelha NASCE no membro
@@ -98,9 +162,16 @@ public:
         }
         const u32 ogx = gridX(), ogz = gridZ();
         std::vector<f32> old = std::move(heights);
+        std::vector<f32> oldW[kTexLayers - 1];
+        for (u32 k = 1; k < kTexLayers; ++k) {
+            oldW[k - 1] = std::move(w[k - 1]);
+        }
         chunksX = cx;
         chunksZ = cz;
         heights.assign(static_cast<size_t>(gridX()) * gridZ(), 0.0f);
+        for (u32 k = 1; k < kTexLayers; ++k) {
+            w[k - 1].assign(static_cast<size_t>(gridX()) * gridZ(), 0.0f);
+        }
         // a defesa da casa: só copia o rect comum quando a grelha VELHA é
         // coerente com os campos velhos (uma escrita direta fora do resize
         // deixa grelha estranha — o clampFields/resize repõe, nunca lê fora)
@@ -114,6 +185,13 @@ public:
                 for (u32 x = 0; x < mx; ++x) {
                     heights[static_cast<size_t>(z) * ngx + x] =
                         old[static_cast<size_t>(z) * ogx + x];
+                    // T3: os pesos PRESERVAM o MESMO rect (as grelhas gémeas)
+                    for (u32 k = 1; k < kTexLayers; ++k) {
+                        if (oldW[k - 1].size() == old.size()) {
+                            w[k - 1][static_cast<size_t>(z) * ngx + x] =
+                                oldW[k - 1][static_cast<size_t>(z) * ogx + x];
+                        }
+                    }
                 }
             }
         }
@@ -257,6 +335,11 @@ public:
         const size_t want = static_cast<size_t>(gridX()) * gridZ();
         if (heights.size() != want) {
             heights.assign(want, 0.0f);   // defesa de load estranho
+        }
+        for (u32 k = 1; k < kTexLayers; ++k) {
+            if (w[k - 1].size() != want) {
+                w[k - 1].assign(want, 0.0f);   // as grelhas gémeas idem
+            }
         }
         if (dirty.size() != static_cast<size_t>(chunkCount())) {
             markAllDirty();

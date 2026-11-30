@@ -74,6 +74,9 @@ struct TicSnap {
     // 8×8 esculpido ≈ 17 MB no pior caso absoluto — o cenário típico (2×2
     // default) fica ~1 MB; documentado no RELATORIO-TERRENO.
     bool     hasTer = false;
+    // fase/terreno T3 — os PESOS das camadas (o delete é undoável COM a
+    // pintura; copiam SÓ quando há peso — flat fica vazio)
+    std::vector<f32> terW[TerrainComp::kTexLayers - 1];
     u32      terCx = 2, terCz = 2;
     f32      terCw = TerrainComp::kChunkWorldDefault;
     f32      terLod1 = TerrainComp::kLod1Default;

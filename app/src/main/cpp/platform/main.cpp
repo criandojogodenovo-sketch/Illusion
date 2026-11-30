@@ -338,10 +338,18 @@ static bool terrainGpuSync(Handle h, TerrainComp& tc) {
     }
     static std::vector<Vertex> verts;
     static std::vector<u16> idx;
+    static std::vector<f32> splat;   // fase/terreno T3 (3 floats/vértice)
     for (u32 cz = 0; cz < tc.chunksZ; ++cz) {
         for (u32 cx = 0; cx < tc.chunksX; ++cx) {
             const u32 c = cz * tc.chunksX + cx;
             Mesh& m = g.meshes[c];
+            // fase/terreno T3 — QUER splat? (camadas de textura definidas:
+            // o mesh nasce/renasce com o VBO do atributo 5; sem camadas o
+            // mesh de sempre — o lit nem lê o loc 5)
+            const bool wantSplat = tc.anyLayerTexSet();
+            if (m.ok() && m.splat() != wantSplat) {
+                m.destroy();   // o contrato do splat mudou — renasce
+            }
             if (tc.chunkDirty(c)) {
                 // os vértices do chunk (as normais CASAM com o vizinho — a
                 // grelha é global) + o índice do nível 0 (o LOD corrige já
@@ -353,10 +361,28 @@ static bool terrainGpuSync(Handle h, TerrainComp& tc) {
                 const u32 lvl0 = terrain::lodLevelFor(0.0f, tc.lod1, tc.lod2);
                 terrain::chunkIndices(lvl0, idx);
                 if (!m.ok()) {
-                    if (!m.create(verts.data(),
-                                  static_cast<u32>(verts.size()),
-                                  idx.data(),
-                                  static_cast<u32>(idx.size()))) {
+                    if (wantSplat) {
+                        // fase/terreno T3: os PESOS por vértice (w1,w2,w3)
+                        splat.resize(verts.size() * 3u);
+                        for (u32 v = 0; v < verts.size(); ++v) {
+                            const u32 gx = cx * TerrainComp::kQuads + v % TerrainComp::kVertsSide;
+                            const u32 gz = cz * TerrainComp::kQuads + v / TerrainComp::kVertsSide;
+                            splat[v * 3u + 0u] = tc.weightAt(1, gx, gz);
+                            splat[v * 3u + 1u] = tc.weightAt(2, gx, gz);
+                            splat[v * 3u + 2u] = tc.weightAt(3, gx, gz);
+                        }
+                        if (!m.createSplat(verts.data(),
+                                           static_cast<u32>(verts.size()),
+                                           idx.data(),
+                                           static_cast<u32>(idx.size()),
+                                           splat.data())) {
+                            tc.clearChunkDirty(c);
+                            continue;
+                        }
+                    } else if (!m.create(verts.data(),
+                                         static_cast<u32>(verts.size()),
+                                         idx.data(),
+                                         static_cast<u32>(idx.size()))) {
                         tc.clearChunkDirty(c);
                         continue;   // o GL recusou (logado no Mesh) — tenta
                                     // de novo no próximo dirty
@@ -367,6 +393,20 @@ static bool terrainGpuSync(Handle h, TerrainComp& tc) {
                                      static_cast<u32>(verts.size()));
                     m.updateIndices(idx.data(),
                                     static_cast<u32>(idx.size()));
+                    if (wantSplat) {
+                        // fase/terreno T3: os pesos re-sobem (a pintura só
+                        // mexe neles — os vértices ficam como estão)
+                        splat.resize(verts.size() * 3u);
+                        for (u32 v = 0; v < verts.size(); ++v) {
+                            const u32 gx = cx * TerrainComp::kQuads + v % TerrainComp::kVertsSide;
+                            const u32 gz = cz * TerrainComp::kQuads + v / TerrainComp::kVertsSide;
+                            splat[v * 3u + 0u] = tc.weightAt(1, gx, gz);
+                            splat[v * 3u + 1u] = tc.weightAt(2, gx, gz);
+                            splat[v * 3u + 2u] = tc.weightAt(3, gx, gz);
+                        }
+                        m.updateSplat(splat.data(),
+                                      static_cast<u32>(verts.size()));
+                    }
                     g.lod[c] = static_cast<u8>(lvl0);
                 }
                 tc.clearChunkDirty(c);
@@ -435,8 +475,23 @@ static DrawStats terrainGpuDraw(TerrainComp& tc, TerrainGpu& g,
                                 static_cast<u32>(idx.size()));
                 g.lod[c] = static_cast<u8>(lvl);
             }
-            st = st + g_renderer.drawMesh(m, model, vp, tex, tc.tint,
-                                          nullptr, 0);
+            if (m.splat()) {
+                // fase/terreno T3 — o draw com as CAMADAS (o splat; a base
+                // no unit 0, as camadas nos 3/4/5 — uma sem textura entra
+                // com a base: o peso pinta o albedo de sempre)
+                const Texture* lt[3] = {nullptr, nullptr, nullptr};
+                for (u32 k = 1; k < TerrainComp::kTexLayers; ++k) {
+                    lt[k - 1] = tc.texLayer[k - 1].empty()
+                                    ? nullptr
+                                    : g_gpu.texture(tc.texLayer[k - 1]);
+                }
+                st = st + g_renderer.drawMeshSplat(m, model, vp, tex,
+                                                    lt[0], lt[1], lt[2],
+                                                    tc.tint);
+            } else {
+                st = st + g_renderer.drawMesh(m, model, vp, tex, tc.tint,
+                                              nullptr, 0);
+            }
         }
     }
     return st;

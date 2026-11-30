@@ -75,6 +75,10 @@ public:
     void setModel(const Mat4& model) const;
     // F5-E: liga a textura albedo (unit 0) e ativa uHasTex; nullptr desativa
     void setTexture(const Texture* tex) const;
+    // fase/terreno T3 — O SPLAT: as 3 texturas das camadas (units 3/4/5)
+    // + uSplat=1; SEM as 3 = uSplat 0 (o lit de sempre, o default EXPLÍCITO)
+    void setSplat(const Texture* t1, const Texture* t2,
+                  const Texture* t3) const;
     // 0.7.0 — COR POR TIC: tint multiplicativo da cor final (uTint).
     // nullptr OU {1,1,1} = comportamento 0.6.x byte a byte. A CADA draw
     // (uniforms GL nascem a 0 — nunca deixar o uTint por definir).
@@ -139,6 +143,8 @@ private:
     i32 locModel_ = -1;
     i32 locTex_ = -1;    // 0.12-Y-fix: uBaseColorTex (fallback uTex) — unit 0
     i32 locHasTex_ = -1;
+    i32 locSplat_ = -1;          // fase/terreno T3
+    i32 locSplatTex_[3] = {-1, -1, -1};
     i32 locTint_ = -1;   // 0.7.0: uTint (cor por TIC)
     i32 locSkin_ = -1;   // 0.8.2: uSkin (ramo de bones)
     i32 locInstOn_ = -1; // 0.11-W (3.5b): uInstOn (ramo das instâncias)

@@ -182,43 +182,79 @@ SculptHit raycastLocal(const TerrainComp& tc, const Transform3D& tr,
 // ---- o undo POR RECT ----------------------------------------------------------
 namespace {
 
-// copia o rect [x0..x1]×[z0..z1] da grelha (row-major por [z*W+x])
-bool copyRegion(const TerrainComp& tc, u32 x0, u32 z0, u32 x1, u32 z1,
-                std::vector<f32>& out) {
+// copia o rect [x0..x1]×[z0..z1] da grelha (row-major por [z*W+x]) —
+// fase/terreno T3: as ALTURAS e os PESOS (o vazio = intocado, pula o undo)
+void copyRegion(const TerrainComp& tc, u32 x0, u32 z0, u32 x1, u32 z1,
+                SculptGrid& out) {
     const u32 w = (x1 >= x0) ? (x1 - x0 + 1) : 0;
     const u32 h = (z1 >= z0) ? (z1 - z0 + 1) : 0;
     if (w == 0 || h == 0 || x1 >= tc.gridX() || z1 >= tc.gridZ()) {
-        out.clear();
-        return false;
+        out = SculptGrid{};
+        return;
     }
-    out.resize(static_cast<size_t>(w) * static_cast<size_t>(h));
+    out.h.resize(static_cast<size_t>(w) * static_cast<size_t>(h));
     for (u32 z = z0; z <= z1; ++z) {
-        std::memcpy(&out[static_cast<size_t>(z - z0) * w],
+        std::memcpy(&out.h[static_cast<size_t>(z - z0) * w],
                     &tc.heights[static_cast<size_t>(z) * tc.gridX() + x0],
                     static_cast<size_t>(w) * sizeof(f32));
     }
-    return true;
+    for (u32 k = 0; k < TerrainComp::kTexLayers - 1; ++k) {
+        if (tc.w[k].size() != tc.heights.size()) {
+            out.w[k].clear();
+            continue;
+        }
+        out.w[k].resize(static_cast<size_t>(w) * static_cast<size_t>(h));
+        for (u32 z = z0; z <= z1; ++z) {
+            std::memcpy(&out.w[k][static_cast<size_t>(z - z0) * w],
+                        &tc.w[k][static_cast<size_t>(z) * tc.gridX() + x0],
+                        static_cast<size_t>(w) * sizeof(f32));
+        }
+    }
 }
 
 // escreve o rect de volta (só com o tamanho EXATO — nunca fora da grelha)
 bool applyRegion(TerrainComp& tc, const char* why, u32 x0, u32 z0, u32 x1,
-                 u32 z1, const std::vector<f32>& data) {
+                 u32 z1, const SculptGrid& g) {
     const u32 w = (x1 >= x0) ? (x1 - x0 + 1) : 0;
     const u32 h = (z1 >= z0) ? (z1 - z0 + 1) : 0;
-    if (w == 0 || h == 0 || x1 >= tc.gridX() || z1 >= tc.gridZ() ||
-        data.size() != static_cast<size_t>(w) * static_cast<size_t>(h)) {
-        elog::warn("terreno: undo %s RECUSADO (rect %u×%u não bate com a "
-                   "grelha %u×%u)",
+    const size_t want = static_cast<size_t>(w) * static_cast<size_t>(h);
+    if (w == 0 || h == 0 || x1 >= tc.gridX() || z1 >= tc.gridZ()) {
+        elog::warn("terreno: undo %s RECUSADO (rect %u×%u fora da grelha "
+                   "%u×%u)",
                    why, x1 - x0 + 1u, z1 - z0 + 1u, tc.gridX(), tc.gridZ());
         return false;
     }
-    for (u32 z = z0; z <= z1; ++z) {
-        for (u32 x = x0; x <= x1; ++x) {
-            // setHeight (marca os chunks vizinhos — as NORMAIS mudam)
-            tc.setHeight(x, z,
-                        data[static_cast<size_t>(z - z0) * w +
-                              static_cast<size_t>(x - x0)]);
+    bool touched = false;
+    if (g.h.size() == want) {
+        for (u32 z = z0; z <= z1; ++z) {
+            for (u32 x = x0; x <= x1; ++x) {
+                // setHeight (marca os chunks vizinhos — as NORMAIS mudam)
+                tc.setHeight(x, z,
+                            g.h[static_cast<size_t>(z - z0) * w +
+                                  static_cast<size_t>(x - x0)]);
+            }
         }
+        touched = true;
+    }
+    for (u32 k = 0; k < TerrainComp::kTexLayers - 1; ++k) {
+        if (g.w[k].size() != want ||
+            tc.w[k].size() != tc.heights.size()) {
+            continue;
+        }
+        for (u32 z = z0; z <= z1; ++z) {
+            for (u32 x = x0; x <= x1; ++x) {
+                tc.setWeight(k + 1, x, z,
+                             g.w[k][static_cast<size_t>(z - z0) * w +
+                                    static_cast<size_t>(x - x0)]);
+            }
+        }
+        touched = true;
+    }
+    if (!touched) {
+        elog::warn("terreno: undo %s RECUSADO (rect %u×%u não bate com os "
+                   "dados)",
+                   why, w, h);
+        return false;
     }
     return true;
 }
@@ -236,12 +272,12 @@ Tic* resolveTic(Scene& scene, const SculptUndoOp& op) {
 } // namespace
 
 bool SculptUndoStack::push(Handle tic, const char* ticName, u32 x0, u32 z0,
-                            u32 x1, u32 z1, const std::vector<f32>& before,
-                            const std::vector<f32>& after) {
-    if (before.empty() || before.size() != after.size()) {
+                            u32 x1, u32 z1, const SculptGrid& before,
+                            const SculptGrid& after) {
+    if (before.empty() || before.floats() != after.floats()) {
         return false;
     }
-    const size_t need = before.size() * sizeof(f32) * 2u;
+    const size_t need = before.floats() * sizeof(f32) * 2u;
     if (need > kMaxBytes) {
         elog::warn("terreno: a pincelada de %zu KB não cabe no orçamento "
                    "do undo (%zu KB) — fica SEM undo",
@@ -250,15 +286,15 @@ bool SculptUndoStack::push(Handle tic, const char* ticName, u32 x0, u32 z0,
     }
     // come a cauda do redo
     while (count_ > cursor_) {
-        bytes_ -= (ops_[count_ - 1].before.size() +
-                   ops_[count_ - 1].after.size()) *
-                  sizeof(f32);
+        bytes_ -= (ops_[count_ - 1].before.floats() +
+                   ops_[count_ - 1].after.floats()) * sizeof(f32);
         ops_[count_ - 1] = SculptUndoOp{};
         --count_;
     }
     // expulsa os mais velhos até caber (o ring honesto por BYTES)
     while (count_ > 0 && bytes_ + need > kMaxBytes) {
-        bytes_ -= (ops_[0].before.size() + ops_[0].after.size()) * sizeof(f32);
+        bytes_ -= (ops_[0].before.floats() + ops_[0].after.floats()) *
+                  sizeof(f32);
         for (u32 i = 1; i < count_; ++i) {
             ops_[i - 1] = std::move(ops_[i]);
         }
@@ -267,7 +303,8 @@ bool SculptUndoStack::push(Handle tic, const char* ticName, u32 x0, u32 z0,
         if (cursor_ > 0) --cursor_;
     }
     if (count_ >= kCap) {
-        bytes_ -= (ops_[0].before.size() + ops_[0].after.size()) * sizeof(f32);
+        bytes_ -= (ops_[0].before.floats() + ops_[0].after.floats()) *
+                  sizeof(f32);
         for (u32 i = 1; i < count_; ++i) {
             ops_[i - 1] = std::move(ops_[i]);
         }
@@ -368,6 +405,9 @@ u32 sculptFeed(SculptFeed& f, SculptParams& p, TerrainComp& tc,
                 f.curY = py;
                 f.haveLast = false;
                 f.before = tc.heights;
+                for (u32 k = 0; k < TerrainComp::kTexLayers - 1; ++k) {
+                    f.beforeW[k] = tc.w[k];   // T3: os pesos idem
+                }
                 f.hitValid = true;
                 f.hitLocal = Vec3{hit.lx, hit.h, hit.lz};
                 // o LOCAL → MUNDO do anel (o eco visual)
@@ -483,16 +523,25 @@ u32 sculptFeed(SculptFeed& f, SculptParams& p, TerrainComp& tc,
     // o release do dedo 0: FIM (com undo se algo mudou) ou CANCELAMENTO (tap)
     if (in.released(0)) {
         if (f.stroking) {
-            // o rect tocado: a comparação before × agora (exata — apanha
-            // TUDO o que mudou, mesmo fora do raio dos carimbos diretos)
+            // o rect tocado: a comparação before × agora das ALTURAS E DOS
+            // PESOS (exata — apanha TUDO o que mudou)
             u32 x0 = 0, z0 = 0, x1 = 0, z1 = 0;
             bool any = false;
-            if (f.before.size() == tc.heights.size()) {
+            const bool wOk =
+                f.before.size() == tc.heights.size();
+            if (wOk) {
                 const u32 W = tc.gridX();
-                for (u32 z = 0; z < tc.gridZ(); ++z) {
+                const u32 H = tc.gridZ();
+                for (u32 z = 0; z < H; ++z) {   // TODAS as linhas (o rect é exato)
                     for (u32 x = 0; x < W; ++x) {
-                        if (f.before[static_cast<size_t>(z) * W + x] !=
-                            tc.heights[static_cast<size_t>(z) * W + x]) {
+                        const size_t i = static_cast<size_t>(z) * W + x;
+                        bool ch = f.before[i] != tc.heights[i];
+                        for (u32 k = 0; k < TerrainComp::kTexLayers - 1 && !ch;
+                             ++k) {
+                            ch = f.beforeW[k].size() == tc.heights.size() &&
+                                 f.beforeW[k][i] != tc.w[k][i];
+                        }
+                        if (ch) {
                             if (!any) {
                                 x0 = x1 = x;
                                 z0 = z1 = z;
@@ -508,24 +557,34 @@ u32 sculptFeed(SculptFeed& f, SculptParams& p, TerrainComp& tc,
                 }
             }
             if (any) {
-                std::vector<f32> b, a;
-                if (copyRegion(tc, x0, z0, x1, z1, a)) {
-                    // o before da REGIÃO (do before integral da pincelada)
-                    const u32 w = x1 - x0 + 1;
-                    b.resize(a.size());
-                    for (u32 z = z0; z <= z1; ++z) {
-                        for (u32 x = x0; x <= x1; ++x) {
-                            b[static_cast<size_t>(z - z0) * w +
-                              static_cast<size_t>(x - x0)] =
-                                f.before[static_cast<size_t>(z) * tc.gridX() +
-                                         x];
+                SculptGrid b, a;
+                copyRegion(tc, x0, z0, x1, z1, a);   // o DEPOIS da grelha
+                // o ANTES da região (das cópias integrais da pincelada)
+                const u32 w = x1 - x0 + 1;
+                const u32 W = tc.gridX();
+                const size_t want = static_cast<size_t>(w) *
+                                    static_cast<size_t>(z1 - z0 + 1);
+                b.h.assign(want, 0.0f);
+                for (u32 k = 0; k < TerrainComp::kTexLayers - 1; ++k) {
+                    b.w[k].assign(want, 0.0f);
+                }
+                for (u32 z = z0; z <= z1; ++z) {
+                    for (u32 x = x0; x <= x1; ++x) {
+                        const size_t src = static_cast<size_t>(z) * W + x;
+                        const size_t dst = static_cast<size_t>(z - z0) * w +
+                                           static_cast<size_t>(x - x0);
+                        b.h[dst] = f.before[src];
+                        for (u32 k = 0; k < TerrainComp::kTexLayers - 1; ++k) {
+                            if (f.beforeW[k].size() == f.before.size()) {
+                                b.w[k][dst] = f.beforeW[k][src];
+                            }
                         }
                     }
-                    if (!undo.push(tic.handle, tic.name.c_str(), x0, z0, x1,
-                                   z1, b, a)) {
-                        elog::warn("terreno: a pincelada ficou SEM undo "
-                                   "(orçamento)");
-                    }
+                }
+                if (!undo.push(tic.handle, tic.name.c_str(), x0, z0, x1, z1,
+                               b, a)) {
+                    elog::warn("terreno: a pincelada ficou SEM undo "
+                               "(orçamento)");
                 }
             }
         }

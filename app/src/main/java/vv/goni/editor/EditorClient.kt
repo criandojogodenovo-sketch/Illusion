@@ -150,9 +150,10 @@ data class SculptState(
     val radius: Float,
     val strength: Float,
     val falloff: Float,
+    val layer: Int = 1,   // fase/terreno T3: a camada do pincel de pintar
 ) {
     companion object {
-        val OFF = SculptState(0, 2f, 1f, 0.5f)
+        val OFF = SculptState(0, 2f, 1f, 0.5f, 1)
     }
 }
 
@@ -480,12 +481,14 @@ object EditorClient {
         radius: Float? = null,
         strength: Float? = null,
         falloff: Float? = null,
+        layer: Int? = null,   // fase/terreno T3: a camada do pincel de pintar
     ) {
         val args = mutableListOf<Pair<String, Any?>>()
         if (tool != null) args += "tool" to tool
         if (radius != null) args += "radius" to radius.toDouble()
         if (strength != null) args += "strength" to strength.toDouble()
         if (falloff != null) args += "falloff" to falloff.toDouble()
+        if (layer != null) args += "layer" to layer
         if (args.isEmpty()) return
         runCatching { send("sculptSet", *args.toTypedArray()) }
     }
@@ -537,6 +540,7 @@ object EditorClient {
                         radius = s.optDouble("radius", 2.0).toFloat(),
                         strength = s.optDouble("strength", 1.0).toFloat(),
                         falloff = s.optDouble("falloff", 0.5).toFloat(),
+                        layer = s.optInt("layer", 1),
                     )
                 }
             }.getOrNull(),

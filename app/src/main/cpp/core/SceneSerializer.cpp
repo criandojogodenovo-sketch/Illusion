@@ -1614,6 +1614,26 @@ void appendComponentJson(Json& arr, const TerrainComp* tc) {
     if (!tc->texPath.empty()) {
         c.addMember("tex", Json::makeString(tc->texPath));
     }
+    // fase/terreno T3 — as camadas 1..3 (o caminho SÓ quando definido) e
+    // os PESOS por vértice quantizados a 2 decimais (SÓ quando a camada
+    // tem peso — os .goni de sempre ficam byte a byte)
+    for (u32 k = 1; k < TerrainComp::kTexLayers; ++k) {
+        if (!tc->texLayer[k - 1].empty()) {
+            char key[8];
+            std::snprintf(key, sizeof(key), "tex%u", k + 1u);
+            c.addMember(key, Json::makeString(tc->texLayer[k - 1]));
+        }
+        if (tc->anyWeightNonZero(k)) {
+            char key[8];
+            std::snprintf(key, sizeof(key), "w%u", k);
+            Json ws = Json::makeArray();
+            for (f32 v : tc->w[k - 1]) {
+                const f32 q = std::round(v * 100.0f) / 100.0f;
+                ws.addItem(Json::makeNumber(static_cast<double>(q)));
+            }
+            c.addMember(key, std::move(ws));
+        }
+    }
     if (tc->anyHeightNonZero()) {
         Json hs = Json::makeArray();
         for (f32 h : tc->heights) {
@@ -1668,6 +1688,27 @@ void fillTerreno(TerrainComp* tc, const Json& comp) {
     if (const Json* j = comp.find("tex");
         j && j->type == Json::Type::String) {
         tc->texPath = j->string;
+    }
+    // fase/terreno T3 — as camadas 1..3 (os pesos com comprimento EXATO da
+    // grelha — um "w" estranho é IGNORADO, nunca lê fora; a defesa do "h")
+    for (u32 k = 1; k < TerrainComp::kTexLayers; ++k) {
+        char key[8];
+        std::snprintf(key, sizeof(key), "tex%u", k + 1u);
+        if (const Json* j = comp.find(key);
+            j && j->type == Json::Type::String) {
+            tc->texLayer[k - 1] = j->string;
+        }
+        std::snprintf(key, sizeof(key), "w%u", k);
+        if (const Json* j = comp.find(key);
+            j && j->type == Json::Type::Array &&
+            j->items.size() == tc->w[k - 1].size()) {
+            for (size_t i = 0; i < j->items.size(); ++i) {
+                if (j->items[i].type == Json::Type::Number) {
+                    tc->w[k - 1][i] =
+                        static_cast<f32>(j->items[i].number);
+                }
+            }
+        }
     }
     // a grelha (comprimento exato da grelha corrente — defesa: um "h"
     // estranho é IGNORADO, nunca lê fora)

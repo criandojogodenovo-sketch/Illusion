@@ -374,6 +374,7 @@ private fun SculptTools(snap: EditorSnapshot) {
         3 to "suavizar",
         4 to "nivelar",
         5 to "ruído",
+        6 to "pintar",   // fase/terreno T3: as camadas de textura
     )
     tools.forEach { (idx, label) ->
         key("sculpt/tool/$idx") {
@@ -420,6 +421,28 @@ private fun SculptTools(snap: EditorSnapshot) {
             style = MaterialTheme.typography.labelSmall,
             color = IllusionTokens.textSecondary,
         )
+    }
+
+    // fase/terreno T3 — a CAMADA que o pincel de PINTAR escreve (0 = a base:
+    // apaga a pintura; 1..3 = as camadas com textura)
+    if (sc.tool == 6) {
+        val layers = listOf(0 to "base", 1 to "cam. 1", 2 to "cam. 2", 3 to "cam. 3")
+        layers.forEach { (idx, label) ->
+            key("sculpt/layer/$idx") {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (sc.layer == idx) IllusionTokens.sapphire
+                    else IllusionTokens.textSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button) {
+                            runCatching { EditorClient.setSculpt(layer = idx) }
+                        }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+        }
     }
 }
 

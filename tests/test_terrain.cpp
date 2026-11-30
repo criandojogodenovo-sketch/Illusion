@@ -692,12 +692,14 @@ TEST(sculpt_undo_rect) {
     // o rect tocado (cópia manual à moda do feed — aqui o pin só precisa do
     // before/after de um rect pequeno: o centro 3×3)
     const u32 x0 = 31, z0 = 31, x1 = 33, z1 = 33;
-    std::vector<f32> b, a;
+    terrain::SculptGrid b, a;
+    const u32 W = tc->gridX();
+    b.h.clear();
+    a.h.clear();
     for (u32 z = z0; z <= z1; ++z) {
         for (u32 x = x0; x <= x1; ++x) {
-            b.push_back(before[static_cast<size_t>(z) * tc->gridX() + x]);
-            a.push_back(tc->heights[static_cast<size_t>(z) * tc->gridX() +
-                                       x]);
+            b.h.push_back(before[static_cast<size_t>(z) * W + x]);
+            a.h.push_back(tc->heights[static_cast<size_t>(z) * W + x]);
         }
     }
     EXPECT_MSG(undo.push(h, t->name.c_str(), x0, z0, x1, z1, b, a),
@@ -725,9 +727,11 @@ TEST(sculpt_undo_rect) {
                "sculpt_undo_rect: o resolve por NOME acha o TIC recriado");
     // o ORÇAMENTO: uma op que NÃO cabe nem sozinha é RECUSADA
     SculptUndoStack tiny;
-    std::vector<f32> big(SculptUndoStack::kMaxBytes / sizeof(f32) + 16,
-                         1.0f);
-    EXPECT_MSG(!tiny.push(h2, "Chao", 0, 0, 1, 1, big, big),
+    terrain::SculptGrid big;
+    big.h.assign(SculptUndoStack::kMaxBytes / sizeof(f32) + 16, 1.0f);
+    terrain::SculptGrid bigToo;
+    bigToo.h = big.h;
+    EXPECT_MSG(!tiny.push(h2, "Chao", 0, 0, 1, 1, big, bigToo),
                "sculpt_undo_rect: a op maior que o orçamento é RECUSADA");
 }
 
@@ -745,7 +749,9 @@ TEST(sculpt_undo_interleave) {
     snapB.pos = Vec3{2.0f, 0.0f, 0.0f};
     EXPECT_MSG(tic.push(snapA, snapB, h), "sculpt_undo_interleave: tic push");
     const u64 ticSeq = tic.ops[tic.count - 1].seq;
-    std::vector<f32> r(1, 0.0f), r2(1, 1.0f);
+    terrain::SculptGrid r, r2;
+    r.h.assign(1, 0.0f);
+    r2.h.assign(1, 1.0f);
     EXPECT_MSG(sc.push(h, "A", 0, 0, 0, 0, r, r2),
                "sculpt_undo_interleave: sculpt push");
     const u64 scSeq = sc.topUndoSeq();
@@ -876,4 +882,150 @@ TEST(sculpt_feed) {
     in.injectUp(0);
     in.injectUp(1);
     in.clearEdges();
+}
+
+// ---- PIN sculpt_paint_layers (fase/terreno T3: as camadas pintáveis) --------
+TEST(sculpt_paint_layers) {
+    TerrainComp tc;
+    SculptParams p;
+    p.tool = SculptTool::Paint;
+    p.paintLayer = 1;
+    p.radius = 2.0f;
+    p.strength = 4.0f;   // mix = 4·0.3 = 1.2 → clamp 1 (satura em UMA passada)
+    p.falloff = 0.0f;
+    // (1) pintar a camada 1 no centro: o peso sobe para ~1
+    sculptStamp(tc, p, 0.0f, 0.0f, 0.0f);
+    EXPECT_MSG(nearEq(tc.weightAt(1, 32, 32), 1.0f, 1e-4f),
+               "sculpt_paint_layers: a camada pintada satura em ~1");
+    // o SOMATÓRIO nunca passa 1 (o clássico splat)
+    EXPECT_MSG(tc.weightSum(32, 32) <= 1.0f + 1e-4f,
+               "sculpt_paint_layers: o somatório dos pesos NUNCA passa 1");
+    // fora do raio: sem peso
+    EXPECT_MSG(nearEq(tc.weightAt(1, 32, 20), 0.0f),
+               "sculpt_paint_layers: fora do raio não pinta");
+    // (2) pintar a camada 2 por CIMA: a 1 DESCE proporcionalmente
+    p.paintLayer = 2;
+    sculptStamp(tc, p, 0.0f, 0.0f, 0.0f);
+    EXPECT_MSG(nearEq(tc.weightAt(2, 32, 32), 1.0f, 1e-4f) &&
+                   nearEq(tc.weightAt(1, 32, 32), 0.0f, 1e-4f),
+               "sculpt_paint_layers: a camada nova TOMA o lugar (a antiga "
+               "desce proporcionalmente)");
+    EXPECT_MSG(tc.weightSum(32, 32) <= 1.0f + 1e-4f,
+               "sculpt_paint_layers: a troca mantém a soma ≤ 1");
+    // (3) a BASE apaga: todas descem para 0
+    p.paintLayer = 0;
+    sculptStamp(tc, p, 0.0f, 0.0f, 0.0f);
+    EXPECT_MSG(nearEq(tc.weightSum(32, 32), 0.0f, 1e-4f),
+               "sculpt_paint_layers: a camada BASE apaga a pintura");
+    // (4) a grelha gémea: nasce do tamanho certo e o resize PRESERVA os pesos
+    TerrainComp t2;
+    EXPECT_MSG(t2.w[0].size() == 65u * 65u &&
+                   t2.w[2].size() == 65u * 65u,
+               "sculpt_paint_layers: as grelhas de peso nascem gémeas");
+    t2.setWeight(1, 5, 5, 0.75f);
+    t2.resize(3, 3);
+    EXPECT_MSG(nearEq(t2.weightAt(1, 5, 5), 0.75f, 1e-5f),
+               "sculpt_paint_layers: o resize PRESERVA os pesos do rect");
+    // (5) o .goni: os pesos viajam quantizados e o round-trip fecha
+    {
+        Scene a;
+        const Handle h = a.create("Chao");
+        a.get(h)->addComponent<Transform3D>();
+        TerrainComp* ta = a.get(h)->addComponent<TerrainComp>();
+        ta->setWeight(2, 32, 32, 0.87654f);
+        ta->texLayer[1] = "assets/grama.png";
+        const std::string dump = SceneSerializer::dump(a);
+        EXPECT_MSG(countSub(dump, "\"w2\"") == 1 &&
+                       countSub(dump, "\"tex3\"") == 1,
+                   "sculpt_paint_layers: o peso e a textura da camada viajam");
+        EXPECT_MSG(countSub(dump, "\"w1\"") == 0,
+                   "sculpt_paint_layers: a camada sem peso NÃO viaja (o "
+                   "silêncio dos defaults)");
+        Scene b;
+        SceneSerializer::LoadCtx ctx;
+        ASSERT(SceneSerializer::loadText(b, dump, ctx));
+        const TerrainComp* tb =
+            b.get(b.find("Chao"))->getComponent<TerrainComp>();
+        ASSERT(tb != nullptr);
+        EXPECT_MSG(std::fabs(tb->weightAt(2, 32, 32) - 0.87654f) <= 5e-3f,
+                   "sculpt_paint_layers: o peso volta quantizado a 2 "
+                   "decimais (|w−w'| ≤ 5e-3)");
+        EXPECT_MSG(tb->texLayer[1] == "assets/grama.png",
+                   "sculpt_paint_layers: a textura da camada volta");
+        // um "w" com comprimento errado é IGNORADO (a defesa do "h")
+        Scene c;
+        const std::string evil =
+            "{\"tics\":[{\"id\":0,\"name\":\"Chao\",\"active\":true,"
+            "\"parent\":-1,\"components\":[{\"type\":\"TerrenoComp\","
+            "\"w1\":[1.0,2.0]}]}]}";
+        ASSERT(SceneSerializer::loadText(c, evil, ctx));
+        const TerrainComp* tcd =
+            c.get(c.find("Chao"))->getComponent<TerrainComp>();
+        ASSERT(tcd != nullptr);
+        EXPECT_MSG(!tcd->anyWeightNonZero(1),
+                   "sculpt_paint_layers: o \"w\" estranho é ignorado");
+    }
+    // (6) o undo da PINTURA: a pincelada de pesos desfaz-se (o feed inteiro)
+    {
+        Scene s;
+        const Handle h = s.create("Chao");
+        s.get(h)->addComponent<Transform3D>();
+        TerrainComp* ts = s.get(h)->addComponent<TerrainComp>();
+        SculptFeed f;
+        SculptUndoStack undo;
+        f.before = ts->heights;
+        for (u32 k = 0; k < TerrainComp::kTexLayers - 1; ++k) {
+            f.beforeW[k] = ts->w[k];
+        }
+        f.stroking = true;   // (o feed correu — aqui o pin isola o release)
+        // uma pincelada de PINTURA direta
+        SculptParams pp;
+        pp.tool = SculptTool::Paint;
+        pp.paintLayer = 1;
+        pp.radius = 1.0f;
+        pp.strength = 4.0f;
+        pp.falloff = 0.0f;
+        sculptStamp(*ts, pp, 0.0f, 0.0f, 0.0f);
+        // o release do feed: o rect + as regiões (a MESMA conta do release)
+        u32 x0 = 0, z0 = 0, x1 = 0, z1 = 0;
+        bool any = false;
+        const u32 W = ts->gridX();
+        for (u32 z = 0; z < ts->gridZ(); ++z) {
+            for (u32 x = 0; x < W; ++x) {
+                const size_t i = static_cast<size_t>(z) * W + x;
+                const bool ch = f.before[i] != ts->heights[i] ||
+                                f.beforeW[0][i] != ts->w[0][i];
+                if (ch) {
+                    if (!any) { x0 = x1 = x; z0 = z1 = z; any = true; }
+                    else {
+                        if (x < x0) x0 = x;
+                        if (x > x1) x1 = x;
+                        if (z < z0) z0 = z;
+                        if (z > z1) z1 = z;
+                    }
+                }
+            }
+        }
+        EXPECT_MSG(any, "sculpt_paint_layers: a pincelada de pintura tocou");
+        terrain::SculptGrid b, a;
+        terrain::SculptGrid *bPtr = &b, *aPtr = &a;
+        (void)bPtr; (void)aPtr;
+        const u32 rw = x1 - x0 + 1;
+        for (u32 z = z0; z <= z1; ++z) {
+            for (u32 x = x0; x <= x1; ++x) {
+                const size_t src = static_cast<size_t>(z) * W + x;
+                const size_t dst = static_cast<size_t>(z - z0) * rw +
+                                   static_cast<size_t>(x - x0);
+                b.h.push_back(f.before[src]);
+                b.w[0].push_back(f.beforeW[0][src]);
+                a.h.push_back(ts->heights[src]);
+                a.w[0].push_back(ts->w[0][src]);
+            }
+        }
+        EXPECT_MSG(undo.push(h, "Chao", x0, z0, x1, z1, b, a),
+                   "sculpt_paint_layers: o push da pintura entra");
+        const Handle uh = undo.undo(s);
+        EXPECT_MSG(uh == h && nearEq(ts->weightAt(1, 32, 32), 0.0f, 1e-6f),
+                   "sculpt_paint_layers: o undo da pincelada APAGA a pintura");
+    }
 }

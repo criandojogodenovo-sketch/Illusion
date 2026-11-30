@@ -8,6 +8,31 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [fase/terreno T3] — AS CAMADAS DE TEXTURA PINTÁVEIS (o splat)
+
+- `TerrainComp`: 4 camadas (a BASE = o texPath de sempre + as camadas
+  1..3 com PESO POR VÉRTICE em grelhas gémeas da de alturas; o resize
+  preserva os pesos; Σw ≤ 1 garantido pelo pincel e pela FS).
+- O pincel «pintar» (SculptTool::Paint): a camada ativa sobe ao alvo e as
+  outras descem proporcionalmente (a soma NUNCA passa 1 — o clássico
+  splat); a camada 0 (base) APAGA a pintura; o `paintLayer` vive nos
+  params (a toolbar escolhe).
+- O RENDER splat (o MESMO truque do skin): `aSplat` no location 5 (só o
+  VAO do terreno liga; os meshes de sempre seguem byte a byte) + o
+  FS blends a base (1−Σw) com as 3 camadas (units 3/4/5; uSplat=0 = o
+  lit de sempre EXPLÍCITO a cada draw); `Mesh::createSplat/updateSplat`
+  (o VBO extra — a pintura re-sobe SÓ os pesos).
+- A serialização: "tex2..4" (só quando definidas) + "w1..w3" quantizados
+  a 2 decimais (só quando há peso — os .goni de sempre ficam byte a
+  byte); o "w" estranho é IGNORADO (a defesa do "h").
+- O undo: a região da pincelada leva ALTURAS e PESOS (SculptGrid); o
+  delete é undoável COM a pintura (o TicSnap leva os pesos).
+- A toolbar: o chip «pintar» + os chips base/cam.1..3 (só com o pincel
+  de pintar) — SÓ com um TerrenoComp selecionado.
+- Pins: `sculpt_paint_layers` (a saturação, a troca proporcional, a
+  base que apaga, o resize que preserva, o round-trip quantizado, a
+  defesa do "w", o undo da pintura).
+
 ## [fase/terreno T2] — A ESCULTURA (os 5 pincéis + raio/intensidade/queda + toque e pinch + undo/redo por pincelada)
 
 - `ui/TerrainSculpt.h/.cpp` NOVOS (o molde ui/CamGizmo: a matemática de

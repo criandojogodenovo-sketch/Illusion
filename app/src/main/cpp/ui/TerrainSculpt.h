@@ -73,8 +73,9 @@ enum class SculptTool : u8 {
     Smooth   = 3,   // suavizar
     Flatten  = 4,   // nivelar
     Noise    = 5,   // ruído
+    Paint    = 6,   // fase/terreno T3: pintar a camada de textura ativa
 };
-inline constexpr u32 kSculptToolCount = 6;   // Off incluído
+inline constexpr u32 kSculptToolCount = 7;   // Off incluído
 
 inline const char* sculptToolName(SculptTool t) {
     switch (t) {
@@ -83,6 +84,7 @@ inline const char* sculptToolName(SculptTool t) {
         case SculptTool::Smooth:  return "suavizar";
         case SculptTool::Flatten: return "nivelar";
         case SculptTool::Noise:   return "ruído";
+        case SculptTool::Paint:   return "pintar";   // fase/terreno T3
         default:                  return "off";
     }
 }
@@ -100,6 +102,9 @@ struct SculptParams {
     f32 radius   = kRadiusDefault;    // unidades de mundo
     f32 strength = kStrengthDefault;  // unidades de altura por passagem
     f32 falloff  = kFalloffDefault;   // 0 = duro … 1 = suave
+    // fase/terreno T3 — a camada que o PINTEL PINTA (0 = a BASE: apaga os
+    // pesos; 1..3 = as camadas pintáveis). Só lê o pincel de PINTAR.
+    u32 paintLayer = 1;
 
     void clampFields() {
         if (radius < kRadiusMin) radius = kRadiusMin;
@@ -108,6 +113,7 @@ struct SculptParams {
         if (strength > kStrengthMax) strength = kStrengthMax;
         if (falloff < 0.0f) falloff = 0.0f;
         if (falloff > 1.0f) falloff = 1.0f;
+        if (paintLayer >= TerrainComp::kTexLayers) paintLayer = 1;
         if (static_cast<u8>(tool) >= kSculptToolCount) {
             tool = SculptTool::Off;
         }
@@ -261,6 +267,46 @@ inline u32 sculptStamp(TerrainComp& tc, const SculptParams& p, f32 lx,
                     nh = h + p.strength * wt * kStampGain *
                                  noiseAt(gx, gz);
                     break;
+                case SculptTool::Paint: {
+                    // fase/terreno T3 — o PINCEL DE PINTURA: a camada ATIVA
+                    // vai ao ALVO (1; a BASE desce TODAS para 0) e as OUTRAS
+                    // descem PROPORCIONALMENTE — o SOMATÓRIO nunca passa 1
+                    // (o clássico splat; o pin aferra a soma ≤ 1)
+                    const f32 mix = p.strength * kMixGain * wt;
+                    const u32 L = p.paintLayer;
+                    if (L == 0) {
+                        // a BASE «apaga»: TODAS as camadas descem para 0
+                        for (u32 k = 1; k < TerrainComp::kTexLayers; ++k) {
+                            const f32 wk = tc.weightAt(k, gx, gz);
+                            tc.setWeight(k, gx, gz,
+                                         wk * (1.0f -
+                                               (mix > 1.0f ? 1.0f : mix)));
+                        }
+                    } else {
+                        const f32 wl = tc.weightAt(L, gx, gz);
+                        const f32 nl =
+                            wl + (1.0f - wl) * (mix > 1.0f ? 1.0f : mix);
+                        tc.setWeight(L, gx, gz, nl);
+                        // as OUTRAS descem proporcionalmente ao espaço que
+                        // sobra (o somatório ≤ 1 SEMPRE)
+                        f32 others = 0.0f;
+                        for (u32 k = 1; k < TerrainComp::kTexLayers; ++k) {
+                            if (k != L) others += tc.weightAt(k, gx, gz);
+                        }
+                        const f32 room = 1.0f - nl;
+                        if (others > room && others > 1e-6f) {
+                            const f32 s = room / others;
+                            for (u32 k = 1; k < TerrainComp::kTexLayers; ++k) {
+                                if (k != L) {
+                                    tc.setWeight(k, gx, gz,
+                                                 tc.weightAt(k, gx, gz) * s);
+                                }
+                            }
+                        }
+                    }
+                    // a PINTURA não mexe nas ALTURAS: o setHeight fica fora
+                    continue;
+                }
                 default:
                     break;
             }
@@ -326,12 +372,33 @@ SculptHit raycastLocal(const TerrainComp& tc, const Transform3D& tr,
 // BYTES com expulsão dos mais velhos). O seq é o RELÓGIO PARTILHADO com
 // o UndoStack dos TICs (core/UndoStack.h — nextUndoSeq): o dispatcher do
 // main desfecha o MAIS RECENTE dos dois topos (o interleaving honesto).
+// fase/terreno T3: a região leva ALTURAS e PESOS (o pincel de pintura não
+// mexe nas alturas — o vetor vazio = intocado, o undo salta-o).
+struct SculptGrid {
+    std::vector<f32> h;   // as alturas do rect (vazio = intocado)
+    std::vector<f32> w[TerrainComp::kTexLayers - 1];   // os pesos idem
+    bool empty() const {
+        if (!h.empty()) return false;
+        for (u32 k = 0; k < TerrainComp::kTexLayers - 1; ++k) {
+            if (!w[k].empty()) return false;
+        }
+        return true;
+    }
+    size_t floats() const {
+        size_t n = h.size();
+        for (u32 k = 0; k < TerrainComp::kTexLayers - 1; ++k) {
+            n += w[k].size();
+        }
+        return n;
+    }
+};
+
 struct SculptUndoOp {
     Handle handle{};       // o handle CORRENTE no push (invalid = só nome)
     char   name[40] = "";   // o nome do TIC (o resolve pós-morte)
     u32    x0 = 0, z0 = 0, x1 = 0, z1 = 0;   // o rect [x0..x1]×[z0..z1]
-    std::vector<f32> before;   // (z1−z0+1)×(x1−x0+1) row-major por [z*W+x]
-    std::vector<f32> after;
+    SculptGrid before;
+    SculptGrid after;
     u64    seq = 0;         // o relógio partilhado (o dispatcher lê)
     bool   valid = false;
 };
@@ -349,8 +416,7 @@ public:
     // empurra a pincelada (o rect + antes/depois). come a cauda do redo;
     // expulsa os mais velhos até caber; devolve false se NÃO coube.
     bool push(Handle tic, const char* ticName, u32 x0, u32 z0, u32 x1,
-              u32 z1, const std::vector<f32>& before,
-              const std::vector<f32>& after);
+              u32 z1, const SculptGrid& before, const SculptGrid& after);
 
     // aplica/repõe na cena (resolve o TIC pelo handle VIVO ou pelo NOME —
     // o padrão restoreTic). Devolve o handle tocado (invalid = nada feito
@@ -386,6 +452,7 @@ struct SculptFeed {
     f32  flattenH = 0.0f;      // capturada no 1.º carimbo da pincelada
     std::vector<f32> before;  // a grelha INTEIRA antes da pincelada (a cópia
                               // barata uma-por-pincelada; só o RECT viaja no push)
+    std::vector<f32> beforeW[TerrainComp::kTexLayers - 1];   // T3: os pesos idem
     // o eco visual (o anel desenha AQUI — sobrevive à pincelada)
     bool  hitValid = false;
     Vec3  hitLocal{};    // o último acerto (LOCAL — o anel e o stamp usam)

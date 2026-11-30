@@ -17,12 +17,14 @@ Mesh::~Mesh() {
 // terreno mexe os Mesh ao crescer)
 Mesh::Mesh(Mesh&& o) noexcept
     : vao_(o.vao_), vbo_(o.vbo_), ebo_(o.ebo_), skinVbo_(o.skinVbo_),
-      vertexCount_(o.vertexCount_), indexCount_(o.indexCount_),
-      boundsMin_(o.boundsMin_), boundsMax_(o.boundsMax_) {
+      splatVbo_(o.splatVbo_), vertexCount_(o.vertexCount_),
+      indexCount_(o.indexCount_), boundsMin_(o.boundsMin_),
+      boundsMax_(o.boundsMax_) {
     o.vao_ = 0;
     o.vbo_ = 0;
     o.ebo_ = 0;
     o.skinVbo_ = 0;
+    o.splatVbo_ = 0;
     o.vertexCount_ = 0;
     o.indexCount_ = 0;
 }
@@ -34,6 +36,7 @@ Mesh& Mesh::operator=(Mesh&& o) noexcept {
         vbo_ = o.vbo_;
         ebo_ = o.ebo_;
         skinVbo_ = o.skinVbo_;
+        splatVbo_ = o.splatVbo_;
         vertexCount_ = o.vertexCount_;
         indexCount_ = o.indexCount_;
         boundsMin_ = o.boundsMin_;
@@ -42,6 +45,7 @@ Mesh& Mesh::operator=(Mesh&& o) noexcept {
         o.vbo_ = 0;
         o.ebo_ = 0;
         o.skinVbo_ = 0;
+        o.splatVbo_ = 0;
         o.vertexCount_ = 0;
         o.indexCount_ = 0;
     }
@@ -56,6 +60,46 @@ bool Mesh::create(const Vertex* vertices, u32 vertexCount,
 
 // 0.8.2 (F7): create + VBO de skin (aJoints/aWeights, locations 3/4).
 // joints (u8) promovem-se a float no upload — o shader lê vec4 direto.
+// fase/terreno T3 — o SPLAT (o MESMO molde do createSkinned: o VBO extra
+// no atributo 5; splats = 3 floats por vértice [w1,w2,w3])
+bool Mesh::createSplat(const Vertex* vertices, u32 vertexCount,
+                      const u16* indices, u32 indexCount,
+                      const f32* splats) {
+    if (!createSkinned(vertices, vertexCount, indices, indexCount,
+                       nullptr, nullptr)) {
+        return false;
+    }
+    if (splats == nullptr) {
+        return true;   // sem splat: o mesh de sempre (o lit ignora o loc 5)
+    }
+    glBindVertexArray(vao_);
+    glGenBuffers(1, &splatVbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, splatVbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(vertexCount) * 3 * sizeof(f32),
+                 splats, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(5);
+    glVertexAttribPointer(5, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(f32),
+                          nullptr);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindVertexArray(0);
+    return true;
+}
+
+// fase/terreno T3 — o re-upload SÓ dos pesos (a pintura não mexe nas
+// alturas: o VBO dos vértices fica como está)
+bool Mesh::updateSplat(const f32* splats, u32 vertexCount) {
+    if (!splatVbo_ || !splats || vertexCount == 0 ||
+        vertexCount != vertexCount_) {
+        return false;
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, splatVbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(vertexCount) * 3 * sizeof(f32),
+                 splats, GL_STATIC_DRAW);
+    return true;
+}
+
 bool Mesh::createSkinned(const Vertex* vertices, u32 vertexCount,
                          const u16* indices, u32 indexCount,
                          const u8* joints, const f32* weights) {
@@ -221,15 +265,25 @@ bool Mesh::updateIndices(const u16* indices, u32 indexCount) {
     return true;
 }
 
+// fase/terreno T3 — o VBO do splat (o MESMO ciclo do skin)
+static void destroySplat(u32& vbo) {
+    if (vbo) {
+        glDeleteBuffers(1, &vbo);
+        vbo = 0;
+    }
+}
+
 void Mesh::destroy() {
     // 0.12-Z F0: o inventário da morte (vbo+ebo sempre que há vao; o skin
     // soma o seu próprio buffer)
     if (vao_) {
         gldbg::onDestroyed(gldbg::Kind::Vao, 1);
-        gldbg::onDestroyed(gldbg::Kind::Buffer, skinVbo_ ? 3 : 2);
+        gldbg::onDestroyed(gldbg::Kind::Buffer,
+                           2 + (skinVbo_ ? 1 : 0) + (splatVbo_ ? 1 : 0));
     }
     if (ebo_) { glDeleteBuffers(1, &ebo_); ebo_ = 0; }
     if (skinVbo_) { glDeleteBuffers(1, &skinVbo_); skinVbo_ = 0; }   // 0.8.2
+    if (splatVbo_) { glDeleteBuffers(1, &splatVbo_); splatVbo_ = 0; }  // T3
     if (vbo_) { glDeleteBuffers(1, &vbo_); vbo_ = 0; }
     if (vao_) { glDeleteVertexArrays(1, &vao_); vao_ = 0; }
     vertexCount_ = 0;

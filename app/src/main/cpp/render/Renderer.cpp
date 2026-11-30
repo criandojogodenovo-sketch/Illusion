@@ -459,6 +459,9 @@ DrawStats Renderer::drawMesh(const Mesh& mesh, const Mat4& model, const Mat4& vp
     lit_.setProps(props);
     lit_.setTexture(tex);   // F5-E: albedo opcional (unit 0 + uHasTex)
     lit_.setTint(tint);     // 0.7.0: cor por TIC (nullptr = branco, o de sempre)
+    // fase/terreno T3: o uSplat é EXPLÍCITO no draw de sempre (o estado
+    // nunca vinga de um draw do terreno anterior — o contrato da casa)
+    lit_.setSplat(nullptr, nullptr, nullptr);
     // 0.8.2 (F7): skin — uSkin+uBones quando há matrizes; SEMPRE definido
     // (uniforms nascem a 0 e 0 = estático, mas o default é EXPLÍCITO como
     // o uTint — nunca deixar estado do draw anterior vingar)
@@ -502,6 +505,33 @@ DrawStats Renderer::drawMesh(const Mesh& mesh, const Mat4& model, const Mat4& vp
 // GL segue as props EXATAMENTE como no drawMesh (o MESMO par de enable/
 // restore — os pins do estado do c33 leem o MESMO); a única diferença é o
 // uModel (identidade — a instância leva tudo) e o ramo uInstOn/uInst.
+// fase/terreno T3 — o draw do terreno com as CAMADAS (o splat)
+DrawStats Renderer::drawMeshSplat(const Mesh& mesh, const Mat4& model,
+                                  const Mat4& vp, const Texture* base,
+                                  const Texture* l1, const Texture* l2,
+                                  const Texture* l3, const f32* tint) {
+    if (!mesh.ok() || !mesh.splat()) {
+        return {};
+    }
+    // a BASE no caminho de sempre + as camadas (uma nullptr entra com a
+    // base — o peso pinta o albedo de sempre, nunca um sampler undefined)
+    lit_.use();
+    lit_.setVP(vp);
+    lit_.setModel(model);
+    lit_.setInstancing(false);
+    lit_.setProps(nullptr);
+    lit_.setTexture(base);
+    lit_.setTint(tint);
+    lit_.setSplat(l1 ? l1 : base, l2 ? l2 : base, l3 ? l3 : base);
+    lit_.setSkin(false);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_CULL_FACE);
+    mesh.bind();
+    mesh.draw();
+    glBindVertexArray(0);
+    return {mesh.indexCount(), 1};
+}
+
 DrawStats Renderer::drawMeshInstanced(const Mesh& mesh, const Mat4* instMats,
                                       u32 instCount, const Mat4& vp,
                                       const Texture* tex, const f32* tint,

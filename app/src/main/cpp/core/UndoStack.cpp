@@ -65,6 +65,12 @@ TicSnap snapTic(const Scene& scene, Handle h) {
         if (tc->anyHeightNonZero()) {
             s.terH = tc->heights;
         }
+        // fase/terreno T3 — os pesos das camadas 1..3 (SÓ quando há pintura)
+        for (u32 k = 1; k < TerrainComp::kTexLayers; ++k) {
+            if (tc->anyWeightNonZero(k)) {
+                s.terW[k - 1] = tc->w[k - 1];
+            }
+        }
     }
     return s;
 }
@@ -155,6 +161,12 @@ Handle restoreTic(Scene& scene, const TicSnap& s, Handle current) {
             tc->texPath = s.terTex;
             if (s.terH.size() == tc->heights.size()) {
                 tc->heights = s.terH;
+            }
+            // fase/terreno T3 — os pesos voltam COM as alturas
+            for (u32 k = 1; k < TerrainComp::kTexLayers; ++k) {
+                if (s.terW[k - 1].size() == tc->w[k - 1].size()) {
+                    tc->w[k - 1] = s.terW[k - 1];
+                }
             }
             tc->clampFields();
             tc->markAllDirty();   // o espelho GPU sobe fresco

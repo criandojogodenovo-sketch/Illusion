@@ -31,6 +31,16 @@ estava SEM verificação alguma (nunca compilou nem correu a suíte — veja
    paralela; a verificação, as correções e o fecho documental são desta
    sessão. O commit T1 regista isto na mensagem.
 
+## §T3 — AS CAMADAS DE TEXTURA PINTÁVEIS (provada no pin; NÃO VERIFICADA no C33)
+
+4 camadas (a base = o texPath + as 1..3 com peso por vértice, Σw ≤ 1).
+O pincel «pintar» com os chips base/cam.1..3 na toolbar. O render é o
+MESMO truque do skin: o atributo 5 só existe no VAO do terreno (os
+meshes de sempre seguem byte a byte) e o FS só blenda com uSplat=1. O
+peso viaja no .goni quantizado a 2 decimais (SÓ quando pintado). Pin:
+`sculpt_paint_layers` (saturação, troca proporcional, a base que apaga,
+o resize que preserva, o round-trip, a defesa do "w" estranho, o undo).
+
 ## §T2 — A ESCULTURA (provada nos 8 pins novos; NÃO VERIFICADA no C33)
 
 | Frente | Onde | Pin |

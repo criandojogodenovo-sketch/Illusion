@@ -498,8 +498,19 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
         propNum(p, "lod2", "LOD 2 dist.", ter->lod2, true, 0.0,
                 TerrainComp::kLodMax, 1);
         propVec(p, "tint", "tint", ter->tint, 3, true, 0.0, 1.0, 0.05, true);
-        prop(p, "tex", "textura",
+        prop(p, "tex", "textura base",
              ter->texPath.empty() ? "(tint)" : ter->texPath, true, "s");
+        // fase/terreno T3 — as camadas pintáveis 1..3 (o caminho entra por
+        // AQUI; o PESO entra pelo PINCEL — «pintar» na toolbar do viewport)
+        for (u32 k = 1; k < TerrainComp::kTexLayers; ++k) {
+            char label[24];
+            std::snprintf(label, sizeof(label), "textura camada %u", k);
+            char propKey[8];
+            std::snprintf(propKey, sizeof(propKey), "tex%u", k + 1u);
+            prop(p, propKey, label,
+                 ter->texLayer[k - 1].empty() ? "(base)" : ter->texLayer[k - 1],
+                 true, "s");
+        }
         propBool(p, "active", "ativo", ter->active, true);
         char buf[32];
         std::snprintf(buf, sizeof(buf), "%d",
@@ -990,6 +1001,9 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
         else if (prop == "lod2")       ter->lod2 = v;
         else if (prop == "active")     ter->active = b;
         else if (prop == "tex" && isStr) ter->texPath = sv;
+        else if (prop == "tex2" && isStr) ter->texLayer[0] = sv;   // T3
+        else if (prop == "tex3" && isStr) ter->texLayer[1] = sv;   // T3
+        else if (prop == "tex4" && isStr) ter->texLayer[2] = sv;   // T3
         else if (prop == "tint" && isArr && value.items.size() >= 3) {
             for (int i = 0; i < 3; ++i)
                 if (value.items[i].type == Json::Type::Number)
@@ -1538,6 +1552,15 @@ void execCommand(const Json& cmd) {
             v && v->type == Json::Type::Number) {
             sp.falloff = static_cast<f32>(v->number);
             changed = true;
+        }
+        // fase/terreno T3 — a CAMADA do pincel de pintar (0 = a base)
+        if (const Json* v = cmd.find("layer");
+            v && v->type == Json::Type::Number) {
+            const i32 L = static_cast<i32>(v->number);
+            if (L >= 0 && L < static_cast<i32>(TerrainComp::kTexLayers)) {
+                sp.paintLayer = static_cast<u32>(L);
+                changed = true;
+            }
         }
         if (changed) {
             sp.clampFields();   // a defesa da casa (a MESMA do feed)
@@ -2107,6 +2130,7 @@ void frameTick(f32 dt) {
             put(sc, "radius", jnum(H.sculpt->radius));
             put(sc, "strength", jnum(H.sculpt->strength));
             put(sc, "falloff", jnum(H.sculpt->falloff));
+            put(sc, "layer", jnum(H.sculpt->paintLayer));   // T3
             put(root, "sculpt", std::move(sc));
         }
         // o DIRTY (mutação por comando OU arrasto do gizmo — o eco do

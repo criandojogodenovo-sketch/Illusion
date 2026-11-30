@@ -1,8 +1,8 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-30 · vc: 158 · fase/terreno T2: A ESCULTURA
-(5 pincéis, raio/força/queda, raycast, pinch do raio, undo por pincelada —
-RELATORIO-TERRENO.md). Sem validação visual no Realme C33 físico.
+Atualizado: 2026-11-30 · vc: 158 · fase/terreno T3: AS CAMADAS DE
+TEXTURA PINTÁVEIS (o splat — RELATORIO-TERRENO.md). Sem validação
+visual no Realme C33 físico.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
