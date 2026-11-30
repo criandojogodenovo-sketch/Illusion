@@ -311,3 +311,26 @@ recusado com a mensagem que NOMEIA o que falta. Pins ×5. O relatório
 próprio: `RELATORIO-ANIM-IMPORT-F3.md`. Sem validação visual no Realme C33
 físico (as regras da campanha: nada declarado concluído sem a screenshot
 real do dispositivo).
+
+
+## ANIM-IMPORT F4 — A UI Compose de animação — `versionCode 162`
+
+A fase F4 (a última da campanha): a janela ANIMAÇÃO deixa de ser só o clip
+do Transform3D — a bridge ganha sete ações (setMode/setSpeed — dados da
+cena gravados; setBlend/crossfade/stopBlend — runtime, o blend nunca
+serializa; addTransition/removeTransition — a MÁQUINA DE ESTADOS
+SERIALIZADA: o fim de um clip «once» com transição dispara o crossfade ao
+destino e o player segue a tocar, tempo contínuo; loop/ping-pong nunca
+disparam); as faixas de JOINT (jpos/jrot/jescala por NOME em element)
+editam-se na timeline com prefill do TRS local (o joint inexistente recusa
+com o nome); a MISTURA manual aparece na ANTEVISÃO da viewport (o
+crossfade anima o peso no Play); a UI Compose: o menu do modo + o stepper
+da velocidade, o menu de joints + as 3 faixas do joint escolhido, o slider
+do peso + crossfade + Parar mistura, a lista das transições com
+Adicionar/Remover — os «em breve» textuais (condições/parâmetros, faixas
+de UI). Pins ×4 + c33_virtual 1113/1113. O relatório próprio:
+`RELATORIO-ANIM-IMPORT-F4.md`. A REPARAÇÃO APK do mesmo ramo: as fontes
+FBX da F2 faltavam ao CMakeLists da app (o assembleRelease perdia o
+parseFbxAny desde a F2). Sem validação visual no Realme C33 físico (as
+regras da campanha: nada declarado concluído sem a screenshot real do
+dispositivo).

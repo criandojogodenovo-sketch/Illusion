@@ -8,6 +8,16 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.2 ANIM-IMPORT F4 · REPARAÇÃO APK] — as fontes FBX da F2 faltavam ao CMake da app
+
+O job do APK (assembleRelease) perdia o `vv::fbx::parseFbxAny` desde a
+F2 — as fontes entraram no CMake dos TESTES (a suíte do host compila
+verde) mas não no `app/src/main/cpp/CMakeLists.txt` (o APK liga por
+ESTE). A REPARAÇÃO acrescenta `assets/FbxInflate.cpp` +
+`assets/FbxImporter.cpp` à lista da app — o release assinado volta às
+mãos do dono (a F1 foi a última verde; F2/F3 empurraram com o job
+vermelho).
+
 ## [ILLUSION-1.2.2 ANIM-IMPORT F4] — A UI Compose de animação: mistura, máquina de estados e faixas de joint
 
 A fase F4 (a última) da campanha ANIM-IMPORT: a janela ANIMAÇÃO deixa

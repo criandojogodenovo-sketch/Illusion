@@ -92,6 +92,14 @@ add_library(goni_vv SHARED
         assets/GltfInstantiate.cpp
         assets/GltfAnim.h
         assets/GltfAnim.cpp
+        # ANIM-IMPORT F2: o FBX 7.x — o decoder zlib/DEFLATE PURO + o parser
+        # binário/ASCII (faltavam AQUI: o link do APK perdia o parseFbxAny
+        # desde a F2 — a suíte do host compila pelo CMake dos tests, o APK
+        # por ESTE; a REPARAÇÃO devolve o release às mãos do dono)
+        assets/FbxInflate.h
+        assets/FbxInflate.cpp
+        assets/FbxImporter.h
+        assets/FbxImporter.cpp
         assets/PngLoader.h
         assets/PngLoader.cpp
         assets/TextureCompressor.h

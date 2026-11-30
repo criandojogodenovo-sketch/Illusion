@@ -2,8 +2,9 @@
 
 Atualizado: 2026-11-30 · vc: 162 · ANIM-IMPORT F4 — A UI COMPOSE DE
 ANIMAÇÃO (mistura/máquina de estados/faixas de joint · pins ×4 ·
-RELATORIO-ANIM-IMPORT-F4.md). Abaixo: F3 · CURA CACHE · F2 ·
-REPARAÇÃO CI · F1. Sem ecrã real (a screenshot é do dono).
+RELATORIO-ANIM-IMPORT-F4.md · a REPARAÇÃO APK: as fontes FBX da F2
+faltavam ao CMake da app). Abaixo: F3 · CURA CACHE · F2 · REPARAÇÃO
+CI · F1. Sem ecrã real (a screenshot é do dono).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -256,8 +257,7 @@ Commits puramente documentais não são afetados.
 - `docs/REGRESSOES.md` — sentinelas R-NNN (consulta, não leitura inteira).
 - `BACKLOG.md` — rastreador de campanhas (na RAIZ do repo).
 - `docs/RELATORIO-0.12-QoL.md` — o relatório da 0.12-QoL (o A no §1 —
-  a limpeza visual; o B no §2 — o navegador compacto; as mutações
-  coladas, as recalibrações com nota; os C/D entram nos §3/§4).
+  a limpeza; o B no §2 — o navegador; as mutações coladas; C/D nos §3/§4).
 - `docs/RELATORIO-0.12-X-CAMRIG.md` — o relatório da 0.12-X (a câmara
   de terceira pessoa: as convenções fechadas, o hook lookDelta, o
   TIMING do input, as mutações coladas no §5).
@@ -288,12 +288,11 @@ Commits puramente documentais não são afetados.
 - `docs/TEMPLATE_PROMPT.md` — a pirâmide de leitura dos prompts.
 - `VONI_referencia.md` — a referência V.ONI gerada (fonte: VoniRegistry).
 - `ci/scope.txt` — os caminhos que uma campanha pode tocar.
-
 ## §9 As 4 perguntas antes de qualquer trabalho
 
-1. §1 confirma que posso avançar? (campanha/sub-fase em curso = a minha?)
-2. §4 cobre o que vou tocar? (nenhuma decisão fechada reabrindo?)
+1. §1 confirma que posso avançar? (a campanha/sub-fase em curso é a minha?)
+2. §4 cobre o que vou tocar? (nenhuma decisão fechada a reabrir?)
 3. §7 diz que estou desbloqueado? (nenhum bloqueio no meu caminho?)
-4. O prompt alinha com §3? (a tarefa é mesmo a pendente da ordem?)
+4. O prompt alinha com §3? (a tarefa é a pendente da ordem?)
 
 Se qualquer resposta for não: PÁRA e reporta ao dono.
