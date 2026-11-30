@@ -182,5 +182,22 @@ inline void chunkAabb(const TerrainComp& t, u32 cx, u32 cz, f32 mn[3],
     mn[2] = z0;                  mx[2] = z0 + t.chunkWorld;
 }
 
+// fase/terreno T4 — a altura do terreno em COORDS DE MUNDO (a física e o
+// repouso dos corpos perguntam por AQUI: mundo→local pelo conjugado da
+// rotação + escala, bilinear na grelha, o Y de volta ao mundo). Sem
+// terreno/transform válido devolve −1e30 (o chamador ignora).
+inline f32 terrainWorldHeight(const TerrainComp& tc, const Transform3D& tr,
+                              f32 wx, f32 wz) {
+    if (!tc.gridOk() || tr.scale.x == 0.0f || tr.scale.z == 0.0f) {
+        return -1e30f;
+    }
+    const Quat conj{-tr.rot.x, -tr.rot.y, -tr.rot.z, tr.rot.w};
+    const Vec3 d = conj.rotate(Vec3{wx - tr.pos.x, 0.0f, wz - tr.pos.z});
+    const f32 lx = d.x / tr.scale.x;
+    const f32 lz = d.z / tr.scale.z;
+    const f32 lh = tc.heightAtLocal(lx, lz);
+    return tr.pos.y + lh * tr.scale.y;
+}
+
 } // namespace terrain
 } // namespace vv

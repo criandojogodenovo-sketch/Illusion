@@ -35,6 +35,7 @@
 #include "core/SceneSerializer.h"
 #include "core/UndoStack.h"
 #include "render/TerrainMesh.h"
+#include "physics/PhysicsSystem.h"   // fase/terreno T4
 
 #include <cmath>
 #include <cstdio>
@@ -1028,4 +1029,53 @@ TEST(sculpt_paint_layers) {
         EXPECT_MSG(uh == h && nearEq(ts->weightAt(1, 32, 32), 0.0f, 1e-6f),
                    "sculpt_paint_layers: o undo da pincelada APAGA a pintura");
     }
+}
+
+// ---- PIN terrain_physics_ground (fase/terreno T4: o chão do heightfield) ----
+TEST(terrain_physics_ground) {
+    // uma esfera RIGID que cai sobre um MONTE pousa no TOPO dele (não no
+    // plano y=0) — o repouso vertical do heightfield
+    Scene s;
+    const Handle hTer = s.create("Chao");
+    Tic* tTer = s.get(hTer);
+    Transform3D* trT = tTer->addComponent<Transform3D>();
+    trT->updateWorld();
+    TerrainComp* tc = tTer->addComponent<TerrainComp>();
+    tc->setHeight(32, 32, 2.0f);   // o monte no centro local (0,0)
+    const Handle hB = s.create("Bola");
+    Tic* tB = s.get(hB);
+    Transform3D* trB = tB->addComponent<Transform3D>();
+    trB->pos = Vec3{0.0f, 6.0f, 0.0f};   // ACIMA do monte (topo a 2.0)
+    trB->updateWorld();
+    BodyComp* bc = tB->addComponent<BodyComp>();
+    bc->type = BodyType::Rigid;
+    bc->shape = phys::Sphere{{0.0f, 0.0f, 0.0f}, 0.5f};
+    phys::PhysicsSystem ps;
+    ps.enabled = true;
+    for (int i = 0; i < 240; ++i) {
+        ps.tick(s, 1.0f / 60.0f);
+    }
+    EXPECT_MSG(std::fabs(trB->pos.y - 2.5f) < 0.05f,
+               "terrain_physics_ground: a bola POUSA no topo do monte "
+               "(2.0 + r 0.5 — o repouso vertical do heightfield)");
+    // e sem terreno ela pousava no plano de sempre? (o pin da F4 segue —
+    // este só aferra que o TERRENO manda no chão)
+    EXPECT_MSG(bc->grounded, "terrain_physics_ground: a bola fica grounded");
+    // o transform DESLOCADO: a altura segue o terreno (mundo→local)
+    trT->pos = Vec3{10.0f, 0.0f, 0.0f};
+    trT->updateWorld();
+    const Handle hC = s.create("Bola2");
+    Tic* tC = s.get(hC);
+    Transform3D* trC = tC->addComponent<Transform3D>();
+    trC->pos = Vec3{10.0f, 6.0f, 0.0f};
+    trC->updateWorld();
+    BodyComp* bc2 = tC->addComponent<BodyComp>();
+    bc2->type = BodyType::Rigid;
+    bc2->shape = phys::Sphere{{0.0f, 0.0f, 0.0f}, 0.5f};
+    for (int i = 0; i < 240; ++i) {
+        ps.tick(s, 1.0f / 60.0f);
+    }
+    EXPECT_MSG(std::fabs(trC->pos.y - 2.5f) < 0.05f,
+               "terrain_physics_ground: o terreno DESLOCADO também apanha a "
+               "bola (o mundo→local do transform)");
 }

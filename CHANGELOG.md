@@ -8,6 +8,19 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [fase/terreno T4] — O CHÃO DO TERRENO NA FÍSICA (o heightfield de repouso)
+
+- `render/TerrainMesh.h`: `terrainWorldHeight` (a altura do terreno em
+  COORDS DE MUNDO — mundo→local pelo conjugado da rotação + escala,
+  bilinear, o Y de volta ao mundo; −1e30 = sem terreno).
+- `physics/PhysicsSystem.cpp`: os TERRENOS ativos+visíveis da cena viram
+  o CHÃO dos corpos — um corpo por BAIXO da superfície no (x,z) dele
+  SOBE até ela e fica grounded (a resolução VERTICAL, o MESMO contrato
+  do chão estático; o sweep LATERAL contra a encosta fica documentado
+  como LIMITE honesto no RELATORIO-TERRENO §T4).
+- Pin: `terrain_physics_ground` (a bola rígida POUSA no topo do monte
+  2.0+r; o terreno DESLOCADO também apanha — o mundo→local do transform).
+
 ## [fase/terreno T3] — AS CAMADAS DE TEXTURA PINTÁVEIS (o splat)
 
 - `TerrainComp`: 4 camadas (a BASE = o texPath de sempre + as camadas

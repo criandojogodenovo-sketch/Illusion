@@ -31,6 +31,17 @@ estava SEM verificação alguma (nunca compilou nem correu a suíte — veja
    paralela; a verificação, as correções e o fecho documental são desta
    sessão. O commit T1 regista isto na mensagem.
 
+## §T4 — O CHÃO DO TERRENO NA FÍSICA (provado no pin; NÃO VERIFICADO no C33)
+
+Os terrenos ativos+visíveis viram o chão dos corpos (Rigid/Character/
+Repel): o corpo por baixo da superfície no (x,z) sobe até ela e fica
+grounded — a resolução VERTICAL com o MESMO contrato do chão estático.
+**O LIMITE HONESTO:** o sweep LATERAL contra a encosta ainda não existe
+(um corpo a deslizar para o lado atravessa a encosta até ao chão do
+(x,z) dele — o repouso vertical corrige-o no tick seguinte); o sweep
+heightfield fica para a fase que o dono pedir. Pin:
+`terrain_physics_ground` (o topo do monte 2.0+r; o transform deslocado).
+
 ## §T3 — AS CAMADAS DE TEXTURA PINTÁVEIS (provada no pin; NÃO VERIFICADA no C33)
 
 4 camadas (a base = o texPath + as 1..3 com peso por vértice, Σw ≤ 1).

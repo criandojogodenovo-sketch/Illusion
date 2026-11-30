@@ -7,6 +7,7 @@
 #include "components/InputMap.h"
 #include "components/Transform3D.h"
 #include "core/Scene.h"
+#include "render/TerrainMesh.h"   // fase/terreno T4: terrainWorldHeight
 #include <cmath>
 
 namespace vv {
@@ -223,6 +224,62 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
     contacts_ = 0;
     ComponentStore& store = scene.components();
 
+    // fase/terreno T4 — OS TERRENOS ATIVOS da cena (o heightfield de
+    // repouso: um corpo por BAIXO da superfície no (x,z) dele sobe até ela
+    // e fica grounded — a resolução VERTICAL; o sweep LATERAL contra a
+    // encosta fica documentado como limite honesto no RELATORIO-TERRENO)
+    struct TerrainGround {
+        const TerrainComp* tc;
+        const Transform3D* tr;
+    };
+    std::vector<TerrainGround> grounds;
+    {
+        auto& ts = store.terrains();
+        for (u32 i = 0; i < ts.size(); ++i) {
+            const Handle oh = ts.owner(i);
+            Tic* t = scene.get(oh);
+            const TerrainComp& tc = ts.at(i);
+            const Transform3D* tr = store.transforms().find(oh);
+            if (!t || !t->active || !t->visible || !tc.active || !tr) {
+                continue;
+            }
+            grounds.push_back({&tc, tr});
+        }
+    }
+    // o repouso: o ponto MAIS BAIXO do corpo contra a superfície do (x,z)
+    auto terrainRest = [&](WorldBody& w) {
+        for (const TerrainGround& g : grounds) {
+            const f32 bottomXZ[3] = {w.center.x, 0.0f, w.center.z};
+            (void)bottomXZ;
+            // o MAIS BAIXO do corpo (esfera: centro−r; cápsula: a base do
+            // segmento−r; caixa: centro−he.y — aproximação honesta vertical)
+            f32 bottomY = w.center.y - w.r;
+            if (w.kind == 2 && w.hh > 0.0f) {
+                bottomY = std::min(w.segA.y, w.segB.y) - w.r;
+            } else if (w.kind == 1) {
+                bottomY = w.center.y - w.he.y;
+            }
+            const f32 th = terrain::terrainWorldHeight(
+                *g.tc, *g.tr, w.center.x, w.center.z);
+            if (th < -1e29f || bottomY >= th) {
+                continue;
+            }
+            // sobe até à superfície + fica grounded (a velocidade vertical
+            // morre no choão do terreno — o MESMO contrato do chão estático)
+            const f32 lift = th - bottomY;
+            w.ticPos.y += lift;
+            w.center.y += lift;
+            if (w.kind == 2) {
+                w.segA.y += lift;
+                w.segB.y += lift;
+            }
+            if (w.velocity.y < 0.0f) {
+                w.velocity.y = 0.0f;
+            }
+            w.grounded = true;
+        }
+    };
+
     // 1. coleta corpos ativos com transform
     std::vector<WorldBody> bodies;
     std::vector<BodyComp*> comps;
@@ -278,6 +335,7 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
             w.velocity.x *= k > 0.0f ? k : 0.0f;
             w.velocity.z *= k > 0.0f ? k : 0.0f;
         }
+        terrainRest(w);   // fase/terreno T4: o chão do heightfield
         writeBack(w);
     }
 
@@ -316,6 +374,7 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
         // transferência de momento: o empurrão na F4 é feito editando a
         // velocity do Rigid no Inspector (colisão primitiva, sem solver)
         moveBody(w, w.velocity * dt, bodies, true, true, true);
+        terrainRest(w);   // fase/terreno T4: o chão do heightfield
         if (w.grounded && w.velocity.y < 0.0f) {
             w.velocity.y = 0.0f;
         }
@@ -339,6 +398,8 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
             const Vec3 half = ct.normal * (ct.depth * 0.5f);
             translate(bodies[i], half);        // normal aponta de j para i
             translate(bodies[j], half * -1.0f);
+            terrainRest(bodies[i]);   // fase/terreno T4 (o REPEL dos characters)
+            terrainRest(bodies[j]);
             writeBack(bodies[i]);
             writeBack(bodies[j]);
         }
