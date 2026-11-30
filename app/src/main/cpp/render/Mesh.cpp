@@ -12,6 +12,42 @@ Mesh::~Mesh() {
     destroy();
 }
 
+// fase/terreno T1 — o movimento TRANSFERE os nomes GL (a origem fica
+// limpa: o destrutor dela não apaga NADA — o vector do espelho do
+// terreno mexe os Mesh ao crescer)
+Mesh::Mesh(Mesh&& o) noexcept
+    : vao_(o.vao_), vbo_(o.vbo_), ebo_(o.ebo_), skinVbo_(o.skinVbo_),
+      vertexCount_(o.vertexCount_), indexCount_(o.indexCount_),
+      boundsMin_(o.boundsMin_), boundsMax_(o.boundsMax_) {
+    o.vao_ = 0;
+    o.vbo_ = 0;
+    o.ebo_ = 0;
+    o.skinVbo_ = 0;
+    o.vertexCount_ = 0;
+    o.indexCount_ = 0;
+}
+
+Mesh& Mesh::operator=(Mesh&& o) noexcept {
+    if (this != &o) {
+        destroy();
+        vao_ = o.vao_;
+        vbo_ = o.vbo_;
+        ebo_ = o.ebo_;
+        skinVbo_ = o.skinVbo_;
+        vertexCount_ = o.vertexCount_;
+        indexCount_ = o.indexCount_;
+        boundsMin_ = o.boundsMin_;
+        boundsMax_ = o.boundsMax_;
+        o.vao_ = 0;
+        o.vbo_ = 0;
+        o.ebo_ = 0;
+        o.skinVbo_ = 0;
+        o.vertexCount_ = 0;
+        o.indexCount_ = 0;
+    }
+    return *this;
+}
+
 bool Mesh::create(const Vertex* vertices, u32 vertexCount,
                   const u16* indices, u32 indexCount) {
     return createSkinned(vertices, vertexCount, indices, indexCount,
@@ -129,6 +165,58 @@ bool Mesh::createSkinned(const Vertex* vertices, u32 vertexCount,
     glBindVertexArray(0);
 
     vertexCount_ = vertexCount;
+    indexCount_ = indexCount;
+    return true;
+}
+
+// fase/terreno T1 — os RE-UPLOADS do mesh vivo (a escultura do terreno):
+// MESMO VAO/VBO/EBO, zero recriação de objetos GL. A validação isfinite é
+// a MESMA do create (o upload de NaN morre AQUI).
+bool Mesh::updateVertices(const Vertex* vertices, u32 vertexCount) {
+    if (!vao_ || !vertices || vertexCount == 0 ||
+        vertexCount != vertexCount_) {
+        return false;   // nunca criado / count mudou — o chamador recria
+    }
+    for (u32 v = 0; v < vertexCount; ++v) {
+        const Vec3& p = vertices[v].pos;
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) ||
+            !std::isfinite(p.z)) {
+            LOGE("Mesh: updateVertices %u com coordenada NÃO finita — "
+                 "re-upload recusado", v);
+            return false;   // o mesh fica com os dados de sempre (vivos)
+        }
+    }
+    // o AABB refresca (dados puros — o pick/cull do terreno lê-o)
+    {
+        Vec3 mn{vertices[0].pos.x, vertices[0].pos.y, vertices[0].pos.z};
+        Vec3 mx = mn;
+        for (u32 v = 1; v < vertexCount; ++v) {
+            const Vec3& p = vertices[v].pos;
+            if (p.x < mn.x) mn.x = p.x;
+            if (p.y < mn.y) mn.y = p.y;
+            if (p.z < mn.z) mn.z = p.z;
+            if (p.x > mx.x) mx.x = p.x;
+            if (p.y > mx.y) mx.y = p.y;
+            if (p.z > mx.z) mx.z = p.z;
+        }
+        boundsMin_ = mn;
+        boundsMax_ = mx;
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(vertexCount) * sizeof(Vertex),
+                 vertices, GL_STATIC_DRAW);
+    return true;
+}
+
+bool Mesh::updateIndices(const u16* indices, u32 indexCount) {
+    if (!vao_ || !indices || indexCount == 0) {
+        return false;
+    }
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo_);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(indexCount) * sizeof(u16),
+                 indices, GL_STATIC_DRAW);
     indexCount_ = indexCount;
     return true;
 }

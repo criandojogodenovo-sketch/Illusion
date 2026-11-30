@@ -15,6 +15,7 @@
 #include "core/Handle.h"
 #include "components/Transform3D.h"
 #include "components/MeshRenderer.h"
+#include "components/TerrainComp.h"   // fase/terreno T1: o chão no snapshot
 #include "render/Primitives.h"
 
 #include <cstring>
@@ -66,6 +67,23 @@ struct TicSnap {
     PrimKind primKind = PrimKind::Box;
     f32      primRadius = 0.5f, primSize = 1.0f;
     i32      primSegments = 16, primRings = 8;
+    // fase/terreno T1 — O TERRENO no snapshot (o delete é undoável com as
+    // alturas INTACTAS). Só TICs com TerrainComp pagam: o terH copia a
+    // grelha SÓ quando há escultura (flat = grelha vazia — o restore nasce
+    // flat de fábrica, byte a byte). Orçamento honesto: 64 ops × um terreno
+    // 8×8 esculpido ≈ 17 MB no pior caso absoluto — o cenário típico (2×2
+    // default) fica ~1 MB; documentado no RELATORIO-TERRENO.
+    bool     hasTer = false;
+    u32      terCx = 2, terCz = 2;
+    f32      terCw = TerrainComp::kChunkWorldDefault;
+    f32      terLod1 = TerrainComp::kLod1Default;
+    f32      terLod2 = TerrainComp::kLod2Default;
+    bool     terActive = true;
+    f32      terTint[3] = {TerrainComp::kTintDefault[0],
+                         TerrainComp::kTintDefault[1],
+                         TerrainComp::kTintDefault[2]};
+    char     terTex[96] = "";
+    std::vector<f32> terH;   // a grelha SÓ quando esculpida (vazia = flat)
 };
 
 // captura o snapshot do TIC (vive AQUI — o main e os testes partilham)

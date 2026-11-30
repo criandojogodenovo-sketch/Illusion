@@ -7,6 +7,7 @@
 #include "components/BodyComp.h"
 #include "components/InputMap.h"
 #include "components/MeshRenderer.h"
+#include "components/TerrainComp.h"   // fase/terreno T1
 #include "components/Transform3D.h"
 #include "core/Scene.h"
 #include "platform/EngineLog.h"   // 0.12-W-1: o warn do alvo ausente
@@ -38,6 +39,8 @@ const char* presetName(PresetKind kind) {
         case PresetKind::WeatherController:
             return "WeatherController";  // 0.12-W-1 (o CONTROLADOR — o
                                          // emissor é um TIC à parte)
+        case PresetKind::Terreno:
+            return "Terreno";            // fase/terreno T1
         default:                          return "Tic";
     }
 }
@@ -156,6 +159,21 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
         if (ae) {
             ae->weatherType = AmbientEnvironment::kWeatherRain;
             applyWeatherToTarget(scene, *tic, *ae);
+        }
+        return h;
+    }
+
+    // fase/terreno T1: o preset TERRENO é ESTRUTURA — Transform +
+    // TerrenoComp (o chão esculpível da cena: heightmap em chunks com LOD;
+    // o render gera a malha por chunk lendo a grelha; SEM mesh, SEM física
+    // — a colisão heightfield vem na T4). Fica na ORIGEM com a patch
+    // CENTRADA (2×2 chunks de 8 unid. = 16×16 de chão — o quintal da
+    // fábrica; os tamanhos editam-se no Inspector).
+    if (kind == PresetKind::Terreno) {
+        tr->pos = Vec3{0.0f, 0.0f, 0.0f};
+        tr->updateWorld();
+        if (TerrainComp* tc = tic->addComponent<TerrainComp>()) {
+            tc->resize(tc->chunksX, tc->chunksZ);   // a grelha de fábrica
         }
         return h;
     }

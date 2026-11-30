@@ -34,6 +34,7 @@
 #include "components/AmbientEnvironment.h" // 0.12-Y-F2: clima (chuva/neve/trovoada)
 #include "components/ScriptComp.h"    // 0.9.2: V.ONI (script .voni)
 #include "components/SkeletonComp.h"  // 0.8.2: skinning (F7)
+#include "components/TerrainComp.h"    // fase/terreno T1: o heightmap
 
 namespace vv {
 
@@ -116,6 +117,7 @@ public:
     ComponentStorage<ScriptComp>&    scripts()         { return scripts_; }     // 0.9.2
     ComponentStorage<Control>&      controls()        { return controls_; }    // 0.12-B
     ComponentStorage<UIRoot>&       uiRoots()         { return uiRoots_; }     // 0.12-B
+    ComponentStorage<TerrainComp>&  terrains()        { return terrains_; }    // fase/terreno T1
     const ComponentStorage<Transform3D>&  transforms() const      { return transforms_; }
     const ComponentStorage<MeshRenderer>& meshRenderers() const   { return meshRenderers_; }
     const ComponentStorage<InputMap>&     inputMaps() const       { return inputMaps_; }
@@ -133,6 +135,7 @@ public:
     const ComponentStorage<ScriptComp>&   scripts() const          { return scripts_; }     // 0.9.2
     const ComponentStorage<Control>&     controls() const         { return controls_; }    // 0.12-B
     const ComponentStorage<UIRoot>&      uiRoots() const          { return uiRoots_; }     // 0.12-B
+    const ComponentStorage<TerrainComp>& terrains() const        { return terrains_; }    // fase/terreno T1
 
     const ComponentRegistry& registry() const { return registry_; }
 
@@ -160,6 +163,7 @@ private:
     ComponentStorage<ScriptComp>    scripts_;     // 0.9.2: V.ONI (.voni)
     ComponentStorage<Control>       controls_;    // 0.12-B: elementos de UI (TICs)
     ComponentStorage<UIRoot>        uiRoots_;     // 0.12-B: raiz de UI
+    ComponentStorage<TerrainComp>  terrains_;    // fase/terreno T1: heightmap
     ComponentRegistry               registry_;
 };
 
@@ -299,6 +303,15 @@ inline const ComponentStorage<Control>& ComponentStore::storageOf<Control>() con
 template <>
 inline const ComponentStorage<UIRoot>& ComponentStore::storageOf<UIRoot>() const {
     return uiRoots_;   // 0.12-B
+}
+template <>
+inline ComponentStorage<TerrainComp>& ComponentStore::storageOf<TerrainComp>() {
+    return terrains_;   // fase/terreno T1
+}
+template <>
+inline const ComponentStorage<TerrainComp>&
+ComponentStore::storageOf<TerrainComp>() const {
+    return terrains_;   // fase/terreno T1
 }
 
 } // namespace vv

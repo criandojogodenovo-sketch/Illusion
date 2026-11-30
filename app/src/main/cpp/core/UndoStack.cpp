@@ -47,6 +47,25 @@ TicSnap snapTic(const Scene& scene, Handle h) {
         s.primSegments = mr->prim.segments;
         s.primRings = mr->prim.rings;
     }
+    // fase/terreno T1 — o terreno no snapshot (delete undoável com as
+    // alturas; a grelha copia SÓ quando esculpida — flat fica vazio)
+    if (const TerrainComp* tc = t->getComponent<TerrainComp>()) {
+        s.hasTer = true;
+        s.terCx = tc->chunksX;
+        s.terCz = tc->chunksZ;
+        s.terCw = tc->chunkWorld;
+        s.terLod1 = tc->lod1;
+        s.terLod2 = tc->lod2;
+        s.terActive = tc->active;
+        for (int i = 0; i < 3; ++i) {
+            s.terTint[i] = tc->tint[i];
+        }
+        std::snprintf(s.terTex, sizeof(s.terTex), "%s",
+                      tc->texPath.c_str());
+        if (tc->anyHeightNonZero()) {
+            s.terH = tc->heights;
+        }
+    }
     return s;
 }
 
@@ -117,6 +136,30 @@ Handle restoreTic(Scene& scene, const TicSnap& s, Handle current) {
             }
         }
     }
+    // fase/terreno T1 — o terreno volta (re-cria o componente se o delete o
+    // levou; as alturas só quando o snapshot as trouxe — flat de fábrica)
+    if (s.hasTer) {
+        TerrainComp* tc = t->getComponent<TerrainComp>();
+        if (!tc) {
+            tc = t->addComponent<TerrainComp>();
+        }
+        if (tc) {
+            tc->resize(s.terCx, s.terCz);
+            tc->chunkWorld = s.terCw;
+            tc->lod1 = s.terLod1;
+            tc->lod2 = s.terLod2;
+            tc->active = s.terActive;
+            for (int i = 0; i < 3; ++i) {
+                tc->tint[i] = s.terTint[i];
+            }
+            tc->texPath = s.terTex;
+            if (s.terH.size() == tc->heights.size()) {
+                tc->heights = s.terH;
+            }
+            tc->clampFields();
+            tc->markAllDirty();   // o espelho GPU sobe fresco
+        }
+    }
     return t->handle;
 }
 
@@ -168,6 +211,25 @@ Handle pasteAsNew(Scene& scene, const TicSnap& s) {
             mr->primPending = s.primOn;   // sobe a geometria no ponto seguro
         }
     }
+    // fase/terreno T1 — o terreno colado (a MESMA honra do restore)
+    if (s.hasTer) {
+        if (TerrainComp* tc = t->addComponent<TerrainComp>()) {
+            tc->resize(s.terCx, s.terCz);
+            tc->chunkWorld = s.terCw;
+            tc->lod1 = s.terLod1;
+            tc->lod2 = s.terLod2;
+            tc->active = s.terActive;
+            for (int i = 0; i < 3; ++i) {
+                tc->tint[i] = s.terTint[i];
+            }
+            tc->texPath = s.terTex;
+            if (s.terH.size() == tc->heights.size()) {
+                tc->heights = s.terH;
+            }
+            tc->clampFields();
+            tc->markAllDirty();
+        }
+    }
     return h;
 }
 
@@ -188,7 +250,8 @@ bool snapEq(const TicSnap& a, const TicSnap& b) {
            a.matExtraTex == b.matExtraTex &&   // MULTIMAT: a grade conta
            a.primOn == b.primOn && a.primKind == b.primKind &&
            a.primRadius == b.primRadius && a.primSize == b.primSize &&
-           a.primSegments == b.primSegments && a.primRings == b.primRings;
+           a.primSegments == b.primSegments && a.primRings == b.primRings &&
+           a.hasTer == b.hasTer && a.terH == b.terH;   // terreno: a grelha conta
 }
 
 bool UndoStack::push(const TicSnap& before, const TicSnap& after,
