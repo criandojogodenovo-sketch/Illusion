@@ -1,43 +1,39 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-30 · vc: 159 · ANIM-IMPORT F1 + a REPARAÇÃO CI da
-herança 1.2.2 (o §6 do RELATORIO-ANIM-IMPORT-F1.md): o c33_virtual 1113/0;
-os três pins herdados CURADOS. Sem validação visual no C33 físico.
+Atualizado: 2026-11-30 · vc: 160 · ANIM-IMPORT F2 — o FBX 7.x entra
+(binário E ASCII; docs/FBX_formato.md). Abaixo: a F1 e a REPARAÇÃO CI.
+Sem validação visual no C33 físico (RELATORIO-1.2.2.md §ANIM-IMPORT F2).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2
-e a ANIM-IMPORT F1 + a REPARAÇÃO CI FECHADAS
+e a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 FECHADAS
 
-- **REPARAÇÃO CI — a herança vermelha do merge 1.2.2 (vc 159; o detalhe
-  no RELATORIO-ANIM-IMPORT-F1.md §6)**: provada na base intocada antes de
-  curar. O CANCEL CEGO dos toques injectados (e9f8219) matava os hooks de
-  TESTE do InputState (o menu ⋯ morto → o export sem PNG → o SEGFAULT da
-  FASE 18; o viewport_drag idem) — CURA: a limpeza SÓ na transição da
-  rota da bridge (o c33_virtual 1113/0). Camadas GL ao 9 (a viewport-fbo
-  é produto 1.2.2), sentinela do glViewport no padrão novo, gate R-005
-  com o launchHubIo e o guarda do probePx18. A corrida §4.1 segue FORA
-  (a caça vive no passo TSAN).
+- **ANIM-IMPORT F2 (vc 160) — FBX 7.x BINÁRIO E ASCII
+  (RELATORIO-ANIM-IMPORT-F2.md · docs/FBX_formato.md)**: o .fbx IMPORTA —
+  o parser binário 7.1-7.7 + o ASCII 7.x + o decoder zlib/DEFLATE PURO
+  (FbxInflate); a malha em leque, o material POR NOME, a PELE
+  (Cluster/inverseBind, ≤4 influências) e os CLIPS (ktime exato; euler
+  GRAUS→quat). A SAÍDA é um GltfModel — o MESMO downstream do glTF. Os
+  avisos honestos contam (formatWarn). Pins ×9 + o wiring085 ('m').
+  **NÃO VERIFICADO em ecrã real** (a screenshot do C33 é do dono).
+
+- **REPARAÇÃO CI — a herança vermelha do merge 1.2.2 (vc 159; o §6 do
+  RELATORIO-ANIM-IMPORT-F1.md)**: o CANCEL CEGO dos toques injectados
+  (e9f8219) matava os hooks de TESTE do InputState — CURA: a limpeza SÓ
+  na transição da rota (o c33_virtual 1113/0); camadas GL ao 9, a
+  sentinela no padrão novo, o gate R-005 com o launchHubIo e o guarda do
+  probePx18. A corrida §4.1 segue FORA (o passo TSAN caça-a).
 
 - **ANIM-IMPORT F1 (vc 159) — GLB/glTF COMPLETO
-  (RELATORIO-ANIM-IMPORT-F1.md)**: o BACKLOG 0.10-A FECHA — (1) o
-  CONVERSOR STREAMING escreve ossos+pesos nos blocos (kAttrBones u8×4 +
-  kAttrWeights f32×4 + kGmeshV3FlagSkinned, o MESMO layout do
-  writeGMesh; o modelo com pele >65535 ENTRA em vez de falhar; a
-  verificação bit a bit compara a pele); o REMAP dos JOINTS_0 pela
-  ordem do esqueleto (`GltfSkin::origToJoint` — o bug latente do array
-  «joints» fora-de-ordem, CURADO no merge E no streaming com pin); (2)
-  o import EXPANDIDO anexa o .gm à PEÇA SKINADA no finalize
-  (`gltfExpandAttachAnim` — os clips deixam de ficar órfãos); o modelo
-  MISTO entra ESTÁTICO com aviso (a regra «skin parcial não vale nada»;
-  o expand por peças resolve); (3) os AVISOS honestos de morph
-  targets/câmaras/luzes KHR/jpeg contam no parse, logam uma linha por
-  causa e chegam ao toast (stats.formatWarn/mixedSkin). Pins F1 ×5
-  (test_gmeshv3stream/test_skin). O c33_virtual 26.1 segue verde pelo
-  streaming. **NÃO VERIFICADO em ecrã real** (a regra da campanha: a
-  screenshot do C33 é do dono).
+  (RELATORIO-ANIM-IMPORT-F1.md)**: o BACKLOG 0.10-A FECHA — a PELE nos
+  BLOCOS do streaming (o layout do writeGMesh; >65535 entra), o REMAP
+  dos JOINTS_0 (`GltfSkin::origToJoint` — o bug latente CURADO), o .gm
+  ATADO ao expand (a peça skinada), o modelo MISTO estático com aviso e
+  os AVISOS honestos de morph/câmaras/luzes/jpeg (formatWarn). Pins ×5;
+  o c33_virtual segue verde. **NÃO VERIFICADO em ecrã real**.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
   (RELATORIO-1.2.1.md)**: o dono viu a 1.2.0 FALHAR no C33 (Inspector

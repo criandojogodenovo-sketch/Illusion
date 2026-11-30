@@ -8,6 +8,41 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.2 ANIM-IMPORT F2] — FBX 7.x: binário E ASCII (o subconjunto REAL documentado)
+
+A F2 da campanha ANIM-IMPORT (a prioridade 2 do dono): o .fbx deixa de ser
+«formato não suportado ainda» e IMPORTA pelo subconjunto REAL cuja fonte de
+verdade é o `docs/FBX_formato.md`. O relatório próprio com ficheiro:linha e
+os pins: `docs/RELATORIO-ANIM-IMPORT-F2.md`.
+
+### Feito
+- O DECODER ZLIB/DEFLATE PURO (FbxInflate): os ARRAYS do FBX binário chegam
+  comprimidos (Encoding=1) — os três tipos de bloco, o adler-32 do fim
+  VERIFICADO, zero dependências (o espírito do loadPng da casa). Pins contra
+  streams REAIS do zlib de referência + 300 pares de fuzz no desenvolvimento.
+- O PARSER BINÁRIO 7.1-7.7 (registos u32 E u64) E O ASCII 7.x: a MESMA
+  árvore de registos, a MESMA caminhada; a versão 6.x recusa honesto.
+- A MALHA (triangulação em leque do PolygonVertexIndex), os MATERIAIS POR
+  NOME (o primeiro ligado; a DiffuseColor → baseColor; os extra e as
+  texturas avisam), a PELE (LimbNode+Cluster com o inverseBind; >4
+  influências descartadas com renormalização + aviso) e os CLIPS (ktime
+  46186158000/s → segundos exatos; o euler GRAUS → quat).
+- A SAÍDA é um GltfModel: o MESMO downstream do glTF — merge em mundo →
+  .gmesh (com LOD e props GTB2) → .gm (gltfAttachSkin/gltfAttachClips).
+  O import expandido pedido AVISA e entra fundido (o expand é do glTF).
+- Os AVISOS honestos (nunca silêncio — o §3 da F0): câmaras/luzes/vídeos/
+  blendshapes/camadas extra/materiais extra contam-se e logam; o total ao
+  toast pelo stats.formatWarn.
+- Pins ×9 (tests/test_fbx_import.cpp) + o contrato do wiring085
+  atualizado (o .fbx lista 'm' no catálogo).
+
+### Não feito / limitações declaradas
+- Ficheiros de exporters comerciais NÃO foram importados nesta fase (os
+  pins são a prova do CONTRATO documentado; o ficheiro real no C33 é a
+  validação do dono — a regra da campanha).
+- Texturas FBX não importam (aviso; .png à mão). 6.x recusado. Tetos: 256
+  MB · 65535 verts · 128 joints · 4 influências · 1 material · 1 camada.
+
 ## [ILLUSION-1.2.2 ANIM-IMPORT F1 · REPARAÇÃO CI] — a herança vermelha do merge 1.2.2 curada (a CI volta a ser o árbitro)
 
 O push da F1 foi a PRIMEIRA vez que a suíte completa correu sobre a

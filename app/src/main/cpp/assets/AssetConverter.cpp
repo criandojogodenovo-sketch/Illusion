@@ -20,6 +20,7 @@
 #include <cstring>
 
 #include "assets/GltfAnim.h"
+#include "assets/FbxImporter.h"
 #include "assets/GltfImporter.h"
 #include "assets/GmeshV3Stream.h"   // 0.10-M (PASSO 3): o conversor streaming v3
 #include "assets/ObjImporter.h"
@@ -1738,6 +1739,323 @@ bool convertGlbFile(const std::string& srcAbs, const std::string& srcRel,
 // 0.10-M (SAF-STREAM): `srcRel` (a cópia do .gltf em source/) não é a
 // fonte do bin — a fonte é o IRMÃO copiado para "source/<rel>" pelo
 // copyGltfSiblings: o binRel aponta-LHE (o fd do bridge sob SAF).
+
+// F2 (ANIM-IMPORT) — O FBX 7.x (binário E ASCII): o subconjunto REAL
+// documentado (docs/FBX_formato.md é a fonte de verdade). O parse devolve
+// um GltfModel — o MESMO downstream de sempre consome-o (merge em mundo →
+// writeGMesh → gltfAttachSkin/gltfAttachClips → .gm): o conversor não
+// sabe que a fonte era FBX.
+bool convertFbxFile(const std::string& srcAbs, const std::string& srcRel,
+                    ProjectStorage& st,
+                    const std::string& stem, TexturePipeline* /*pipeline*/,
+                    Output& out, Stats& stats, std::string& err,
+                    bool (*onProgress)(void*, u64, u64) = nullptr,
+                    void* user = nullptr, bool expandNodes = false) {
+    // 1) a leitura COM ORÇAMENTO (o FBX materializa — o ficheiro inteiro
+    // em RAM; o teto é o do inflate: 256 MB — acima disso o modelo não é
+    // razoável para o C33 de todo)
+    std::vector<u8> bytes;
+    if (!fileapi::readAll(srcAbs.c_str(), bytes) || bytes.empty()) {
+        err = "leitura falhou: " + srcAbs + " (" + fileapi::errnoText() + ")";
+        return false;
+    }
+    if (bytes.size() > kMaxFbxBytes) {
+        err = "FBX tem " + std::to_string(bytes.size() / (1024 * 1024)) +
+              " MB — o orçamento e " +
+              std::to_string(kMaxFbxBytes / (1024 * 1024)) + " MB (o subconj"
+              "unto F2 materializa o ficheiro inteiro)";
+        return false;
+    }
+    stats.sourceBytes = bytes.size();
+    // 2) o parse (binário «Kaydara» / ASCII pelo despacho da magic)
+    fbx::ParseOut po;
+    if (!fbx::parseFbxAny(bytes.data(), bytes.size(), po, err)) {
+        return false;
+    }
+    const GltfModel& model = po.model;
+    elog::info("asset: FBX '%s' (%llu B, versão %u, %s) — parse ok: "
+               "%u nó(s), %u mesh(es), %u material(is), %u animação(ões), "
+               "%u skin(s)",
+               stem.c_str(),
+               static_cast<unsigned long long>(stats.sourceBytes), po.version,
+               po.ascii ? "ASCII" : "binário",
+               static_cast<u32>(model.nodes.size()),
+               static_cast<u32>(model.meshes.size()),
+               static_cast<u32>(model.materials.size()),
+               static_cast<u32>(model.animations.size()),
+               static_cast<u32>(model.skins.size()));
+    // 3) os AVISOS honestos (uma linha por causa — nunca silêncio; o
+    // toast recebe o total pelo stats.formatWarn abaixo)
+    {
+        const fbx::Ignored& ig = po.ignored;
+        if (ig.cameras > 0) {
+            elog::warn("fbx: %u câmara(s) fora do subconjunto (o glTF "
+                       "importa câmaras? NEM ELE — o engine não tem câmara "
+                       "de ficheiro)", static_cast<u32>(ig.cameras));
+        }
+        if (ig.lights > 0) {
+            elog::warn("fbx: %u luz(es) fora do subconjunto (o material "
+                       "lit da casa segue; as luzes do FBX não importam)",
+                       static_cast<u32>(ig.lights));
+        }
+        if (ig.blendShapes > 0) {
+            elog::warn("fbx: %u blend shape(s) fora do subconjunto (o "
+                       "morphing não existe na engine — morfo alvo do glTF "
+                       "idem)", static_cast<u32>(ig.blendShapes));
+        }
+        if (ig.textures > 0) {
+            elog::warn("fbx: %u textura(s)/vídeo(s) embutido(s) fora do "
+                       "subconjunto (o material entra com a cor diffuse; "
+                       "exporta as texturas e importa-as como .png à mão)",
+                       static_cast<u32>(ig.textures));
+        }
+        if (ig.materialsExtra > 0) {
+            elog::warn("fbx: %u material(is) ligados além do primeiro à "
+                       "mesma geometria — o grupo usa o PRIMEIRO (o "
+                       "subconjunto é um material por malha)",
+                       static_cast<u32>(ig.materialsExtra));
+        }
+        if (ig.animLayersExtra > 0) {
+            elog::warn("fbx: %u camada(s) de animação além da primeira — "
+                       "só a BaseLayer entra (o blend de camadas fica para "
+                       "o AnimationPlayer da casa)",
+                       static_cast<u32>(ig.animLayersExtra));
+        }
+        if (ig.clustersNoJoint > 0) {
+            elog::warn("fbx: %u cluster(es) de pele sem joint ligado — "
+                       "ignorados (o peso desses vértices recai nos outros)",
+                       static_cast<u32>(ig.clustersNoJoint));
+        }
+        if (ig.weightsExtra > 0) {
+            elog::warn("fbx: %u influência(s) acima de 4 por vértice "
+                       "descartadas (o cap do skinning da casa; os pesos "
+                       "renormalizados)",
+                       static_cast<u32>(ig.weightsExtra));
+        }
+        if (ig.mappingSkip > 0) {
+            elog::warn("fbx: %u mapeamento(s) de normais/UV/rotação fora "
+                       "do subconjunto (Direct/ByPolygonVertex/ByVertice e "
+                       "eEulerXYZ) — o default entra",
+                       static_cast<u32>(ig.mappingSkip));
+        }
+        stats.formatWarn += ig.total();   // o toast diz o total
+    }
+    // 4) o MERGE EM MUNDO (a cópia do caminho de sempre do glTF: um
+    // .gmesh fundido com a transformação-mundo dos nós aplicada)
+    const auto tAssembly = std::chrono::steady_clock::now();
+    MeshData merged;
+    u32 nPrimMerged = 0;
+    {
+        const size_t nNodes = model.nodes.size();
+        std::vector<Mat4> world(nNodes, Mat4::identity());
+        std::vector<Mat4> worldRot(nNodes, Mat4::identity());
+        std::vector<bool> done(nNodes, false);
+        for (size_t i = 0; i < nNodes; ++i) {
+            if (done[i]) {
+                continue;
+            }
+            std::vector<u32> chain;
+            i32 k = static_cast<i32>(i);
+            while (k >= 0 && !done[static_cast<size_t>(k)]) {
+                chain.push_back(static_cast<u32>(k));
+                k = model.nodes[static_cast<size_t>(k)].parent;
+            }
+            Mat4 pw = k >= 0 ? world[static_cast<size_t>(k)]
+                             : Mat4::identity();
+            Mat4 rw = k >= 0 ? worldRot[static_cast<size_t>(k)]
+                             : Mat4::identity();
+            for (size_t c = chain.size(); c-- > 0;) {
+                const GltfNode& nd = model.nodes[chain[c]];
+                const Mat4 local =
+                    Mat4::mul(Mat4::translation(nd.translation.x,
+                                                nd.translation.y,
+                                                nd.translation.z),
+                              Mat4::mul(nd.rotation.toMat4(),
+                                        Mat4::scale(nd.scale.x, nd.scale.y,
+                                                    nd.scale.z)));
+                pw = Mat4::mul(pw, local);
+                rw = Mat4::mul(rw, nd.rotation.toMat4());
+                world[chain[c]] = pw;
+                worldRot[chain[c]] = rw;
+                done[chain[c]] = true;
+            }
+        }
+        for (size_t n = 0; n < nNodes; ++n) {
+            const GltfNode& nd = model.nodes[n];
+            if (nd.mesh < 0 ||
+                nd.mesh >= static_cast<i32>(model.meshes.size())) {
+                continue;
+            }
+            const MeshData& src = model.meshes[static_cast<size_t>(nd.mesh)];
+            const u16 base = static_cast<u16>(merged.vertices.size());
+            if (merged.vertices.size() + src.vertices.size() > 65535) {
+                if (!model.skins.empty() || merged.skinned() ||
+                    !src.skinJoints.empty()) {
+                    err = "pele FBX acima do teto de 65535 vértices do "
+                          "caminho fundido (o subconjunto F2 materializa; "
+                          "o glTF dividido por nós é o caminho para modelos "
+                          "grandes)";
+                } else {
+                    err = "FBX acima do teto de 65535 vértices do caminho "
+                          "fundido (exporta menos denso ou converte para "
+                          "glTF por nós)";
+                }
+                return false;
+            }
+            for (const Vertex& pv : src.vertices) {
+                Vertex v = pv;
+                const f32 px = pv.pos.x, py = pv.pos.y, pz = pv.pos.z;
+                const Mat4& M = world[n];
+                v.pos = Vec3{
+                    M.m[0] * px + M.m[4] * py + M.m[8] * pz + M.m[12],
+                    M.m[1] * px + M.m[5] * py + M.m[9] * pz + M.m[13],
+                    M.m[2] * px + M.m[6] * py + M.m[10] * pz + M.m[14]};
+                const Mat4& R = worldRot[n];
+                const f32 nx = pv.normal.x, ny = pv.normal.y, nz =
+                          pv.normal.z;
+                v.normal = Vec3{R.m[0] * nx + R.m[4] * ny + R.m[8] * nz,
+                                R.m[1] * nx + R.m[5] * ny + R.m[9] * nz,
+                                R.m[2] * nx + R.m[6] * ny + R.m[10] * nz};
+                merged.vertices.push_back(v);
+            }
+            for (const u16 idx : src.indices) {
+                merged.indices.push_back(static_cast<u16>(base + idx));
+            }
+            for (const MeshData::Group& g : src.groups) {
+                MeshData::Group grp = g;
+                grp.firstIndex += base;
+                grp.name = nd.name.empty() ? g.name : nd.name + " · " + g.name;
+                merged.groups.push_back(grp);
+                ++nPrimMerged;
+            }
+            merged.skinJoints.insert(merged.skinJoints.end(),
+                                     src.skinJoints.begin(),
+                                     src.skinJoints.end());
+            merged.skinWeights.insert(merged.skinWeights.end(),
+                                      src.skinWeights.begin(),
+                                      src.skinWeights.end());
+        }
+    }
+    if (merged.vertices.empty()) {
+        err = "FBX sem triângulos após o merge";
+        return false;
+    }
+    // 5) as PROPS por material (o GTB2 — a cor diffuse do FBX entra na
+    // baseColor; o resto fica neutro: sem metal/sem textura no subconjunto)
+    convert::MatPropsMap matProps;
+    for (const GltfMaterial& m : model.materials) {
+        if (matProps.find(m.name) != matProps.end()) {
+            continue;   // 1.º com o nome vence
+        }
+        GMeshMatProps p;
+        p.metallic = m.metallic;
+        p.roughness = m.roughness;
+        for (int i = 0; i < 4; ++i) {
+            p.baseColor[i] = m.baseColor[i];
+        }
+        if (!p.isDefault()) {
+            matProps[m.name] = p;
+        }
+    }
+    // 6) o .gmesh de sempre (com LOD) — as props na MESMA ordem dedup
+    // do writeGMesh (a 1.ª aparição do nome nos grupos; o materialIndex
+    // é a posição na tabela — o MESMO contrato do GTB2 do glTF)
+    std::vector<GMeshMatProps> mergedProps;
+    {
+        std::vector<std::string> order;
+        for (const MeshData::Group& g : merged.groups) {
+            bool seen = false;
+            for (const std::string& s : order) {
+                if (s == g.material) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (seen) {
+                continue;
+            }
+            order.push_back(g.material);
+            const auto it = matProps.find(g.material);
+            if (it == matProps.end()) {
+                continue;
+            }
+            GMeshMatProps p = it->second;
+            p.materialIndex = static_cast<u32>(order.size() - 1);
+            mergedProps.push_back(p);
+        }
+    }
+    {
+        std::vector<u8> gbytes;
+        if (!writeGMesh(merged, gbytes, err,
+                        nullptr,
+                        mergedProps.empty() ? nullptr : &mergedProps,
+                        /*withLod=*/true)) {
+            return false;
+        }
+        const std::string rel = std::string("assets/") + stem + ".gmesh";
+        if (!writeAsset(st, rel, gbytes, stats.outputBytes, err)) {
+            return false;
+        }
+        out.meshes.push_back(rel);
+        stats.meshes = 1;
+        stats.verts = static_cast<u32>(merged.vertices.size());
+        stats.indices = static_cast<u32>(merged.indices.size());
+    }
+    // 7) clips + esqueleto → .gm (O MESMO código do runtime — o dummy com
+    // gltfAttachSkin/gltfAttachClips e o writeGAnim de sempre)
+    {
+        Scene dummy;
+        const Handle h = dummy.create("conv");
+        AnimationPlayer* pl = dummy.get(h)->addComponent<AnimationPlayer>();
+        if (!model.skins.empty()) {
+            gltfAttachSkin(dummy, h, model);
+        }
+        const u32 nClips = pl ? gltfAttachClips(dummy, h, model) : 0;
+        GAnimFile anim;
+        if (pl) {
+            anim.clips = pl->clips;
+        }
+        stats.clips = nClips;
+        if (!model.skins.empty()) {
+            if (const SkeletonComp* sk =
+                    dummy.get(h)->getComponent<SkeletonComp>()) {
+                anim.joints = sk->joints;
+                stats.joints = static_cast<u32>(anim.joints.size());
+            }
+        }
+        if (!anim.clips.empty() || !anim.joints.empty()) {
+            std::vector<u8> gbytes;
+            if (!writeGAnim(anim, gbytes, err)) {
+                return false;
+            }
+            const std::string rel =
+                std::string("assets/") + stem + ".gm";
+            if (!writeAsset(st, rel, gbytes, stats.outputBytes, err)) {
+                return false;
+            }
+            out.anim = rel;
+        }
+    }
+    // 8) o expand pedido AVISA e entra fundido (o subconjunto F2 é o
+    // caminho materializado; o expand por nós é o do glTF)
+    if (expandNodes) {
+        elog::warn("fbx: o import EXPANDIDO é do glTF — o FBX entra FUNGIDO "
+                   "(um TIC com o .gmesh e o .gm anexados); a peça por nó "
+                   "fica para uma fase futura");
+    }
+    if (onProgress) {
+        onProgress(user, stats.sourceBytes, stats.sourceBytes);
+    }
+    elog::info("asset: fbx merge em %.0f ms — %u verts, %u índices, "
+               "%u prim(s), %u clip(s), %u joint(s)",
+               static_cast<double>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                       std::chrono::steady_clock::now() - tAssembly).count()),
+               stats.verts, stats.indices, nPrimMerged, stats.clips,
+               stats.joints);
+    (void)srcRel;
+    return true;
+}
+
 bool convertGltfFile(const std::string& srcAbs, const std::string& srcRel,
                      ProjectStorage& st,
                      const std::string& stem, TexturePipeline* pipeline,
@@ -2024,11 +2342,16 @@ bool importFile(const std::string& srcAbs, const std::string& srcNameIn,
     } else if (ext == "gltf") {
         ok = convertGltfFile(srcAbs, srcRel, st, stem, pipeline, out, stats,
                              err, onProgress, user, expandNodes);
+    } else if (ext == "fbx") {
+        // F2 (ANIM-IMPORT): o FBX 7.x (binário E ASCII) — o subconjunto
+        // REAL do docs/FBX_formato.md
+        ok = convertFbxFile(srcAbs, srcRel, st, stem, pipeline, out, stats,
+                            err, onProgress, user, expandNodes);
     } else if (ext == "png") {
         ok = convertPng(srcAbs, st, stem, pipeline, out, stats, err);
     } else {
         err = "formato não suportado ainda: ." + ext +
-              " (aceites: .obj .gltf .glb .png)";
+              " (aceites: .obj .gltf .glb .fbx .png)";
         ok = false;
     }
     if (!ok) {

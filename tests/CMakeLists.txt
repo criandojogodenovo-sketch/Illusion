@@ -36,6 +36,7 @@ add_executable(test_core
         test_import_obj.cpp
         test_resources.cpp
         test_import_gltf.cpp
+        test_fbx_import.cpp   # ANIM-IMPORT F2: o FBX 7.x (binário E ASCII)
         test_gltf_textures.cpp
         test_texture_profiles.cpp   # 0.10-M (PASSO 5A): perfis/override/normal/mips lineares
         test_thumbs.cpp             # 0.10-M (PASSO 5C): as thumbs pré-renderizadas
@@ -166,6 +167,8 @@ add_executable(test_core
         ${CORE_DIR}/assets/ObjExporter.cpp
         ${CORE_DIR}/assets/ResourceManager.cpp
         ${CORE_DIR}/assets/GltfImporter.cpp
+        ${CORE_DIR}/assets/FbxInflate.cpp   # ANIM-IMPORT F2: zlib/DEFLATE do FBX
+        ${CORE_DIR}/assets/FbxImporter.cpp   # ANIM-IMPORT F2: o FBX 7.x
         ${CORE_DIR}/assets/GltfTextures.cpp
         ${CORE_DIR}/assets/GltfInstantiate.cpp
         ${CORE_DIR}/assets/GltfAnim.cpp
@@ -424,6 +427,8 @@ set(GONI_CORE_SRCS
         ${CORE_DIR}/assets/ObjExporter.cpp
         ${CORE_DIR}/assets/ResourceManager.cpp
         ${CORE_DIR}/assets/GltfImporter.cpp
+        ${CORE_DIR}/assets/FbxInflate.cpp   # ANIM-IMPORT F2: zlib/DEFLATE do FBX
+        ${CORE_DIR}/assets/FbxImporter.cpp   # ANIM-IMPORT F2: o FBX 7.x
         ${CORE_DIR}/assets/GltfTextures.cpp
         ${CORE_DIR}/assets/GltfInstantiate.cpp
         ${CORE_DIR}/assets/GltfAnim.cpp

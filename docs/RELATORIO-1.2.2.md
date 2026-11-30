@@ -263,3 +263,17 @@ de morph targets/câmaras/luzes/jpeg chegam ao log e ao toast (nunca
 silêncio). O relatório próprio: `RELATORIO-ANIM-IMPORT-F1.md`. Sem
 validação visual no Realme C33 físico (as regras da campanha: nada
 declarado concluído sem a screenshot real do dispositivo).
+
+## ANIM-IMPORT F2 — FBX 7.x (binário E ASCII) — `versionCode 160`
+
+A fase F2 da campanha ANIM-IMPORT: o parser FBX 7.1-7.7 (registos u32 E
+u64) + o ASCII 7.x + o decoder zlib/DEFLATE PURO (os arrays comprimidos do
+binário), o subconjunto REAL documentado no `docs/FBX_formato.md`
+(geometria triangulada em leque · material por nome com a diffuse · pele
+LimbNode/Cluster com o inverse bind e o cap de 4 influências · clips com o
+ktime exato 46186158000/s) e os avisos honestos do que fica fora
+(câmaras/luzes/texturas/blendshapes contam e logam — nunca silêncio). A
+saída é um `GltfModel`: o MESMO downstream do glTF (merge em mundo →
+.gmesh → .gm). O relatório próprio: `RELATORIO-ANIM-IMPORT-F2.md`. Sem
+validação visual no Realme C33 físico (as regras da campanha: nada
+declarado concluído sem a screenshot real do dispositivo).

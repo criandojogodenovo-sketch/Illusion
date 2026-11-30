@@ -426,8 +426,11 @@ TEST(wiring087_browser_formato_nao_suportado_erro_claro) {
 
     // 0.9.6.4 (GRUPO A · A4): o ficheiro tem de EXISTIR no disco — o toque
     // agora passa pelo guard isFile (a lista do browser pode estar
-    // desatualizada; um ficheiro fantasma tem a SUA mensagem). O .fbx REAL
-    // (bytes whatever) chega ao erro de formato como sempre.
+    // desatualizada; um ficheiro fantasma tem a SUA mensagem).
+    // F2 (ANIM-IMPORT): o .fbx REAL lista com kind='m' e IMPORTA pelo
+    // subconjunto do docs/FBX_formato.md; ESTE entry com kind=0 é a lista
+    // DESATUALIZADA (ou o browser velho) — o caminho do erro de formato
+    // segue aferrado aqui por isso mesmo.
     char fbx[96];
     std::snprintf(fbx, sizeof(fbx), "/tmp/goni_w087_fbx_%d.fbx", (int)::getpid());
     {
