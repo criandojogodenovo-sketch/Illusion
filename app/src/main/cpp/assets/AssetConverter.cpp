@@ -712,6 +712,66 @@ static std::vector<char> normalMarks(const GltfModel& model) {
     }
     return v;
 }
+
+// F3 (ANIM-IMPORT) — O ESCRITOR do .gm de um modelo (clips + esqueleto):
+// o bloco extraído de sempre (0.11-S FASE 3 · FIX) — o dummy com
+// gltfAttachSkin ANTES dos clips (os canais de JOINT só viram track com o
+// SkeletonComp no TIC) e o writeGAnim de sempre. Agora serve DOIS
+// chamadores: o fim do import de sempre E o caminho SÓ-ANIMAÇÕES (F3 — o
+// glTF sem malhas deixa de ser recusado: os clips entram sozinhos e
+// aplicam-se POR NOME ao esqueleto do TIC que o dono escolher — o
+// retargeting básico; joints sem correspondência AVISAM no attach).
+static bool gltfWriteGanim(ProjectStorage& st, const std::string& stem,
+                           const GltfModel& model, convert::Output& out,
+                           convert::Stats& stats, std::string& err) {
+    Scene dummy;
+    const Handle h = dummy.create("conv");
+    AnimationPlayer* pl = dummy.get(h)->addComponent<AnimationPlayer>();
+    if (!model.skins.empty()) {
+        gltfAttachSkin(dummy, h, model);
+    }
+    const u32 nClips = pl ? gltfAttachClips(dummy, h, model) : 0;
+    GAnimFile anim;
+    if (pl) {
+        anim.clips = pl->clips;
+    }
+    stats.clips = nClips;
+    if (!model.skins.empty()) {
+        if (const SkeletonComp* sk =
+                dummy.get(h)->getComponent<SkeletonComp>()) {
+            anim.joints = sk->joints;
+            stats.joints = static_cast<u32>(anim.joints.size());
+        }
+    }
+    if (!anim.clips.empty() || !anim.joints.empty()) {
+        std::vector<u8> bytes;
+        if (!writeGAnim(anim, bytes, err)) {
+            return false;
+        }
+        const std::string rel =
+            std::string("assets/") + stem + ".gm";
+        if (!writeAsset(st, rel, bytes, stats.outputBytes, err)) {
+            return false;
+        }
+        out.anim = rel;
+        // F1 (ANIM-IMPORT) — o BACKLOG 0.10-A (2) FECHOU: o import
+        // EXPANDIDO ATA o .gm no finalize do main (gltfExpandAttachAnim:
+        // o TIC da peça skinada ganha esqueleto+clips — a linha do log
+        // do finalize diz o alvo). O .gm escreve-se AQUI (as peças
+        // nascem nos lotes do expand — o attach corre depois delas).
+        if (!out.expandNodes.empty()) {
+            elog::info("asset: expandir em sub-TICs — %u clip(s)/"
+                       "esqueleto ficam em %s para o ATTACH no finalize "
+                       "(o TIC da peça skinada recebe-os — o BACKLOG "
+                       "0.10-A (2) fechou; os clips deixam de ficar "
+                       "órfãos)",
+                       static_cast<u32>(anim.clips.size()),
+                       rel.c_str());
+        }
+    }
+    return true;
+}
+
 bool convertGltfCommon(const char* json, size_t jsonLen, FILE* binFile,
                        u64 binBase, u64 binLen, u64 fileBytes,
                        const char* deferUri,
@@ -853,8 +913,27 @@ bool convertGltfCommon(const char* json, size_t jsonLen, FILE* binFile,
     bool streamed =
         canStream && !model.primRefs.empty() && model.meshes.empty();
     if (model.meshes.empty() && model.primRefs.empty()) {
-        err = "glTF sem meshes";
-        return false;
+        // F3 (ANIM-IMPORT) — O GLTF SEM MALHAS DEIXA DE SER RECUSADO:
+        // com animações (ou skins) os CLIPS ENTRAM SOZINHOS — o .gm sai
+        // (assets/<stem>.gm) e o dialogo do finalize pergunta o TIC alvo
+        // (o RETARGETING é POR NOME de joint no attachGAnim — o esqueleto
+        // do TIC escolhido recebe os clips; joints sem correspondência
+        // AVISAM — nunca silêncio). A recusa HONESTA fica só para o
+        // ficheiro VAZIO de vez (sem malhas E sem animações E sem skins).
+        if (model.animations.empty() && model.skins.empty()) {
+            err = "glTF sem meshes nem animações (nada para importar)";
+            return false;
+        }
+        elog::info("asset: glTF SEM MALHAS — F3: %u animação(ões)/%u "
+                   "skin(s) entram SOZINHAS (o .gm '%s' aplica-se POR "
+                   "NOME ao esqueleto do TIC que escolheres — retargeting "
+                   "básico; joints sem correspondência avisam no attach)",
+                   static_cast<u32>(model.animations.size()),
+                   static_cast<u32>(model.skins.size()),
+                   (std::string("assets/") + stem + ".gm").c_str());
+        // O CAMINHO SÓ-ANIMAÇÕES: nada de malhas/materiais/texturas —
+        // o .gm é o produto inteiro (o helper de sempre)
+        return gltfWriteGanim(st, stem, model, out, stats, err);
     }
     // ---- 0.10-M HOTFIX TEXTURAS-VINCULA — O MAPA material→slots→.gtext --
     // A cura das causas (a)+(c): o índice material→textura→imagem que
@@ -1541,53 +1620,11 @@ bool convertGltfCommon(const char* json, size_t jsonLen, FILE* binFile,
     // 0.11-S (FASE 3 · FIX): o esqueleto entra NO MESMO dummy ANTES dos
     // clips — os canais de JOINT só viram track com o SkeletonComp no TIC
     // (a ordem antiga: clips num dummy SEM skin → 0 clips de joint no .gm;
-    // o personagem convertido nascia SEM animação — a FASE 26 apanhou-o)
-    {
-        Scene dummy;
-        const Handle h = dummy.create("conv");
-        AnimationPlayer* pl = dummy.get(h)->addComponent<AnimationPlayer>();
-        if (!model.skins.empty()) {
-            gltfAttachSkin(dummy, h, model);
-        }
-        const u32 nClips = pl ? gltfAttachClips(dummy, h, model) : 0;
-        GAnimFile anim;
-        if (pl) {
-            anim.clips = pl->clips;
-        }
-        stats.clips = nClips;
-        if (!model.skins.empty()) {
-            if (const SkeletonComp* sk =
-                    dummy.get(h)->getComponent<SkeletonComp>()) {
-                anim.joints = sk->joints;
-                stats.joints = static_cast<u32>(anim.joints.size());
-            }
-        }
-        if (!anim.clips.empty() || !anim.joints.empty()) {
-            std::vector<u8> bytes;
-            if (!writeGAnim(anim, bytes, err)) {
-                return false;
-            }
-            const std::string rel =
-                std::string("assets/") + stem + ".gm";
-            if (!writeAsset(st, rel, bytes, stats.outputBytes, err)) {
-                return false;
-            }
-            out.anim = rel;
-            // F1 (ANIM-IMPORT) — o BACKLOG 0.10-A (2) FECHOU: o import
-            // EXPANDIDO ATA o .gm no finalize do main (gltfExpandAttachAnim:
-            // o TIC da peça skinada ganha esqueleto+clips — a linha do log
-            // do finalize diz o alvo). O .gm escreve-se AQUI (as peças
-            // nascem nos lotes do expand — o attach corre depois delas).
-            if (!out.expandNodes.empty()) {
-                elog::info("asset: expandir em sub-TICs — %u clip(s)/"
-                           "esqueleto ficam em %s para o ATTACH no finalize "
-                           "(o TIC da peça skinada recebe-os — o BACKLOG "
-                           "0.10-A (2) fechou; os clips deixam de ficar "
-                           "órfãos)",
-                           static_cast<u32>(anim.clips.size()),
-                           rel.c_str());
-            }
-        }
+    // o personagem convertido nascia SEM animação — a FASE 26 apanhou-o).
+    // F3 (ANIM-IMPORT): o bloco vive no helper gltfWriteGanim — o MESMO
+    // código serve o fim do import de sempre E o caminho só-animações.
+    if (!gltfWriteGanim(st, stem, model, out, stats, err)) {
+        return false;
     }
     return true;
 }
@@ -2001,40 +2038,10 @@ bool convertFbxFile(const std::string& srcAbs, const std::string& srcRel,
         stats.verts = static_cast<u32>(merged.vertices.size());
         stats.indices = static_cast<u32>(merged.indices.size());
     }
-    // 7) clips + esqueleto → .gm (O MESMO código do runtime — o dummy com
-    // gltfAttachSkin/gltfAttachClips e o writeGAnim de sempre)
-    {
-        Scene dummy;
-        const Handle h = dummy.create("conv");
-        AnimationPlayer* pl = dummy.get(h)->addComponent<AnimationPlayer>();
-        if (!model.skins.empty()) {
-            gltfAttachSkin(dummy, h, model);
-        }
-        const u32 nClips = pl ? gltfAttachClips(dummy, h, model) : 0;
-        GAnimFile anim;
-        if (pl) {
-            anim.clips = pl->clips;
-        }
-        stats.clips = nClips;
-        if (!model.skins.empty()) {
-            if (const SkeletonComp* sk =
-                    dummy.get(h)->getComponent<SkeletonComp>()) {
-                anim.joints = sk->joints;
-                stats.joints = static_cast<u32>(anim.joints.size());
-            }
-        }
-        if (!anim.clips.empty() || !anim.joints.empty()) {
-            std::vector<u8> gbytes;
-            if (!writeGAnim(anim, gbytes, err)) {
-                return false;
-            }
-            const std::string rel =
-                std::string("assets/") + stem + ".gm";
-            if (!writeAsset(st, rel, gbytes, stats.outputBytes, err)) {
-                return false;
-            }
-            out.anim = rel;
-        }
+    // 7) clips + esqueleto → .gm (O MESMO código do runtime — o helper
+    // gltfWriteGanim partilhado com o glTF; F3: o MESMO escritor em TODOs)
+    if (!gltfWriteGanim(st, stem, model, out, stats, err)) {
+        return false;
     }
     // 8) o expand pedido AVISA e entra fundido (o subconjunto F2 é o
     // caminho materializado; o expand por nós é o do glTF)

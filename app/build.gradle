@@ -36,7 +36,7 @@ android {
         applicationId 'vv.goni'
         minSdk 24
         targetSdk 34
-        versionCode 160
+        versionCode 161
         versionName '1.2.2'
 
         // 0.8.10: BuildConfig ON (a identidade da build — VERSION_NAME/

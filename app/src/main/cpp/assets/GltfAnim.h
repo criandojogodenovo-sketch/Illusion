@@ -46,7 +46,13 @@ u32 gltfAttachSkin(Scene& scene, Handle tic, const GltfModel& model,
                    u32 skinIdx = 0);
 
 // 0.8.10: .gm (formato próprio) → clips + SkeletonComp do TIC — o caminho
-// do load de cenas convertidas (assets/<x>.gm irmão do .gmesh referenciado)
-u32 attachGAnim(Scene& scene, Handle tic, const GAnimFile& anim);
+// do load de cenas convertidas (assets/<x>.gm irmão do .gmesh referenciado).
+// F3 (ANIM-IMPORT) — O RETARGETING HONESTO: os tracks de JOINT aplicam-se
+// POR NOME ao esqueleto QUE O TIC JÁ TEM (o runtime de sempre — o apply
+// resolve findJoint(nome)); `jointsUnmapped` (out, opcional) conta os nomes
+// DISTINCTOS dos clips que NÃO existem no esqueleto do TIC — o aviso
+// correspondente loga AQUI (nunca silêncio: o dono vê o que não mapeou).
+u32 attachGAnim(Scene& scene, Handle tic, const GAnimFile& anim,
+                u32* jointsUnmapped = nullptr);
 
 } // namespace vv

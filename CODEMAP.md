@@ -108,36 +108,21 @@ Atualizado: 2026-11-30 · vc: 159
   ObjImporter, PngLoader, TexturePipeline/TexturePolicy/TextureCache,
   MipGen, ThumbRender/ThumbIndex, ImpostorIndex (o pico de RAM é UM
   bloco, R-041), AstcCompressor/Etc2Compressor + vendor/.
+  **1.2.2 ANIM-IMPORT F3**: o glTF SEM malhas entra (a recusa fica para
+  o ficheiro vazio) — o AssetConverter tem o helper gltfWriteGanim (o
+  MESMO escritor do .gm para o glTF, o só-animações E o FBX) e o
+  attachGAnim (GltfAnim) retargeta POR NOME de joint com o aviso
+  honesto dos que não mapeiam (out-param com a contagem).
 - **app/src/main/cpp/ui/** — a apresentação: EditorUi, EditorLayout.h (as
-  constantes — InspRow, as faixas k*Base; **0.12-C C-1**: hierHeaderRects
-  — a FONTE ÚNICA da geometria do cabeçalho da hierarquia: o título com
-  budget que ELIPSA + o ⋮ e o + à direita, o draw e os pins partilham;
-  **0.12-C C-2**: menuSheetLayout — a FONTE ÚNICA do sheet do menu
-  principal: a altura máxima + o maxOffset do scroll + a âncora 8dp com
-  clamp; **0.12-C C-4**: browserSheetLayout — a FONTE ÚNICA da folha do
-  NAVEGADOR (a linha 48dp, a ordem breadcrumb→pesquisa→raízes→Subir
-  FIXO→lista, o card 92%/900dp dentro da safe-area) + hierEmptyInvite —
-  a LADDER do convite do vazio da hierarquia),
-  UiContext (as primitivas do cristal da 0.11-Y + os Sdf.h/Fire.h/
-  Brand.h da 0.12-D DORMENTES — o sdfWidget e o CHOKE POINT
-  drawButtonVisual emitiam por aqui), UiEditor (as ops de árvore PURAS
-  + o navegador COMPACTO + o drawAutosaveDialog), Theme.h (as ÚNICAS
-  cores — a ESCADA 0.12-C; o border dos INATIVOS #24242A),
-  que os cards/sheets/toast consomem; **0.12-QoL A**: o border dos
-  INATIVOS #24242A — o âmbar só no ativo/selecionado — e o divisor do
-  UiContext lê o border), ViewportChrome
-  (o chrome do viewport — o TOOLTIP do gizmo 0.12-A: legendTimer/
-  legendArm no EditorState; o draw ganhou `dt, in` trailing),
-  SafeArea.h (os rects puros — `scissor3dRect()` NOVO na 0.12-A: o
-  scissor do pass 3D no modo UI; **0.12-C C-1**: kHierPct=0.20 — a
-  hierarquia 20% e o viewport ≥60% por defeito),
-  ViewportChrome **0.12-C C-2**: o GIZMO 40dp do canto REMOVIDO (o
-  duplicado do Mover — o kVpGizmoId fica APOSENTADO como o kVpAddTicId do
-  D21; os rects do layout são ZERO e o pin mover_unico aferra),
-  BottomPanel (com o emptyStateIcon(tab) da **0.12-C C-4** — a FONTE
-  ÚNICA do ícone do estado vazio por tab: o vazio usa o glifo da
-  PRÓPRIA função; o IMPORTAR do vazio dos Assets liga o
-  Actions::importPressed e o main abre o navegador na Download),
+  constantes + as FONTES ÚNICAS da 0.12-C: hierHeaderRects do cabeçalho,
+  menuSheetLayout do sheet, browserSheetLayout da folha do navegador),
+  UiContext (as primitivas do cristal + os Sdf.h/Fire.h/Brand.h
+  DORMENTES), UiEditor (as ops de árvore PURAS + o navegador COMPACTO),
+  Theme.h (as ÚNICAS cores — a ESCADA 0.12-C; o border dos inativos
+  #24242A), ViewportChrome (o TOOLTIP do gizmo; o GIZMO 40dp do canto
+  REMOVIDO na C-2 — o kVpGizmoId APOSENTADO), SafeArea.h (os rects
+  puros; kHierPct=0.20 — a hierarquia 20% e o viewport ≥60%),
+  BottomPanel (emptyStateIcon(tab) — a FONTE ÚNICA do ícone do vazio),
   SettingsPage, ScriptEditor, DocsScreen, Gizmo, hierarquia.
   **0.12-B (a árvore de UI)**: app/src/main/cpp/ui/UiRuntime.h/.cpp tem
   a VISTA da árvore (UiTreeView + collectUiTree — o espelho UiCanvas

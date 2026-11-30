@@ -37,6 +37,7 @@ add_executable(test_core
         test_resources.cpp
         test_import_gltf.cpp
         test_fbx_import.cpp   # ANIM-IMPORT F2: o FBX 7.x (binário E ASCII)
+        test_animimport.cpp   # ANIM-IMPORT F3: animação separada + retarget por nome
         test_gltf_textures.cpp
         test_texture_profiles.cpp   # 0.10-M (PASSO 5A): perfis/override/normal/mips lineares
         test_thumbs.cpp             # 0.10-M (PASSO 5C): as thumbs pré-renderizadas

@@ -1,103 +1,83 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-30 · vc: 160 · ANIM-IMPORT F2 + A CURA DO CACHE STALE
-(0.11-T-FIX Perna 3 — docs/RELATORIO-0.11-T-FIX-PERNA3-CACHE.md; o
-madvise que mentia pelo cache morto MORREU — o pin
-fix_p1_cache_stale_morre_no_munmap). Abaixo: a F2, a REPARAÇÃO CI e a
-F1. Sem validação visual no C33 físico (RELATORIO-1.2.2.md §ANIM-IMPORT
-F2).
+Atualizado: 2026-11-30 · vc: 161 · ANIM-IMPORT F3 — ANIMAÇÃO SEPARADA +
+RETARGETING POR NOME (o .glb/.gltf sem malhas deixa de ser recusado —
+os clips entram sozinhos no .gm e aplicam-se POR NOME ao esqueleto do TIC
+selecionado; joints sem correspondência AVISAM — pins ×5 em
+tests/test_animimport.cpp · RELATORIO-ANIM-IMPORT-F3.md). Abaixo: F2 ·
+CURA CACHE · REPARAÇÃO CI · F1. Sem ecrã real (a screenshot é do dono).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2
-e a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE FECHADAS
+e a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 FECHADAS
+
+- **ANIM-IMPORT F3 (vc 161) — ANIMAÇÃO SEPARADA + RETARGETING BÁSICO
+  (RELATORIO-ANIM-IMPORT-F3.md)**: o .glb/.gltf SEM malhas deixa de ser
+  recusado (o parse segue com animações/skins — o helper gltfWriteGanim
+  escreve o .gm sozinho; o bloco extraído serve o glTF E o FBX) e o
+  dialogo do finalize pergunta o TIC alvo (kind 'g'): o attachGAnim
+  RETARGETA POR NOME de joint ao esqueleto que o TIC JÁ TIVER (outra
+  ordem incluída) e AVISA os joints sem correspondência (o nome no log
+  + a contagem no toast — nunca silêncio; sem esqueleto também avisa).
+  O ficheiro VAZIO de vez continua recusado (a mensagem NOMEIA o que
+  falta). Pins ×5. **NÃO VERIFICADO em ecrã real**.
 
 - **A CURA DO CACHE STALE (0.11-T-FIX PERNA 3 — RELATORIO-0.11-T-FIX-
-  PERNA3-CACHE.md)**: o `rangeIsFileBacked` guardava o intervalo
-  «file-backed» num cache thread-local que SOBREVIVIA ao munmap — o
-  malloc reciclava o buraco para heap e um dropRange seguinte acertava o
-  REGISTO MORTO: madvise(MADV_DONTNEED) sobre anónimas, páginas INTEIRAS
-  a zero (o wild-write que o TSAN não via — é o KERNEL a escrever; o
-  CHECK do ASan com o runtime zeroado). A CURA: a GERAÇÃO
-  (gMapGeneration sobe em cada unmapFile64 — o cache só responde com a
-  geração IGUAL; um unmap QUALQUER mata TODOS os caches) + o span do
-  madvise confinado às páginas inteiras do range. Red→green provado com
-  o pin `fix_p1_cache_stale_morre_no_munmap` (a anónima NO buraco:
-  FALSE + conteúdo intacto; antes: TRUE + ZEROADA). Os 6 pins da Perna 1
-  verdes; o c33_virtual 1113/0 com o FileApi.o de tests/build-c33
-  refeito. **As manifestações ≤4-workers desta sandbox (a cidade e a
-  cena sintética do §4.1) MORRERAM** — o residual ≥7 workers forçados
-  segue ABERTO (pré-existente na base 8ae3ebd; dados de pesos f32 em
-  memória reciclada; sensível ao layout; a ablação do madvise não o
-  mata — a caça continua documentada no §3 do relatório).
+  PERNA3-CACHE.md)**: o cache do `rangeIsFileBacked` sobrevivia ao munmap
+  — o malloc reciclavava o buraco e um dropRange acertava o REGISTO
+  MORTO (madvise em anónimas, páginas a zero — o wild-write que o TSAN
+  não via). A CURA: a GERAÇÃO (sobe em cada unmapFile64 — um unmap
+  QUALQUER mata todos os caches) + o span do madvise confinado. Pin
+  `fix_p1_cache_stale_morre_no_munmap` (red→green provado). As
+  manifestações ≤4-workers desta sandbox MORRERAM; o residual ≥7 workers
+  forçados segue ABERTO (pré-existente na base — §3 do relatório).
 
 - **ANIM-IMPORT F2 (vc 160) — FBX 7.x BINÁRIO E ASCII
-  (RELATORIO-ANIM-IMPORT-F2.md · docs/FBX_formato.md)**: o .fbx IMPORTA —
-  o parser binário 7.1-7.7 + o ASCII 7.x + o decoder zlib/DEFLATE PURO
-  (FbxInflate); a malha em leque, o material POR NOME, a PELE
-  (Cluster/inverseBind, ≤4 influências) e os CLIPS (ktime exato; euler
-  GRAUS→quat). A SAÍDA é um GltfModel — o MESMO downstream do glTF. Os
-  avisos honestos contam (formatWarn). Pins ×9 + o wiring085 ('m').
-  **NÃO VERIFICADO em ecrã real** (a screenshot do C33 é do dono).
+  (RELATORIO-ANIM-IMPORT-F2.md · docs/FBX_formato.md)**: o .fbx IMPORTA
+  pelo subconjunto REAL — o parser binário 7.1-7.7 + o ASCII 7.x + o
+  decoder zlib/DEFLATE PURO (FbxInflate); a malha, o material POR NOME,
+  a PELE e os CLIPS no MESMO downstream do glTF; os avisos honestos
+  contam (formatWarn). Pins ×9 + o wiring085 ('m'). **NÃO VERIFICADO em
+  ecrã real**.
 
-- **REPARAÇÃO CI — a herança vermelha do merge 1.2.2 (vc 159; o §6 do
-  RELATORIO-ANIM-IMPORT-F1.md)**: o CANCEL CEGO dos toques injectados
-  (e9f8219) matava os hooks de TESTE do InputState — CURA: a limpeza SÓ
-  na transição da rota (o c33_virtual 1113/0); camadas GL ao 9, a
-  sentinela no padrão novo, o gate R-005 com o launchHubIo e o guarda do
-  probePx18. A corrida §4.1 das manifestações ≤4 workers desta sandbox
-  FECHOU com a cura do cache (acima); a de ≥7 workers forçados segue
-  FORA (o passo TSAN caça-a).
+- **REPARAÇÃO CI (vc 159; o §6 do RELATORIO-ANIM-IMPORT-F1.md)**: o
+  CANCEL CEGO dos toques injectados curado (a limpeza SÓ na transição
+  da rota; o c33_virtual 1113/0); camadas GL ao 9, a sentinela no
+  padrão novo, o gate R-005 e o guarda do probePx18.
 
 - **ANIM-IMPORT F1 (vc 159) — GLB/glTF COMPLETO
   (RELATORIO-ANIM-IMPORT-F1.md)**: o BACKLOG 0.10-A FECHA — a PELE nos
-  BLOCOS do streaming (o layout do writeGMesh; >65535 entra), o REMAP
-  dos JOINTS_0 (`GltfSkin::origToJoint` — o bug latente CURADO), o .gm
-  ATADO ao expand (a peça skinada), o modelo MISTO estático com aviso e
-  os AVISOS honestos de morph/câmaras/luzes/jpeg (formatWarn). Pins ×5;
-  o c33_virtual segue verde. **NÃO VERIFICADO em ecrã real**.
+  BLOCOS do streaming (>65535 entra), o REMAP dos JOINTS_0, o .gm ATADO
+  ao expand, o modelo MISTO com aviso e os AVISOS honestos de
+  morph/câmaras/luzes/jpeg. Pins ×5. **NÃO VERIFICADO em ecrã real**.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
-  (RELATORIO-1.2.1.md)**: o dono viu a 1.2.0 FALHAR no C33 (Inspector
-  solto, viewport em fatia, faixas pretas). O AUDIT achou a CADEIA: a
-  JANELA do Dialog com o tema POR DEFEITO (FLUTUANTE + o decor a
-  CONSUMIR os insets que a raiz Compose aplicava DUAS vezes) + os
-  DEFAULTS a medir cfg em vez do maxWidth do diálogo + o INVARIANTE da
-  viewport inexistente. A CURA: o tema NÃO-flutuante translúcido +
-  decorFitsSystemWindows(false) + insets UMA vez; o MODELO DE MEDIDA
+  (RELATORIO-1.2.1.md)**: a CADEIA da 1.2.0 no C33 (a JANELA do Dialog
+  FLUTUANTE + o double-inset + os DEFAULTS a medir cfg) curada: o tema
+  NÃO-flutuante translúcido + insets UMA vez; o MODELO DE MEDIDA
   EditorMeasure (hier ~20%/160dp · insp ~24%/280dp · viewport
-  NUNCA <50%); o OverlayDiagnostics.kt (a cadeia inteira no logcat
-  ILLUSION/OVERLAY); o HUB em DUAS COLUNAS (scroll próprio; olho com a
-  íris INTEIRA); o gate overlay_layout_check.py. **NÃO VERIFICADO em
-  ecrã real** (as screenshots são do dono; §5). O R do tema é
-  Illusion_EditorOverlay (o ponto vira UNDERSCORE — a lição do CI).
+  NUNCA <50%); o OverlayDiagnostics.kt; o HUB em DUAS COLUNAS; o gate
+  overlay_layout_check.py. O R do tema é Illusion_EditorOverlay.
 
-- **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: (a) o
-  REPAIR DO WORKSPACE LANDSCAPE com o MODELO DE MEDIDA AUTORITATIVO (o
-  `viewportRect` com eco, pins ×3; insets UMA vez; larguras
-  proporcionais; a TOOLBAR DO VIEWPORT flutuante) — os sintomas restantes
-  no C33 eram da 1.2.1 (a janela FLUTUANTE e o double-inset); (b) O OLHO
-  HIPER-REALISTA ANIMADO do hub (as 9 camadas + as 7 animações em
-  FloatState — zero bitmap por frame); (c) O ÍCONE «ILS» (monograma
-  safira→elétrico + monochrome; o over() uint8 curado).
+- **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: o REPAIR
+  DO WORKSPACE LANDSCAPE (o MODELO DE MEDIDA AUTORITATIVO, pins ×3) · O
+  OLHO HIPER-REALISTA ANIMADO do hub (9 camadas, 7 animações em
+  FloatState) · O ÍCONE «ILS».
 
-- **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a PONTE
-  1.1.0 (o CATÁLOGO publicado PELA ENGINE; a EDIÇÃO por componente com
-  a lista branca e as MESMAS clamps do Inspector C++; undo/redo/dirty;
-  o protocolo 1→2; O BUG DA CÂMARA da 1.0.0 curado; pins ×7) · a
-  IDENTIDADE «buraco negro + olho» · o LAYOUT responsivo (§0 do
-  RELATORIO-1.1.0.md pelo detalhe).
+- **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a
+  PONTE 1.1.0 (o CATÁLOGO pela ENGINE; a EDIÇÃO por componente com a
+  lista branca; undo/redo/dirty; o protocolo 1→2; O BUG DA CÂMARA
+  curado; pins ×7) · a IDENTIDADE «buraco negro + olho» · o LAYOUT
+  responsivo.
 
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
-  reconstruída em Kotlin + Compose (o hub + o overlay do editor pela
-  PONTE cpp/editor-bridge/ — comandos assíncronos + snapshots ≤10 Hz;
-  os toques pelo MESMO InputState; o editor C++ INTACTO como fallback)
-  · a ASSINATURA: a D-6 FECHADA — keystore NOVA (RSA 4096, alias
-  `illusion`) + os 4 secrets `VV_*` (docs/SIGNING.md; a identidade
-  antiga 44f39bed… NÃO era recuperável) · pins ×13 · 12 gates VERDES
-  (5 recalibrados ao Compose) · c33_virtual 1113/0.
+  reconstruída em Kotlin + Compose (o hub + o overlay pela PONTE
+  cpp/editor-bridge/; o editor C++ INTACTO como fallback) · a ASSINATURA:
+  a D-6 FECHADA (keystore NOVA + os 4 secrets `VV_*`, docs/SIGNING.md) ·
+  pins ×13 · 12 gates VERDES · c33_virtual 1113/0.
 - **ETAPA 0 — FECHADA (MIGRATION.md)**: o repo ativo é o `Illusion` (a origem `g.oni.vv` INTOCIDA, 5/5 ramos SHA-idênticos, fsck limpo) · a build VERDE no pin ubuntu-24.04 (o ubuntu-latest GCC 15.2 virava 2 testes FP — MIGRATION.md §3-a).
 
 ## §1 Onde estamos

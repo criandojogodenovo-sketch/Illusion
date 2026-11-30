@@ -8,6 +8,35 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.2 ANIM-IMPORT F3] — Animação separada + retargeting por nome (o básico REAL)
+
+A fase F3 da campanha ANIM-IMPORT (a prioridade 3 do dono): o .glb/.gltf
+SEM malhas deixa de ser recusado — os clips entram sozinhos (o .gm pelo
+helper gltfWriteGanim partilhado) e aplicam-se POR NOME de joint ao
+esqueleto do TIC SELECIONADO (o dialogo «aplicar ao TIC?» do finalize,
+kind 'g'); joints sem correspondência AVISAM com nome e contagem (o
+log + o toast — nunca silêncio). O ficheiro VAZIO de vez continua
+recusado (a mensagem NOMEIA o que falta). O relatório próprio com
+ficheiro:linha e pins: `docs/RELATORIO-ANIM-IMPORT-F3.md`.
+
+### Feito
+- O parse deixa o documento só-animações seguir (a recusa fica para o
+  vazio) e o conversor escreve o .gm sozinho (o MESMO bloco de sempre
+  extraído — serve o glTF, o só-animações E o FBX).
+- O attachGAnim retargeta POR NOME (a ordem do esqueleto alvo pode ser
+  outra — o pin prova) e AVISA os joints sem correspondência
+  (nome+contagem no log; contagem no out-param para o toast; sem
+  esqueleto também avisa).
+- A entrada do editor: o dialogo do import só-animações pergunta o TIC
+  alvo; o «Sim» attacha com undo + toast honesto.
+- Pins ×5 (tests/test_animimport.cpp).
+
+### Não feito / limitações declaradas
+- O .gm NÃO está no catálogo/seletor do Inspector (a via é o dialogo do
+  import; reaplicar = reimportar — a F4 pode estender o catálogo).
+- Retarget só por NOME (semântica/posição fora do básico); ficheiros de
+  exporters comerciais NÃO entraram nesta fase (o dono valida no C33).
+
 ## [ILLUSION-1.2.2 ANIM-IMPORT F2 · CURA DO CACHE STALE] — a Perna 3 do 0.11-T-FIX: o madvise que mentia pelo cache morto
 
 A caça ao crash intermitente da suíte que BARAVA o push da F2: o MESMO

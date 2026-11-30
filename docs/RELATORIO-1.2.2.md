@@ -296,3 +296,18 @@ desta sandbox MORRERAM; o residual ≥7 workers forçados segue ABERTO
 próprio: `RELATORIO-0.11-T-FIX-PERNA3-CACHE.md`. Sem validação visual
 no Realme C33 físico (as regras da campanha: nada declarado concluído
 sem a screenshot real do dispositivo).
+
+
+## ANIM-IMPORT F3 — Animação separada + retargeting por nome — `versionCode 161`
+
+A fase F3: o .glb/.gltf SEM malhas deixa de ser recusado (os clips entram
+sozinhos no .gm — o MESMO escritor de sempre extraído para o helper
+gltfWriteGanim) e o dialogo do finalize pergunta o TIC alvo (kind 'g') —
+o attachGAnim RETARGETA POR NOME de joint ao esqueleto que o TIC já tiver
+(outra ordem incluída; o esqueleto do TIC não é substituído) e AVISA os
+joints sem correspondência (nome+contagem no log, contagem no toast; sem
+esqueleto também avisa — nunca silêncio). O ficheiro vazio de vez continua
+recusado com a mensagem que NOMEIA o que falta. Pins ×5. O relatório
+próprio: `RELATORIO-ANIM-IMPORT-F3.md`. Sem validação visual no Realme C33
+físico (as regras da campanha: nada declarado concluído sem a screenshot
+real do dispositivo).
