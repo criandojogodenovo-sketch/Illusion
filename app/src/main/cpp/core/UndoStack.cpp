@@ -274,9 +274,19 @@ bool UndoStack::push(const TicSnap& before, const TicSnap& after,
     ops[count].after = after;
     ops[count].tic = tic;
     ops[count].valid = true;
+    ops[count].seq = nextUndoSeq();   // fase/terreno T2: o relógio partilhado
     ++count;
     cursor = count;
     return true;
+}
+
+// fase/terreno T2 — o RELÓGIO PARTILHADO (o UndoStack dos TICs e o
+// SculptUndoStack do terreno stampe por AQUI — o dispatcher do main
+// desfecha o MAIS RECENTE dos dois topos)
+static u64 g_undoSeqClock = 0;
+u64 nextUndoSeq() {
+    ++g_undoSeqClock;
+    return g_undoSeqClock;
 }
 
 Handle UndoStack::undo(Scene& scene) {

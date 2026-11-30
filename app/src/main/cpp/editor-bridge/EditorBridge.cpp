@@ -33,6 +33,7 @@
 #include "core/ComponentStore.h"
 #include "core/Json.h"
 #include "core/Presets.h"      // 1.1.0: o catálogo nasce do PresetKind REAL
+#include "ui/TerrainSculpt.h"   // fase/terreno T2: os params da escultura
 #include "components/TerrainComp.h"   // fase/terreno T1: o heightmap
 #include "core/Scene.h"
 #include "core/TransformSystem.h"
@@ -1502,6 +1503,49 @@ void execCommand(const Json& cmd) {
         if (H.resetCamera) H.resetCamera();
         return;
     }
+    // fase/terreno T2 — A ESCULTURA: os params da toolbar (o modo vive NA
+    // ENGINE — o MESMO contrato do gizmoMode; os campos ausentes ficam como
+    // estão: a toolbar manda SÓ o que mexeu)
+    if (op == "sculptSet") {
+        if (!H.sculpt) {
+            elog::error("bridge: sculptSet sem host de escultura");
+            return;
+        }
+        terrain::SculptParams& sp = *H.sculpt;
+        bool changed = false;
+        if (const Json* t = cmd.find("tool");
+            t && t->type == Json::Type::Number) {
+            const i32 tool = static_cast<i32>(t->number);
+            if (tool >= 0 &&
+                tool < static_cast<i32>(terrain::kSculptToolCount)) {
+                sp.tool = static_cast<terrain::SculptTool>(tool);
+                changed = true;
+                elog::info("bridge: escultura ferramenta %s",
+                           terrain::sculptToolName(sp.tool));
+            }
+        }
+        if (const Json* v = cmd.find("radius");
+            v && v->type == Json::Type::Number) {
+            sp.radius = static_cast<f32>(v->number);
+            changed = true;
+        }
+        if (const Json* v = cmd.find("strength");
+            v && v->type == Json::Type::Number) {
+            sp.strength = static_cast<f32>(v->number);
+            changed = true;
+        }
+        if (const Json* v = cmd.find("falloff");
+            v && v->type == Json::Type::Number) {
+            sp.falloff = static_cast<f32>(v->number);
+            changed = true;
+        }
+        if (changed) {
+            sp.clampFields();   // a defesa da casa (a MESMA do feed)
+            std::lock_guard<std::mutex> lk(S.mtx);
+            S.snapshotDirty = true;
+        }
+        return;
+    }
 
     // ---- 1.1.0: os COMANDOS DO REDESIGN (a descoberta e a edição) -------
     if (op == "undo" || op == "redo") {
@@ -2052,6 +2096,19 @@ void frameTick(f32 dt) {
         if (H.snapValue) put(ed, "snap", jnum(*H.snapValue));
         put(ed, "lastSaveOk", jbool(S.lastSaveOk));
         put(root, "editor", std::move(ed));
+        // fase/terreno T2 — o estado da ESCULTURA (a toolbar lê AQUI: os
+        // params vivem NA ENGINE; o grupo só se mostra com um TerrenoComp
+        // selecionado — o inspector publica o componente). ADITIVO: o
+        // decode antigo ignora a chave sem mentir (o padrão viewportRect)
+        if (H.sculpt) {
+            Json sc = jobj();
+            put(sc, "tool", jnum(static_cast<f64>(
+                                 static_cast<u8>(H.sculpt->tool))));
+            put(sc, "radius", jnum(H.sculpt->radius));
+            put(sc, "strength", jnum(H.sculpt->strength));
+            put(sc, "falloff", jnum(H.sculpt->falloff));
+            put(root, "sculpt", std::move(sc));
+        }
         // o DIRTY (mutação por comando OU arrasto do gizmo — o eco do
         // transform do selecionado muda sem comando quando o gizmo age)
         bool gizmoDirty = false;

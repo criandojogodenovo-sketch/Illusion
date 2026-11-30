@@ -99,11 +99,18 @@ Handle restoreTic(class Scene& scene, const TicSnap& s,
 Handle pasteAsNew(class Scene& scene, const TicSnap& s);
 
 // ---- operação -----------------------------------------------------------------
+// fase/terreno T2 — O RELÓGIO PARTILHADO das operações de undo: o
+// UndoStack dos TICs e o SculptUndoStack do terreno interleavam nos MESMOS
+// botões — quem se desfaz primeiro é o MAIS RECENTE, decidido por este seq
+// (monotónico global; aferrável por pin). nextUndoSeq() é a ÚNICA fonte.
+u64 nextUndoSeq();
+
 struct UndoOp {
     TicSnap before{};
     TicSnap after{};
     Handle  tic{};           // handle CORRENTE do TIC (o do estado `after`)
     bool    valid = false;   // false = slot livre
+    u64     seq = 0;         // fase/terreno T2: o relógio partilhado
 };
 
 // ---- a stack (cap fixo; push come a cauda do redo) -----------------------------

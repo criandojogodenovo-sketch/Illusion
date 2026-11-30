@@ -322,6 +322,7 @@ add_executable(test_core
         # 0.7.7: câmara de cena (componente/invariante + gizmo do frustum)
         ${CORE_DIR}/core/CameraUtil.cpp
         ${CORE_DIR}/ui/CamGizmo.cpp
+        ${CORE_DIR}/ui/TerrainSculpt.cpp   # fase/terreno T2
         ${CORE_DIR}/ui/FontAtlas.cpp
         ${CORE_DIR}/platform/InputState.cpp
         ${CORE_DIR}/platform/EngineLog.cpp
@@ -509,6 +510,7 @@ set(GONI_CORE_SRCS
         ${CORE_DIR}/ui/Strings.cpp
         ${CORE_DIR}/core/CameraUtil.cpp
         ${CORE_DIR}/ui/CamGizmo.cpp
+        ${CORE_DIR}/ui/TerrainSculpt.cpp   # fase/terreno T2
         ${CORE_DIR}/ui/FontAtlas.cpp
         ${CORE_DIR}/platform/InputState.cpp
         ${CORE_DIR}/platform/EngineLog.cpp

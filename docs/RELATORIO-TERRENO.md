@@ -31,6 +31,32 @@ estava SEM verificação alguma (nunca compilou nem correu a suíte — veja
    paralela; a verificação, as correções e o fecho documental são desta
    sessão. O commit T1 regista isto na mensagem.
 
+## §T2 — A ESCULTURA (provada nos 8 pins novos; NÃO VERIFICADA no C33)
+
+| Frente | Onde | Pin |
+| --- | --- | --- |
+| A queda do pincel (falloff 0 = cilindro duro; 1 = cúpula suave; DECRESCENTE na distância E no falloff) | `ui/TerrainSculpt.h` | `sculpt_weight` |
+| O ruído determinístico (o mesmo vértice = o mesmo valor; lattice bilinear — nunca branco) | `ui/TerrainSculpt.h` | `sculpt_noise` |
+| As 5 ferramentas (elevar/baixar/suavizar/nivelar/ruído) + os clamps + o Off que não toca | `ui/TerrainSculpt.h` | `sculpt_stamp_ops` |
+| O drag interpolado (sem buracos; o teleporte carimba só no destino) | `ui/TerrainSculpt.h` | `sculpt_drag_interpolation` |
+| O raycast ecrã→terreno (o unproject pela base da câmara + marcha/bisseção; a transform pos+scale) | `ui/TerrainSculpt.cpp` | `sculpt_raycast` |
+| O undo POR RECT (orçamento em bytes; resolve por NOME pós-morte) | `ui/TerrainSculpt.cpp` | `sculpt_undo_rect` |
+| O RELÓGIO partilhado com o UndoStack dos TICs (o interleaving: desfaz-se o MAIS RECENTE) | `core/UndoStack.*` + main | `sculpt_undo_interleave` |
+| A máquina de gestos INTEIRA (tap não pinta; 12px pinta; o dedo parado não acumula; o pinch do raio; o 2.º dedo sem pincelada desarma) | `ui/TerrainSculpt.cpp` | `sculpt_feed` |
+
+Os gestos no C33: **1 dedo** arrasta = pincelada (o tap continua a
+selecionar — o MESMO kTapPx=12 da casa); **2.º dedo durante a pincelada**
+= pinch do RAIO (o anel cresce/encolhe, a pincelada pausa); sem pincelada
+o 2.º dedo é da câmara (orbit/zoom). O ANEL de retrovisor segue a
+superfície. A toolbar Compose ganha os chips das ferramentas + os sliders
+raio/força/queda — SÓ com um TerrenoComp selecionado.
+
+**Os bugs que os pins apanharam (a razão de ser dos pins):** o conjugado
+do Quat com a ordem errada (era uma rotação de 180° silenciosa — o
+raycast acertava sempre «na origem»); as atribuições procX/procY do
+«dedo parado» que faltavam (acumulava a cada frame); a fórmula da queda
+com a monotonia invertida; o sentinela R-060 que contava 13 presets.
+
 ## §1 — o que o T1 ENTREGA (provado na suíte local)
 
 | Frente | Onde | Pin |

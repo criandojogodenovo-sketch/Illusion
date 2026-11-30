@@ -411,3 +411,469 @@ TEST(terrain_undo) {
     EXPECT_MSG(!editor::snapEq(a, c),
                "terrain_undo: uma altura diferente NÃO é no-op");
 }
+
+// ===========================================================================
+// fase/terreno T2 — A ESCULTURA (os pins da ferramenta)
+// ===========================================================================
+#include "ui/TerrainSculpt.h"
+
+using namespace vv::terrain;
+
+// ---- PIN sculpt_weight (a QUEDA do pincel — uma só lei para todas) ----------
+TEST(sculpt_weight) {
+    // falloff 0 = o cilindro DUR O: 1 dentro, 0 FORA (degrau)
+    EXPECT_MSG(nearEq(brushWeight(0.0f, 2.0f, 0.0f), 1.0f) &&
+                   nearEq(brushWeight(1.9f, 2.0f, 0.0f), 1.0f) &&
+                   brushWeight(2.0f, 2.0f, 0.0f) == 0.0f &&
+                   brushWeight(2.1f, 2.0f, 0.0f) == 0.0f,
+               "sculpt_weight: falloff 0 é o cilindro duro");
+    // falloff 1 = o suave: 1 no centro, 0 na borda, DECRESCENTE no meio
+    EXPECT_MSG(nearEq(brushWeight(0.0f, 2.0f, 1.0f), 1.0f) &&
+                   brushWeight(2.0f, 2.0f, 1.0f) == 0.0f,
+               "sculpt_weight: falloff 1 é 1 no centro e 0 na borda");
+    EXPECT_MSG(brushWeight(0.5f, 2.0f, 1.0f) > brushWeight(1.0f, 2.0f, 1.0f) &&
+                   brushWeight(1.0f, 2.0f, 1.0f) >
+                       brushWeight(1.5f, 2.0f, 1.0f),
+               "sculpt_weight: o peso DECRECE com a distância (suave)");
+    // a monotonia do falloff: mais falloff = menos peso no meio do raio
+    EXPECT_MSG(brushWeight(1.0f, 2.0f, 0.0f) > brushWeight(1.0f, 2.0f, 0.5f) &&
+                   brushWeight(1.0f, 2.0f, 0.5f) >
+                       brushWeight(1.0f, 2.0f, 1.0f),
+               "sculpt_weight: mais falloff = mais suave no miolo");
+    // a defesa: raio 0/negativo e distância negativa = 0 (nunca NaN)
+    EXPECT_MSG(brushWeight(0.0f, 0.0f, 0.5f) == 0.0f &&
+                   brushWeight(-1.0f, 2.0f, 0.5f) == 0.0f,
+               "sculpt_weight: a defesa nunca divide por zero");
+}
+
+// ---- PIN sculpt_noise (o ruído DETERMINÍSTICO por vértice) ------------------
+TEST(sculpt_noise) {
+    EXPECT_MSG(noiseAt(10, 20) == noiseAt(10, 20) &&
+                   noiseAt(0, 0) == noiseAt(0, 0),
+               "sculpt_noise: o MESMO ponto = o MESMO valor (determinístico)");
+    bool bounded = true;
+    for (u32 z = 0; z < 64; ++z) {
+        for (u32 x = 0; x < 64; ++x) {
+            const f32 n = noiseAt(x, z);
+            if (n < -1.0f || n > 1.0f) bounded = false;
+        }
+    }
+    EXPECT_MSG(bounded, "sculpt_noise: |ruído| ≤ 1 em 64×64 amostras");
+    bool smooth = true;
+    for (u32 z = 0; z < 63; ++z) {
+        for (u32 x = 0; x < 63; ++x) {
+            const f32 d = noiseAt(x + 1, z) - noiseAt(x, z);
+            if (std::fabs(d) > 0.5f) smooth = false;
+        }
+    }
+    EXPECT_MSG(smooth, "sculpt_noise: vizinhos são PRÓXIMOS (o lattice "
+                       "bilinear — nunca ruído branco por vértice)");
+    // a média de uma amostra grande é ~0 (o realce não sobe o terreno todo)
+    f32 sum = 0.0f;
+    for (u32 z = 0; z < 64; ++z) {
+        for (u32 x = 0; x < 64; ++x) {
+            sum += noiseAt(x, z);
+        }
+    }
+    const f32 avg = sum / (64.0f * 64.0f);
+    EXPECT_MSG(avg > -0.25f && avg < 0.25f,
+               "sculpt_noise: a média da amostra é ~0 (centrada)");
+}
+
+// ---- PIN sculpt_stamp_ops (as 5 ferramentas + o Off) ------------------------
+TEST(sculpt_stamp_ops) {
+    // ELEVAR: o centro sobe strength·gain·peso(centro)=strength·gain
+    {
+        TerrainComp tc;
+        SculptParams p;
+        p.tool = SculptTool::Raise;
+        p.radius = 2.0f;
+        p.strength = 1.0f;
+        p.falloff = 0.0f;   // duro: peso 1 dentro do raio
+        const u32 n = sculptStamp(tc, p, 0.0f, 0.0f, 0.0f);
+        EXPECT_MSG(n > 0, "sculpt_stamp_ops: o elevar toca vértices");
+        EXPECT_MSG(nearEq(tc.heightAt(32, 32), kStampGain, 1e-4f),
+                   "sculpt_stamp_ops: elevar no centro = strength·kStampGain "
+                   "(peso 1 do cilindro duro)");
+        // fora do raio: INTACTO — local (0,−3) = 3 unidades = gz 32−12
+        EXPECT_MSG(nearEq(tc.heightAt(32, 20), 0.0f),
+                   "sculpt_stamp_ops: fora do raio NÃO é tocado");
+    }
+    // BAIXAR: idem negativo
+    {
+        TerrainComp tc;
+        SculptParams p;
+        p.tool = SculptTool::Lower;
+        p.radius = 2.0f;
+        p.strength = 1.0f;
+        p.falloff = 0.0f;
+        sculptStamp(tc, p, 0.0f, 0.0f, 0.0f);
+        EXPECT_MSG(nearEq(tc.heightAt(32, 32), -kStampGain, 1e-4f),
+                   "sculpt_stamp_ops: baixar é o elevar com sinal trocado");
+    }
+    // NIVELAR: sobe em direção à altura ALVO (flattenH), mistura kMix
+    {
+        TerrainComp tc;
+        tc.setHeight(32, 32, 3.0f);   // um monte
+        SculptParams p;
+        p.tool = SculptTool::Flatten;
+        p.radius = 0.5f;             // SÓ o monte (1 vértice e os vizinhas)
+        p.strength = 1.0f;
+        p.falloff = 0.0f;
+        sculptStamp(tc, p, 0.0f, 0.0f, 0.0f);   // alvo = 0 (flat)
+        EXPECT_MSG(tc.heightAt(32, 32) < 3.0f &&
+                       tc.heightAt(32, 32) > 1.5f,
+                   "sculpt_stamp_ops: nivelar aproxima do alvo sem saltar "
+                   "(mistura strength·kMixGain)");
+    }
+    // SUAVIZAR: um pico isolado desce em direção à média 3×3
+    {
+        TerrainComp tc;
+        tc.setHeight(32, 32, 4.0f);   // o pico (vizinhos todos 0)
+        SculptParams p;
+        p.tool = SculptTool::Smooth;
+        p.radius = 0.26f;   // só o centro e os vizinhos imediatos
+        p.strength = 1.0f;
+        p.falloff = 0.0f;
+        sculptStamp(tc, p, 0.0f, 0.0f, 0.0f);
+        // a média 3×3 do pico é 4/9 ≈ 0.444; mistura 0.3 → 4 − (4−0.444)·0.3
+        EXPECT_MSG(tc.heightAt(32, 32) < 4.0f &&
+                      tc.heightAt(32, 32) > 2.8f,
+                   "sculpt_stamp_ops: suavizar desce o pico em direção à "
+                   "média (a mistura de kMixGain)");
+    }
+    // RUÍDO: determinístico e tocado só dentro do raio
+    {
+        TerrainComp tc;
+        SculptParams p;
+        p.tool = SculptTool::Noise;
+        p.radius = 2.0f;
+        p.strength = 1.0f;
+        p.falloff = 0.0f;
+        sculptStamp(tc, p, 0.0f, 0.0f, 0.0f);
+        EXPECT_MSG(nearEq(tc.heightAt(32, 32),
+                          kStampGain * noiseAt(32, 32), 1e-4f),
+                   "sculpt_stamp_ops: o ruído no centro é strength·gain·"
+                   "noiseAt (o MESMO valor dos pins do ruído)");
+    }
+    // OFF: não toca NADA
+    {
+        TerrainComp tc;
+        SculptParams p;
+        p.tool = SculptTool::Off;
+        EXPECT_MSG(sculptStamp(tc, p, 0.0f, 0.0f, 0.0f) == 0 &&
+                       !tc.anyHeightNonZero(),
+                   "sculpt_stamp_ops: a ferramenta Off não toca nada");
+    }
+    // os CLAMPS dos params (a defesa da casa em DOIS lados — aqui e na bridge)
+    {
+        SculptParams p;
+        p.radius = 999.0f;
+        p.strength = -5.0f;
+        p.falloff = 2.0f;
+        p.tool = static_cast<SculptTool>(99);
+        p.clampFields();
+        EXPECT_MSG(p.radius == SculptParams::kRadiusMax &&
+                       p.strength == 0.0f && p.falloff == 1.0f &&
+                       p.tool == SculptTool::Off,
+                   "sculpt_stamp_ops: o clampFields contém tudo");
+    }
+}
+
+// ---- PIN sculpt_drag_interpolation (o arrasto não deixa buracos) -------------
+TEST(sculpt_drag_interpolation) {
+    SculptParams p;
+    p.tool = SculptTool::Raise;
+    p.radius = 2.0f;   // o teleporte é >4×raio: 8 = 4×2 → INTERPOLA
+    p.strength = 1.0f;
+    p.falloff = 0.0f;
+    // de (−4,0) a (+4,0): 8 unidades = 4 larguras do pincel → carimbos
+    // a cada 1 (radius/2) ao longo do segmento
+    TerrainComp tc;
+    const u32 n = sculptDrag(tc, p, -4.0f, 0.0f, 4.0f, 0.0f, 0.0f);
+    EXPECT_MSG(n > 0, "sculpt_drag_interpolation: o drag carimba");
+    // o MEIO do caminho (gx=32, o centro) FOI tocado (sem buracos)
+    EXPECT_MSG(tc.heightAt(32, 32) > 0.0f,
+               "sculpt_drag_interpolation: o meio do segmento é tocado (os "
+               "carimbos interpolam — um arrasto rápido não deixa buracos)");
+    // TELEPORTE (segmento > 4×radius): só o DESTINO é tocado
+    TerrainComp tc2;
+    SculptParams p2;
+    p2.tool = SculptTool::Raise;
+    p2.radius = 0.5f;   // 8 > 4×0.5 = 2 → TELEPORTE
+    p2.strength = 1.0f;
+    p2.falloff = 0.0f;
+    sculptDrag(tc2, p2, -8.0f, 0.0f, 8.0f, 0.0f, 0.0f);
+    // o destino (8,0) é o VÉRTICE de borda (gx=64): tocado
+    EXPECT_MSG(tc2.heightAt(64, 32) > 0.0f,
+               "sculpt_drag_interpolation: o destino do teleporte é tocado");
+    EXPECT_MSG(nearEq(tc2.heightAt(32, 32), 0.0f),
+               "sculpt_drag_interpolation: o teleporte carimba SÓ no destino "
+               "(o centro NÃO é tocado)");
+}
+
+// ---- PIN sculpt_raycast (o ecrã→terreno que não existia) --------------------
+TEST(sculpt_raycast) {
+    TerrainComp tc;
+    Transform3D tr;   // identidade (world default = identidade)
+    // (1) FLAT: o raio vertical acerta a origem
+    {
+        const SculptHit h = raycastLocal(tc, tr, Vec3{0.0f, 10.0f, 0.0f},
+                                         Vec3{0.0f, -1.0f, 0.0f});
+        EXPECT_MSG(h.hit && nearEq(h.lx, 0.0f, 1e-3f) &&
+                       nearEq(h.lz, 0.0f, 1e-3f) && nearEq(h.h, 0.0f, 1e-3f),
+                   "sculpt_raycast: o raio vertical acerta (0,0) no flat");
+    }
+    // (2) inclinado: acerta onde cruza y=0
+    {
+        const f32 s = 1.0f / std::sqrt(1.25f);
+        const SculptHit h = raycastLocal(tc, tr, Vec3{0.0f, 10.0f, 0.0f},
+                                         Vec3{0.5f * s, -1.0f * s, 0.0f});
+        EXPECT_MSG(h.hit && nearEq(h.lx, 5.0f, 2e-2f) &&
+                       nearEq(h.h, 0.0f, 1e-3f),
+                   "sculpt_raycast: o raio inclinado acerta onde cruza a "
+                   "superfície");
+    }
+    // (3) o MONTE: acerta o TOPO dele
+    {
+        tc.setHeight(32, 32, 2.0f);   // local (0,0) — o centro
+        const SculptHit h = raycastLocal(tc, tr, Vec3{0.0f, 10.0f, 0.0f},
+                                         Vec3{0.0f, -1.0f, 0.0f});
+        EXPECT_MSG(h.hit && nearEq(h.h, 2.0f, 1e-2f),
+                   "sculpt_raycast: acerta o TOPO do monte (a bisseção "
+                   "segue a superfície)");
+    }
+    // (4) fora da patch: MISS (o slab barato)
+    {
+        const SculptHit h = raycastLocal(tc, tr, Vec3{100.0f, 10.0f, 0.0f},
+                                         Vec3{0.0f, -1.0f, 0.0f});
+        EXPECT_MSG(!h.hit, "sculpt_raycast: fora da patch é MISS");
+    }
+    // (5) de BAIXO para cima: acerta a superfície por cima
+    {
+        const SculptHit h = raycastLocal(tc, tr, Vec3{0.0f, -10.0f, 0.0f},
+                                         Vec3{0.0f, 1.0f, 0.0f});
+        EXPECT_MSG(h.hit && nearEq(h.h, 2.0f, 1e-2f),
+                   "sculpt_raycast: o raio de baixo acerta por baixo");
+    }
+    // (6) a TRANSFORM: pos + scale deslocam o mundo→local
+    {
+        Transform3D tr2;
+        tr2.pos = Vec3{5.0f, 0.0f, 0.0f};
+        tr2.scale = Vec3{2.0f, 1.0f, 2.0f};
+        tr2.updateWorld();
+        TerrainComp tc2;
+        const SculptHit h = raycastLocal(tc2, tr2, Vec3{10.0f, 12.0f, 0.0f},
+                                         Vec3{0.0f, -1.0f, 0.0f});
+        EXPECT_MSG(h.hit && nearEq(h.lx, 2.5f, 1e-2f) &&
+                       nearEq(h.lz, 0.0f, 1e-2f),
+                   "sculpt_raycast: o mundo→local do transform (pos+scale) "
+                   "acerta o local previsto ((10−5)/2 = 2.5)");
+    }
+}
+
+// ---- PIN sculpt_undo_rect (o undo POR REGIÃO com resolve por nome) -----------
+TEST(sculpt_undo_rect) {
+    Scene s;
+    const Handle h = s.create("Chao");
+    Tic* t = s.get(h);
+    Transform3D* tr = t->addComponent<Transform3D>();
+    (void)tr;
+    TerrainComp* tc = t->addComponent<TerrainComp>();
+    SculptUndoStack undo;
+    SculptParams p;
+    p.tool = SculptTool::Raise;
+    p.radius = 1.0f;
+    p.strength = 1.0f;
+    p.falloff = 0.0f;
+    // uma pincelada: guarda o before integral, carimba, push com o rect
+    std::vector<f32> before = tc->heights;
+    sculptStamp(*tc, p, 0.0f, 0.0f, 0.0f);
+    // o rect tocado (cópia manual à moda do feed — aqui o pin só precisa do
+    // before/after de um rect pequeno: o centro 3×3)
+    const u32 x0 = 31, z0 = 31, x1 = 33, z1 = 33;
+    std::vector<f32> b, a;
+    for (u32 z = z0; z <= z1; ++z) {
+        for (u32 x = x0; x <= x1; ++x) {
+            b.push_back(before[static_cast<size_t>(z) * tc->gridX() + x]);
+            a.push_back(tc->heights[static_cast<size_t>(z) * tc->gridX() +
+                                       x]);
+        }
+    }
+    EXPECT_MSG(undo.push(h, t->name.c_str(), x0, z0, x1, z1, b, a),
+               "sculpt_undo_rect: o push entra");
+    EXPECT_MSG(undo.canUndo() && !undo.canRedo(),
+               "sculpt_undo_rect: há undo, não há redo");
+    // o UNDO repõe os vértices do rect (as bordas de fora nunca mudaram)
+    const Handle uh = undo.undo(s);
+    EXPECT_MSG(uh == h, "sculpt_undo_rect: o undo devolve o TIC tocado");
+    EXPECT_MSG(nearEq(tc->heightAt(32, 32), 0.0f, 1e-6f),
+               "sculpt_undo_rect: o centro VOLTA a flat");
+    EXPECT_MSG(undo.canRedo(), "sculpt_undo_rect: o redo acorda");
+    // o REDO volta a esculpido
+    const Handle rh = undo.redo(s);
+    EXPECT_MSG(rh == h && tc->heightAt(32, 32) > 0.0f,
+               "sculpt_undo_rect: o redo devolve a pincelada");
+    // o RESOLVE por NOME: mata o TIC, recria com o MESMO nome (handle novo)
+    s.destroy(h);
+    const Handle h2 = s.create("Chao");
+    Tic* t2 = s.get(h2);
+    t2->addComponent<Transform3D>();
+    TerrainComp* tc2 = t2->addComponent<TerrainComp>();
+    const Handle uh2 = undo.undo(s);
+    EXPECT_MSG(uh2 == h2 && nearEq(tc2->heightAt(32, 32), 0.0f, 1e-6f),
+               "sculpt_undo_rect: o resolve por NOME acha o TIC recriado");
+    // o ORÇAMENTO: uma op que NÃO cabe nem sozinha é RECUSADA
+    SculptUndoStack tiny;
+    std::vector<f32> big(SculptUndoStack::kMaxBytes / sizeof(f32) + 16,
+                         1.0f);
+    EXPECT_MSG(!tiny.push(h2, "Chao", 0, 0, 1, 1, big, big),
+               "sculpt_undo_rect: a op maior que o orçamento é RECUSADA");
+}
+
+// ---- PIN sculpt_undo_interleave (o seq partilhado dos DOIS stacks) -----------
+TEST(sculpt_undo_interleave) {
+    // o RELÓGIO: cada push (TIC OU pincelada) recebe um seq MONOTÓNICO
+    editor::UndoStack tic;
+    terrain::SculptUndoStack sc;
+    Scene s;
+    const Handle h = s.create("A");
+    s.get(h)->addComponent<Transform3D>();
+    editor::TicSnap snapA = editor::snapTic(s, h);
+    snapA.pos = Vec3{1.0f, 0.0f, 0.0f};
+    editor::TicSnap snapB = snapA;
+    snapB.pos = Vec3{2.0f, 0.0f, 0.0f};
+    EXPECT_MSG(tic.push(snapA, snapB, h), "sculpt_undo_interleave: tic push");
+    const u64 ticSeq = tic.ops[tic.count - 1].seq;
+    std::vector<f32> r(1, 0.0f), r2(1, 1.0f);
+    EXPECT_MSG(sc.push(h, "A", 0, 0, 0, 0, r, r2),
+               "sculpt_undo_interleave: sculpt push");
+    const u64 scSeq = sc.topUndoSeq();
+    EXPECT_MSG(scSeq > ticSeq,
+               "sculpt_undo_interleave: a pincelada mais recente tem o seq "
+               "MAIOR — o dispatcher desfaz ELA primeiro (a MESMA regra do "
+               "editorUndoAny do main)");
+    // e a regra simétrica: um TIC push DEPOIS recupera a primazia
+    editor::TicSnap snapC = snapB;
+    snapC.pos = Vec3{3.0f, 0.0f, 0.0f};
+    tic.push(snapB, snapC, h);
+    EXPECT_MSG(tic.ops[tic.count - 1].seq > sc.topUndoSeq(),
+               "sculpt_undo_interleave: o TIC mais recente recupera a "
+               "primazia (o relógio é UMA fonte para os dois)");
+}
+
+// ---- PIN sculpt_feed (a máquina de estados do gesto inteiro) -----------------
+TEST(sculpt_feed) {
+    Scene s;
+    const Handle h = s.create("Chao");
+    Tic* t = s.get(h);
+    Transform3D* tr = t->addComponent<Transform3D>();
+    tr->updateWorld();
+    TerrainComp* tc = t->addComponent<TerrainComp>();
+    SculptParams p;
+    p.tool = SculptTool::Raise;
+    p.radius = 2.0f;
+    p.strength = 1.0f;
+    p.falloff = 0.0f;
+    // a câmara de TOPO: yaw 0, pitch ~89° — o centro do viewport acerta
+    // o CENTRO do terreno (local (0,0))
+    Camera cam;
+    cam.target = Vec3{0.0f, 0.0f, 0.0f};
+    cam.yaw = 0.0f;
+    cam.pitch = 1.5533f;
+    cam.dist = 20.0f;
+    cam.fovY = 1.0472f;
+    const UiRect view{0.0f, 0.0f, 800.0f, 600.0f};
+    SculptFeed f;
+    SculptUndoStack undo;
+    InputState in;
+
+    // (1) o TAP: press + 5px + release — SEM pincelada, SEM undo, SEM claim
+    in.injectDown(0, 400.0f, 300.0f);
+    u32 m = sculptFeed(f, p, *tc, *tr, *t, cam, view, in, undo);
+    EXPECT_MSG(m == 1u && f.armed && !f.stroking,
+               "sculpt_feed: o press com ACERTO arma e reclama o dedo");
+    in.clearEdges();
+    in.injectMove(0, 405.0f, 300.0f);   // 5px < kTapPx(12)
+    m = sculptFeed(f, p, *tc, *tr, *t, cam, view, in, undo);
+    EXPECT_MSG(m == 1u && !f.stroking && !tc->anyHeightNonZero(),
+               "sculpt_feed: o arrasto ABAIXO do kTapPx não pinta (o tap "
+               "continua a SER tap — a seleção vive)");
+    in.clearEdges();
+    in.injectUp(0);
+    m = sculptFeed(f, p, *tc, *tr, *t, cam, view, in, undo);
+    EXPECT_MSG(m == 0u && !f.armed && !undo.canUndo() &&
+                   !tc->anyHeightNonZero(),
+               "sculpt_feed: o tap puro NÃO empurra undo nem pinta");
+    in.clearEdges();
+
+    // (2) a PINCELADA: press + 40px de arrasto → pinta + undo no release
+    in.injectDown(0, 400.0f, 300.0f);
+    sculptFeed(f, p, *tc, *tr, *t, cam, view, in, undo);
+    in.clearEdges();
+    in.injectMove(0, 440.0f, 300.0f);
+    m = sculptFeed(f, p, *tc, *tr, *t, cam, view, in, undo);
+    EXPECT_MSG(f.stroking && tc->anyHeightNonZero(),
+               "sculpt_feed: o arrasto além do kTapPx PINTA");
+    // o dedo PARADO não volta a carimbar (o procX/procY)
+    const f32 frozen = tc->heightAt(32, 32);
+    in.clearEdges();
+    in.injectMove(0, 440.0f, 300.0f);   // a MESMA posição
+    sculptFeed(f, p, *tc, *tr, *t, cam, view, in, undo);
+    EXPECT_MSG(nearEq(tc->heightAt(32, 32), frozen, 1e-6f),
+               "sculpt_feed: o dedo PARADO não acumula (só carimba ao ANDAR)");
+    // (3) o PINCH do raio: 2.º dedo DURANTE a pincelada
+    // (o 1.º dedo está em (440,300): os 40px de distância contam DELE)
+    in.clearEdges();
+    in.injectDown(1, 440.0f, 340.0f);   // 40px do 1.º dedo
+    m = sculptFeed(f, p, *tc, *tr, *t, cam, view, in, undo);
+    EXPECT_MSG(f.pinching && (m & 3u) == 3u,
+               "sculpt_feed: o 2.º dedo durante a pincelada reclama OS DOIS "
+               "(o pinch do raio)");
+    in.clearEdges();
+    in.injectMove(1, 440.0f, 380.0f);   // distância dobra: 40 → 80
+    sculptFeed(f, p, *tc, *tr, *t, cam, view, in, undo);
+    EXPECT_MSG(nearEq(p.radius, 4.0f, 1e-3f),
+               "sculpt_feed: o pinch que dobra a distância dobra o RAIO");
+    in.clearEdges();
+    in.injectUp(1);
+    sculptFeed(f, p, *tc, *tr, *t, cam, view, in, undo);
+    EXPECT_MSG(!f.pinching && f.stroking,
+               "sculpt_feed: o 2.º dedo sai e a pincelada RETOMA");
+    in.clearEdges();
+    in.injectUp(0);
+    m = sculptFeed(f, p, *tc, *tr, *t, cam, view, in, undo);
+    EXPECT_MSG(m == 0u && undo.canUndo(),
+               "sculpt_feed: o fim da pincelada EMPURRA o undo");
+    // o UNDO da pincelada repõe TUDO (a grelha estava flat antes dela)
+    const Handle uh = undo.undo(s);
+    EXPECT_MSG(uh == h && !tc->anyHeightNonZero(),
+               "sculpt_feed: o undo da pincelada repõe o flat");
+    EXPECT_MSG(undo.canRedo(), "sculpt_feed: o redo da pincelada acorda");
+    const Handle rh = undo.redo(s);
+    EXPECT_MSG(rh == h && tc->anyHeightNonZero(),
+               "sculpt_feed: o redo devolve a pincelada");
+    in.clearEdges();
+
+    // (4) o press FORA do viewport: não arma (não rouba o dedo da câmara)
+    in.injectDown(0, 900.0f, 300.0f);
+    m = sculptFeed(f, p, *tc, *tr, *t, cam, view, in, undo);
+    EXPECT_MSG(m == 0u && !f.armed,
+               "sculpt_feed: o press fora do rect do viewport NÃO arma");
+    in.clearEdges();
+
+    // (5) o 2.º dedo SEM pincelada: DESARMA (a câmara é dona dos dois)
+    in.injectDown(0, 400.0f, 300.0f);
+    sculptFeed(f, p, *tc, *tr, *t, cam, view, in, undo);
+    EXPECT_MSG(f.armed, "sculpt_feed: (o armado para o caso 5)");
+    in.clearEdges();
+    in.injectDown(1, 400.0f, 320.0f);
+    m = sculptFeed(f, p, *tc, *tr, *t, cam, view, in, undo);
+    EXPECT_MSG(m == 0u && !f.armed,
+               "sculpt_feed: o 2.º dedo sem pincelada DESARMA — o "
+               "orbit/zoom de câmara quer os DOIS dedos");
+    in.clearEdges();
+    in.injectUp(0);
+    in.injectUp(1);
+    in.clearEdges();
+}

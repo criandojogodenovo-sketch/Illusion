@@ -142,6 +142,20 @@ data class ViewportRender(
     val fps: Float, val baseline: Float,
 )
 
+/** fase/terreno T2 — o estado da ESCULTURA (os params vivem NA ENGINE;
+ * decodificado com os defaults da casa quando o objeto falta — a bridge
+ * velha nunca mente, só não esculpe). */
+data class SculptState(
+    val tool: Int,
+    val radius: Float,
+    val strength: Float,
+    val falloff: Float,
+) {
+    companion object {
+        val OFF = SculptState(0, 2f, 1f, 0.5f)
+    }
+}
+
 /** 1.1.0 — o estado do EDITOR (undo/redo/snap/save/dirty). */
 data class EditorState(
     val canUndo: Boolean,
@@ -227,6 +241,7 @@ data class EditorSnapshot(
     val animation: AnimationState? = null,
     val animationResults: Map<String, AnimationResult> = emptyMap(),
     val viewportRender: ViewportRender? = null,
+    val sculpt: SculptState? = null,
 )
 
 private fun emptySnapshot() = EditorSnapshot(
@@ -456,6 +471,25 @@ object EditorClient {
         send("detachComponent", "handle" to handle, "component" to component)
     }
 
+    // fase/terreno T2 — A ESCULTURA: manda SÓ o que mexeu (os campos a null
+    // ficam como estão na engine — o MESMO contrato do sculptSet da bridge).
+    // Os valores que chegam aqui são Float: NUNCA os formatar com %d (a
+    // lição do RC1 da 1.2.2 — IllegalFormatConversionException no C33).
+    fun setSculpt(
+        tool: Int? = null,
+        radius: Float? = null,
+        strength: Float? = null,
+        falloff: Float? = null,
+    ) {
+        val args = mutableListOf<Pair<String, Any?>>()
+        if (tool != null) args += "tool" to tool
+        if (radius != null) args += "radius" to radius.toDouble()
+        if (strength != null) args += "strength" to strength.toDouble()
+        if (falloff != null) args += "falloff" to falloff.toDouble()
+        if (args.isEmpty()) return
+        runCatching { send("sculptSet", *args.toTypedArray()) }
+    }
+
     // ---- a decodificação do snapshot (o protocolo 2) ---------------------
 
     private fun decode(o: JSONObject): EditorSnapshot {
@@ -494,6 +528,18 @@ object EditorClient {
                 )
             },
             gizmoMode = o.optInt("gizmoMode", 0),
+            // fase/terreno T2 — a escultura (o objeto é ADITIVO: a bridge
+            // velha não o publica e o grupo da toolbar fica escondido)
+            sculpt = runCatching {
+                o.optJSONObject("sculpt")?.let { s ->
+                    SculptState(
+                        tool = s.optInt("tool", 0),
+                        radius = s.optDouble("radius", 2.0).toFloat(),
+                        strength = s.optDouble("strength", 1.0).toFloat(),
+                        falloff = s.optDouble("falloff", 0.5).toFloat(),
+                    )
+                }
+            }.getOrNull(),
             editor = EditorState(
                 canUndo = ed?.optBoolean("canUndo", false) ?: false,
                 canRedo = ed?.optBoolean("canRedo", false) ?: false,

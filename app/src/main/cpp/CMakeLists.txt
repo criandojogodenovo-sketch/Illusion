@@ -232,6 +232,7 @@ add_library(goni_vv SHARED
         ui/Strings.cpp
         # 0.7.7: gizmo da câmara (frustum wireframe + handles + game view)
         ui/CamGizmo.cpp
+        ui/TerrainSculpt.cpp   # fase/terreno T2: a escultura
         # 0.7.0: UI criável — runtime (layout ancorado/draw/hit-test/ações)
         # e editor dedicado (viewport 2D WYSIWYG, teclado in-app, diálogos)
         ui/UiRuntime.h

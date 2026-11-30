@@ -8,6 +8,64 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [fase/terreno T2] — A ESCULTURA (os 5 pincéis + raio/intensidade/queda + toque e pinch + undo/redo por pincelada)
+
+- `ui/TerrainSculpt.h/.cpp` NOVOS (o molde ui/CamGizmo: a matemática de
+  input+desenho da ferramenta, GL-free, aferrável por 8 pins):
+  - as 5 FERRAMENTAS pedidas: elevar/baixar (h ± strength·peso·kStampGain —
+    uma passagem pela largura do pincel eleva ≈ strength), suavizar (média
+    3×3 lida de CÓPIA — sem viés direcional), nivelar (à altura capturada
+    no 1.º carimbo da pincelada) e ruído (determinístico por vértice — o
+    MESMO ponto = o MESMO valor);
+  - RAIO/INTENSIDADE/QUEDA com clamps de defesa (0.25..32 · 0..4 · 0..1);
+    a queda é UMA lei para todas (falloff 0 = cilindro duro; 1 = cúpula
+    (1−u²)^4 suave);
+  - o RAYCAST ecrã→terreno que não existia: o raio do pixel pela BASE da
+    câmara (o unproject da casa) + marcha com passo step()/2 e bisseção de
+    8 contra o heightfield (slab do AABB primeiro; margem ±1 passo para o
+    AABB degenerado do terreno flat);
+  - o DRAG interpolado (carimbos a cada radius/2 — o arrasto rápido não
+    deixa buracos; segmento > 4×radius = teleporte, carimba só no destino);
+  - a MÁQUINA DE GESTOS: press com acerto arma e reclama o dedo; 12px (o
+    MESMO kTapPx da casa) separam o tap (seleção) da pincelada; o dedo
+    PARADO não acumula (só carimba ao ANDAR); 2.º dedo DURANTE a pincelada
+    = PINCH DO RAIO (a pincelada pausa e o anel cresce/encolhe); 2.º dedo
+    sem pincelada = a câmara é dona dos dois (desarma limpo);
+  - o ANEL de retrovisor (a circunferência do raio projetada NA SUPERFÍCIE
+    — segue as alturas).
+- `core/UndoStack`: o RELÓGIO PARTILHADO (nextUndoSeq) — as pinceladas e
+  as operações de TIC interleavam nos MESMOS botões: quem se desfaz é o
+  MAIS RECENTE (o dispatcher editorUndoAny/RedoAny do main).
+- O UNDO DA PINCELADA é POR RECT (só a região tocada viaja — nunca a
+  grelha inteira; orçamento de 6 MB com expulsão dos mais velhos; resolve
+  o TIC pelo handle VIVO ou pelo NOME — o padrão restoreTic).
+- `platform/main.cpp`: o feed da escultura no MESMO sítio do gizmo (com a
+  ferramenta ligada o gizmo CEDE o dedo — move-se o terreno com a
+  ferramenta off); as máscaras claimed alargadas (orbit/tap respeitam o
+  pincel); o anel desenhado nos DOIS ramos (overlay Compose e clássico);
+  o desfacher unificado nos botões da barra C++ e nos comandos da bridge;
+  o canUndo/canRedo conta os DOIS stacks.
+- EditorBridge: o comando `sculptSet` (os params vivem NA ENGINE — o
+  padrão gizmoMode; só o que mexeu viaja, com as clamps de defesa) + o
+  objeto `sculpt` no snapshot (ADITIVO — o decode antigo ignora sem
+  mentir, o padrão viewportRect).
+- Compose (EditorClient/EditorTopBar): o `SculptState` decodificado com
+  runCatching; os chips das 6 ferramentas + os 3 sliders (raio/força/
+  queda) na toolbar do viewport — SÓ com um TerrenoComp selecionado e
+  fora do Play (nada de botões mortos); Floats formatados com %.1f (NUNCA
+  %d — a lição do RC1 da 1.2.2); o hint «2.º dedo = raio».
+- `tests/test_terrain.cpp`: +8 pins (weight/noise/stamp_ops/drag/raycast/
+  undo_rect/undo_interleave/feed — o feed injeta o gesto INTEIRO com o
+  InputState da casa). BUGS CURADOS pelos pins: o conjugado do Quat estava
+  com a ordem errada ({x,y,z,w} da casa — a ordem errada era uma rotação
+  de 180° silenciosa); as atribuições procX/procY do "dedo parado"
+  faltavam no feed; o sentinela R-060 contava 13 presets (o Terreno é o
+  14.º).
+- Verificação local: os 16 pins do terreno+escultura VERDES; check_main
+  LIMPO; TODOS os gates VERDES (scope/docs-lint/jni-parity/theme-hex/
+  ui-vocab/glyph/gmesh/hierarchy/projects-ui/overlay-layout); a suíte
+  corre com as 4 falhas PRÉ-EXISTENTES da base (§3 do RELATORIO-TERRENO).
+
 ## [fase/terreno T1] — o TIC DE TERRENO (heightmap em chunks com LOD)
 
 - `components/TerrainComp.h` NOVO: a grelha GLOBAL de alturas (f32, unidades

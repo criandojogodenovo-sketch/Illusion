@@ -117,6 +117,7 @@ static const char* hostDir();
 #include "render/ParticleShader.h"   // 0.12-Y-F1: as puras fx:: (o M-Yf1)
 #include "render/ThumbPng.h"    // 0.9.0: miniatura do projeto (thumb.png)
 #include "render/TerrainMesh.h"  // fase/terreno T1: a malha pura do chunk
+#include "ui/TerrainSculpt.h"    // fase/terreno T2: a escultura (feed/undo/anel)
 #include "core/SceneBounds.h"   // 0.8.9: AABB da cena → far dinâmico editor+Play
 #include "core/UndoStack.h"    // 0.9.0: undo/redo por snapshot
 #include "ui/EditorUi.h"
@@ -283,6 +284,36 @@ struct TerrainGpu {
     u32 chunksX = 0, chunksZ = 0;
 };
 std::map<u64, TerrainGpu> g_terrainGpu;   // chave = (generation<<32)|index
+
+// ---- fase/terreno T2 — A ESCULTURA ------------------------------------------
+// O MODO vive NA ENGINE (o padrão gizmoMode): a toolbar Compose fala SÓ pela
+// bridge (comando "sculptSet" + o objeto "sculpt" no snapshot); o feed é a
+// máquina pura do ui/TerrainSculpt.h; o undo é o stack POR RECT com o seq
+// partilhado do core/UndoStack (o dispatcher de baixo desfecha o MAIS
+// RECENTE dos dois topos — o interleaving honesto com os TICs).
+terrain::SculptParams g_sculptParams;   // off de fábrica (a T2 liga na toolbar)
+terrain::SculptFeed   g_sculptFeed;
+terrain::SculptUndoStack g_sculptUndo;
+
+// o TIC de terreno ESCULPÍVEL deste frame (ferramenta ligada + editor 3D +
+// sem overlays + sem Play + seleção com TerrainComp ativo/visível com
+// Transform). nullptr = a escultura não age (e o gizmo segue dono do dedo).
+static Tic* sculptActiveTic() {
+    if (g_sculptParams.tool == terrain::SculptTool::Off ||
+        g_editor.playMode || g_editor.uiMode || g_editor.audioMode ||
+        editor::anyOverlayOpen(g_editor)) {
+        return nullptr;
+    }
+    Tic* t = g_scene.get(g_editor.selected);
+    if (!t || !t->active || !t->visible) {
+        return nullptr;
+    }
+    TerrainComp* tc = t->getComponent<TerrainComp>();
+    if (!tc || !tc->active || !t->getComponent<Transform3D>()) {
+        return nullptr;
+    }
+    return t;
+}
 
 // o SYNC do espelho de UM TerrainComp (por frame, no draw): cria o que
 // falta, sobe os chunks sujos, troca os índices do LOD que mudou. Devolve
@@ -496,6 +527,30 @@ bool              g_clipValid = false;
 editor::TicSnap   g_gizmoBefore;   // captura no ARM do grab
 bool              g_gizmoBeforeValid = false;
 f32               g_snapValue = 0.5f;   // 0.9.0: o valor do chip [snap: N]
+
+// fase/terreno T2 — O DESFACHER UNIFICADO (os botões da toolbar C++ e os
+// da bridge chamam AQUI): o MAIS RECENTE entre o topo do UndoStack dos TICs
+// e o do SculptUndoStack (o seq partilhado decide — o interleaving honesto)
+static Handle editorUndoAny() {
+    const u64 ticSeq = g_undo.canUndo()
+                          ? g_undo.ops[g_undo.cursor - 1].seq
+                          : 0;
+    if (g_sculptUndo.canUndo() &&
+        (!g_undo.canUndo() || g_sculptUndo.topUndoSeq() > ticSeq)) {
+        return g_sculptUndo.undo(g_scene);
+    }
+    return g_undo.undo(g_scene);
+}
+static Handle editorRedoAny() {
+    const u64 ticSeq = g_undo.canRedo()
+                          ? g_undo.ops[g_undo.cursor].seq
+                          : 0;
+    if (g_sculptUndo.canRedo() &&
+        (!g_undo.canRedo() || g_sculptUndo.topRedoSeq() > ticSeq)) {
+        return g_sculptUndo.redo(g_scene);
+    }
+    return g_undo.redo(g_scene);
+}
 
 // 0.9.0 (spec E/G) — PAINEL DE BAIXO: tabs Ficheiros/Consola/Animação +
 // drawer (240 default, pega 160..400) + estado PERSISTENTE (layout.json)
@@ -8101,6 +8156,31 @@ void frame() {
     Transform3D* gizmoTr =
         (gizmoTic && gizmoTic->active) ? gizmoTic->getComponent<Transform3D>()
                                         : nullptr;
+    // fase/terreno T2 — O ESCULPIR AGORA: com a ferramenta ligada e o
+    // terreno selecionado, o gizmo CEDE o dedo à escultura (quem quer MOVER
+    // o terreno desliga a ferramenta na toolbar)
+    Tic* sculptTic = sculptActiveTic();
+    const bool sculptOn = sculptTic != nullptr;
+    if (sculptOn) {
+        gizmoTr = nullptr;   // o gizmo nem aparece — o dedo é do pincel
+    }
+    // a pincelada ÓRFÃ morre aqui (desligou a ferramenta/entrou em Play/
+    // trocou a seleção a meio do gesto): SEM push de undo (o gesto morreu)
+    if (!sculptOn && (g_sculptFeed.armed || g_sculptFeed.stroking)) {
+        g_sculptFeed.reset();
+    }
+    // o feed da escultura (a máquina pura do ui/TerrainSculpt.h — os MESMOS
+    // toques do gizmo/orbit; o UI reclamado no slot 0 manda a máquina calar)
+    u32 sculptClaimed = 0;
+    if (sculptOn && !(claimed & 1u)) {
+        TerrainComp* sculptTc = sculptTic->getComponent<TerrainComp>();
+        Transform3D* sculptTr = sculptTic->getComponent<Transform3D>();
+        sculptClaimed = terrain::sculptFeed(
+            g_sculptFeed, g_sculptParams, *sculptTc, *sculptTr, *sculptTic,
+            g_camera, viewRect, viewportInput, g_sculptUndo);
+    } else if (g_sculptFeed.armed || g_sculptFeed.stroking) {
+        g_sculptFeed.reset();   // o UI tomou o dedo — o gesto morre limpo
+    }
     if (gizmo::visible(g_editor.playMode || g_editor.uiMode, gizmoTr != nullptr) &&
         !editor::anyOverlayOpen(g_editor)) {
         // GRUPO D: o aspect DO RECT (a janela é o ecrã da câmara)
@@ -8175,7 +8255,7 @@ void frame() {
     // de orbit; o pan de 2 dedos é LIVRE e vive dentro do updateCameraOrbit)
     editor::updateCameraOrbit(
         g_camera, g_orbit, viewportInput, viewRect,
-        claimed | gizmoClaimed | canvasClaimed,
+        claimed | gizmoClaimed | sculptClaimed | canvasClaimed,
         g_editor.playMode || g_editor.uiMode || g_editor.audioMode ||
             // 0.9.6 (G1-3): overlay aberto = o toque pertence AO overlay —
             // o orbit da câmara por trás morria AQUI (a cena mexia-se por
@@ -8207,7 +8287,7 @@ void frame() {
         !editor::anyOverlayOpen(g_editor)) {
         if (editor::viewportTapClearsSelection(
                 g_editor, viewportInput, viewRect,
-                claimed | gizmoClaimed)) {
+                claimed | gizmoClaimed | sculptClaimed)) {
             // GRUPO D: o tap-de-seleção projeta com o ASPECTO DO RECT e o
             // pick corre RETO-LOCAL (consistente com o render/draw do 3D)
             const Mat4 tapVp =
@@ -8914,6 +8994,19 @@ void frame() {
                              g_gizmo.hovered, viewRect.w, viewRect.h,
                              viewRect.x, viewRect.y);
         }
+        // fase/terreno T2 — O ANEL DO PINCEL (o retrovisor da ferramenta:
+        // segue a superfície na última posição acertada — o pinch cresce-o)
+        if (!modalCs && g_sculptFeed.hitValid && sculptActiveTic()) {
+            if (TerrainComp* stc =
+                    sculptActiveTic()->getComponent<TerrainComp>()) {
+                Tic* st = sculptActiveTic();
+                terrain::drawBrushRing(g_ui, vp, *stc,
+                                       *st->getComponent<Transform3D>(),
+                                       g_sculptFeed, g_sculptParams,
+                                       viewRect.w, viewRect.h, viewRect.x,
+                                       viewRect.y);
+            }
+        }
         drawToast();
         g_ui.endFrame();                       // submete solids + glyphs
         g_lastUiStats = g_renderer.endFrame(); // UI por cima do 3D
@@ -8970,6 +9063,15 @@ void frame() {
                          g_gizmo.hovered, viewRect.w, viewRect.h, viewRect.x,
                          viewRect.y);
     }
+    // fase/terreno T2 — O ANEL DO PINCEL (o MESMO retrovisor do ramo do
+    // overlay Compose: o editor clássico também mostra a ferramenta)
+    if (!modalOpen && g_sculptFeed.hitValid && sculptActiveTic()) {
+        Tic* st = sculptActiveTic();
+        terrain::drawBrushRing(g_ui, vp, *st->getComponent<TerrainComp>(),
+                               *st->getComponent<Transform3D>(),
+                               g_sculptFeed, g_sculptParams, viewRect.w,
+                               viewRect.h, viewRect.x, viewRect.y);
+    }
     // ---- 0.9.0 — CHROME DE CIMA (spec D) ---------------------------------
     // TOP BAR 56dp [Menu ≡][Cena ▾]·[pause][play][sliders]·[gear] + TAB BAR
     // 48dp [3D][UI|ÁUDIO] com underline accent. O G4 (transformação)
@@ -8977,8 +9079,10 @@ void frame() {
     if (!modalOpen) {
         // FASE UI B: o estado do undo/redo para a barra (o glifo a 0.35
         // quando não há histórico — o toque segue para o toast honesto)
-        g_editor.canUndo = g_undo.canUndo();
-        g_editor.canRedo = g_undo.canRedo();
+        // fase/terreno T2: o canUndo/canRede conta os DOIS stacks (TICs e
+        // pinceladas — o desfacher unificado decide quem sai primeiro)
+        g_editor.canUndo = g_undo.canUndo() || g_sculptUndo.canUndo();
+        g_editor.canRedo = g_undo.canRedo() || g_sculptUndo.canRedo();
         const editor::toolbar::Actions ta = editor::toolbar::draw(g_ui,
                                                                   g_editor);
         if (ta.menuDropdown) {
@@ -9070,7 +9174,7 @@ void frame() {
         // (a ordem do dono): o MESMO caminho do bloco vpchrome, agora em
         // TODOS os modos (3D/UI/Áudio — a barra é comum)
         if (ta.undoPressed) {
-            const Handle uh = g_undo.undo(g_scene);
+            const Handle uh = editorUndoAny();   // fase/terreno T2: o unificado
             if (uh.valid()) {
                 editor::selectTic(g_editor, uh);
                 showToast("desfeito");
@@ -9079,7 +9183,7 @@ void frame() {
             }
         }
         if (ta.redoPressed) {
-            const Handle rh = g_undo.redo(g_scene);
+            const Handle rh = editorRedoAny();   // fase/terreno T2: idem
             if (rh.valid()) {
                 editor::selectTic(g_editor, rh);
                 showToast("refeito");
@@ -11291,10 +11395,12 @@ void android_main(android_app* app) {
         bh.resetCamera = [] { cameraResetToDefault("bridge"); };
         // 1.1.0 — UNDO/REDO (o MESMO g_undo dos botões da barra C++; o
         // selectTic acompanha — o MESMO comportamento do ta.undoPressed)
+        // fase/terreno T2: o DESFACHER UNIFICADO (TICs + pinceladas — quem
+        // sai primeiro é o MAIS RECENTE pelo seq partilhado)
         bh.canUndo = &g_editor.canUndo;
         bh.canRedo = &g_editor.canRedo;
         bh.undo = [] {
-            const Handle uh = g_undo.undo(g_scene);
+            const Handle uh = editorUndoAny();
             if (uh.valid()) {
                 editor::selectTic(g_editor, uh);
                 showToast("desfeito");
@@ -11304,7 +11410,7 @@ void android_main(android_app* app) {
             return uh;
         };
         bh.redo = [] {
-            const Handle rh = g_undo.redo(g_scene);
+            const Handle rh = editorRedoAny();
             if (rh.valid()) {
                 editor::selectTic(g_editor, rh);
                 showToast("refeito");
@@ -11365,6 +11471,10 @@ void android_main(android_app* app) {
         };
         // 1.1.0 — o SNAP (o chip [snap: N] da barra C++)
         bh.snapValue = &g_snapValue;
+        // fase/terreno T2 — A ESCULTURA: os params vivem NA ENGINE (o padrão
+        // gizmoMode); a toolbar Compose lê o "sculpt" do snapshot e manda o
+        // "sculptSet" — a bridge escreve AQUI com as clamps de defesa
+        bh.sculpt = &g_sculptParams;
         bh.setSnapValue = [](f32 v) {
             g_snapValue = v < 0.0f ? 0.0f : v;
             elog::info("bridge: snapping %s", g_snapValue > 0.0f ? "ligado" : "desligado");
