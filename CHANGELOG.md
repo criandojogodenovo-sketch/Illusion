@@ -8,6 +8,37 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.2 ANIM-IMPORT F4] — A UI Compose de animação: mistura, máquina de estados e faixas de joint
+
+A fase F4 (a última) da campanha ANIM-IMPORT: a janela ANIMAÇÃO deixa
+de ser só o clip do Transform3D — a bridge ganha 7 ações (setMode/
+setSpeed/setBlend/crossfade/stopBlend/addTransition/removeTransition),
+as faixas de JOINT editam-se (jpos/jrot/jescala por NOME, o TRS local
+com prefill), a MISTURA manual aparece na ANTEVISÃO da viewport e a
+MÁQUINA DE ESTADOS básica entra no runtime SERIALIZADA (o fim de um
+clip «once» com transição dispara o crossfade ao destino e segue a
+tocar — tempo contínuo). O relatório próprio com ficheiro:linha e
+pins: `docs/RELATORIO-ANIM-IMPORT-F4.md`.
+
+### Feito
+- O protocolo: playback (modo/velocidade — dados da cena, gravados) +
+  mistura (runtime, nunca serializada) + transições (dados da cena,
+  gravadas); todos os recusos NOMEIAM o problema.
+- A UI Compose (a linguagem HUB): o menu do modo + o stepper da
+  velocidade, o menu de joints (teto de 256 publicados com o aviso
+  honesto) + as 3 faixas do joint escolhido, o slider do peso da
+  mistura + o crossfade + o estado corrente, a lista das transições
+  com adicionar/remover — os «em breve» textuais onde não existe
+  (condições/parâmetros, faixas de UI).
+- Pins ×4 (tests/test_animation_bridge.cpp) + o harness c33_virtual
+  1113/1113 VERDE.
+
+### Não feito / limitações declaradas
+- Gatilhos por CONDIÇÃO/PARÂMETRO («em breve» na UI — o que existe é o
+  fim do clip «once»); a árvore de esqueleto visual completa (o menu é
+  plano por nome); a edição de curvas; o blend por track (o peso é
+  global). Sem validação em ecrã real (a screenshot do C33 é do dono).
+
 ## [ILLUSION-1.2.2 ANIM-IMPORT F3] — Animação separada + retargeting por nome (o básico REAL)
 
 A fase F3 da campanha ANIM-IMPORT (a prioridade 3 do dono): o .glb/.gltf

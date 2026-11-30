@@ -1,52 +1,61 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-30 · vc: 161 · ANIM-IMPORT F3 — ANIMAÇÃO SEPARADA +
-RETARGETING POR NOME (o .glb/.gltf sem malhas deixa de ser recusado —
-os clips entram sozinhos no .gm e aplicam-se POR NOME ao esqueleto do TIC
-selecionado; joints sem correspondência AVISAM — pins ×5 em
-tests/test_animimport.cpp · RELATORIO-ANIM-IMPORT-F3.md). Abaixo: F2 ·
-CURA CACHE · REPARAÇÃO CI · F1. Sem ecrã real (a screenshot é do dono).
+Atualizado: 2026-11-30 · vc: 162 · ANIM-IMPORT F4 — A UI COMPOSE DE
+ANIMAÇÃO (mistura/máquina de estados/faixas de joint · pins ×4 ·
+RELATORIO-ANIM-IMPORT-F4.md). Abaixo: F3 · CURA CACHE · F2 ·
+REPARAÇÃO CI · F1. Sem ecrã real (a screenshot é do dono).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2
-e a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 FECHADAS
+e a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4 FECHADAS
+
+- **ANIM-IMPORT F4 (vc 162) — A UI COMPOSE DE ANIMAÇÃO COMPLETA
+  (RELATORIO-ANIM-IMPORT-F4.md)**: 7 ações novas na bridge (playback
+  mode/speed — DADOS gravados; mistura setBlend/crossfade/stopBlend —
+  RUNTIME; transições add/remove — SERIALIZADAS; recusos que NOMEIAM o
+  problema) · as faixas de JOINT (jpos/jrot/jescala POR NOME em
+  element) editam-se com prefill e recusa honesta (a snapshot publica o
+  esqueleto 256+contagem; otherTracks fica SÓ à UI) · o runtime: a
+  MÁQUINA DE ESTADOS (o fim do clip «once» dispara a PRIMEIRA
+  transição — crossfade ao destino, tempo contínuo; a antevisão ISOLA
+  tudo) e a antevisão da viewport MISTURA o peso manual · a UI
+  Compose: modo+velocidade, menu de joints+3 faixas, slider do peso,
+  crossfade+Parar, transições com Adicionar/Remover, os «em breve»
+  textuais (condições, faixas de UI). Pins ×4 + c33_virtual 1113/1113.
+  **NÃO VERIFICADO em ecrã real**.
 
 - **ANIM-IMPORT F3 (vc 161) — ANIMAÇÃO SEPARADA + RETARGETING BÁSICO
   (RELATORIO-ANIM-IMPORT-F3.md)**: o .glb/.gltf SEM malhas deixa de ser
-  recusado (o parse segue com animações/skins — o helper gltfWriteGanim
-  escreve o .gm sozinho; o bloco extraído serve o glTF E o FBX) e o
-  dialogo do finalize pergunta o TIC alvo (kind 'g'): o attachGAnim
-  RETARGETA POR NOME de joint ao esqueleto que o TIC JÁ TIVER (outra
-  ordem incluída) e AVISA os joints sem correspondência (o nome no log
-  + a contagem no toast — nunca silêncio; sem esqueleto também avisa).
-  O ficheiro VAZIO de vez continua recusado (a mensagem NOMEIA o que
-  falta). Pins ×5. **NÃO VERIFICADO em ecrã real**.
+  recusado (o parse segue; o helper gltfWriteGanim escreve o .gm
+  sozinho — serve o glTF E o FBX) e o dialogo do finalize pergunta o
+  TIC alvo (kind 'g'): o attachGAnim RETARGETA POR NOME ao esqueleto
+  que o TIC JÁ TIVER (outra ordem incluída) e AVISA os joints sem
+  correspondência (nome+contagem — nunca silêncio; o VAZIO continua
+  recusado com a mensagem a NOMEAR o que falta). Pins ×5. **NÃO
+  VERIFICADO em ecrã real**.
 
 - **A CURA DO CACHE STALE (0.11-T-FIX PERNA 3 — RELATORIO-0.11-T-FIX-
   PERNA3-CACHE.md)**: o cache do `rangeIsFileBacked` sobrevivia ao munmap
-  — o malloc reciclavava o buraco e um dropRange acertava o REGISTO
-  MORTO (madvise em anónimas, páginas a zero — o wild-write que o TSAN
-  não via). A CURA: a GERAÇÃO (sobe em cada unmapFile64 — um unmap
-  QUALQUER mata todos os caches) + o span do madvise confinado. Pin
-  `fix_p1_cache_stale_morre_no_munmap` (red→green provado). As
-  manifestações ≤4-workers desta sandbox MORRERAM; o residual ≥7 workers
-  forçados segue ABERTO (pré-existente na base — §3 do relatório).
+  (o wild-write no REGISTO MORTO que o TSAN não via). A CURA: a GERAÇÃO
+  (um unmap QUALQUER mata todos os caches) + o span do madvise
+  confinado. Pin `fix_p1_cache_stale_morre_no_munmap` (red→green
+  provado). As manifestações ≤4-workers desta sandbox MORRERAM; o
+  residual ≥7 workers forçados segue ABERTO (pré-existente na base — §3 do relatório).
 
 - **ANIM-IMPORT F2 (vc 160) — FBX 7.x BINÁRIO E ASCII
   (RELATORIO-ANIM-IMPORT-F2.md · docs/FBX_formato.md)**: o .fbx IMPORTA
-  pelo subconjunto REAL — o parser binário 7.1-7.7 + o ASCII 7.x + o
-  decoder zlib/DEFLATE PURO (FbxInflate); a malha, o material POR NOME,
-  a PELE e os CLIPS no MESMO downstream do glTF; os avisos honestos
-  contam (formatWarn). Pins ×9 + o wiring085 ('m'). **NÃO VERIFICADO em
-  ecrã real**.
+  pelo subconjunto REAL (parser binário 7.1-7.7 + ASCII 7.x + zlib
+  PURO FbxInflate); malha/material/PELE/CLIPS no MESMO downstream do
+  glTF; os avisos honestos contam. Pins ×9 + wiring085 ('m'). **NÃO
+  VERIFICADO em ecrã real**.
 
 - **REPARAÇÃO CI (vc 159; o §6 do RELATORIO-ANIM-IMPORT-F1.md)**: o
-  CANCEL CEGO dos toques injectados curado (a limpeza SÓ na transição
-  da rota; o c33_virtual 1113/0); camadas GL ao 9, a sentinela no
-  padrão novo, o gate R-005 e o guarda do probePx18.
+  CANCEL CEGO dos toques injectados curado (o c33_virtual 1113/0);
+  camadas GL ao 9, a sentinela no padrão novo, o gate R-005 e o guarda
+  do probePx18.
 
 - **ANIM-IMPORT F1 (vc 159) — GLB/glTF COMPLETO
   (RELATORIO-ANIM-IMPORT-F1.md)**: o BACKLOG 0.10-A FECHA — a PELE nos
@@ -55,12 +64,10 @@ e a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 FECHADAS
   morph/câmaras/luzes/jpeg. Pins ×5. **NÃO VERIFICADO em ecrã real**.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
-  (RELATORIO-1.2.1.md)**: a CADEIA da 1.2.0 no C33 (a JANELA do Dialog
-  FLUTUANTE + o double-inset + os DEFAULTS a medir cfg) curada: o tema
-  NÃO-flutuante translúcido + insets UMA vez; o MODELO DE MEDIDA
-  EditorMeasure (hier ~20%/160dp · insp ~24%/280dp · viewport
-  NUNCA <50%); o OverlayDiagnostics.kt; o HUB em DUAS COLUNAS; o gate
-  overlay_layout_check.py. O R do tema é Illusion_EditorOverlay.
+  (RELATORIO-1.2.1.md)**: o tema NÃO-flutuante translúcido + insets UMA
+  vez; o MODELO DE MEDIDA EditorMeasure (hier ~20%/160dp · insp
+  ~24%/280dp · viewport NUNCA <50%); o OverlayDiagnostics.kt; o HUB em
+  DUAS COLUNAS; o gate overlay_layout_check.py.
 
 - **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: o REPAIR
   DO WORKSPACE LANDSCAPE (o MODELO DE MEDIDA AUTORITATIVO, pins ×3) · O
@@ -68,55 +75,48 @@ e a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 FECHADAS
   FloatState) · O ÍCONE «ILS».
 
 - **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a
-  PONTE 1.1.0 (o CATÁLOGO pela ENGINE; a EDIÇÃO por componente com a
-  lista branca; undo/redo/dirty; o protocolo 1→2; O BUG DA CÂMARA
-  curado; pins ×7) · a IDENTIDADE «buraco negro + olho» · o LAYOUT
-  responsivo.
+  PONTE 1.1.0 (CATÁLOGO pela ENGINE; EDIÇÃO por componente com lista
+  branca; undo/redo/dirty; O BUG DA CÂMARA curado; pins ×7) · a
+  IDENTIDADE «buraco negro + olho» · o LAYOUT responsivo.
 
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
-  reconstruída em Kotlin + Compose (o hub + o overlay pela PONTE
-  cpp/editor-bridge/; o editor C++ INTACTO como fallback) · a ASSINATURA:
-  a D-6 FECHADA (keystore NOVA + os 4 secrets `VV_*`, docs/SIGNING.md) ·
-  pins ×13 · 12 gates VERDES · c33_virtual 1113/0.
+  reconstruída em Kotlin + Compose (hub + overlay pela PONTE
+  cpp/editor-bridge/; o editor C++ INTACTO como fallback) · a ASSINATURA
+  D-6 FECHADA (keystore NOVA + 4 secrets `VV_*`) · pins ×13 · 12 gates
+  VERDES · c33_virtual 1113/0.
 - **ETAPA 0 — FECHADA (MIGRATION.md)**: o repo ativo é o `Illusion` (a origem `g.oni.vv` INTOCIDA, 5/5 ramos SHA-idênticos, fsck limpo) · a build VERDE no pin ubuntu-24.04 (o ubuntu-latest GCC 15.2 virava 2 testes FP — MIGRATION.md §3-a).
 
 ## §1 Onde estamos
 
 - **Campanha 0.12-W-1 — FECHADA (vc 138): A ARQUITETURA DO CÉU E DO
   CLIMA** (RELATORIO-0.12-W-1-ARCHITECTURE.md): o céu POR DEFEITO · o
-  AmbientEnvironment com o ALVO POR NOME · a grelha na janela GL exata ·
+  AmbientEnvironment com ALVO POR NOME · a grelha na janela GL exata ·
   a LUA/estrelas · **O ACHADO GPU P0**: int/uint MEDIUMP no FS —
-  NUVENS/ESTRELAS NUNCA desenharam no GPU real (a cura `precision highp
-  int` + goldens re-baselined) · o kSunDirDefault passa a fixo
-  bit-a-bit. Pins ×10 + R-076 + o raster --w1 (13/0).
+  NUVENS/ESTRELAS NUNCA desenharam no GPU real (cura `precision highp
+  int` + goldens re-baselined). Pins ×10 + R-076 + o raster --w1 (13/0).
 
-- **Campanha 0.12-Z2 — F0..F5 (vc 130..137) FECHADAS** (a história nos
-  RELATORIO-0.12-Z2-*.md): F0 o raster_z2 (a engine contra o DRIVER GLES
-  REAL, píxeis LIDOS, bisseção por passe); F1/F1-R o fuzzing 1500 ciclos
-  + o ATLAS FANTASMA + a cena que sumia (R-070); F1-BIS os 9 achados do
-  ciclo de vida (R-072); F2 o tom de chão + o «Repor câmara» (R-071);
-  F3 o P0 do uLifetime + o piso em píxeis (R-073); F4 os 9 bugs 4.2 +
-  a CAIXA NEGRA; F5 as GOLDEN IMAGES + R-074 + os 2 gates reparados.
+- **Campanha 0.12-Z2 — F0..F5 (vc 130..137) FECHADAS** (RELATORIO-
+  0.12-Z2-*.md): F0 o raster_z2 contra o DRIVER GLES REAL (píxeis
+  LIDOS) · F1/F1-R o fuzzing 1500 ciclos + o ATLAS FANTASMA (R-070) ·
+  F1-BIS os 9 achados do ciclo de vida (R-072) · F2 o tom de chão + o
+  «Repor câmara» (R-071) · F3 o P0 do uLifetime (R-073) · F4 os 9 bugs
+  4.2 + a CAIXA NEGRA · F5 as GOLDEN IMAGES + R-074 + 2 gates.
 
-- **Campanha 0.12-Y-F2 (O CLIMA E O VENTO) — FECHADA no código
-  (vc 124; RELATORIO-0.12-Y-F2-WEATHER.md)**: o clima NÃO renderiza —
-  CONFIGURA o ParticleEmitter do MESMO TIC. O WindTIC · o
-  AmbientEnvironment (applyWeatherPreset na criação E no Inspector) · o
-  VS com `+ (uWind * localTime)` · o FS do céu com uThunderFlash · os
-  presets Wind/Rain/Snow/Storm · o .goni transporta. pins ×5 (test_
-  012y_f2.cpp) + R-064 + M-Yg1/M-Yg2 ao vivo.
+- **Campanha 0.12-Y-F2 (O CLIMA E O VENTO) — FECHADA no código (vc 124;
+  RELATORIO-0.12-Y-F2-WEATHER.md)**: o clima NÃO renderiza — CONFIGURA
+  o ParticleEmitter do MESMO TIC. O WindTIC · o AmbientEnvironment (na
+  criação E no Inspector) · o VS com `+ (uWind * localTime)` · o FS do
+  céu com uThunderFlash · os presets Wind/Rain/Snow/Storm · o .goni
+  transporta. pins ×5 + R-064 + M-Yg1/M-Yg2 ao vivo.
 
 - **Campanha 0.12-V (OS 3 BUGS DO VIEWPORT 3D) — FECHADA no código
-  (vc 123; o CI VERDE)** (a cláusula calma: SÓ viewport/gizmo/render do
-  editor + testes; a história no RELATORIO-0.12-V-VIEWPORT.md).
-  **V (vc 123)**: o DIAGNÓSTICO com ficheiro:linha antes de mexer e a
-  cura: (1) o TELEPORTE do arrasto (o feedback escrevia world = TRS
-  LOCAL); (2) o GIZMO ancorado no tr->pos local-as-world; (3) o TAMANHO
+  (vc 123; o CI VERDE)** (a cláusula calma: SÓ viewport/gizmo/render
+  do editor + testes; a história no RELATORIO-0.12-V-VIEWPORT.md):
+  (1) o TELEPORTE do arrasto (o feedback escrevia world = TRS LOCAL);
+  (2) o GIZMO ancorado no tr->pos local-as-world; (3) o TAMANHO
   variável (sem tan(fov/2)). A FONTE ÚNICA TransformSystem::composeWorld
-  + worldToLocalPos + gizmoAnchor (o MESMO par no hit e no draw) + a
-  fórmula do dono dist·tan(fov/2)·kScreenLen (k 0.16; o toque ≥48px).
-  O importador/preset PROVADOS inocentes. pins ×4 (o caminho REAL com
-  sondas de píxel) + R-063 + M-V1/V2/V3 VERMELHAS AO VIVO.
+  + worldToLocalPos + gizmoAnchor + a fórmula do dono dist·tan(fov/2)·k
+  (k 0.16; o toque ≥48px). pins ×4 + R-063 + M-V1/V2/V3 VERMELHAS.
 
 - **Campanha FASE UI (O REDESIGN VISUAL) — A..J FECHADAS (vc 111..120;
   A HISTÓRIA no RELATORIO-FASE-UI.md — A os tokens · B a barra 40 · C a

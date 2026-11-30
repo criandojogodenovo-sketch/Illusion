@@ -60,3 +60,4 @@ tests/build-obj-raster-tsan/
 out-raster/
 raster-logs/
 raster-cache/
+tests/build-f4/

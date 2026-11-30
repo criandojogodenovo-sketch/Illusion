@@ -1,6 +1,15 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-11-30 · vc: 159
+Atualizado: 2026-11-30 · vc: 162
+
+> ANIM-IMPORT F4: A UI COMPOSE DE ANIMAÇÃO — 7 ações novas na
+> app/src/main/cpp/editor-bridge/AnimationBridge.cpp (playback/mistura/
+> transições + as chaves jpos/jrot/jescala por nome) · a MÁQUINA DE
+> ESTADOS (AnimTransition + transitionFrom + o fim-do-once no advance)
+> na app/src/main/cpp/components/AnimationPlayer.cpp · as transições
+> serializadas na app/src/main/cpp/core/SceneSerializer.cpp · a UI na
+> app/src/main/java/vv/goni/editor/AnimationWorkspace.kt + o modelo na
+> AnimationWire.kt (AnimationJoint/AnimationBlend/AnimationTransition).
 
 > ANIM-IMPORT F2: o FBX 7.x — FbxImporter.cpp (binário+ASCII →
 > GltfModel) + FbxInflate.cpp (o zlib/DEFLATE puro); docs/FBX_formato.md.
