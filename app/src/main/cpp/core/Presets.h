@@ -53,7 +53,10 @@ enum class PresetKind : u32 {
                            // CONTROLADOR do clima do dono (o emissor é UM
                            // TIC À PARTE chamado targetEmitter — o fluxo dos
                            // DOIS TICs; SEM PE no próprio TIC)
-    Count           = 13,
+    Terreno           = 13, // fase/terreno T1: Transform+TerrenoComp — o
+                           // chão esculpível (heightmap em chunks com LOD;
+                           // SEM mesh, SEM física — a colisão vem na T4)
+    Count           = 14,
 };
 
 // Nome canônico do preset (usado no menu "+" e como nome base do TIC).

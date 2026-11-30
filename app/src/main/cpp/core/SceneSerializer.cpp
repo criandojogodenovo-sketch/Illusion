@@ -15,6 +15,7 @@
 #include "components/WindTIC.h"          // 0.12-Y-F2: vento global
 #include "components/AmbientEnvironment.h" // 0.12-Y-F2: clima
 #include "components/SkeletonComp.h"  // 0.8.2: esqueleto (F7)
+#include "components/TerrainComp.h"    // fase/terreno T1: o heightmap
 #include "core/CameraUtil.h"          // 0.7.7: uma ativa por cena
 #include "core/ComponentStore.h"
 #include "core/Scene.h"
@@ -1566,6 +1567,123 @@ void fillParticleEmitter(ParticleEmitter* pe, const Json& comp) {
     pe->clampFields();
 }
 
+// ---- fase/terreno T1 — TerrenoComp: a grelha de alturas --------------------
+// A grelha SÓ entra no dump quando há escultura (anyHeightNonZero) — o
+// terreno de fábrica (flat) e os .goni de sempre ficam byte a byte. As
+// alturas gravam QUANTIZADAS a 3 decimais (milímetro de mundo — o round-
+// trip aferrado por pin: |h - h'| <= 5e-4), row-major [z*gridX + x].
+// Aviso de tamanho (honesto, documentado no RELATORIO): o pior caso
+// 8×8 chunks totalmente esculpido ≈ 66k números ≈ ~500 KB de texto — o
+// autosave (3 min) grava uma vez; cenários típicos (escultura local)
+// gravam muito menos porque só as grelhas tocadas saem do zero.
+void appendComponentJson(Json& arr, const TerrainComp* tc) {
+    if (!tc) {
+        return;
+    }
+    Json c = Json::makeObject();
+    c.addMember("type", Json::makeString("TerrenoComp"));
+    if (tc->chunksX != 2) {
+        c.addMember("cx", Json::makeNumber(tc->chunksX));
+    }
+    if (tc->chunksZ != 2) {
+        c.addMember("cz", Json::makeNumber(tc->chunksZ));
+    }
+    if (tc->chunkWorld != TerrainComp::kChunkWorldDefault) {
+        c.addMember("cw", Json::makeNumber(tc->chunkWorld));
+    }
+    if (tc->lod1 != TerrainComp::kLod1Default) {
+        c.addMember("lod1", Json::makeNumber(tc->lod1));
+    }
+    if (tc->lod2 != TerrainComp::kLod2Default) {
+        c.addMember("lod2", Json::makeNumber(tc->lod2));
+    }
+    if (!tc->active) {
+        c.addMember("active", Json::makeBool(false));
+    }
+    bool tintDef = true;
+    for (int i = 0; i < 3; ++i) {
+        tintDef = tintDef && tc->tint[i] == TerrainComp::kTintDefault[i];
+    }
+    if (!tintDef) {
+        Json col = Json::makeArray();
+        for (int i = 0; i < 3; ++i) {
+            col.addItem(Json::makeNumber(tc->tint[i]));
+        }
+        c.addMember("tint", std::move(col));
+    }
+    if (!tc->texPath.empty()) {
+        c.addMember("tex", Json::makeString(tc->texPath));
+    }
+    if (tc->anyHeightNonZero()) {
+        Json hs = Json::makeArray();
+        for (f32 h : tc->heights) {
+            // quantizado a 3 decimais (o round-trip é aferrado por pin)
+            const f32 q = std::round(h * 1000.0f) / 1000.0f;
+            hs.addItem(Json::makeNumber(static_cast<double>(q)));
+        }
+        c.addMember("h", std::move(hs));
+    }
+    arr.addItem(std::move(c));
+}
+
+// a reconstrução (os campos ausentes = a fábrica: 2×2 chunks de 8, flat)
+void fillTerreno(TerrainComp* tc, const Json& comp) {
+    if (!tc) {
+        return;
+    }
+    u32 cx = 2, cz = 2;
+    if (const Json* j = comp.find("cx");
+        j && j->type == Json::Type::Number) {
+        cx = static_cast<u32>(j->number);
+    }
+    if (const Json* j = comp.find("cz");
+        j && j->type == Json::Type::Number) {
+        cz = static_cast<u32>(j->number);
+    }
+    tc->resize(cx, cz);   // clampa + a grelha do tamanho certo
+    if (const Json* j = comp.find("cw");
+        j && j->type == Json::Type::Number) {
+        tc->chunkWorld = static_cast<f32>(j->number);
+    }
+    if (const Json* j = comp.find("lod1");
+        j && j->type == Json::Type::Number) {
+        tc->lod1 = static_cast<f32>(j->number);
+    }
+    if (const Json* j = comp.find("lod2");
+        j && j->type == Json::Type::Number) {
+        tc->lod2 = static_cast<f32>(j->number);
+    }
+    if (const Json* j = comp.find("active");
+        j && j->type == Json::Type::Bool) {
+        tc->active = j->boolean;
+    }
+    if (const Json* j = comp.find("tint");
+        j && j->type == Json::Type::Array && j->items.size() == 3) {
+        for (int i = 0; i < 3; ++i) {
+            if (j->items[i].type == Json::Type::Number) {
+                tc->tint[i] = static_cast<f32>(j->items[i].number);
+            }
+        }
+    }
+    if (const Json* j = comp.find("tex");
+        j && j->type == Json::Type::String) {
+        tc->texPath = j->string;
+    }
+    // a grelha (comprimento exato da grelha corrente — defesa: um "h"
+    // estranho é IGNORADO, nunca lê fora)
+    if (const Json* j = comp.find("h");
+        j && j->type == Json::Type::Array &&
+        j->items.size() == tc->heights.size()) {
+        for (size_t i = 0; i < j->items.size(); ++i) {
+            if (j->items[i].type == Json::Type::Number) {
+                tc->heights[i] = static_cast<f32>(j->items[i].number);
+            }
+        }
+    }
+    tc->clampFields();
+    tc->markAllDirty();   // os chunks sobem frescos na 1.ª frame
+}
+
 // ---- 0.12-Y-F2 — WindTIC: a brisa da fábrica é silêncio (o default
 // (1,0,0)·1.0 fica FORA do dump — o .goni antigo carrega byte a byte)
 void appendComponentJson(Json& arr, const WindTIC* w) {
@@ -1783,6 +1901,7 @@ std::string dump(const Scene& scene) {
         appendComponentJson(comps, cs.scripts().find(t.handle));       // 0.9.2
         appendComponentJson(comps, cs.controls().find(t.handle));      // 0.12-B
         appendComponentJson(comps, cs.uiRoots().find(t.handle));       // 0.12-B
+        appendComponentJson(comps, cs.terrains().find(t.handle));      // fase/terreno T1
         jt.addMember("components", std::move(comps));
 
         tics.addItem(std::move(jt));
@@ -1977,6 +2096,8 @@ bool loadText(Scene& scene, const std::string& text, const LoadCtx& ctx) {
                 fillWindTIC(store.get<WindTIC>(h), jc);   // 0.12-Y-F2
             } else if (jt2->string == "AmbientEnvironment") {
                 fillAmbientEnvironment(store.get<AmbientEnvironment>(h), jc);   // 0.12-Y-F2
+            } else if (jt2->string == "TerrenoComp") {
+                fillTerreno(store.get<TerrainComp>(h), jc);   // fase/terreno T1
             } else if (jt2->string == "Script") {
                 fillScriptComp(store.get<ScriptComp>(h), jc);   // 0.9.2
             }

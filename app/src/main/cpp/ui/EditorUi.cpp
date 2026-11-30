@@ -3884,7 +3884,9 @@ int drawPlusMenu(UiContext& ui, const InputState& in, f32 sw, f32 sh, EditorStat
     // 0.12-Y-F2: o 10.º..13.º são Wind / Rain / Snow / Storm (o clima)
     // 0.12-W-1: o 14.º é o WeatherController (o CONTROLADOR de DOIS TICs —
     // o emissor "RainEmitter" vive NOUTRO TIC, ligado pelo nome)
-    const int kItems = uiMode ? 10 : 14;   // 0.7.7: Camera; 0.8.0: Mesh; 0.8.11: Audio; 0.12-Y: WorldEnvironment; 0.12-Y-F1: Partículas; 0.12-Y-F2: Wind/Rain/Snow/Storm; 0.12-W-1: WeatherController
+    // fase/terreno T1: o 15.º é o Terreno (o chão esculpível — heightmap
+    // em chunks com LOD; a escultura chega na T2)
+    const int kItems = uiMode ? 10 : 15;   // 0.7.7: Camera; 0.8.0: Mesh; 0.8.11: Audio; 0.12-Y: WorldEnvironment; 0.12-Y-F1: Partículas; 0.12-Y-F2: Wind/Rain/Snow/Storm; 0.12-W-1: WeatherController; fase/terreno T1: Terreno
     // PASSO 1 (0.9.6.14): as linhas do menu são alvos de 40dp (a LEI DE
     // OURO — eram 56 num passo de 64; nada ≥48 no editor)
     const f32 rowH = 40.0f;
@@ -3920,11 +3922,11 @@ int drawPlusMenu(UiContext& ui, const InputState& in, f32 sw, f32 sh, EditorStat
     // nasce A ativa — o main chama setOnlyActiveCamera)
     // 0.8.0 (F7): o 6º é o TIC "Mesh" (esfera procedural, SEM física)
     // 0.8.11: o 7º é o TIC "Audio" (Transform+AudioPlayer, SEM mesh)
-    const char* names[14] = {"PlayerBody3D", "CharacterBody3D", "StaticBody3D",
+    const char* names[15] = {"PlayerBody3D", "CharacterBody3D", "StaticBody3D",
                              "RigidBody3D", "Camera", "Mesh", "Audio",
                              "WorldEnvironment", "ParticleEmitter",
                              "Wind", "Rain", "Snow", "Storm",
-                             "WeatherController"};
+                             "WeatherController", "Terreno"};
     // 0.7.4: + VBox/HBox (containers de layout — filhos automáticos)
     const char* elems[10] = {"Panel", "Label", "Button", "Image",
                              "Menu", "Card", "Article", "Joystick",

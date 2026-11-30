@@ -73,6 +73,13 @@ ComponentStore::ComponentStore(Scene* owner) : scene_(owner) {
     registry_.add("AmbientEnvironment", [](ComponentStore& s, Handle h) {   // 0.12-Y-F2 (SEMPRE NO FIM — os ids intactos)
         return s.add<AmbientEnvironment>(h) != nullptr;
     });
+    registry_.add("TerrenoComp", [](ComponentStore& s, Handle h) {   // fase/terreno T1 (SEMPRE NO FIM — os ids intactos)
+        TerrainComp* tc = s.add<TerrainComp>(h);
+        if (tc) {
+            tc->resize(tc->chunksX, tc->chunksZ);   // a grelha de fábrica
+        }
+        return tc != nullptr;
+    });
 }
 
 void ComponentStore::removeAll(Handle h) {
@@ -93,6 +100,7 @@ void ComponentStore::removeAll(Handle h) {
     scripts_.remove(h);     // 0.9.2
     controls_.remove(h);    // 0.12-B
     uiRoots_.remove(h);     // 0.12-B
+    terrains_.remove(h);    // fase/terreno T1
 }
 
 bool ComponentStore::hasAny(Handle h) const {
@@ -109,7 +117,8 @@ bool ComponentStore::hasAny(Handle h) const {
            environments_.find(h) != nullptr ||   // 0.12-Y
            particleEmitters_.find(h) != nullptr ||   // 0.12-Y-F1
            winds_.find(h) != nullptr ||   // 0.12-Y-F2
-           ambients_.find(h) != nullptr;   // 0.12-Y-F2
+           ambients_.find(h) != nullptr ||   // 0.12-Y-F2
+           terrains_.find(h) != nullptr;   // fase/terreno T1
 }
 
 } // namespace vv

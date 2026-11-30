@@ -8,6 +8,43 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [fase/terreno T1] — o TIC DE TERRENO (heightmap em chunks com LOD)
+
+- `components/TerrainComp.h` NOVO: a grelha GLOBAL de alturas (f32, unidades
+  de mundo) partilhada pelos chunks — o vértice da costura existe UMA vez;
+  32×32 quads/chunk (33×33 vértices, cabe no índice u16), 1..8×1..8 chunks;
+  dirty POR CHUNK (a escultura da T2 marca); `resize` com PRESERVAÇÃO do
+  rect comum e defesa contra grelha inconsistente; `heightAtLocal` bilinear
+  (a física da T4 e o pincel da T2 perguntam por aí).
+- `render/TerrainMesh.h` NOVO (GL-free, o padrão Grid.h): os vértices do
+  chunk com NORMAIS por diferenças centrais na grelha global (casam byte a
+  byte na costura), UVs globais; os índices por nível de LOD (passo 1/2/4 —
+  nível 0: 6144 índices, 1: 1536, 2: 384) + `lodLevelFor` (0 = OFF).
+- `render/Mesh`: move ctor/assign (o vector do espelho GPU mexe os Mesh) +
+  `updateVertices`/`updateIndices` (re-upload no MESMO VAO/VBO/EBO — a
+  escultura não recria objetos GL; validação isfinite a MESMA do create).
+- `platform/main.cpp`: o espelho GPU (`TerrainGpu` — um Mesh POR chunk),
+  sync no draw (a PODA primeiro, os chunks sujos depois), cull por frustum
+  por chunk + LOD pela distância ao AABB (SÓ os índices re-sobem quando o
+  nível muda); o 15.º item do «+» cria o Terreno (Transform+TerrenoComp,
+  SEM mesh, SEM física — a colisão vem na T4).
+- EditorBridge: o catálogo (preset «Terreno» + componente «TerrenoComp»),
+  os props do Inspector (chunksX/Z, lado, LOD 1/2, tint, textura, ativo —
+  com as MESMAS clamps de defesa) e o `setComponentPropValue` com resize
+  PRESERVADOR.
+- SceneSerializer: o TerrenoComp viaja no .goni (FLAT não tem "h" — os
+  ficheiros de sempre ficam byte a byte; esculpido faz round-trip
+  quantizado a 3 decimais; "h" com comprimento errado é IGNORADO).
+- UndoStack: o TicSnap leva o terreno (o delete é undoável COM as alturas).
+- pickSceneTic apanha o terreno (AABB da patch projetado — o MESMO método
+  do mesh).
+- `tests/test_terrain.cpp` NOVO: 8 pins (grelha/height/mesh/LOD/AABB/
+  preset/serialize/undo). Verificação local: os 8 VERDES; a suíte corre
+  com as 5 falhas PRÉ-EXISTENTES da base 8ae3ebd (viewport_drag_sem_
+  teleporte, glresources_ciclo, sentinela_r039, ctx_state_vc [CORRIGIDA
+  AQUI — STATE.md dizia 157, o build.gradle é 158], regress_viewport_rect)
+  — documentadas no RELATORIO-TERRENO.md §T1.
+
 ## [ILLUSION-1.2.2 RC1] — diagnóstico do primeiro layout no C33
 
 - Remove o formatador posicional em `OverlayDiag.viewportOrigin` e protege os

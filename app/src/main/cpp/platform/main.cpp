@@ -37,6 +37,7 @@
 #include "components/AnimationPlayer.h"   // 0.8.0 (F7): animação
 #include "components/SkeletonComp.h"   // 0.8.2 (F7): skinning
 #include "components/UiCanvas.h"   // 0.8.0: tracks de UI
+#include "components/TerrainComp.h"   // fase/terreno T1: o heightmap
 #include "assets/GltfAnim.h"   // 0.8.1 (F7): clips de animação do glTF
 #include "assets/GltfImporter.h"     // 0.9.6 (G6): parse do GLB do bench
 #include "assets/GltfInstantiate.h"  // 0.9.6 (G6): TIC do mesh importado
@@ -115,6 +116,7 @@ static const char* hostDir();
 #include "render/ParticleRenderer.h"  // 0.12-Y-F1: as partículas GPU
 #include "render/ParticleShader.h"   // 0.12-Y-F1: as puras fx:: (o M-Yf1)
 #include "render/ThumbPng.h"    // 0.9.0: miniatura do projeto (thumb.png)
+#include "render/TerrainMesh.h"  // fase/terreno T1: a malha pura do chunk
 #include "core/SceneBounds.h"   // 0.8.9: AABB da cena → far dinâmico editor+Play
 #include "core/UndoStack.h"    // 0.9.0: undo/redo por snapshot
 #include "ui/EditorUi.h"
@@ -176,6 +178,8 @@ f32         g_skyTime = 0.0f;
 ParticleRenderer g_particles;
 
 f32              g_fxTime = 0.0f;
+
+
 
 // 0.12-Z2 F3: O ORÇAMENTO DO CLIMA — a EMA do frame real degrada o COUNT
 // dos emissores de CLIMA (com AmbientEnvironment ativo) abaixo de 50 fps
@@ -264,6 +268,148 @@ std::vector<std::string> g_logDumps;            // crash-*.dump p/ o viewer
 // TICs que partilham a mesma ref partilham o MESMO objeto de GPU.
 ResourceManager g_resources;
 GpuAssets       g_gpu;
+
+// fase/terreno T1 — o espelho GPU do terreno vive com os assets de GPU
+// ---- fase/terreno T1: O ESPELHO GPU DO TERRENO ------------------------------
+// Um Mesh POR CHUNK por TerrainComp (o VAO/VBO/EBO de sempre; o dirty do
+// componente decide o re-upload dos VÉRTICES; a distância decide o LOD —
+// só os ÍNDICES re-sobem quando o nível MUDA). O espelho é PODADO cada
+// sync (a entrada cujo handle já não tem TerrainComp vivo morre — a troca
+// de cena/destroy limpa sozinho, sem cova diferida: a poda corre ANTES do
+// draw que a usaria).
+struct TerrainGpu {
+    std::vector<Mesh> meshes;    // um por chunk (chunksX*chunksZ)
+    std::vector<u8>   lod;       // o nível CORRENTE por chunk (o re-upload)
+    u32 chunksX = 0, chunksZ = 0;
+};
+std::map<u64, TerrainGpu> g_terrainGpu;   // chave = (generation<<32)|index
+
+// o SYNC do espelho de UM TerrainComp (por frame, no draw): cria o que
+// falta, sobe os chunks sujos, troca os índices do LOD que mudou. Devolve
+// false se nada há para desenhar (sem GL criado).
+// a chave canónica do handle no espelho (a MESMA fórmula da bridge:
+// generation<<32 | index — o RC4 da 1.2.2)
+static inline u64 terrainKey(Handle h) {
+    return (static_cast<u64>(h.generation) << 32) | h.index;
+}
+
+static bool terrainGpuSync(Handle h, TerrainComp& tc) {
+    TerrainGpu& g = g_terrainGpu[terrainKey(h)];
+    const u32 count = tc.chunkCount();
+    if (g.meshes.size() != count) {
+        // a estrutura mudou (criou/redimensionou) — recomeça o espelho
+        g.meshes.clear();
+        g.lod.assign(count, 0xFF);
+        g.chunksX = tc.chunksX;
+        g.chunksZ = tc.chunksZ;
+        tc.markAllDirty();
+        g.meshes.resize(count);
+    }
+    static std::vector<Vertex> verts;
+    static std::vector<u16> idx;
+    for (u32 cz = 0; cz < tc.chunksZ; ++cz) {
+        for (u32 cx = 0; cx < tc.chunksX; ++cx) {
+            const u32 c = cz * tc.chunksX + cx;
+            Mesh& m = g.meshes[c];
+            if (tc.chunkDirty(c)) {
+                // os vértices do chunk (as normais CASAM com o vizinho — a
+                // grelha é global) + o índice do nível 0 (o LOD corrige já
+                // já se estiver longe)
+                if (!terrain::chunkVertices(tc, cx, cz, verts)) {
+                    tc.clearChunkDirty(c);
+                    continue;   // grelha inválida — o chunk fica INVISÍVEL
+                }
+                const u32 lvl0 = terrain::lodLevelFor(0.0f, tc.lod1, tc.lod2);
+                terrain::chunkIndices(lvl0, idx);
+                if (!m.ok()) {
+                    if (!m.create(verts.data(),
+                                  static_cast<u32>(verts.size()),
+                                  idx.data(),
+                                  static_cast<u32>(idx.size()))) {
+                        tc.clearChunkDirty(c);
+                        continue;   // o GL recusou (logado no Mesh) — tenta
+                                    // de novo no próximo dirty
+                    }
+                    g.lod[c] = static_cast<u8>(lvl0);
+                } else {
+                    m.updateVertices(verts.data(),
+                                     static_cast<u32>(verts.size()));
+                    m.updateIndices(idx.data(),
+                                    static_cast<u32>(idx.size()));
+                    g.lod[c] = static_cast<u8>(lvl0);
+                }
+                tc.clearChunkDirty(c);
+            }
+        }
+    }
+    return !g.meshes.empty();
+}
+
+// o DRAW dos chunks de UM TerrainComp (depois do sync; cull por frustum
+// por chunk + o LOD pela distância ao AABB). Devolve as stats somadas.
+static DrawStats terrainGpuDraw(TerrainComp& tc, TerrainGpu& g,
+                                const Mat4& model, const Mat4& vp,
+                                const Vec3& camEye) {
+    DrawStats st{};
+    // a textura do terreno ("" = o tint só — o lit desenha sem sample)
+    const Texture* tex = tc.texPath.empty()
+                             ? nullptr
+                             : g_gpu.texture(tc.texPath);
+    f32 planes[6][4];
+    BlockMesh::frustumPlanes(vp, planes);
+    static std::vector<u16> idx;
+    for (u32 cz = 0; cz < tc.chunksZ; ++cz) {
+        for (u32 cx = 0; cx < tc.chunksX; ++cx) {
+            const u32 c = cz * tc.chunksX + cx;
+            Mesh& m = g.meshes[c];
+            if (!m.ok()) {
+                continue;   // o sync não conseguiu criar (logado)
+            }
+            // o AABB local do chunk → MUNDO (o cull honesto por chunk)
+            f32 mn[3], mx[3];
+            terrain::chunkAabb(tc, cx, cz, mn, mx);
+            const Vec3 wmn{
+                model.m[0] * mn[0] + model.m[4] * mn[1] +
+                    model.m[8] * mn[2] + model.m[12],
+                model.m[1] * mn[0] + model.m[5] * mn[1] +
+                    model.m[9] * mn[2] + model.m[13],
+                model.m[2] * mn[0] + model.m[6] * mn[1] +
+                    model.m[10] * mn[2] + model.m[14]};
+            const Vec3 wmx{
+                model.m[0] * mx[0] + model.m[4] * mx[1] +
+                    model.m[8] * mx[2] + model.m[12],
+                model.m[1] * mx[0] + model.m[5] * mx[1] +
+                    model.m[9] * mx[2] + model.m[13],
+                model.m[2] * mx[0] + model.m[6] * mx[1] +
+                    model.m[10] * mx[2] + model.m[14]};
+            if (!BlockMesh::worldAabbVisible(model, wmn, wmx, planes)) {
+                continue;   // fora do frustum — nem LOD nem draw
+            }
+            // o LOD: a distância do OLHO ao ponto MAIS PRÓXIMO do AABB
+            const Vec3 clamped{
+                camEye.x < wmn.x ? wmn.x
+                                 : (camEye.x > wmx.x ? wmx.x : camEye.x),
+                camEye.y < wmn.y ? wmn.y
+                                 : (camEye.y > wmx.y ? wmx.y : camEye.y),
+                camEye.z < wmn.z ? wmn.z
+                                 : (camEye.z > wmx.z ? wmx.z : camEye.z)};
+            const f32 dx = camEye.x - clamped.x;
+            const f32 dy = camEye.y - clamped.y;
+            const f32 dz = camEye.z - clamped.z;
+            const f32 dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+            const u32 lvl = terrain::lodLevelFor(dist, tc.lod1, tc.lod2);
+            if (g.lod[c] != static_cast<u8>(lvl)) {
+                terrain::chunkIndices(lvl, idx);   // SÓ os índices re-sobem
+                m.updateIndices(idx.data(),
+                                static_cast<u32>(idx.size()));
+                g.lod[c] = static_cast<u8>(lvl);
+            }
+            st = st + g_renderer.drawMesh(m, model, vp, tex, tc.tint,
+                                          nullptr, 0);
+        }
+    }
+    return st;
+}
 
 // F5.1-A: compressão + cache de texturas (o HardwareCompressor decide
 // ASTC vs ETC2 conforme a extensão detectada no boot; o cache em disco
@@ -7037,6 +7183,54 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
         }
     }
 
+    // ---- fase/terreno T1: OS TERRENOS (o chão esculpível) ------------------
+    // O espelho GPU sincroniza AQUI (o único ponto com contexto GL + os dados
+    // frescos do frame): a PODA primeiro (a entrada cujo handle já não tem
+    // TerrainComp vivo morre — a troca de cena limpa sozinha), o sync depois
+    // (cria/redimensiona/sobe os chunks sujos), o draw no fim (cull por chunk
+    // + LOD pela distância — só os índices trocam). TIC invisível NÃO desenha
+    // (o MESMO contrato do mr de cima); !active também não.
+    {
+        // o store NÃO-const (o sync limpa o dirty do componente — uma
+        // MUTAÇÃO de dados no draw; o MESMO padrão do mr dos skinados)
+        auto& ters = g_scene.components().terrains();
+        if (ters.size() > 0) {
+            for (auto it = g_terrainGpu.begin();
+                 it != g_terrainGpu.end(); ) {
+                const TerrainComp* alive = ters.find(
+                    Handle{static_cast<u32>(it->first & 0xFFFFFFFFu),
+                           static_cast<u32>(it->first >> 32)});
+                if (alive == nullptr) {
+                    it = g_terrainGpu.erase(it);   // a TIC morreu — a vaga
+                                                  // limpa os Mesh GL
+                } else {
+                    ++it;
+                }
+            }
+        }
+        for (u32 i = 0; showGeom && i < ters.size(); ++i) {
+            const Handle owner = ters.owner(i);
+            TerrainComp& tc = ters.at(i);
+            const Tic* t = g_scene.get(owner);
+            if (t && !t->visible) {
+                continue;   // invisível — o editor e o play NÃO desenham
+            }
+            if (!tc.active) {
+                continue;   // o terreno DESLIGADO não desenha (o pick também
+                            // não o vê — o contrato do ParticleEmitter)
+            }
+            if (!terrainGpuSync(owner, tc)) {
+                continue;
+            }
+            const Mat4* modelPtr = &kIdentityModel;
+            if (const Transform3D* tr = comps.transforms().find(owner)) {
+                modelPtr = &tr->world;   // mantido pelo TransformSystem
+            }
+            st = st + terrainGpuDraw(tc, g_terrainGpu[terrainKey(owner)],
+                                     *modelPtr, vp, camEye);
+        }
+    }
+
     // ---- 0.11-W (3.5b): o AGRUPAMENTO dos opacos ------------------------
     // A assinatura (bm, entry, tex, tint) — o MESMO mesh GPU desenha N
     // TICs num draw instanciado (o teto de 64 fatia lá dentro, §3.5b.3).
@@ -9456,6 +9650,18 @@ void frame() {
                     showToast("WeatherController criado (alvo: RainEmitter)");
                     LOGI("editor: TIC WeatherController criado (o controlador "
                          "— o emissor é um TIC à parte, por nome)");
+                }
+            } else if (choice == 15) {
+                // fase/terreno T1 — TIC "Terreno": Transform + TerrenoComp
+                // (o chão esculpível: heightmap em chunks com LOD; o render
+                // gera a malha por chunk; a escultura chega na T2, a colisão
+                // na T4 — por ora é o chão VISÍVEL e salvável)
+                const Handle hnew = createTicUndoable(PresetKind::Terreno);
+                if (hnew.valid()) {
+                    editor::selectTic(g_editor, hnew);
+                    showToast("Terreno criado (2×2 chunks de 8 — edita no "
+                              "Inspector)");
+                    LOGI("editor: TIC Terreno criado (Transform+TerrenoComp)");
                 }
             } else {
                 const PresetKind kind = static_cast<PresetKind>(choice - 1);

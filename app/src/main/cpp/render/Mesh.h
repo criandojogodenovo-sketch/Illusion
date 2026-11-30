@@ -20,6 +20,11 @@ public:
     ~Mesh();                              // liberta GL se ainda dono
     Mesh(const Mesh&) = delete;           // recurso de GL: não copiável
     Mesh& operator=(const Mesh&) = delete;
+    // fase/terreno T1: MOVÍVEL noexcept — o espelho GPU do terreno guarda
+    // um std::vector<Mesh> (um por chunk); o movimento TRANSFERE os nomes
+    // GL (a origem fica limpa — o destrutor dela não apaga NADA)
+    Mesh(Mesh&& o) noexcept;
+    Mesh& operator=(Mesh&& o) noexcept;
 
     // Faz upload da geometria; não mantém ponteiros para os arrays.
     bool create(const Vertex* vertices, u32 vertexCount,
@@ -31,6 +36,19 @@ public:
     bool createSkinned(const Vertex* vertices, u32 vertexCount,
                        const u16* indices, u32 indexCount,
                        const u8* joints, const f32* weights);
+
+    // fase/terreno T1 — o RE-UPLOAD BARATO do mesh VIVO (a escultura do
+    // terreno muda os vértices SEM recriar os buffers GL):
+    //   updateVertices(v, n) — o MESMO vertexCount do create (o VBO é
+    //     re-especificado; o AABB refresca; a validação isfinite é a MESMA
+    //     do create — o upload de NaN/Inf morre AQUI, como no create);
+    //   updateIndices(i, n)  — o indexCount PODE MUDAR (o LOD troca o
+    //     passo dos quads — o EBO re-especifica com o count novo).
+    // Sem VAO (nunca criado / já destruído) devolve false — o chamador
+    // cria por create() primeiro. Skinned: o VBO de skin não mexe (o
+    // terreno não é skinado; um mesh skinado NÃO deve chamar isto).
+    bool updateVertices(const Vertex* vertices, u32 vertexCount);
+    bool updateIndices(const u16* indices, u32 indexCount);
 
     void destroy();
 
