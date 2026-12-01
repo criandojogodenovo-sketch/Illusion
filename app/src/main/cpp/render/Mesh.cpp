@@ -12,6 +12,46 @@ Mesh::~Mesh() {
     destroy();
 }
 
+// fase/terreno T1 — o movimento TRANSFERE os nomes GL (a origem fica
+// limpa: o destrutor dela não apaga NADA — o vector do espelho do
+// terreno mexe os Mesh ao crescer)
+Mesh::Mesh(Mesh&& o) noexcept
+    : vao_(o.vao_), vbo_(o.vbo_), ebo_(o.ebo_), skinVbo_(o.skinVbo_),
+      splatVbo_(o.splatVbo_), vertexCount_(o.vertexCount_),
+      indexCount_(o.indexCount_), boundsMin_(o.boundsMin_),
+      boundsMax_(o.boundsMax_) {
+    o.vao_ = 0;
+    o.vbo_ = 0;
+    o.ebo_ = 0;
+    o.skinVbo_ = 0;
+    o.splatVbo_ = 0;
+    o.vertexCount_ = 0;
+    o.indexCount_ = 0;
+}
+
+Mesh& Mesh::operator=(Mesh&& o) noexcept {
+    if (this != &o) {
+        destroy();
+        vao_ = o.vao_;
+        vbo_ = o.vbo_;
+        ebo_ = o.ebo_;
+        skinVbo_ = o.skinVbo_;
+        splatVbo_ = o.splatVbo_;
+        vertexCount_ = o.vertexCount_;
+        indexCount_ = o.indexCount_;
+        boundsMin_ = o.boundsMin_;
+        boundsMax_ = o.boundsMax_;
+        o.vao_ = 0;
+        o.vbo_ = 0;
+        o.ebo_ = 0;
+        o.skinVbo_ = 0;
+        o.splatVbo_ = 0;
+        o.vertexCount_ = 0;
+        o.indexCount_ = 0;
+    }
+    return *this;
+}
+
 bool Mesh::create(const Vertex* vertices, u32 vertexCount,
                   const u16* indices, u32 indexCount) {
     return createSkinned(vertices, vertexCount, indices, indexCount,
@@ -20,6 +60,46 @@ bool Mesh::create(const Vertex* vertices, u32 vertexCount,
 
 // 0.8.2 (F7): create + VBO de skin (aJoints/aWeights, locations 3/4).
 // joints (u8) promovem-se a float no upload — o shader lê vec4 direto.
+// fase/terreno T3 — o SPLAT (o MESMO molde do createSkinned: o VBO extra
+// no atributo 5; splats = 3 floats por vértice [w1,w2,w3])
+bool Mesh::createSplat(const Vertex* vertices, u32 vertexCount,
+                      const u16* indices, u32 indexCount,
+                      const f32* splats) {
+    if (!createSkinned(vertices, vertexCount, indices, indexCount,
+                       nullptr, nullptr)) {
+        return false;
+    }
+    if (splats == nullptr) {
+        return true;   // sem splat: o mesh de sempre (o lit ignora o loc 5)
+    }
+    glBindVertexArray(vao_);
+    glGenBuffers(1, &splatVbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, splatVbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(vertexCount) * 3 * sizeof(f32),
+                 splats, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(5);
+    glVertexAttribPointer(5, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(f32),
+                          nullptr);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindVertexArray(0);
+    return true;
+}
+
+// fase/terreno T3 — o re-upload SÓ dos pesos (a pintura não mexe nas
+// alturas: o VBO dos vértices fica como está)
+bool Mesh::updateSplat(const f32* splats, u32 vertexCount) {
+    if (!splatVbo_ || !splats || vertexCount == 0 ||
+        vertexCount != vertexCount_) {
+        return false;
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, splatVbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(vertexCount) * 3 * sizeof(f32),
+                 splats, GL_STATIC_DRAW);
+    return true;
+}
+
 bool Mesh::createSkinned(const Vertex* vertices, u32 vertexCount,
                          const u16* indices, u32 indexCount,
                          const u8* joints, const f32* weights) {
@@ -133,15 +213,77 @@ bool Mesh::createSkinned(const Vertex* vertices, u32 vertexCount,
     return true;
 }
 
+// fase/terreno T1 — os RE-UPLOADS do mesh vivo (a escultura do terreno):
+// MESMO VAO/VBO/EBO, zero recriação de objetos GL. A validação isfinite é
+// a MESMA do create (o upload de NaN morre AQUI).
+bool Mesh::updateVertices(const Vertex* vertices, u32 vertexCount) {
+    if (!vao_ || !vertices || vertexCount == 0 ||
+        vertexCount != vertexCount_) {
+        return false;   // nunca criado / count mudou — o chamador recria
+    }
+    for (u32 v = 0; v < vertexCount; ++v) {
+        const Vec3& p = vertices[v].pos;
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) ||
+            !std::isfinite(p.z)) {
+            LOGE("Mesh: updateVertices %u com coordenada NÃO finita — "
+                 "re-upload recusado", v);
+            return false;   // o mesh fica com os dados de sempre (vivos)
+        }
+    }
+    // o AABB refresca (dados puros — o pick/cull do terreno lê-o)
+    {
+        Vec3 mn{vertices[0].pos.x, vertices[0].pos.y, vertices[0].pos.z};
+        Vec3 mx = mn;
+        for (u32 v = 1; v < vertexCount; ++v) {
+            const Vec3& p = vertices[v].pos;
+            if (p.x < mn.x) mn.x = p.x;
+            if (p.y < mn.y) mn.y = p.y;
+            if (p.z < mn.z) mn.z = p.z;
+            if (p.x > mx.x) mx.x = p.x;
+            if (p.y > mx.y) mx.y = p.y;
+            if (p.z > mx.z) mx.z = p.z;
+        }
+        boundsMin_ = mn;
+        boundsMax_ = mx;
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+    glBufferData(GL_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(vertexCount) * sizeof(Vertex),
+                 vertices, GL_STATIC_DRAW);
+    return true;
+}
+
+bool Mesh::updateIndices(const u16* indices, u32 indexCount) {
+    if (!vao_ || !indices || indexCount == 0) {
+        return false;
+    }
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo_);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER,
+                 static_cast<GLsizeiptr>(indexCount) * sizeof(u16),
+                 indices, GL_STATIC_DRAW);
+    indexCount_ = indexCount;
+    return true;
+}
+
+// fase/terreno T3 — o VBO do splat (o MESMO ciclo do skin)
+static void destroySplat(u32& vbo) {
+    if (vbo) {
+        glDeleteBuffers(1, &vbo);
+        vbo = 0;
+    }
+}
+
 void Mesh::destroy() {
     // 0.12-Z F0: o inventário da morte (vbo+ebo sempre que há vao; o skin
     // soma o seu próprio buffer)
     if (vao_) {
         gldbg::onDestroyed(gldbg::Kind::Vao, 1);
-        gldbg::onDestroyed(gldbg::Kind::Buffer, skinVbo_ ? 3 : 2);
+        gldbg::onDestroyed(gldbg::Kind::Buffer,
+                           2 + (skinVbo_ ? 1 : 0) + (splatVbo_ ? 1 : 0));
     }
     if (ebo_) { glDeleteBuffers(1, &ebo_); ebo_ = 0; }
     if (skinVbo_) { glDeleteBuffers(1, &skinVbo_); skinVbo_ = 0; }   // 0.8.2
+    if (splatVbo_) { glDeleteBuffers(1, &splatVbo_); splatVbo_ = 0; }  // T3
     if (vbo_) { glDeleteBuffers(1, &vbo_); vbo_ = 0; }
     if (vao_) { glDeleteVertexArrays(1, &vao_); vao_ = 0; }
     vertexCount_ = 0;

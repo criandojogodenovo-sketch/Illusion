@@ -31,6 +31,9 @@ layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUV;
 layout(location = 3) in vec4 aJoints;
 layout(location = 4) in vec4 aWeights;
+// fase/terreno T3: os PESOS das camadas de textura (o splat — o MESMO
+// truque do skin: só o VAO do terreno o liga; nos outros fica constante)
+layout(location = 5) in vec3 aSplat;
 uniform mat4 uVP;
 uniform mat4 uModel;
 uniform int uSkin;
@@ -49,6 +52,7 @@ uniform vec2 uUvOff;
 out vec3 vNormal;
 out vec2 vUV;
 out vec3 vWorldPos;   // 0.12-Y: a névoa/especular precisam da posição
+out vec3 vSplat;      // fase/terreno T3: os pesos das camadas
 void main() {
     vec4 pos = vec4(aPos, 1.0);
     vec3 nrm = aNormal;
@@ -69,6 +73,7 @@ void main() {
     }
     vNormal = mat3(m) * nrm;
     vUV = uUvRot * aUV + uUvOff;
+    vSplat = aSplat;   // fase/terreno T3
     vWorldPos = (m * pos).xyz;
     gl_Position = uVP * m * pos;
 })";
@@ -89,8 +94,13 @@ precision mediump float;
 in vec3 vNormal;
 in vec2 vUV;
 in vec3 vWorldPos;
+in vec3 vSplat;   // fase/terreno T3: os pesos das camadas 1..3
 out vec4 outColor;
 uniform sampler2D uBaseColorTex;   // 0.12-Y-fix: o ALBEDO é o slot 0 — o nome é o contrato
+uniform int uSplat;                // fase/terreno T3: 0 = o lit de sempre
+uniform sampler2D uSplatTex1;      // T3: as camadas 1..3 (units 3/4/5)
+uniform sampler2D uSplatTex2;
+uniform sampler2D uSplatTex3;
 uniform float uHasTex;
 uniform vec3 uTint;
 uniform vec4 uBaseColor;
@@ -140,6 +150,21 @@ void main() {
     vec4 texel = vec4(1.0);
     if (uHasTex > 0.5) {
         texel = texture(uBaseColorTex, vUV);
+    }
+    // fase/terreno T3 — O SPLAT: a base fica com 1−Σw e as camadas 1..3
+    // somam com os SEUS pesos (o pincel de pintura garante Σw ≤ 1; o clamp
+    // defende o resto). uSplat 0 = o lit de sempre BYTE A BYTE.
+    if (uSplat != 0) {
+        vec3 spl = clamp(vSplat, vec3(0.0), vec3(1.0));
+        float ws = spl.x + spl.y + spl.z;
+        if (ws > 1.0) {
+            spl = spl / ws;   // a defesa da FS (a CPU já garante, esta é a rede)
+        }
+        float w0 = clamp(1.0 - spl.x - spl.y - spl.z, 0.0, 1.0);
+        vec4 l1 = texture(uSplatTex1, vUV);
+        vec4 l2 = texture(uSplatTex2, vUV);
+        vec4 l3 = texture(uSplatTex3, vUV);
+        texel = texel * w0 + l1 * spl.x + l2 * spl.y + l3 * spl.z;
     }
     vec3 alb = kAlbedo * texel.rgb * uBaseColor.rgb;
     float alpha = uBaseColor.a * texel.a;
@@ -218,6 +243,11 @@ bool LitMaterial::init() {
         locTex_ = glGetUniformLocation(prog_, "uTex");
     }
     locHasTex_ = glGetUniformLocation(prog_, "uHasTex");
+    // fase/terreno T3 — o splat (units 3/4/5: o 0 é o albedo, 1/2 o PBR)
+    locSplat_ = glGetUniformLocation(prog_, "uSplat");
+    locSplatTex_[0] = glGetUniformLocation(prog_, "uSplatTex1");
+    locSplatTex_[1] = glGetUniformLocation(prog_, "uSplatTex2");
+    locSplatTex_[2] = glGetUniformLocation(prog_, "uSplatTex3");
     locTint_ = glGetUniformLocation(prog_, "uTint");
     locSkin_ = glGetUniformLocation(prog_, "uSkin");        // 0.8.2
     // 0.11-S (FASE 3): o bloco UBO dos bones — o INDEX (não location) e o
@@ -314,6 +344,30 @@ void LitMaterial::setTexture(const Texture* tex) const {
     if (tex && locTex_ >= 0) {
         tex->bind(0);   // o albedo/baseColor no unit 0 (o contrato)
         glUniform1i(locTex_, 0);
+    }
+}
+
+// fase/terreno T3 — O SPLAT: as 3 texturas das camadas nos units 3/4/5 +
+// o uSplat a ligar o ramo do FS. SEM as 3 → uSplat 0 (o lit de sempre —
+// o contrato das uniforms da casa: o default é EXPLÍCITO a cada draw).
+// NOTA: uma camada SEM textura entra com a BASE (o chamador decide — o
+// peso dela pinta o albedo de sempre: invisível, nunca undefined).
+void LitMaterial::setSplat(const Texture* t1, const Texture* t2,
+                           const Texture* t3) const {
+    if (locSplat_ >= 0) {
+        glUniform1i(locSplat_, (t1 && t2 && t3) ? 1 : 0);
+    }
+    if (t1 && locSplatTex_[0] >= 0) {
+        t1->bind(3);
+        glUniform1i(locSplatTex_[0], 3);
+    }
+    if (t2 && locSplatTex_[1] >= 0) {
+        t2->bind(4);
+        glUniform1i(locSplatTex_[1], 4);
+    }
+    if (t3 && locSplatTex_[2] >= 0) {
+        t3->bind(5);
+        glUniform1i(locSplatTex_[2], 5);
     }
 }
 

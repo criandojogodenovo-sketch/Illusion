@@ -20,6 +20,11 @@ public:
     ~Mesh();                              // liberta GL se ainda dono
     Mesh(const Mesh&) = delete;           // recurso de GL: não copiável
     Mesh& operator=(const Mesh&) = delete;
+    // fase/terreno T1: MOVÍVEL noexcept — o espelho GPU do terreno guarda
+    // um std::vector<Mesh> (um por chunk); o movimento TRANSFERE os nomes
+    // GL (a origem fica limpa — o destrutor dela não apaga NADA)
+    Mesh(Mesh&& o) noexcept;
+    Mesh& operator=(Mesh&& o) noexcept;
 
     // Faz upload da geometria; não mantém ponteiros para os arrays.
     bool create(const Vertex* vertices, u32 vertexCount,
@@ -31,6 +36,28 @@ public:
     bool createSkinned(const Vertex* vertices, u32 vertexCount,
                        const u16* indices, u32 indexCount,
                        const u8* joints, const f32* weights);
+
+    // fase/terreno T3 — O SPLAT: idem + os PESOS das camadas de textura
+    // (3 floats por vértice, no atributo 5 — o MESMO truque do skin: só o
+    // VAO do terreno liga o 5; os meshes de sempre nem o têm).
+    bool createSplat(const Vertex* vertices, u32 vertexCount,
+                     const u16* indices, u32 indexCount,
+                     const f32* splats);
+    // re-upload SÓ dos pesos (a pintura não mexe nas alturas)
+    bool updateSplat(const f32* splats, u32 vertexCount);
+
+    // fase/terreno T1 — o RE-UPLOAD BARATO do mesh VIVO (a escultura do
+    // terreno muda os vértices SEM recriar os buffers GL):
+    //   updateVertices(v, n) — o MESMO vertexCount do create (o VBO é
+    //     re-especificado; o AABB refresca; a validação isfinite é a MESMA
+    //     do create — o upload de NaN/Inf morre AQUI, como no create);
+    //   updateIndices(i, n)  — o indexCount PODE MUDAR (o LOD troca o
+    //     passo dos quads — o EBO re-especifica com o count novo).
+    // Sem VAO (nunca criado / já destruído) devolve false — o chamador
+    // cria por create() primeiro. Skinned: o VBO de skin não mexe (o
+    // terreno não é skinado; um mesh skinado NÃO deve chamar isto).
+    bool updateVertices(const Vertex* vertices, u32 vertexCount);
+    bool updateIndices(const u16* indices, u32 indexCount);
 
     void destroy();
 
@@ -46,6 +73,7 @@ public:
     u32 indexCount() const { return indexCount_; }
     bool ok() const { return vao_ != 0; }
     bool skinned() const { return skinVbo_ != 0; }   // 0.8.2
+    bool splat() const { return splatVbo_ != 0; }    // fase/terreno T3
 
     // 0.8.9: AABB da GEOMETRIA carregada (calculado no create a partir dos
     // vértices — DADOS, sem GL). Alimenta (1) a NORMALIZAÇÃO UNIFORME do
@@ -71,6 +99,7 @@ private:
     u32 vbo_ = 0;
     u32 ebo_ = 0;
     u32 skinVbo_ = 0;   // 0.8.2: aJoints/aWeights (locations 3/4)
+    u32 splatVbo_ = 0;  // fase/terreno T3: aSplat (location 5)
     u32 vertexCount_ = 0;
     u32 indexCount_ = 0;
     Vec3 boundsMin_{};   // 0.8.9: AABB (dados — ver acima)

@@ -39,9 +39,11 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -338,6 +340,140 @@ fun ViewportToolbar(snap: EditorSnapshot) {
             size = 32.dp,
         ) {
             EditorClient.send("resetCamera")
+        }
+
+        // fase/terreno T2 — A ESCULTURA: só com um TerrenoComp selecionado
+        // (o grupo chega com o snapshot — a fonte é a engine; sem terreno o
+        // grupo NÃO aparece, nada de botões mortos)
+        if (!snap.play.mode &&
+            snap.inspector?.components?.any { it.name == "TerrenoComp" } == true
+        ) {
+            SculptTools(snap)
+        }
+    }
+}
+
+/**
+ * fase/terreno T2 — os CONTROLOS DA ESCULTURA na toolbar do viewport.
+ * O estado vive NA ENGINE (o padrão gizmoMode): os chips mandam o índice
+ * da ferramenta e os sliders mandam os Floats pelo sculptSet (SÓ o que
+ * mexeu). O pinch do 2.º dedo também mexe o raio (a engine escreve lá).
+ */
+@Composable
+private fun SculptTools(snap: EditorSnapshot) {
+    val sc = snap.sculpt ?: SculptState.OFF
+
+    ToolDivider()
+
+    // os 5 pincéis + o off — chips de TEXTO (a ordem é o contrato da engine:
+    // 0 off · 1 elevar · 2 baixar · 3 suavizar · 4 nivelar · 5 ruído)
+    val tools = listOf(
+        0 to "off",
+        1 to "elevar",
+        2 to "baixar",
+        3 to "suavizar",
+        4 to "nivelar",
+        5 to "ruído",
+        6 to "pintar",   // fase/terreno T3: as camadas de textura
+    )
+    tools.forEach { (idx, label) ->
+        key("sculpt/tool/$idx") {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (sc.tool == idx) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button) {
+                        runCatching { EditorClient.setSculpt(tool = idx) }
+                    }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+        }
+    }
+
+    // os 3 parâmetros (só com a ferramenta ligada — nada de sliders mortos)
+    if (sc.tool != 0) {
+        SculptParam(
+            key = "sculpt/radius",
+            label = "raio ${"%.1f".format(sc.radius)}",
+            value = sc.radius,
+            from = 0.25f,
+            to = 32f,
+        ) { v -> EditorClient.setSculpt(radius = v) }
+        SculptParam(
+            key = "sculpt/strength",
+            label = "força ${"%.1f".format(sc.strength)}",
+            value = sc.strength,
+            from = 0f,
+            to = 4f,
+        ) { v -> EditorClient.setSculpt(strength = v) }
+        SculptParam(
+            key = "sculpt/falloff",
+            label = "queda ${"%.0f".format(sc.falloff * 100f)}%",
+            value = sc.falloff,
+            from = 0f,
+            to = 1f,
+        ) { v -> EditorClient.setSculpt(falloff = v) }
+        Text(
+            "2.º dedo = raio",
+            style = MaterialTheme.typography.labelSmall,
+            color = IllusionTokens.textSecondary,
+        )
+    }
+
+    // fase/terreno T3 — a CAMADA que o pincel de PINTAR escreve (0 = a base:
+    // apaga a pintura; 1..3 = as camadas com textura)
+    if (sc.tool == 6) {
+        val layers = listOf(0 to "base", 1 to "cam. 1", 2 to "cam. 2", 3 to "cam. 3")
+        layers.forEach { (idx, label) ->
+            key("sculpt/layer/$idx") {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (sc.layer == idx) IllusionTokens.sapphire
+                    else IllusionTokens.textSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button) {
+                            runCatching { EditorClient.setSculpt(layer = idx) }
+                        }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Um parâmetro da escultura: o rótulo com o valor vivo + o slider curto. */
+@Composable
+private fun SculptParam(
+    key: String,
+    label: String,
+    value: Float,
+    from: Float,
+    to: Float,
+    onChange: (Float) -> Unit,
+) {
+    key(key) {
+        Column(
+            Modifier.width(84.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = IllusionTokens.textSecondary,
+            )
+            Slider(
+                value = value.coerceIn(from, to),
+                onValueChange = { v -> runCatching { onChange(v) } },
+                valueRange = from..to,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp),
+            )
         }
     }
 }

@@ -1,12 +1,9 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-30 · vc: 163 · 1.2.4 INTEGRAÇÃO EM CURSO — o merge
-f4 (ANIM-IMPORT F1..F4 COMPLETO: o GLB completo, o FBX 7.x, a UI de
-animação com mistura/máquina de estados/faixas) entra primeiro; a
-seguir: terreno (T1..T4), rendering (luz; a alteração da ao gatilho do
-workflow c33-crash-capture.yml REVERTIDA), os docs F0, a limpeza dos
-build-c33 e o fecho (RELATORIO-1.2.4.md + pré-lançamento). Inventário
-e conflitos provados: docs/INTEGRACAO-INVENTARIO.md. C33 físico: do dono.
+Atualizado: 2026-11-30 · vc: 163 · 1.2.4 INTEGRAÇÃO — f4 (ANIM-IMPORT
+F1..F4) e terreno (T1..T4) entraram; a seguir: rendering (luz; o
+gatilho do workflow revertido), os docs F0, a limpeza dos build-c33 e
+o fecho (RELATORIO-1.2.4.md + pré-lançamento). C33 físico: do dono.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -17,13 +14,22 @@ a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3 e
 a INTEGRAÇÃO 1.2.4
 
 - **1.2.4 INTEGRAÇÃO (vc 163) — EM CURSO (docs/INTEGRACAO-INVENTARIO.md
-  + docs/RELATORIO-1.2.4.md)**: a ordem confirmada pelo dono — f4 →
-  terreno → rendering → docs F0, o release CI inteiro VERDE entre
-  merges; `wip/terreno-paralela` NÃO entra (DUPLICADO provado do T1 do
-  terreno: 824 ficheiros mas só 16 com conteúdo real, sem T2/T3/T4 —
-  fica como backup); o gatilho do workflow da rendering REVERTIDO no
-  merge (só o código entra); `tests/build-c33/*.o` limpos no fim (o CI
-  compila da fonte — provado). Identidade UMA vez: 1.2.4/163.
+  + docs/RELATORIO-1.2.4.md)**: a ordem do dono — f4 → terreno →
+  rendering → docs F0, o CI inteiro VERDE entre merges; wip/terreno-
+  paralela NÃO entra (DUPLICADO provado do T1 — backup); o gatilho do
+  workflow da rendering REVERTIDO no merge; tests/build-c33/*.o limpos
+  no fim (o CI compila da fonte). Identidade UMA vez: 1.2.4/163.
+
+- **TERRENO T1..T4 — O TIC DE TERRENO COMPLETO (RELATORIO-TERRENO.md;
+  entra na 1.2.4 sem bump próprio)**: T1 o heightmap em CHUNKS 33×33
+  com LOD (cabe no u16 do Mesh) · T2 a ESCULTURA (5 pincéis,
+  toque+pinch, undo/redo por pincelada) · T3 as CAMADAS PINTÁVEIS — o
+  splat de 4 camadas com peso por vértice (aSplat no location 5,
+  Σw≤1; o lit de sempre byte a byte com uSplat=0) · T4 o CHÃO NA
+  FÍSICA (terrainWorldHeight mundo→local; os corpos ficam grounded; o
+  sweep lateral = LIMITE no §T4). Pins ×8 (test_terrain.cpp) +
+  sculpt_paint_layers + terrain_physics_ground; o preset Terreno (o
+  pin R-060 13→14). **NÃO VERIFICADO em ecrã real**.
 
 - **ANIM-IMPORT F4 (vc 162) — A UI COMPOSE DE ANIMAÇÃO COMPLETA
   (RELATORIO-ANIM-IMPORT-F4.md)**: 7 ações novas na bridge (playback
@@ -124,19 +130,12 @@ a INTEGRAÇÃO 1.2.4
 
 ## §1 Onde estamos
 
-- **Campanha 0.12-W-1 — FECHADA (vc 138): A ARQUITETURA DO CÉU E DO
-  CLIMA** (RELATORIO-0.12-W-1-ARCHITECTURE.md): o céu POR DEFEITO · o
-  AmbientEnvironment com ALVO POR NOME · a grelha na janela GL exata ·
-  a LUA/estrelas · **O ACHADO GPU P0**: int/uint MEDIUMP no FS —
-  NUVENS/ESTRELAS NUNCA desenharam no GPU real (cura `precision highp
-  int` + goldens re-baselined). Pins ×10 + R-076 + o raster --w1 (13/0).
-
-- **Campanha 0.12-Z2 — F0..F5 (vc 130..137) FECHADAS** (RELATORIO-
-  0.12-Z2-*.md): F0 o raster_z2 contra o DRIVER GLES REAL (píxeis
-  LIDOS) · F1/F1-R o fuzzing 1500 ciclos + o ATLAS FANTASMA (R-070) ·
-  F1-BIS os 9 achados do ciclo de vida (R-072) · F2 o tom de chão + o
-  «Repor câmara» (R-071) · F3 o P0 do uLifetime (R-073) · F4 os 9 bugs
-  4.2 + a CAIXA NEGRA · F5 as GOLDEN IMAGES + R-074 + 2 gates.
+- 0.12-W-1 (vc 138) + 0.12-Z2 F0..F5 (vc 130..137) — FECHADAS: a
+  ARQUITETURA DO CÉU E DO CLIMA (o céu por defeito, o alvo por nome, o
+  ACHADO GPU mediump→highp — R-076) · o raster_z2 contra o driver GLES
+  real, o fuzzing + o ATLAS FANTASMA (R-070), o ciclo de vida (R-072),
+  o tom de chão (R-071), o P0 do uLifetime (R-073), os 9 bugs + a
+  CAIXA NEGRA, as GOLDEN IMAGES (R-074).
 
 - **Campanha 0.12-Y-F2 (O CLIMA E O VENTO) — FECHADA no código (vc 124;
   RELATORIO-0.12-Y-F2-WEATHER.md)**: o clima NÃO renderiza — CONFIGURA
@@ -197,14 +196,16 @@ a INTEGRAÇÃO 1.2.4
 - 1.2.3 (vc 160) — a CI VERDE na ponta de script + as 10 correções
   auditadas (RELATORIO-1.2.3.md).
 
+- TERRENO T1..T4 — o TIC de terreno (o heightmap em chunks com LOD, a
+  escultura com undo/redo, o splat de 4 camadas, o heightfield de
+  repouso na física; RELATORIO-TERRENO.md).
+
 ## §3 O que está PENDENTE (por ordem)
 
-1. **A INTEGRAÇÃO 1.2.4 (vc 163) — EM CURSO**: o merge f4 entrou (CI
-   verde); faltam: terreno (T1..T4), rendering (luz; o gatilho do
-   workflow revertido no merge), os docs F0, a limpeza
-   `tests/build-c33/*.o` (git rm --cached + .gitignore — o CI compila
-   da fonte, provado) e o FECHO (RELATORIO-1.2.4.md com a matriz e o
-   que testar no C33 + o pré-lançamento assinado com SHA256).
+1. **A INTEGRAÇÃO 1.2.4 (vc 163) — EM CURSO**: f4 e terreno entraram;
+   faltam: rendering (o gatilho do workflow revertido no merge), os
+   docs F0, a limpeza tests/build-c33/*.o (git rm --cached +
+   .gitignore) e o FECHO (RELATORIO-1.2.4.md + pré-lançamento).
 2. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
    RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md; o pin
    C33 (§1) entra no §3 do fecho.
@@ -256,10 +257,8 @@ Commits puramente documentais não são afetados.
 
 ## §7 Bloqueios conhecidos
 
-- **Perna 2 do 0.11-T-FIX** — adiada pelo dono (o dono sabe; retoma só
-  por ordem dele).
-- **Pin C33 da 0.11-W** — depende do dono (instalar APK vc 76, importar
-  203 MB, R-017, PNG do HUD). Nada na fila depende disto para arrancar.
+- **Perna 2 do 0.11-T-FIX** adiada pelo dono · **o pin C33 da 0.11-W**
+  depende do dono (APK vc 76, 203 MB, R-017) — nada na fila depende.
 - **R-048 (streaming progressivo)** — a verificar no fecho da 0.11-W;
   se não existir entrada no REGRESSOES.md, é dívida declarada, não
   inventada.

@@ -63,6 +63,7 @@
 
 namespace vv {
 namespace scene_scale { struct Meter; }
+namespace terrain { struct SculptParams; }   // fase/terreno T2 (ui/TerrainSculpt.h)
 
 class Scene;
 class VoniSystem;
@@ -143,6 +144,12 @@ struct Host {
     // 1.1.0 — o SNAP do transform (o chip [snap: N] da barra C++)
     const f32* snapValue = nullptr;
     void  (*setSnapValue)(f32 v) = nullptr;
+    // fase/terreno T2 — A ESCULTURA: os params vivem NA ENGINE (o padrão
+    // gizmoMode/snapValue); o comando "sculptSet" escreve com as clamps de
+    // defesa e o snapshot publica o objeto "sculpt" (tool/radius/strength/
+    // falloff — a UI nunca hardcoda defaults). nullptr = sem escultura
+    // (a UI esconde o grupo da toolbar).
+    terrain::SculptParams* sculpt = nullptr;
     Handle (*createTicPreset)(const char* preset) = nullptr;  // invalid=erro
     bool  (*deleteTic)(Handle) = nullptr;                     // undoável
     bool  (*renameTic)(Handle, const char*) = nullptr;

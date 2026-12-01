@@ -15,6 +15,7 @@
 #include "core/Handle.h"
 #include "components/Transform3D.h"
 #include "components/MeshRenderer.h"
+#include "components/TerrainComp.h"   // fase/terreno T1: o chão no snapshot
 #include "render/Primitives.h"
 
 #include <cstring>
@@ -66,6 +67,26 @@ struct TicSnap {
     PrimKind primKind = PrimKind::Box;
     f32      primRadius = 0.5f, primSize = 1.0f;
     i32      primSegments = 16, primRings = 8;
+    // fase/terreno T1 — O TERRENO no snapshot (o delete é undoável com as
+    // alturas INTACTAS). Só TICs com TerrainComp pagam: o terH copia a
+    // grelha SÓ quando há escultura (flat = grelha vazia — o restore nasce
+    // flat de fábrica, byte a byte). Orçamento honesto: 64 ops × um terreno
+    // 8×8 esculpido ≈ 17 MB no pior caso absoluto — o cenário típico (2×2
+    // default) fica ~1 MB; documentado no RELATORIO-TERRENO.
+    bool     hasTer = false;
+    // fase/terreno T3 — os PESOS das camadas (o delete é undoável COM a
+    // pintura; copiam SÓ quando há peso — flat fica vazio)
+    std::vector<f32> terW[TerrainComp::kTexLayers - 1];
+    u32      terCx = 2, terCz = 2;
+    f32      terCw = TerrainComp::kChunkWorldDefault;
+    f32      terLod1 = TerrainComp::kLod1Default;
+    f32      terLod2 = TerrainComp::kLod2Default;
+    bool     terActive = true;
+    f32      terTint[3] = {TerrainComp::kTintDefault[0],
+                         TerrainComp::kTintDefault[1],
+                         TerrainComp::kTintDefault[2]};
+    char     terTex[96] = "";
+    std::vector<f32> terH;   // a grelha SÓ quando esculpida (vazia = flat)
 };
 
 // captura o snapshot do TIC (vive AQUI — o main e os testes partilham)
@@ -81,11 +102,18 @@ Handle restoreTic(class Scene& scene, const TicSnap& s,
 Handle pasteAsNew(class Scene& scene, const TicSnap& s);
 
 // ---- operação -----------------------------------------------------------------
+// fase/terreno T2 — O RELÓGIO PARTILHADO das operações de undo: o
+// UndoStack dos TICs e o SculptUndoStack do terreno interleavam nos MESMOS
+// botões — quem se desfaz primeiro é o MAIS RECENTE, decidido por este seq
+// (monotónico global; aferrável por pin). nextUndoSeq() é a ÚNICA fonte.
+u64 nextUndoSeq();
+
 struct UndoOp {
     TicSnap before{};
     TicSnap after{};
     Handle  tic{};           // handle CORRENTE do TIC (o do estado `after`)
     bool    valid = false;   // false = slot livre
+    u64     seq = 0;         // fase/terreno T2: o relógio partilhado
 };
 
 // ---- a stack (cap fixo; push come a cauda do redo) -----------------------------

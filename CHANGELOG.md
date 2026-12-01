@@ -299,6 +299,138 @@ docs/RELATORIO-ANIM-IMPORT-F1.md.
   Realme C33 é do dono). O remap >128 joints segue o cap do UBO
   (skeleton recusado com log); a pele no MERGE sem fonte de bin
   (multi-buffer .gltf) mantém o teto de 65535 com a mensagem honesta.
+## [fase/terreno T4] — O CHÃO DO TERRENO NA FÍSICA (o heightfield de repouso)
+
+- `render/TerrainMesh.h`: `terrainWorldHeight` (a altura do terreno em
+  COORDS DE MUNDO — mundo→local pelo conjugado da rotação + escala,
+  bilinear, o Y de volta ao mundo; −1e30 = sem terreno).
+- `physics/PhysicsSystem.cpp`: os TERRENOS ativos+visíveis da cena viram
+  o CHÃO dos corpos — um corpo por BAIXO da superfície no (x,z) dele
+  SOBE até ela e fica grounded (a resolução VERTICAL, o MESMO contrato
+  do chão estático; o sweep LATERAL contra a encosta fica documentado
+  como LIMITE honesto no RELATORIO-TERRENO §T4).
+- Pin: `terrain_physics_ground` (a bola rígida POUSA no topo do monte
+  2.0+r; o terreno DESLOCADO também apanha — o mundo→local do transform).
+
+## [fase/terreno T3] — AS CAMADAS DE TEXTURA PINTÁVEIS (o splat)
+
+- `TerrainComp`: 4 camadas (a BASE = o texPath de sempre + as camadas
+  1..3 com PESO POR VÉRTICE em grelhas gémeas da de alturas; o resize
+  preserva os pesos; Σw ≤ 1 garantido pelo pincel e pela FS).
+- O pincel «pintar» (SculptTool::Paint): a camada ativa sobe ao alvo e as
+  outras descem proporcionalmente (a soma NUNCA passa 1 — o clássico
+  splat); a camada 0 (base) APAGA a pintura; o `paintLayer` vive nos
+  params (a toolbar escolhe).
+- O RENDER splat (o MESMO truque do skin): `aSplat` no location 5 (só o
+  VAO do terreno liga; os meshes de sempre seguem byte a byte) + o
+  FS blends a base (1−Σw) com as 3 camadas (units 3/4/5; uSplat=0 = o
+  lit de sempre EXPLÍCITO a cada draw); `Mesh::createSplat/updateSplat`
+  (o VBO extra — a pintura re-sobe SÓ os pesos).
+- A serialização: "tex2..4" (só quando definidas) + "w1..w3" quantizados
+  a 2 decimais (só quando há peso — os .goni de sempre ficam byte a
+  byte); o "w" estranho é IGNORADO (a defesa do "h").
+- O undo: a região da pincelada leva ALTURAS e PESOS (SculptGrid); o
+  delete é undoável COM a pintura (o TicSnap leva os pesos).
+- A toolbar: o chip «pintar» + os chips base/cam.1..3 (só com o pincel
+  de pintar) — SÓ com um TerrenoComp selecionado.
+- Pins: `sculpt_paint_layers` (a saturação, a troca proporcional, a
+  base que apaga, o resize que preserva, o round-trip quantizado, a
+  defesa do "w", o undo da pintura).
+
+## [fase/terreno T2] — A ESCULTURA (os 5 pincéis + raio/intensidade/queda + toque e pinch + undo/redo por pincelada)
+
+- `ui/TerrainSculpt.h/.cpp` NOVOS (o molde ui/CamGizmo: a matemática de
+  input+desenho da ferramenta, GL-free, aferrável por 8 pins):
+  - as 5 FERRAMENTAS pedidas: elevar/baixar (h ± strength·peso·kStampGain —
+    uma passagem pela largura do pincel eleva ≈ strength), suavizar (média
+    3×3 lida de CÓPIA — sem viés direcional), nivelar (à altura capturada
+    no 1.º carimbo da pincelada) e ruído (determinístico por vértice — o
+    MESMO ponto = o MESMO valor);
+  - RAIO/INTENSIDADE/QUEDA com clamps de defesa (0.25..32 · 0..4 · 0..1);
+    a queda é UMA lei para todas (falloff 0 = cilindro duro; 1 = cúpula
+    (1−u²)^4 suave);
+  - o RAYCAST ecrã→terreno que não existia: o raio do pixel pela BASE da
+    câmara (o unproject da casa) + marcha com passo step()/2 e bisseção de
+    8 contra o heightfield (slab do AABB primeiro; margem ±1 passo para o
+    AABB degenerado do terreno flat);
+  - o DRAG interpolado (carimbos a cada radius/2 — o arrasto rápido não
+    deixa buracos; segmento > 4×radius = teleporte, carimba só no destino);
+  - a MÁQUINA DE GESTOS: press com acerto arma e reclama o dedo; 12px (o
+    MESMO kTapPx da casa) separam o tap (seleção) da pincelada; o dedo
+    PARADO não acumula (só carimba ao ANDAR); 2.º dedo DURANTE a pincelada
+    = PINCH DO RAIO (a pincelada pausa e o anel cresce/encolhe); 2.º dedo
+    sem pincelada = a câmara é dona dos dois (desarma limpo);
+  - o ANEL de retrovisor (a circunferência do raio projetada NA SUPERFÍCIE
+    — segue as alturas).
+- `core/UndoStack`: o RELÓGIO PARTILHADO (nextUndoSeq) — as pinceladas e
+  as operações de TIC interleavam nos MESMOS botões: quem se desfaz é o
+  MAIS RECENTE (o dispatcher editorUndoAny/RedoAny do main).
+- O UNDO DA PINCELADA é POR RECT (só a região tocada viaja — nunca a
+  grelha inteira; orçamento de 6 MB com expulsão dos mais velhos; resolve
+  o TIC pelo handle VIVO ou pelo NOME — o padrão restoreTic).
+- `platform/main.cpp`: o feed da escultura no MESMO sítio do gizmo (com a
+  ferramenta ligada o gizmo CEDE o dedo — move-se o terreno com a
+  ferramenta off); as máscaras claimed alargadas (orbit/tap respeitam o
+  pincel); o anel desenhado nos DOIS ramos (overlay Compose e clássico);
+  o desfacher unificado nos botões da barra C++ e nos comandos da bridge;
+  o canUndo/canRedo conta os DOIS stacks.
+- EditorBridge: o comando `sculptSet` (os params vivem NA ENGINE — o
+  padrão gizmoMode; só o que mexeu viaja, com as clamps de defesa) + o
+  objeto `sculpt` no snapshot (ADITIVO — o decode antigo ignora sem
+  mentir, o padrão viewportRect).
+- Compose (EditorClient/EditorTopBar): o `SculptState` decodificado com
+  runCatching; os chips das 6 ferramentas + os 3 sliders (raio/força/
+  queda) na toolbar do viewport — SÓ com um TerrenoComp selecionado e
+  fora do Play (nada de botões mortos); Floats formatados com %.1f (NUNCA
+  %d — a lição do RC1 da 1.2.2); o hint «2.º dedo = raio».
+- `tests/test_terrain.cpp`: +8 pins (weight/noise/stamp_ops/drag/raycast/
+  undo_rect/undo_interleave/feed — o feed injeta o gesto INTEIRO com o
+  InputState da casa). BUGS CURADOS pelos pins: o conjugado do Quat estava
+  com a ordem errada ({x,y,z,w} da casa — a ordem errada era uma rotação
+  de 180° silenciosa); as atribuições procX/procY do "dedo parado"
+  faltavam no feed; o sentinela R-060 contava 13 presets (o Terreno é o
+  14.º).
+- Verificação local: os 16 pins do terreno+escultura VERDES; check_main
+  LIMPO; TODOS os gates VERDES (scope/docs-lint/jni-parity/theme-hex/
+  ui-vocab/glyph/gmesh/hierarchy/projects-ui/overlay-layout); a suíte
+  corre com as 4 falhas PRÉ-EXISTENTES da base (§3 do RELATORIO-TERRENO).
+
+## [fase/terreno T1] — o TIC DE TERRENO (heightmap em chunks com LOD)
+
+- `components/TerrainComp.h` NOVO: a grelha GLOBAL de alturas (f32, unidades
+  de mundo) partilhada pelos chunks — o vértice da costura existe UMA vez;
+  32×32 quads/chunk (33×33 vértices, cabe no índice u16), 1..8×1..8 chunks;
+  dirty POR CHUNK (a escultura da T2 marca); `resize` com PRESERVAÇÃO do
+  rect comum e defesa contra grelha inconsistente; `heightAtLocal` bilinear
+  (a física da T4 e o pincel da T2 perguntam por aí).
+- `render/TerrainMesh.h` NOVO (GL-free, o padrão Grid.h): os vértices do
+  chunk com NORMAIS por diferenças centrais na grelha global (casam byte a
+  byte na costura), UVs globais; os índices por nível de LOD (passo 1/2/4 —
+  nível 0: 6144 índices, 1: 1536, 2: 384) + `lodLevelFor` (0 = OFF).
+- `render/Mesh`: move ctor/assign (o vector do espelho GPU mexe os Mesh) +
+  `updateVertices`/`updateIndices` (re-upload no MESMO VAO/VBO/EBO — a
+  escultura não recria objetos GL; validação isfinite a MESMA do create).
+- `platform/main.cpp`: o espelho GPU (`TerrainGpu` — um Mesh POR chunk),
+  sync no draw (a PODA primeiro, os chunks sujos depois), cull por frustum
+  por chunk + LOD pela distância ao AABB (SÓ os índices re-sobem quando o
+  nível muda); o 15.º item do «+» cria o Terreno (Transform+TerrenoComp,
+  SEM mesh, SEM física — a colisão vem na T4).
+- EditorBridge: o catálogo (preset «Terreno» + componente «TerrenoComp»),
+  os props do Inspector (chunksX/Z, lado, LOD 1/2, tint, textura, ativo —
+  com as MESMAS clamps de defesa) e o `setComponentPropValue` com resize
+  PRESERVADOR.
+- SceneSerializer: o TerrenoComp viaja no .goni (FLAT não tem "h" — os
+  ficheiros de sempre ficam byte a byte; esculpido faz round-trip
+  quantizado a 3 decimais; "h" com comprimento errado é IGNORADO).
+- UndoStack: o TicSnap leva o terreno (o delete é undoável COM as alturas).
+- pickSceneTic apanha o terreno (AABB da patch projetado — o MESMO método
+  do mesh).
+- `tests/test_terrain.cpp` NOVO: 8 pins (grelha/height/mesh/LOD/AABB/
+  preset/serialize/undo). Verificação local: os 8 VERDES; a suíte corre
+  com as 5 falhas PRÉ-EXISTENTES da base 8ae3ebd (viewport_drag_sem_
+  teleporte, glresources_ciclo, sentinela_r039, ctx_state_vc [CORRIGIDA
+  AQUI — STATE.md dizia 157, o build.gradle é 158], regress_viewport_rect)
+  — documentadas no RELATORIO-TERRENO.md §T1.
 
 ## [ILLUSION-1.2.2 RC1] — diagnóstico do primeiro layout no C33
 

@@ -33,6 +33,8 @@
 #include "core/ComponentStore.h"
 #include "core/Json.h"
 #include "core/Presets.h"      // 1.1.0: o catálogo nasce do PresetKind REAL
+#include "ui/TerrainSculpt.h"   // fase/terreno T2: os params da escultura
+#include "components/TerrainComp.h"   // fase/terreno T1: o heightmap
 #include "core/Scene.h"
 #include "core/TransformSystem.h"
 #include "core/VoniSystem.h"   // Phase 1 Script: detach releases the live VM
@@ -481,6 +483,41 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
         propBool(p, "active", "ativo", ae->active, true);
         put(o, "props", std::move(p));
     }
+    if (const TerrainComp* ter = cs.terrains().find(t.handle)) {
+        compHead(list, "TerrenoComp", "Terreno");
+        Json& o = *compBody(list);
+        Json p = jarr();
+        propNum(p, "chunksX", "chunks X", ter->chunksX, true,
+                TerrainComp::kChunksMin, TerrainComp::kChunksMax, 1);
+        propNum(p, "chunksZ", "chunks Z", ter->chunksZ, true,
+                TerrainComp::kChunksMin, TerrainComp::kChunksMax, 1);
+        propNum(p, "chunkWorld", "lado chunk", ter->chunkWorld, true,
+                TerrainComp::kChunkWorldMin, TerrainComp::kChunkWorldMax, 1);
+        propNum(p, "lod1", "LOD 1 dist.", ter->lod1, true, 0.0,
+                TerrainComp::kLodMax, 1);
+        propNum(p, "lod2", "LOD 2 dist.", ter->lod2, true, 0.0,
+                TerrainComp::kLodMax, 1);
+        propVec(p, "tint", "tint", ter->tint, 3, true, 0.0, 1.0, 0.05, true);
+        prop(p, "tex", "textura base",
+             ter->texPath.empty() ? "(tint)" : ter->texPath, true, "s");
+        // fase/terreno T3 — as camadas pintáveis 1..3 (o caminho entra por
+        // AQUI; o PESO entra pelo PINCEL — «pintar» na toolbar do viewport)
+        for (u32 k = 1; k < TerrainComp::kTexLayers; ++k) {
+            char label[24];
+            std::snprintf(label, sizeof(label), "textura camada %u", k);
+            char propKey[8];
+            std::snprintf(propKey, sizeof(propKey), "tex%u", k + 1u);
+            prop(p, propKey, label,
+                 ter->texLayer[k - 1].empty() ? "(base)" : ter->texLayer[k - 1],
+                 true, "s");
+        }
+        propBool(p, "active", "ativo", ter->active, true);
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%d",
+                      static_cast<int>(ter->gridX() * ter->gridZ()));
+        prop(p, "verts", "vértices", buf);
+        put(o, "props", std::move(p));
+    }
     if (const InputMap* im = cs.inputMaps().find(t.handle)) {
         compHead(list, "InputMap", "Input");
         Json& o = *compBody(list);
@@ -634,6 +671,9 @@ static const CompMeta kCompMeta[] = {
     {"AmbientEnvironment", "Clima",
      "configura o emissor de partículas: chuva, neve ou trovoada",
      "ambiente", true, nullptr, nullptr},
+    {"TerrenoComp", "Terreno",
+     "o chão esculpível da cena — heightmap em chunks com LOD",
+     "cena", true, nullptr, nullptr},
 };
 const CompMeta* compMetaOf(const char* name) {
     for (const CompMeta& m : kCompMeta) {
@@ -658,6 +698,7 @@ const char* presetIconOf(PresetKind kind) {
         case PresetKind::Snow:            return "weather";
         case PresetKind::Storm:           return "weather";
         case PresetKind::WeatherController: return "weather";
+        case PresetKind::Terreno:           return "world";   // fase/terreno T1
         case PresetKind::Count:           break;
     }
     return "tic";
@@ -665,7 +706,7 @@ const char* presetIconOf(PresetKind kind) {
 
 Json catalogJson(const ComponentRegistry& reg) {
     Json cat = jobj();
-    // ---- os PRESETS (13 PresetKind REAIS + o Camera especial) ----------
+    // ---- os PRESETS (14 PresetKind REAIS + o Camera especial) ----------
     struct PMeta { const char* label; const char* desc; const char* cat; };
     static const PMeta kPresetMeta[static_cast<int>(PresetKind::Count)] = {
         {"Player", "corpo de personagem + input + malha (o jogador)",
@@ -695,6 +736,9 @@ Json catalogJson(const ComponentRegistry& reg) {
         {"WeatherController", "o controlador do clima — o emissor é um TIC "
          "à parte (alvo por nome, default «RainEmitter»)",
          "clima"},
+        {"Terreno", "o chão esculpível — heightmap em chunks com LOD "
+         "(fase/terreno T1; a escultura vem na T2)",
+         "cena"},
     };
     Json presets = jarr();
     for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
@@ -940,6 +984,32 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
             else if (sv == "capsule") bc->shape = phys::Capsule{};
             else return false;
         } else return false;
+        return true;
+    }
+    if (comp == "TerrenoComp") {
+        TerrainComp* ter = cs.terrains().find(h);
+        if (!ter) return false;
+        const bool isArr = value.type == Json::Type::Array;
+        // o redimensionamento PRESERVA o rect comum (a grelha é global — o
+        // que sobrevive fica; a área nova nasce flat) e suja os chunks TODOS
+        if      (prop == "chunksX" && isNum)
+            ter->resize(static_cast<u32>(v), ter->chunksZ);
+        else if (prop == "chunksZ" && isNum)
+            ter->resize(ter->chunksX, static_cast<u32>(v));
+        else if (prop == "chunkWorld") ter->chunkWorld = v;
+        else if (prop == "lod1")       ter->lod1 = v;
+        else if (prop == "lod2")       ter->lod2 = v;
+        else if (prop == "active")     ter->active = b;
+        else if (prop == "tex" && isStr) ter->texPath = sv;
+        else if (prop == "tex2" && isStr) ter->texLayer[0] = sv;   // T3
+        else if (prop == "tex3" && isStr) ter->texLayer[1] = sv;   // T3
+        else if (prop == "tex4" && isStr) ter->texLayer[2] = sv;   // T3
+        else if (prop == "tint" && isArr && value.items.size() >= 3) {
+            for (int i = 0; i < 3; ++i)
+                if (value.items[i].type == Json::Type::Number)
+                    ter->tint[i] = static_cast<f32>(value.items[i].number);
+        } else return false;
+        ter->clampFields();   // a defesa do componente (a MESMA do Inspector)
         return true;
     }
     if (comp == "AnimationPlayer") {
@@ -1445,6 +1515,58 @@ void execCommand(const Json& cmd) {
     }
     if (op == "resetCamera") {
         if (H.resetCamera) H.resetCamera();
+        return;
+    }
+    // fase/terreno T2 — A ESCULTURA: os params da toolbar (o modo vive NA
+    // ENGINE — o MESMO contrato do gizmoMode; os campos ausentes ficam como
+    // estão: a toolbar manda SÓ o que mexeu)
+    if (op == "sculptSet") {
+        if (!H.sculpt) {
+            elog::error("bridge: sculptSet sem host de escultura");
+            return;
+        }
+        terrain::SculptParams& sp = *H.sculpt;
+        bool changed = false;
+        if (const Json* t = cmd.find("tool");
+            t && t->type == Json::Type::Number) {
+            const i32 tool = static_cast<i32>(t->number);
+            if (tool >= 0 &&
+                tool < static_cast<i32>(terrain::kSculptToolCount)) {
+                sp.tool = static_cast<terrain::SculptTool>(tool);
+                changed = true;
+                elog::info("bridge: escultura ferramenta %s",
+                           terrain::sculptToolName(sp.tool));
+            }
+        }
+        if (const Json* v = cmd.find("radius");
+            v && v->type == Json::Type::Number) {
+            sp.radius = static_cast<f32>(v->number);
+            changed = true;
+        }
+        if (const Json* v = cmd.find("strength");
+            v && v->type == Json::Type::Number) {
+            sp.strength = static_cast<f32>(v->number);
+            changed = true;
+        }
+        if (const Json* v = cmd.find("falloff");
+            v && v->type == Json::Type::Number) {
+            sp.falloff = static_cast<f32>(v->number);
+            changed = true;
+        }
+        // fase/terreno T3 — a CAMADA do pincel de pintar (0 = a base)
+        if (const Json* v = cmd.find("layer");
+            v && v->type == Json::Type::Number) {
+            const i32 L = static_cast<i32>(v->number);
+            if (L >= 0 && L < static_cast<i32>(TerrainComp::kTexLayers)) {
+                sp.paintLayer = static_cast<u32>(L);
+                changed = true;
+            }
+        }
+        if (changed) {
+            sp.clampFields();   // a defesa da casa (a MESMA do feed)
+            std::lock_guard<std::mutex> lk(S.mtx);
+            S.snapshotDirty = true;
+        }
         return;
     }
 
@@ -1997,6 +2119,20 @@ void frameTick(f32 dt) {
         if (H.snapValue) put(ed, "snap", jnum(*H.snapValue));
         put(ed, "lastSaveOk", jbool(S.lastSaveOk));
         put(root, "editor", std::move(ed));
+        // fase/terreno T2 — o estado da ESCULTURA (a toolbar lê AQUI: os
+        // params vivem NA ENGINE; o grupo só se mostra com um TerrenoComp
+        // selecionado — o inspector publica o componente). ADITIVO: o
+        // decode antigo ignora a chave sem mentir (o padrão viewportRect)
+        if (H.sculpt) {
+            Json sc = jobj();
+            put(sc, "tool", jnum(static_cast<f64>(
+                                 static_cast<u8>(H.sculpt->tool))));
+            put(sc, "radius", jnum(H.sculpt->radius));
+            put(sc, "strength", jnum(H.sculpt->strength));
+            put(sc, "falloff", jnum(H.sculpt->falloff));
+            put(sc, "layer", jnum(H.sculpt->paintLayer));   // T3
+            put(root, "sculpt", std::move(sc));
+        }
         // o DIRTY (mutação por comando OU arrasto do gizmo — o eco do
         // transform do selecionado muda sem comando quando o gizmo age)
         bool gizmoDirty = false;

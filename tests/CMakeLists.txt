@@ -110,6 +110,7 @@ add_executable(test_core
         test_012qol.cpp   # 0.12-QoL: os pins da UI polish (lupa/border cinza/espaçamento/X cenas)
         test_012y.cpp   # 0.12-Y: os pins do salto visual (pan da câmara/ícone IA/PBR)
         test_012y_f2.cpp   # 0.12-Y-F2: os pins do clima e vento (WindTIC/AmbientEnvironment/uWind)
+        test_terrain.cpp   # fase/terreno T1: os pins do chão (grelha/chunks/LOD/serialize/undo)
         test_012z2_f3.cpp  # 0.12-Z2 F3: os pins do clima visível (piso px/follow/budget/raio)
         test_012z2_f5.cpp  # 0.12-Z2 F5: os pins da maquinaria das golden images (FNV/parser/veredicto/máscara)
         test_012w1_arch.cpp  # 0.12-W-1: os pins da arquitetura (céu default/override, alvo do clima por nome, janela GL da grelha, estrelas/lua, transform do PE, compat .goni)
@@ -325,6 +326,7 @@ add_executable(test_core
         # 0.7.7: câmara de cena (componente/invariante + gizmo do frustum)
         ${CORE_DIR}/core/CameraUtil.cpp
         ${CORE_DIR}/ui/CamGizmo.cpp
+        ${CORE_DIR}/ui/TerrainSculpt.cpp   # fase/terreno T2
         ${CORE_DIR}/ui/FontAtlas.cpp
         ${CORE_DIR}/platform/InputState.cpp
         ${CORE_DIR}/platform/EngineLog.cpp
@@ -514,6 +516,7 @@ set(GONI_CORE_SRCS
         ${CORE_DIR}/ui/Strings.cpp
         ${CORE_DIR}/core/CameraUtil.cpp
         ${CORE_DIR}/ui/CamGizmo.cpp
+        ${CORE_DIR}/ui/TerrainSculpt.cpp   # fase/terreno T2
         ${CORE_DIR}/ui/FontAtlas.cpp
         ${CORE_DIR}/platform/InputState.cpp
         ${CORE_DIR}/platform/EngineLog.cpp

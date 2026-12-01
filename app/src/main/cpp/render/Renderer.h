@@ -50,6 +50,14 @@ public:
                        const Mat4* bones = nullptr, u32 boneCount = 0,
                        const DrawProps* props = nullptr);
 
+    // fase/terreno T3 — o drawMesh com as CAMADAS DE TEXTURA do terreno
+    // (o splat: a base no unit 0 + as 3 camadas nos 3/4/5; uma camada
+    // nullptr entra com a BASE — o peso pinta o albedo de sempre).
+    DrawStats drawMeshSplat(const Mesh& mesh, const Mat4& model,
+                            const Mat4& vp, const Texture* base,
+                            const Texture* l1, const Texture* l2,
+                            const Texture* l3, const f32* tint = nullptr);
+
     // 0.11-W (3.5b) — o IRMÃO INSTANCIADO do drawMesh: N cópias da MESMA
     // geometria num draw (glDrawElementsInstanced). A matriz de CADA cópia
     // viaja no UBO "Instances" (uInst[i] × uModel no VS; uModel = IDENTIDADE

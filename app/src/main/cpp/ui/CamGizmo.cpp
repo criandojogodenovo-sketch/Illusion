@@ -16,6 +16,7 @@
 
 #include "components/CameraComp.h"
 #include "components/MeshRenderer.h"   // 0.7.10: pickSceneTic (prioridade)
+#include "components/TerrainComp.h"   // fase/terreno T1: pick do chão
 #include "render/Mesh.h"   // FASE 9 (G1-6): bounds do mesh no pick por corpo
 #include "components/Transform3D.h"
 #include "core/CameraUtil.h"
@@ -455,6 +456,73 @@ Handle pickSceneTic(Scene& scene, const Mat4& vp, f32 sw, f32 sh, f32 px,
             best = t.handle;
         }
     });
+    if (best.valid()) {
+        return best;
+    }
+    // 1b) fase/terreno T1 — OS TERRENOS: o AABB da patch projetado (a MESMA
+    // técnica do mesh — 8 cantos locais pela matriz world; o mais PRÓXIMO
+    // da câmara ganha). O terreno SEM MeshRenderer não entra no 1) — aqui é
+    // a sua vez; invisível/!active não é apanhável (o MESMO contrato do draw)
+    {
+        const auto& ters = scene.components().terrains();
+        for (u32 i = 0; i < ters.size(); ++i) {
+            const Tic& t = *scene.get(ters.owner(i));
+            if (!t.visible) {
+                continue;
+            }
+            const TerrainComp& tc = ters.at(i);
+            if (!tc.active) {
+                continue;
+            }
+            const Transform3D* tr =
+                scene.components().transforms().find(t.handle);
+            if (!tr) {
+                continue;
+            }
+            f32 mn[3], mx[3];
+            tc.localAABB(mn, mx);
+            f32 minX = 1e30f, minY = 1e30f, maxX = -1e30f, maxY = -1e30f;
+            f32 depth = 1e30f;
+            u32 projected = 0;
+            for (int c = 0; c < 8; ++c) {
+                const Vec3 local{(c & 1) ? mx[0] : mn[0],
+                                 (c & 2) ? mx[1] : mn[1],
+                                 (c & 4) ? mx[2] : mn[2]};
+                const Vec3 world{
+                    tr->world.m[0] * local.x + tr->world.m[4] * local.y +
+                        tr->world.m[8] * local.z + tr->world.m[12],
+                    tr->world.m[1] * local.x + tr->world.m[5] * local.y +
+                        tr->world.m[9] * local.z + tr->world.m[13],
+                    tr->world.m[2] * local.x + tr->world.m[6] * local.y +
+                        tr->world.m[10] * local.z + tr->world.m[14]};
+                f32 clip[4];
+                Mat4::transformPoint4(vp, world, clip);
+                if (clip[3] <= 1e-5f) {
+                    continue;
+                }
+                const f32 invW = 1.0f / clip[3];
+                const f32 ox = (clip[0] * invW * 0.5f + 0.5f) * sw;
+                const f32 oy = (1.0f - (clip[1] * invW * 0.5f + 0.5f)) * sh;
+                ++projected;
+                if (ox < minX) minX = ox;
+                if (ox > maxX) maxX = ox;
+                if (oy < minY) minY = oy;
+                if (oy > maxY) maxY = oy;
+                if (clip[3] < depth) {
+                    depth = clip[3];
+                }
+            }
+            if (projected == 0) {
+                continue;   // atrás da câmara
+            }
+            const bool inside = px >= minX - 8.0f && px <= maxX + 8.0f &&
+                                py >= minY - 8.0f && py <= maxY + 8.0f;
+            if (inside && depth < bestDepth) {
+                bestDepth = depth;
+                best = t.handle;
+            }
+        }
+    }
     if (best.valid()) {
         return best;
     }

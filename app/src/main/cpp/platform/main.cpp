@@ -37,6 +37,7 @@
 #include "components/AnimationPlayer.h"   // 0.8.0 (F7): animação
 #include "components/SkeletonComp.h"   // 0.8.2 (F7): skinning
 #include "components/UiCanvas.h"   // 0.8.0: tracks de UI
+#include "components/TerrainComp.h"   // fase/terreno T1: o heightmap
 #include "assets/GltfAnim.h"   // 0.8.1 (F7): clips de animação do glTF
 #include "assets/GltfImporter.h"     // 0.9.6 (G6): parse do GLB do bench
 #include "assets/GltfInstantiate.h"  // 0.9.6 (G6): TIC do mesh importado
@@ -115,6 +116,8 @@ static const char* hostDir();
 #include "render/ParticleRenderer.h"  // 0.12-Y-F1: as partículas GPU
 #include "render/ParticleShader.h"   // 0.12-Y-F1: as puras fx:: (o M-Yf1)
 #include "render/ThumbPng.h"    // 0.9.0: miniatura do projeto (thumb.png)
+#include "render/TerrainMesh.h"  // fase/terreno T1: a malha pura do chunk
+#include "ui/TerrainSculpt.h"    // fase/terreno T2: a escultura (feed/undo/anel)
 #include "core/SceneBounds.h"   // 0.8.9: AABB da cena → far dinâmico editor+Play
 #include "core/UndoStack.h"    // 0.9.0: undo/redo por snapshot
 #include "ui/EditorUi.h"
@@ -176,6 +179,8 @@ f32         g_skyTime = 0.0f;
 ParticleRenderer g_particles;
 
 f32              g_fxTime = 0.0f;
+
+
 
 // 0.12-Z2 F3: O ORÇAMENTO DO CLIMA — a EMA do frame real degrada o COUNT
 // dos emissores de CLIMA (com AmbientEnvironment ativo) abaixo de 50 fps
@@ -265,6 +270,233 @@ std::vector<std::string> g_logDumps;            // crash-*.dump p/ o viewer
 ResourceManager g_resources;
 GpuAssets       g_gpu;
 
+// fase/terreno T1 — o espelho GPU do terreno vive com os assets de GPU
+// ---- fase/terreno T1: O ESPELHO GPU DO TERRENO ------------------------------
+// Um Mesh POR CHUNK por TerrainComp (o VAO/VBO/EBO de sempre; o dirty do
+// componente decide o re-upload dos VÉRTICES; a distância decide o LOD —
+// só os ÍNDICES re-sobem quando o nível MUDA). O espelho é PODADO cada
+// sync (a entrada cujo handle já não tem TerrainComp vivo morre — a troca
+// de cena/destroy limpa sozinho, sem cova diferida: a poda corre ANTES do
+// draw que a usaria).
+struct TerrainGpu {
+    std::vector<Mesh> meshes;    // um por chunk (chunksX*chunksZ)
+    std::vector<u8>   lod;       // o nível CORRENTE por chunk (o re-upload)
+    u32 chunksX = 0, chunksZ = 0;
+};
+std::map<u64, TerrainGpu> g_terrainGpu;   // chave = (generation<<32)|index
+
+// ---- fase/terreno T2 — A ESCULTURA ------------------------------------------
+// O MODO vive NA ENGINE (o padrão gizmoMode): a toolbar Compose fala SÓ pela
+// bridge (comando "sculptSet" + o objeto "sculpt" no snapshot); o feed é a
+// máquina pura do ui/TerrainSculpt.h; o undo é o stack POR RECT com o seq
+// partilhado do core/UndoStack (o dispatcher de baixo desfecha o MAIS
+// RECENTE dos dois topos — o interleaving honesto com os TICs).
+terrain::SculptParams g_sculptParams;   // off de fábrica (a T2 liga na toolbar)
+terrain::SculptFeed   g_sculptFeed;
+terrain::SculptUndoStack g_sculptUndo;
+
+// o TIC de terreno ESCULPÍVEL deste frame (ferramenta ligada + editor 3D +
+// sem overlays + sem Play + seleção com TerrainComp ativo/visível com
+// Transform). nullptr = a escultura não age (e o gizmo segue dono do dedo).
+static Tic* sculptActiveTic() {
+    if (g_sculptParams.tool == terrain::SculptTool::Off ||
+        g_editor.playMode || g_editor.uiMode || g_editor.audioMode ||
+        editor::anyOverlayOpen(g_editor)) {
+        return nullptr;
+    }
+    Tic* t = g_scene.get(g_editor.selected);
+    if (!t || !t->active || !t->visible) {
+        return nullptr;
+    }
+    TerrainComp* tc = t->getComponent<TerrainComp>();
+    if (!tc || !tc->active || !t->getComponent<Transform3D>()) {
+        return nullptr;
+    }
+    return t;
+}
+
+// o SYNC do espelho de UM TerrainComp (por frame, no draw): cria o que
+// falta, sobe os chunks sujos, troca os índices do LOD que mudou. Devolve
+// false se nada há para desenhar (sem GL criado).
+// a chave canónica do handle no espelho (a MESMA fórmula da bridge:
+// generation<<32 | index — o RC4 da 1.2.2)
+static inline u64 terrainKey(Handle h) {
+    return (static_cast<u64>(h.generation) << 32) | h.index;
+}
+
+static bool terrainGpuSync(Handle h, TerrainComp& tc) {
+    TerrainGpu& g = g_terrainGpu[terrainKey(h)];
+    const u32 count = tc.chunkCount();
+    if (g.meshes.size() != count) {
+        // a estrutura mudou (criou/redimensionou) — recomeça o espelho
+        g.meshes.clear();
+        g.lod.assign(count, 0xFF);
+        g.chunksX = tc.chunksX;
+        g.chunksZ = tc.chunksZ;
+        tc.markAllDirty();
+        g.meshes.resize(count);
+    }
+    static std::vector<Vertex> verts;
+    static std::vector<u16> idx;
+    static std::vector<f32> splat;   // fase/terreno T3 (3 floats/vértice)
+    for (u32 cz = 0; cz < tc.chunksZ; ++cz) {
+        for (u32 cx = 0; cx < tc.chunksX; ++cx) {
+            const u32 c = cz * tc.chunksX + cx;
+            Mesh& m = g.meshes[c];
+            // fase/terreno T3 — QUER splat? (camadas de textura definidas:
+            // o mesh nasce/renasce com o VBO do atributo 5; sem camadas o
+            // mesh de sempre — o lit nem lê o loc 5)
+            const bool wantSplat = tc.anyLayerTexSet();
+            if (m.ok() && m.splat() != wantSplat) {
+                m.destroy();   // o contrato do splat mudou — renasce
+            }
+            if (tc.chunkDirty(c)) {
+                // os vértices do chunk (as normais CASAM com o vizinho — a
+                // grelha é global) + o índice do nível 0 (o LOD corrige já
+                // já se estiver longe)
+                if (!terrain::chunkVertices(tc, cx, cz, verts)) {
+                    tc.clearChunkDirty(c);
+                    continue;   // grelha inválida — o chunk fica INVISÍVEL
+                }
+                const u32 lvl0 = terrain::lodLevelFor(0.0f, tc.lod1, tc.lod2);
+                terrain::chunkIndices(lvl0, idx);
+                if (!m.ok()) {
+                    if (wantSplat) {
+                        // fase/terreno T3: os PESOS por vértice (w1,w2,w3)
+                        splat.resize(verts.size() * 3u);
+                        for (u32 v = 0; v < verts.size(); ++v) {
+                            const u32 gx = cx * TerrainComp::kQuads + v % TerrainComp::kVertsSide;
+                            const u32 gz = cz * TerrainComp::kQuads + v / TerrainComp::kVertsSide;
+                            splat[v * 3u + 0u] = tc.weightAt(1, gx, gz);
+                            splat[v * 3u + 1u] = tc.weightAt(2, gx, gz);
+                            splat[v * 3u + 2u] = tc.weightAt(3, gx, gz);
+                        }
+                        if (!m.createSplat(verts.data(),
+                                           static_cast<u32>(verts.size()),
+                                           idx.data(),
+                                           static_cast<u32>(idx.size()),
+                                           splat.data())) {
+                            tc.clearChunkDirty(c);
+                            continue;
+                        }
+                    } else if (!m.create(verts.data(),
+                                         static_cast<u32>(verts.size()),
+                                         idx.data(),
+                                         static_cast<u32>(idx.size()))) {
+                        tc.clearChunkDirty(c);
+                        continue;   // o GL recusou (logado no Mesh) — tenta
+                                    // de novo no próximo dirty
+                    }
+                    g.lod[c] = static_cast<u8>(lvl0);
+                } else {
+                    m.updateVertices(verts.data(),
+                                     static_cast<u32>(verts.size()));
+                    m.updateIndices(idx.data(),
+                                    static_cast<u32>(idx.size()));
+                    if (wantSplat) {
+                        // fase/terreno T3: os pesos re-sobem (a pintura só
+                        // mexe neles — os vértices ficam como estão)
+                        splat.resize(verts.size() * 3u);
+                        for (u32 v = 0; v < verts.size(); ++v) {
+                            const u32 gx = cx * TerrainComp::kQuads + v % TerrainComp::kVertsSide;
+                            const u32 gz = cz * TerrainComp::kQuads + v / TerrainComp::kVertsSide;
+                            splat[v * 3u + 0u] = tc.weightAt(1, gx, gz);
+                            splat[v * 3u + 1u] = tc.weightAt(2, gx, gz);
+                            splat[v * 3u + 2u] = tc.weightAt(3, gx, gz);
+                        }
+                        m.updateSplat(splat.data(),
+                                      static_cast<u32>(verts.size()));
+                    }
+                    g.lod[c] = static_cast<u8>(lvl0);
+                }
+                tc.clearChunkDirty(c);
+            }
+        }
+    }
+    return !g.meshes.empty();
+}
+
+// o DRAW dos chunks de UM TerrainComp (depois do sync; cull por frustum
+// por chunk + o LOD pela distância ao AABB). Devolve as stats somadas.
+static DrawStats terrainGpuDraw(TerrainComp& tc, TerrainGpu& g,
+                                const Mat4& model, const Mat4& vp,
+                                const Vec3& camEye) {
+    DrawStats st{};
+    // a textura do terreno ("" = o tint só — o lit desenha sem sample)
+    const Texture* tex = tc.texPath.empty()
+                             ? nullptr
+                             : g_gpu.texture(tc.texPath);
+    f32 planes[6][4];
+    BlockMesh::frustumPlanes(vp, planes);
+    static std::vector<u16> idx;
+    for (u32 cz = 0; cz < tc.chunksZ; ++cz) {
+        for (u32 cx = 0; cx < tc.chunksX; ++cx) {
+            const u32 c = cz * tc.chunksX + cx;
+            Mesh& m = g.meshes[c];
+            if (!m.ok()) {
+                continue;   // o sync não conseguiu criar (logado)
+            }
+            // o AABB local do chunk → MUNDO (o cull honesto por chunk)
+            f32 mn[3], mx[3];
+            terrain::chunkAabb(tc, cx, cz, mn, mx);
+            const Vec3 wmn{
+                model.m[0] * mn[0] + model.m[4] * mn[1] +
+                    model.m[8] * mn[2] + model.m[12],
+                model.m[1] * mn[0] + model.m[5] * mn[1] +
+                    model.m[9] * mn[2] + model.m[13],
+                model.m[2] * mn[0] + model.m[6] * mn[1] +
+                    model.m[10] * mn[2] + model.m[14]};
+            const Vec3 wmx{
+                model.m[0] * mx[0] + model.m[4] * mx[1] +
+                    model.m[8] * mx[2] + model.m[12],
+                model.m[1] * mx[0] + model.m[5] * mx[1] +
+                    model.m[9] * mx[2] + model.m[13],
+                model.m[2] * mx[0] + model.m[6] * mx[1] +
+                    model.m[10] * mx[2] + model.m[14]};
+            if (!BlockMesh::worldAabbVisible(model, wmn, wmx, planes)) {
+                continue;   // fora do frustum — nem LOD nem draw
+            }
+            // o LOD: a distância do OLHO ao ponto MAIS PRÓXIMO do AABB
+            const Vec3 clamped{
+                camEye.x < wmn.x ? wmn.x
+                                 : (camEye.x > wmx.x ? wmx.x : camEye.x),
+                camEye.y < wmn.y ? wmn.y
+                                 : (camEye.y > wmx.y ? wmx.y : camEye.y),
+                camEye.z < wmn.z ? wmn.z
+                                 : (camEye.z > wmx.z ? wmx.z : camEye.z)};
+            const f32 dx = camEye.x - clamped.x;
+            const f32 dy = camEye.y - clamped.y;
+            const f32 dz = camEye.z - clamped.z;
+            const f32 dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+            const u32 lvl = terrain::lodLevelFor(dist, tc.lod1, tc.lod2);
+            if (g.lod[c] != static_cast<u8>(lvl)) {
+                terrain::chunkIndices(lvl, idx);   // SÓ os índices re-sobem
+                m.updateIndices(idx.data(),
+                                static_cast<u32>(idx.size()));
+                g.lod[c] = static_cast<u8>(lvl);
+            }
+            if (m.splat()) {
+                // fase/terreno T3 — o draw com as CAMADAS (o splat; a base
+                // no unit 0, as camadas nos 3/4/5 — uma sem textura entra
+                // com a base: o peso pinta o albedo de sempre)
+                const Texture* lt[3] = {nullptr, nullptr, nullptr};
+                for (u32 k = 1; k < TerrainComp::kTexLayers; ++k) {
+                    lt[k - 1] = tc.texLayer[k - 1].empty()
+                                    ? nullptr
+                                    : g_gpu.texture(tc.texLayer[k - 1]);
+                }
+                st = st + g_renderer.drawMeshSplat(m, model, vp, tex,
+                                                    lt[0], lt[1], lt[2],
+                                                    tc.tint);
+            } else {
+                st = st + g_renderer.drawMesh(m, model, vp, tex, tc.tint,
+                                              nullptr, 0);
+            }
+        }
+    }
+    return st;
+}
+
 // F5.1-A: compressão + cache de texturas (o HardwareCompressor decide
 // ASTC vs ETC2 conforme a extensão detectada no boot; o cache em disco
 // evita re-comprimir o mesmo PNG entre arranques)
@@ -350,6 +582,30 @@ bool              g_clipValid = false;
 editor::TicSnap   g_gizmoBefore;   // captura no ARM do grab
 bool              g_gizmoBeforeValid = false;
 f32               g_snapValue = 0.5f;   // 0.9.0: o valor do chip [snap: N]
+
+// fase/terreno T2 — O DESFACHER UNIFICADO (os botões da toolbar C++ e os
+// da bridge chamam AQUI): o MAIS RECENTE entre o topo do UndoStack dos TICs
+// e o do SculptUndoStack (o seq partilhado decide — o interleaving honesto)
+static Handle editorUndoAny() {
+    const u64 ticSeq = g_undo.canUndo()
+                          ? g_undo.ops[g_undo.cursor - 1].seq
+                          : 0;
+    if (g_sculptUndo.canUndo() &&
+        (!g_undo.canUndo() || g_sculptUndo.topUndoSeq() > ticSeq)) {
+        return g_sculptUndo.undo(g_scene);
+    }
+    return g_undo.undo(g_scene);
+}
+static Handle editorRedoAny() {
+    const u64 ticSeq = g_undo.canRedo()
+                          ? g_undo.ops[g_undo.cursor].seq
+                          : 0;
+    if (g_sculptUndo.canRedo() &&
+        (!g_undo.canRedo() || g_sculptUndo.topRedoSeq() > ticSeq)) {
+        return g_sculptUndo.redo(g_scene);
+    }
+    return g_undo.redo(g_scene);
+}
 
 // 0.9.0 (spec E/G) — PAINEL DE BAIXO: tabs Ficheiros/Consola/Animação +
 // drawer (240 default, pega 160..400) + estado PERSISTENTE (layout.json)
@@ -7201,6 +7457,54 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
         }
     }
 
+    // ---- fase/terreno T1: OS TERRENOS (o chão esculpível) ------------------
+    // O espelho GPU sincroniza AQUI (o único ponto com contexto GL + os dados
+    // frescos do frame): a PODA primeiro (a entrada cujo handle já não tem
+    // TerrainComp vivo morre — a troca de cena limpa sozinha), o sync depois
+    // (cria/redimensiona/sobe os chunks sujos), o draw no fim (cull por chunk
+    // + LOD pela distância — só os índices trocam). TIC invisível NÃO desenha
+    // (o MESMO contrato do mr de cima); !active também não.
+    {
+        // o store NÃO-const (o sync limpa o dirty do componente — uma
+        // MUTAÇÃO de dados no draw; o MESMO padrão do mr dos skinados)
+        auto& ters = g_scene.components().terrains();
+        if (ters.size() > 0) {
+            for (auto it = g_terrainGpu.begin();
+                 it != g_terrainGpu.end(); ) {
+                const TerrainComp* alive = ters.find(
+                    Handle{static_cast<u32>(it->first & 0xFFFFFFFFu),
+                           static_cast<u32>(it->first >> 32)});
+                if (alive == nullptr) {
+                    it = g_terrainGpu.erase(it);   // a TIC morreu — a vaga
+                                                  // limpa os Mesh GL
+                } else {
+                    ++it;
+                }
+            }
+        }
+        for (u32 i = 0; showGeom && i < ters.size(); ++i) {
+            const Handle owner = ters.owner(i);
+            TerrainComp& tc = ters.at(i);
+            const Tic* t = g_scene.get(owner);
+            if (t && !t->visible) {
+                continue;   // invisível — o editor e o play NÃO desenham
+            }
+            if (!tc.active) {
+                continue;   // o terreno DESLIGADO não desenha (o pick também
+                            // não o vê — o contrato do ParticleEmitter)
+            }
+            if (!terrainGpuSync(owner, tc)) {
+                continue;
+            }
+            const Mat4* modelPtr = &kIdentityModel;
+            if (const Transform3D* tr = comps.transforms().find(owner)) {
+                modelPtr = &tr->world;   // mantido pelo TransformSystem
+            }
+            st = st + terrainGpuDraw(tc, g_terrainGpu[terrainKey(owner)],
+                                     *modelPtr, vp, camEye);
+        }
+    }
+
     // ---- 0.11-W (3.5b): o AGRUPAMENTO dos opacos ------------------------
     // A assinatura (bm, entry, tex, tint) — o MESMO mesh GPU desenha N
     // TICs num draw instanciado (o teto de 64 fatia lá dentro, §3.5b.3).
@@ -8087,6 +8391,31 @@ void frame() {
     Transform3D* gizmoTr =
         (gizmoTic && gizmoTic->active) ? gizmoTic->getComponent<Transform3D>()
                                         : nullptr;
+    // fase/terreno T2 — O ESCULPIR AGORA: com a ferramenta ligada e o
+    // terreno selecionado, o gizmo CEDE o dedo à escultura (quem quer MOVER
+    // o terreno desliga a ferramenta na toolbar)
+    Tic* sculptTic = sculptActiveTic();
+    const bool sculptOn = sculptTic != nullptr;
+    if (sculptOn) {
+        gizmoTr = nullptr;   // o gizmo nem aparece — o dedo é do pincel
+    }
+    // a pincelada ÓRFÃ morre aqui (desligou a ferramenta/entrou em Play/
+    // trocou a seleção a meio do gesto): SEM push de undo (o gesto morreu)
+    if (!sculptOn && (g_sculptFeed.armed || g_sculptFeed.stroking)) {
+        g_sculptFeed.reset();
+    }
+    // o feed da escultura (a máquina pura do ui/TerrainSculpt.h — os MESMOS
+    // toques do gizmo/orbit; o UI reclamado no slot 0 manda a máquina calar)
+    u32 sculptClaimed = 0;
+    if (sculptOn && !(claimed & 1u)) {
+        TerrainComp* sculptTc = sculptTic->getComponent<TerrainComp>();
+        Transform3D* sculptTr = sculptTic->getComponent<Transform3D>();
+        sculptClaimed = terrain::sculptFeed(
+            g_sculptFeed, g_sculptParams, *sculptTc, *sculptTr, *sculptTic,
+            g_camera, viewRect, viewportInput, g_sculptUndo);
+    } else if (g_sculptFeed.armed || g_sculptFeed.stroking) {
+        g_sculptFeed.reset();   // o UI tomou o dedo — o gesto morre limpo
+    }
     if (gizmo::visible(g_editor.playMode || g_editor.uiMode, gizmoTr != nullptr) &&
         !editor::anyOverlayOpen(g_editor)) {
         // GRUPO D: o aspect DO RECT (a janela é o ecrã da câmara)
@@ -8161,7 +8490,7 @@ void frame() {
     // de orbit; o pan de 2 dedos é LIVRE e vive dentro do updateCameraOrbit)
     editor::updateCameraOrbit(
         g_camera, g_orbit, viewportInput, viewRect,
-        claimed | gizmoClaimed | canvasClaimed,
+        claimed | gizmoClaimed | sculptClaimed | canvasClaimed,
         g_editor.playMode || g_editor.uiMode || g_editor.audioMode ||
             // 0.9.6 (G1-3): overlay aberto = o toque pertence AO overlay —
             // o orbit da câmara por trás morria AQUI (a cena mexia-se por
@@ -8193,7 +8522,7 @@ void frame() {
         !editor::anyOverlayOpen(g_editor)) {
         if (editor::viewportTapClearsSelection(
                 g_editor, viewportInput, viewRect,
-                claimed | gizmoClaimed)) {
+                claimed | gizmoClaimed | sculptClaimed)) {
             // GRUPO D: o tap-de-seleção projeta com o ASPECTO DO RECT e o
             // pick corre RETO-LOCAL (consistente com o render/draw do 3D)
             const Mat4 tapVp =
@@ -8900,6 +9229,19 @@ void frame() {
                              g_gizmo.hovered, viewRect.w, viewRect.h,
                              viewRect.x, viewRect.y);
         }
+        // fase/terreno T2 — O ANEL DO PINCEL (o retrovisor da ferramenta:
+        // segue a superfície na última posição acertada — o pinch cresce-o)
+        if (!modalCs && g_sculptFeed.hitValid && sculptActiveTic()) {
+            if (TerrainComp* stc =
+                    sculptActiveTic()->getComponent<TerrainComp>()) {
+                Tic* st = sculptActiveTic();
+                terrain::drawBrushRing(g_ui, vp, *stc,
+                                       *st->getComponent<Transform3D>(),
+                                       g_sculptFeed, g_sculptParams,
+                                       viewRect.w, viewRect.h, viewRect.x,
+                                       viewRect.y);
+            }
+        }
         drawToast();
         g_ui.endFrame();                       // submete solids + glyphs
         g_lastUiStats = g_renderer.endFrame(); // UI por cima do 3D
@@ -8956,6 +9298,15 @@ void frame() {
                          g_gizmo.hovered, viewRect.w, viewRect.h, viewRect.x,
                          viewRect.y);
     }
+    // fase/terreno T2 — O ANEL DO PINCEL (o MESMO retrovisor do ramo do
+    // overlay Compose: o editor clássico também mostra a ferramenta)
+    if (!modalOpen && g_sculptFeed.hitValid && sculptActiveTic()) {
+        Tic* st = sculptActiveTic();
+        terrain::drawBrushRing(g_ui, vp, *st->getComponent<TerrainComp>(),
+                               *st->getComponent<Transform3D>(),
+                               g_sculptFeed, g_sculptParams, viewRect.w,
+                               viewRect.h, viewRect.x, viewRect.y);
+    }
     // ---- 0.9.0 — CHROME DE CIMA (spec D) ---------------------------------
     // TOP BAR 56dp [Menu ≡][Cena ▾]·[pause][play][sliders]·[gear] + TAB BAR
     // 48dp [3D][UI|ÁUDIO] com underline accent. O G4 (transformação)
@@ -8963,8 +9314,10 @@ void frame() {
     if (!modalOpen) {
         // FASE UI B: o estado do undo/redo para a barra (o glifo a 0.35
         // quando não há histórico — o toque segue para o toast honesto)
-        g_editor.canUndo = g_undo.canUndo();
-        g_editor.canRedo = g_undo.canRedo();
+        // fase/terreno T2: o canUndo/canRede conta os DOIS stacks (TICs e
+        // pinceladas — o desfacher unificado decide quem sai primeiro)
+        g_editor.canUndo = g_undo.canUndo() || g_sculptUndo.canUndo();
+        g_editor.canRedo = g_undo.canRedo() || g_sculptUndo.canRedo();
         const editor::toolbar::Actions ta = editor::toolbar::draw(g_ui,
                                                                   g_editor);
         if (ta.menuDropdown) {
@@ -9056,7 +9409,7 @@ void frame() {
         // (a ordem do dono): o MESMO caminho do bloco vpchrome, agora em
         // TODOS os modos (3D/UI/Áudio — a barra é comum)
         if (ta.undoPressed) {
-            const Handle uh = g_undo.undo(g_scene);
+            const Handle uh = editorUndoAny();   // fase/terreno T2: o unificado
             if (uh.valid()) {
                 editor::selectTic(g_editor, uh);
                 showToast("desfeito");
@@ -9065,7 +9418,7 @@ void frame() {
             }
         }
         if (ta.redoPressed) {
-            const Handle rh = g_undo.redo(g_scene);
+            const Handle rh = editorRedoAny();   // fase/terreno T2: idem
             if (rh.valid()) {
                 editor::selectTic(g_editor, rh);
                 showToast("refeito");
@@ -9636,6 +9989,18 @@ void frame() {
                     showToast("WeatherController criado (alvo: RainEmitter)");
                     LOGI("editor: TIC WeatherController criado (o controlador "
                          "— o emissor é um TIC à parte, por nome)");
+                }
+            } else if (choice == 15) {
+                // fase/terreno T1 — TIC "Terreno": Transform + TerrenoComp
+                // (o chão esculpível: heightmap em chunks com LOD; o render
+                // gera a malha por chunk; a escultura chega na T2, a colisão
+                // na T4 — por ora é o chão VISÍVEL e salvável)
+                const Handle hnew = createTicUndoable(PresetKind::Terreno);
+                if (hnew.valid()) {
+                    editor::selectTic(g_editor, hnew);
+                    showToast("Terreno criado (2×2 chunks de 8 — edita no "
+                              "Inspector)");
+                    LOGI("editor: TIC Terreno criado (Transform+TerrenoComp)");
                 }
             } else {
                 const PresetKind kind = static_cast<PresetKind>(choice - 1);
@@ -11265,10 +11630,12 @@ void android_main(android_app* app) {
         bh.resetCamera = [] { cameraResetToDefault("bridge"); };
         // 1.1.0 — UNDO/REDO (o MESMO g_undo dos botões da barra C++; o
         // selectTic acompanha — o MESMO comportamento do ta.undoPressed)
+        // fase/terreno T2: o DESFACHER UNIFICADO (TICs + pinceladas — quem
+        // sai primeiro é o MAIS RECENTE pelo seq partilhado)
         bh.canUndo = &g_editor.canUndo;
         bh.canRedo = &g_editor.canRedo;
         bh.undo = [] {
-            const Handle uh = g_undo.undo(g_scene);
+            const Handle uh = editorUndoAny();
             if (uh.valid()) {
                 editor::selectTic(g_editor, uh);
                 showToast("desfeito");
@@ -11278,7 +11645,7 @@ void android_main(android_app* app) {
             return uh;
         };
         bh.redo = [] {
-            const Handle rh = g_undo.redo(g_scene);
+            const Handle rh = editorRedoAny();
             if (rh.valid()) {
                 editor::selectTic(g_editor, rh);
                 showToast("refeito");
@@ -11339,6 +11706,10 @@ void android_main(android_app* app) {
         };
         // 1.1.0 — o SNAP (o chip [snap: N] da barra C++)
         bh.snapValue = &g_snapValue;
+        // fase/terreno T2 — A ESCULTURA: os params vivem NA ENGINE (o padrão
+        // gizmoMode); a toolbar Compose lê o "sculpt" do snapshot e manda o
+        // "sculptSet" — a bridge escreve AQUI com as clamps de defesa
+        bh.sculpt = &g_sculptParams;
         bh.setSnapValue = [](f32 v) {
             g_snapValue = v < 0.0f ? 0.0f : v;
             elog::info("bridge: snapping %s", g_snapValue > 0.0f ? "ligado" : "desligado");
