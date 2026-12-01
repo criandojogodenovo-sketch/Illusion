@@ -1,10 +1,9 @@
 #pragma once
 // render/Material.h — material mínimo do pipeline 3D (F2).
-// Shader lit simples: difusa direcional FIXA no shader + ambient.
-// PLACEHOLDER DE LUZ — luzes configuráveis são uma fase própria pós-F4.
+// GLES 3.0: iluminação direta PBR-lite + ambient, sem sombras/GI.
 // F5-E: o material ACEITA uma textura (albedo) opcional — quando presente,
-// o shader multiplica o albedo pelo texel (uv do vértice, F5). Sem
-// textura, o comportamento F2 é mantido byte a byte.
+// o shader multiplica o albedo pelo texel (uv do vértice, F5), ou usa só
+// o albedo do material quando não há textura.
 // 0.11-M (FASE 2): o shader lit ganha as PROPRIEDADES DO MATERIAL glTF —
 // o baseColorFactor (multiplicativo), o alphaMode (OPAQUE/MASK com
 // alphaCutoff/BLEND), o doubleSided (normal do verso), o emissiveFactor
@@ -17,7 +16,32 @@
 namespace vv {
 
 class Texture;   // render/Texture.h (F5-D) — recurso GL não-dono
+class Scene;
 struct GMeshMatProps;   // assets/GOwnFormats.h — as props do GTB2 (fwd)
+
+namespace authored_lighting {
+
+// Quatro luzes no passe inteiro (não por mesh): três arrays vec4 no FS,
+// 192 bytes no máximo. Mantém em sincronia com kMaxSceneLights no GLSL.
+constexpr u32 kMaxLights = 4;
+struct FrameLights {
+    // -1 = sol legado; 0 = cena com luzes autorais, mas nenhuma a submeter.
+    i32 count = -1;
+    // w = -2 (direcional), -1 (ponto) ou cos(ângulo interno) (spot).
+    f32 positionOrToLightInner[kMaxLights * 4]{};
+    f32 radianceInvRange[kMaxLights * 4]{};
+    f32 forwardOuter[kMaxLights * 4]{};
+};
+
+// Eixo de emissão de luz direcional/spot: -Z da matriz-mundo normalizado.
+// Escala não determina o alcance. A base degenerada não define direção.
+bool lightPose(const Mat4& world, Vec3& position, Vec3& forward);
+
+// Seleciona por slot crescente, independentemente dos swap-removes do
+// storage. Lê os mesmos caches Transform3D.world que o desenho das malhas.
+FrameLights collect(const Scene& scene);
+
+} // namespace authored_lighting
 
 // ---- 0.11-M (FASE 2): o transform UV do KHR_texture_transform (PURO) ------
 // A fórmula OFICIAL da extensão: uv' = rotate(uv·scale, rotation) + offset
@@ -112,9 +136,11 @@ public:
     void setAmbientScale(f32 scale) const;
     // 0.12-Y-E — a DIRECTIONAL do CÉU (o sol do ciclo dia/noite): a direção
     // PARA a luz + a cor JÁ com a intensidade (o luar azul fraco à noite,
-    // o alaranjado ao pôr do sol). O setFog repõe a IDENTIDADE (o kLightDir
-    // de sempre + cor branca = o lit byte a byte sem Environment procedural).
+    // o alaranjado ao pôr do sol). Usada só no caminho legado.
     void setLight(const f32 dir[3], const f32 col[3]) const;
+    // Uma chamada por passe, mesmo com pacote vazio/fallback. Nunca herda
+    // as luzes de outro frame/cena. Requer use(), como os outros setters.
+    void setSceneLights(const authored_lighting::FrameLights& lights) const;
 
     // tem de casar com o SkeletonComp (limite do bloco UBO no shader)
     static constexpr u32 kMaxBones = 128;   // 0.11-S: 128 (era 64)
@@ -184,11 +210,13 @@ private:
     i32 locEye_ = -1;             // uEye (vec3)
     i32 locLightDir_ = -1;        // 0.12-Y-E: uLightDir (vec3 — o sol)
     i32 locLightCol_ = -1;        // 0.12-Y-E: uLightCol (vec3 — cor/intens.)
+    i32 locAuthoredLightState_ = -1;
+    i32 locSceneLightPosInner_ = -1;
+    i32 locSceneLightRgbRange_ = -1;
+    i32 locSceneLightAxisOuter_ = -1;
 };
 
-// F3: alias pedido pela spec — MeshRenderer guarda `Material*`. A F3 tem um
-// único material (o lit da F2, intacto); quando surgir o segundo material
-// (fase de luzes), Material vira base comum e o alias é removido.
+// MeshRenderer guarda `Material*`; o pipeline continua a ter um programa lit.
 using Material = LitMaterial;
 
 } // namespace vv

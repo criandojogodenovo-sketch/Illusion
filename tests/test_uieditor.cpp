@@ -22,6 +22,7 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "components/Light.h"
 #include "components/MeshRenderer.h"
 #include "components/Transform3D.h"
 #include "components/UiCanvas.h"
@@ -1421,4 +1422,21 @@ TEST(uieditor_selecao_unica_vazio_limpa_os_tres_leitores) {
     EXPECT(e.scene.get(e.st.selected) == nullptr);   // gizmo SEM alvo
     EXPECT(editor::pickerGuardBlocked(e.scene, e.st.selected));   // inspector
     EXPECT(!editor::selectionAudit(e.scene, e.st));   // zero órfãos em cena
+}
+
+TEST(light_tic_duplicate_preserves_transform_and_light) {
+    Scene scene;
+    const Handle id = createTicFromPreset(scene, PresetKind::SpotLight, nullptr, nullptr);
+    Tic* source = scene.get(id);
+    ASSERT(source);
+    source->visible = false;
+    source->getComponent<Light>()->intensity = 7.5f;
+    source->getComponent<Transform3D>()->pos = Vec3{1, 2, 3};
+    Tic* copy = scene.get(duplicateTic(scene, id));
+    ASSERT(copy && copy->getComponent<Light>() && copy->getComponent<Transform3D>());
+    EXPECT(!copy->visible);
+    EXPECT(copy->getComponent<Light>()->kind == Light::Kind::Spot);
+    EXPECT(copy->getComponent<Light>()->intensity == 7.5f);
+    EXPECT(copy->getComponent<Light>()->owner == copy);
+    EXPECT(test::vecNearF(copy->getComponent<Transform3D>()->pos, Vec3{1, 2, 3}));
 }

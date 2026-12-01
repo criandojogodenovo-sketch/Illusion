@@ -13,12 +13,14 @@
 // gravaria do estado do TIC: nome/pai/visível/transform/mesh/prim/tint).
 #include "core/Types.h"
 #include "core/Handle.h"
+#include "components/Light.h"
 #include "components/Transform3D.h"
 #include "components/MeshRenderer.h"
 #include "components/TerrainComp.h"   // fase/terreno T1: o chão no snapshot
 #include "render/Primitives.h"
 
 #include <cstring>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -87,6 +89,7 @@ struct TicSnap {
                          TerrainComp::kTintDefault[2]};
     char     terTex[96] = "";
     std::vector<f32> terH;   // a grelha SÓ quando esculpida (vazia = flat)
+    std::optional<Light> light;  // c33-rendering-mobile: valor sem owner (o Tic vivo é resolvido ao aplicar)
 };
 
 // captura o snapshot do TIC (vive AQUI — o main e os testes partilham)

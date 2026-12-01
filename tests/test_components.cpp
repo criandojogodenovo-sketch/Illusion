@@ -79,7 +79,7 @@ TEST(registry_registo_find_factory) {
 
     // ordem de registo fixa (contrato do ctor)
     // 0.7.0: +UiCanvas; 0.7.7: +Camera — SEMPRE NO FIM (ids intactos)
-    EXPECT(store.registry().count() == 18u);   // 0.9.2: +Script; 0.8.11: +AudioPlayer; 0.8.0: +AnimationPlayer; 0.8.2: +Skeleton; 0.12-B: +Control/UIRoot (a árvore); 0.12-Y-F1: +ParticleEmitter; 0.12-Y-F2: +WindTIC/AmbientEnvironment; fase/terreno T1: +TerrenoComp (SEMPRE NO FIM)
+    EXPECT(store.registry().count() == 19u);   // 0.9.2: +Script; 0.8.11: +AudioPlayer; 0.8.0: +AnimationPlayer; 0.8.2: +Skeleton; 0.12-B: +Control/UIRoot (a árvore); 0.12-Y-F1: +ParticleEmitter; 0.12-Y-F2: +WindTIC/AmbientEnvironment; fase/terreno T1: +TerrenoComp; c33-rendering-mobile: +Light (a INTEGRAÇÃO 1.2.4 põe os dois NO FIM — os ids de sempre intactos)
     EXPECT(store.registry().find("Transform3D") == 0);
     EXPECT(store.registry().find("MeshRenderer") == 1);
     EXPECT(store.registry().find("InputMap") == 2);
@@ -91,6 +91,8 @@ TEST(registry_registo_find_factory) {
     EXPECT(store.registry().find("Control") == 12);      // 0.12-B (a árvore de UI)
     EXPECT(store.registry().find("UIRoot") == 13);       // 0.12-B (a raiz)
     EXPECT(store.registry().find("ParticleEmitter") == 14);   // 0.12-Y-F1 (SEMPRE NO FIM)
+    EXPECT(store.registry().find("TerrenoComp") == 17);   // fase/terreno T1 (a integração mantém a ordem NO FIM)
+    EXPECT(store.registry().find("Light") == 18);         // c33-rendering-mobile (depois do TerrenoComp)
     EXPECT(store.registry().find("Desconhecido") == -1);
 
     // factory por id e por nome
@@ -143,11 +145,32 @@ TEST(store_add_get_remove_ciclo_completo) {
     EXPECT(!store.hasAny(h));
 }
 
+TEST(lights_registry_singleton_per_tic_and_destroy) {
+    Scene scene;
+    const Handle a = scene.create("light-a"), b = scene.create("light-b");
+    auto& store = scene.components();
+    const auto& registry = store.registry();
+    EXPECT(!registry.create("Light", store, Handle::invalid()));
+    EXPECT(registry.create("Light", store, a));
+    EXPECT(!registry.create("Light", store, a));
+    EXPECT(registry.create("Light", store, b));
+    EXPECT(store.hasAny(a));
+    EXPECT(store.lights().size() == 2u);
+    EXPECT(scene.destroy(a));
+    EXPECT(!store.hasAny(a));
+    ASSERT(store.lights().size() == 1u);
+    EXPECT(store.lights().owner(0) == b);
+    const Light* remaining = store.get<Light>(b);
+    EXPECT(remaining && remaining->owner == scene.get(b));
+    scene.clear();
+    EXPECT(store.lights().size() == 0u);
+}
+
 TEST(store_sem_dono_recusa_add) {
     ComponentStore store(nullptr);   // situação só de teste — fora da Scene
     EXPECT(!store.hasAny(Handle::invalid()));
     // add sem Scene não pode crashar: devolve nullptr
-    EXPECT(store.registry().count() == 18u);   // 0.9.2: +Script; 0.8.11: +AudioPlayer; 0.8.2: +Skeleton; 0.8.0: +AnimationPlayer; 0.12-B: +Control/UIRoot; 0.12-Y-F1: +ParticleEmitter; 0.12-Y-F2: +WindTIC/AmbientEnvironment; fase/terreno T1: +TerrenoComp
+    EXPECT(store.registry().count() == 19u);   // 0.9.2: +Script; 0.8.11: +AudioPlayer; 0.8.2: +Skeleton; 0.8.0: +AnimationPlayer; 0.12-B: +Control/UIRoot; 0.12-Y-F1: +ParticleEmitter; 0.12-Y-F2: +WindTIC/AmbientEnvironment; fase/terreno T1: +TerrenoComp; c33-rendering-mobile: +Light
 }
 
 TEST(tic_api_add_get_remove_componente) {

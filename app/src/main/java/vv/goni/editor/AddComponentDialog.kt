@@ -1,5 +1,6 @@
 package vv.goni.editor
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,7 +55,7 @@ fun AddComponentDialog(
     val scope = rememberCoroutineScope()
     val groups = remember(catalog, query) {
         val order = listOf(
-            "essencial", "render", "física", "gameplay", "cena",
+            "essencial", "render", "iluminação", "física", "gameplay", "cena",
             "animação", "áudio", "ambiente", "efeitos", "ui", "outros",
         )
         val needle = query.trim()
@@ -75,7 +76,8 @@ fun AddComponentDialog(
             modifier = Modifier.editorFloatingHeight()
                 .widthIn(max = 620.dp).fillMaxWidth(.95f).fillMaxHeight(),
             shape = RoundedCornerShape(16.dp),
-            color = IllusionTokens.elevated,
+            color = IllusionTokens.glassStrong,
+            border = BorderStroke(1.dp, IllusionTokens.glassBorder),
         ) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                 // Em landscape, título e pesquisa partilham uma faixa para a lista
@@ -160,7 +162,8 @@ fun AddComponentDialog(
 
 @Composable
 private fun AddTitle(modifier: Modifier) {
-    Text("Adicionar componente", style = MaterialTheme.typography.titleMedium, modifier = modifier)
+    Text("Adicionar componente", style = MaterialTheme.typography.titleMedium,
+        color = IllusionTokens.sapphireSoft, modifier = modifier)
 }
 
 @Composable

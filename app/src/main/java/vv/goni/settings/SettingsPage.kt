@@ -27,6 +27,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.util.Locale
+import vv.goni.editor.AuthoredLighting
 import vv.goni.editor.EditorClient
 import vv.goni.editor.IllusionIcons
 import vv.goni.editor.IllusionTokens as Tokens
@@ -58,8 +59,10 @@ fun EditorSettingsWindow(onClose: () -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        SettingsPage(onClose = ::close, inEditor = true, telemetry = snapshot.viewportRender
-            .takeIf { bridgeOk && snapshot.ok && snapshot.overlay && !snapshot.play.mode },
+        val live = bridgeOk && snapshot.ok && snapshot.overlay && !snapshot.play.mode
+        SettingsPage(onClose = ::close, inEditor = true,
+            telemetry = snapshot.viewportRender.takeIf { live },
+            lighting = snapshot.authoredLighting.takeIf { live },
             modifier = Modifier.padding(8.dp).widthIn(max = 760.dp).fillMaxWidth(0.96f).fillMaxHeight(0.94f))
     }
 }
@@ -70,6 +73,7 @@ internal fun SettingsPage(
     modifier: Modifier = Modifier,
     inEditor: Boolean = false,
     telemetry: ViewportRender? = null,
+    lighting: AuthoredLighting? = null,
 ) {
     val context = LocalContext.current
     val state by rememberAppSettings()
@@ -96,7 +100,7 @@ internal fun SettingsPage(
                         RenderSettings(state.render, inEditor, telemetry, weakDevice)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        QualitySettings()
+                        QualitySettings(inEditor, lighting)
                         GeneralSettings(state.reduced)
                     }
                 }
@@ -105,7 +109,7 @@ internal fun SettingsPage(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     RenderSettings(state.render, inEditor, telemetry, weakDevice)
-                    QualitySettings()
+                    QualitySettings(inEditor, lighting)
                     GeneralSettings(state.reduced)
                 }
             }
@@ -165,8 +169,36 @@ private fun RenderSettings(render: RenderMode, inEditor: Boolean, telemetry: Vie
 }
 
 @Composable
-private fun QualitySettings() {
-    Section("Qualidade · em breve")
+private fun QualitySettings(inEditor: Boolean, lighting: AuthoredLighting?) {
+    Section("Qualidade")
+    if (inEditor) {
+        var sendFailed by remember(lighting?.enabled) { mutableStateOf(false) }
+        HubPill(
+            label = "Usar TICs de Luz",
+            active = lighting?.enabled == true,
+            enabled = lighting != null,
+            role = Role.Switch,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (lighting != null) {
+                sendFailed = !EditorClient.sendChecked("setAuthoredLighting", "enabled" to !lighting.enabled)
+            }
+        }
+        when {
+            sendFailed -> Note("Não foi possível enviar à engine.", warning = true)
+            lighting == null -> Note("Iluminação dos TICs indisponível nesta viewport.")
+            !lighting.enabled -> Note("Iluminação direta original. Os TICs de Luz não foram alterados.")
+            else -> {
+                val ms = lighting.cpuMs?.let { String.format(Locale.getDefault(), "%.3f", it) }
+                val submitted = lighting.submitted
+                Note(if (ms != null) "CPU: $ms ms · recolha e envio de luzes no último quadro"
+                     else "Custo CPU indisponível.", prominent = true)
+                if (submitted != null) Note("Luzes enviadas: $submitted")
+                Note("Não mede GPU. O interruptor só vale para esta sessão.")
+            }
+        }
+    }
+    Note("Perfis de qualidade · em breve")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf("Baixa", "Média", "Alta").forEach { preset ->
             key(preset) {
@@ -175,6 +207,11 @@ private fun QualitySettings() {
         }
     }
     Note("Sombras · em breve")
+    listOf("GI e reflexos", "AO em ecrã", "Clusters").forEach { feature ->
+        key(feature) {
+            HubPill("$feature · em breve", enabled = false, modifier = Modifier.fillMaxWidth(), onClick = {})
+        }
+    }
     Note("Anti-aliasing · em breve")
     Note("Distância de desenho · em breve")
     Note("O motor ajusta o alcance da câmara à cena; não tem um controlo de qualidade global.")

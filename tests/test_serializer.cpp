@@ -9,6 +9,7 @@
 #include "core/Presets.h"
 #include "core/Scene.h"
 #include "core/SceneSerializer.h"
+#include "core/UndoStack.h"
 
 using namespace vv;
 using ::test::nearEqF;
@@ -16,6 +17,102 @@ using ::test::nearEqF;
 namespace {
 const char* kTmpPath = "/tmp/goni_test_scene.goni";
 } // namespace
+
+TEST(lights_goni_roundtrip_three_kinds_with_parent_and_legacy_tic) {
+    Scene scene;
+    const Handle root = scene.create("Root");
+    const PresetKind kinds[] = {PresetKind::DirectionalLight, PresetKind::PointLight,
+                                PresetKind::SpotLight};
+    for (int i = 0; i < 3; ++i) {
+        Tic* t = scene.get(createTicFromPreset(scene, kinds[i], nullptr, nullptr));
+        ASSERT(t != nullptr);
+        t->parent = static_cast<i32>(root.index);
+        Light* light = t->getComponent<Light>();
+        ASSERT(light != nullptr);
+        light->enabled = i != 1;
+        light->color[0] = 0.25f;
+        light->color[1] = 0.625f;
+        light->color[2] = 0.75f;
+        light->intensity = static_cast<f32>(i) * 0.75f;
+        light->range = 41.125f;
+        light->innerAngleDeg = 12.25f;
+        light->outerAngleDeg = 28.5f;
+    }
+
+    const std::string text = SceneSerializer::dump(scene);
+    Scene loaded;
+    ASSERT(SceneSerializer::loadText(loaded, text, {}));
+    EXPECT(loaded.components().lights().size() == 3u);
+    const Handle loadedRoot = loaded.find("Root");
+    ASSERT(loadedRoot.valid());
+    EXPECT(!loaded.get(loadedRoot)->getComponent<Light>());
+    for (const auto kind : kinds) {
+        const Handle before = scene.find(presetName(kind));
+        const Handle after = loaded.find(presetName(kind));
+        const Tic* t = loaded.get(after);
+        EXPECT(t && t->parent == static_cast<i32>(loadedRoot.index) && t->getComponent<Light>());
+        EXPECT(editor::snapEq(editor::snapTic(scene, before), editor::snapTic(loaded, after)));
+    }
+    EXPECT(SceneSerializer::dump(loaded) == text);
+}
+
+TEST(lights_goni_validates_bad_fields_and_defaults) {
+    constexpr auto text = R"({"version":1,"tics":[
+      {"name":"Bad","components":[{"type":"Light","kind":"future","enabled":true,
+        "color":[-2,"bad",11],"intensity":1e999,"range":1e100,"innerAngleDeg":80,"outerAngleDeg":0}]},
+      {"name":"Defaults","components":[{"type":"Light"}]},
+      {"name":"Legacy","components":[{"type":"FutureComponent"}]}
+    ]})";
+    Scene loaded;
+    ASSERT(SceneSerializer::loadText(loaded, text, {}));
+    ASSERT(loaded.get(loaded.find("Bad")) != nullptr);
+    ASSERT(loaded.get(loaded.find("Defaults")) != nullptr);
+    ASSERT(loaded.get(loaded.find("Legacy")) != nullptr);
+    const Light* bad = loaded.get(loaded.find("Bad"))->getComponent<Light>();
+    ASSERT(bad != nullptr);
+    EXPECT(!bad->enabled && bad->kind == Light::Kind::Point);
+    EXPECT(bad->color[0] == 0.0f && bad->color[1] == 1.0f && bad->color[2] == 1.0f);
+    EXPECT(bad->intensity == 1.0f && bad->range == Light::kMaxRange);
+    EXPECT(bad->innerAngleDeg == 1.0f && bad->outerAngleDeg == 1.0f);
+    const Light* defaults = loaded.get(loaded.find("Defaults"))->getComponent<Light>();
+    ASSERT(defaults != nullptr);
+    EXPECT(defaults->kind == Light::Kind::Point && defaults->enabled);
+    EXPECT(defaults->range == 10.0f && defaults->innerAngleDeg == 20.0f &&
+           defaults->outerAngleDeg == 35.0f);
+    EXPECT(!loaded.get(loaded.find("Legacy"))->getComponent<Light>());
+}
+
+TEST(lights_undo_redo_edit_and_component_presence_and_paste) {
+    Scene scene;
+    const Handle h = createTicFromPreset(scene, PresetKind::SpotLight, nullptr, nullptr);
+    Tic* t = scene.get(h);
+    ASSERT(t && t->getComponent<Light>());
+    auto before = editor::snapTic(scene, h);
+    EXPECT(before.light && before.light->owner == nullptr);
+    t->getComponent<Light>()->intensity = 3.5f;
+    auto after = editor::snapTic(scene, h);
+    editor::UndoStack undo;
+    EXPECT(undo.push(before, after, h));
+    EXPECT(!undo.push(after, after, h));
+    EXPECT(undo.undo(scene) == h);
+    EXPECT(t->getComponent<Light>()->intensity == 1.0f);
+    EXPECT(undo.redo(scene) == h);
+    EXPECT(t->getComponent<Light>()->intensity == 3.5f);
+    EXPECT(t->removeComponent<Light>());
+    EXPECT(undo.push(after, editor::snapTic(scene, h), h));
+    EXPECT(undo.undo(scene) == h);
+    ASSERT(t->getComponent<Light>() != nullptr);
+    EXPECT(t->getComponent<Light>()->owner == t);
+    EXPECT(undo.redo(scene) == h);
+    EXPECT(!t->getComponent<Light>());
+    const Handle pasted = editor::pasteAsNew(scene, after);
+    Tic* copy = scene.get(pasted);
+    ASSERT(copy && pasted != h);
+    const Light* light = copy->getComponent<Light>();
+    ASSERT(light != nullptr);
+    EXPECT(light->owner == copy && light->kind == Light::Kind::Spot);
+    EXPECT(light->intensity == 3.5f);
+}
 
 TEST(json_parse_dump_sanity) {
     const char* src = R"({"a":1.5,"b":[1,2,3],"c":{"d":"x","e":true},"f":null})";

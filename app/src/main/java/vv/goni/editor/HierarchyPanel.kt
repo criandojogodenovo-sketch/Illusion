@@ -421,7 +421,7 @@ fun kindIcon(kind: String) = when (kind) {
     "weather" -> IllusionIcons.weather
     "wind" -> IllusionIcons.wind
     "audio" -> IllusionIcons.audio
-    "world" -> IllusionIcons.light
+    "world", "light" -> IllusionIcons.light
     "anim" -> IllusionIcons.timeline
     "body" -> IllusionIcons.body
     "control", "uiroot" -> IllusionIcons.ui

@@ -127,6 +127,7 @@ static const char* hostDir();
 #include "ui/BottomPanel.h"     // 0.9.0: painel de baixo + status 24dp (spec E/K)
 #include "ui/SettingsPage.h"   // 0.9.0: página de Settings (spec I)
 #include "ui/CamGizmo.h"   // 0.7.7: frustum/handles/câmara de jogo
+#include "ui/LightGizmo.h"
 #include "ui/Gizmo.h"
 #include "ui/Timeline.h"   // 0.8.0 (F7): editor de timeline da animação
 #include "ui/FontAtlas.h"
@@ -171,6 +172,9 @@ Grid   g_grid;                // grid de chão: quad 4 vértices + shader (F3.1;
 // congela o céu; a mesma honra do sdf::g_time).
 SkyRenderer g_sky;
 f32         g_skyTime = 0.0f;
+bool        g_authoredLightingEnabled = true;
+f32         g_authoredLightingCpuMs = -1.0f;  // sem medição neste frame
+u32         g_authoredLightingSubmitted = 0;
 
 // 0.12-Y-F1: AS PARTÍCULAS GPU — um ParticleRenderer para a cena (o MESMO
 // programa para todos os emissores; o buffer de seeds nasce UMA VEZ).
@@ -5419,6 +5423,11 @@ void postLoadMigrateAndFixup() {
     if (!g_storage || !g_projectReady) {
         return;
     }
+    // A transição pode carregar DEPOIS dos passos fixos. Compõe os pais
+    // antes do primeiro passe com luz autoral, sem esperar outro tick.
+    if (g_scene.components().lights().size() > 0) {
+        g_transformSystem.tick(g_scene, 0.0f);
+    }
     // 0.8.11 — settings do projeto (fonte/volume) + catálogo de áudio: o
     // load aplica (0.8.10 escrevia o settings.goni mas nunca o LIA)
     loadProjectSettings();
@@ -7044,6 +7053,8 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
     g_blockFrame = BlockFrameStats{};   // as métricas DO frame (HUD/log)
     g_skinFrame = SkinFrameStats{};
     g_impFrame = ImpostorFrameStats{};
+    g_authoredLightingCpuMs = -1.0f;
+    g_authoredLightingSubmitted = 0;
     // 0.12-Z F0 — OS INTERRUPTORES POR PASSE: com o mestre OFF o render é
     // o de SEMPRE (cada show* é true — os gates abaixo são mortos). Com o
     // mestre ON, só os passes ligados desenham (o isolamento do dono).
@@ -7160,16 +7171,30 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
             lit->use();
             lit->setFog(fogc, density, camEye);
             lit->setAmbientScale(amb);
-            // 0.12-Y-E — A DIRECTIONAL EM SINCRONIA COM O SOL: o lit recebe
-            // a direção/cor do sol do ciclo SÓ com céu procedural (o par da
-            // identidade de sempre no resto — o lit byte a byte); a cor sai
-            // da grade JÁ com a intensidade (o luar fraco, o alaranjado).
-            if (skyCyc) {
-                lit->setLight(sunDirNow, gradeNow.light);
-            } else {
-                constexpr f32 kLitDirId[3] = {0.4545f, 0.7435f, 0.2891f};
-                constexpr f32 kLitColId[3] = {1.0f, 1.0f, 1.0f};
-                lit->setLight(kLitDirId, kLitColId);
+            // Fase 1: luzes autorais substituem apenas a contribuição direta
+            // do sol. O céu, ambient/HDRI e névoa continuam independentes.
+            // Medição CPU só da colheita + glUniform; não mede o shader/GPU.
+            const bool collectLights = g_authoredLightingEnabled && showGeom;
+            const double lightStart = collectLights ? nowSeconds() : 0.0;
+            const auto sceneLights = collectLights
+                ? authored_lighting::collect(g_scene) : authored_lighting::FrameLights{};
+            lit->setSceneLights(sceneLights);
+            if (collectLights) {
+                g_authoredLightingCpuMs =
+                    static_cast<f32>((nowSeconds() - lightStart) * 1000.0);
+                g_authoredLightingSubmitted = static_cast<u32>(std::max(sceneLights.count, 0));
+            }
+            if (sceneLights.count < 0) {
+                // Fallback da cena sem Light ativo, ou modo autoral desligado.
+                // 0.12-Y-E: preserva o sol do ciclo (cor já graduada), e o
+                // par fixo legado quando não há WorldEnvironment procedural.
+                if (skyCyc) {
+                    lit->setLight(sunDirNow, gradeNow.light);
+                } else {
+                    constexpr f32 kLitDirId[3] = {0.4545f, 0.7435f, 0.2891f};
+                    constexpr f32 kLitColId[3] = {1.0f, 1.0f, 1.0f};
+                    lit->setLight(kLitDirId, kLitColId);
+                }
             }
         }
     }
@@ -9219,6 +9244,12 @@ void frame() {
         }
         if (!modalCs &&
             (!gldbg::g_masks.master || gldbg::g_masks.gizmos) &&
+            !g_editor.uiMode) {
+            lightgizmo::draw(g_ui, g_scene, g_editor.selected, vp, viewRect,
+                             g_camera.eye(), g_editor.playMode, g_editor.uiMode);
+        }
+        if (!modalCs &&
+            (!gldbg::g_masks.master || gldbg::g_masks.gizmos) &&
             gizmo::visible(false, gizmoTr != nullptr)) {
             // 0.12-V — o MESMO par (mundo, comprimento) do feedGizmo
             f32 gizmoLenDraw = 0.0f;
@@ -9279,6 +9310,11 @@ void frame() {
         camgizmo::drawAll(g_ui, g_scene, vp, w, h, g_editor.selected,
                           g_camera.eye(), viewRect.w, viewRect.h,
                           viewRect.x, viewRect.y);
+    }
+    if (!modalOpen &&
+        (!gldbg::g_masks.master || gldbg::g_masks.gizmos)) {
+        lightgizmo::draw(g_ui, g_scene, g_editor.selected, vp, viewRect,
+                         g_camera.eye(), g_editor.playMode, g_editor.uiMode);
     }
     if (!modalOpen &&
         (!gldbg::g_masks.master || gldbg::g_masks.gizmos) &&
@@ -11529,6 +11565,9 @@ void android_main(android_app* app) {
         bh.viewportRenderMode = &g_viewportRenderMode;
         bh.viewportRenderMeter = &g_viewportRenderMeter;
         bh.drawStats = &g_st3dLast;
+        bh.authoredLightingEnabled = &g_authoredLightingEnabled;
+        bh.authoredLightingCpuMs = &g_authoredLightingCpuMs;
+        bh.authoredLightingSubmitted = &g_authoredLightingSubmitted;
         bh.projectName = [] { return g_project.name.c_str(); };
         bh.activeScene = [] {
             const std::string* p = g_project.activeScenePath();

@@ -80,6 +80,9 @@ ComponentStore::ComponentStore(Scene* owner) : scene_(owner) {
         }
         return tc != nullptr;
     });
+    registry_.add("Light", [](ComponentStore& s, Handle h) {   // c33-rendering-mobile (a seguir ao TerrenoComp — os ids de sempre intactos)
+        return resolveTic(s.scene_, h) && s.add<Light>(h) != nullptr;
+    });
 }
 
 void ComponentStore::removeAll(Handle h) {
@@ -101,6 +104,7 @@ void ComponentStore::removeAll(Handle h) {
     controls_.remove(h);    // 0.12-B
     uiRoots_.remove(h);     // 0.12-B
     terrains_.remove(h);    // fase/terreno T1
+    lights_.remove(h);      // c33-rendering-mobile
 }
 
 bool ComponentStore::hasAny(Handle h) const {
@@ -118,7 +122,8 @@ bool ComponentStore::hasAny(Handle h) const {
            particleEmitters_.find(h) != nullptr ||   // 0.12-Y-F1
            winds_.find(h) != nullptr ||   // 0.12-Y-F2
            ambients_.find(h) != nullptr ||   // 0.12-Y-F2
-           terrains_.find(h) != nullptr;   // fase/terreno T1
+           terrains_.find(h) != nullptr ||   // fase/terreno T1
+           lights_.find(h) != nullptr;       // c33-rendering-mobile
 }
 
 } // namespace vv

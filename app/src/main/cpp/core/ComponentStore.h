@@ -19,6 +19,7 @@
 #include "core/ComponentStorage.h"
 #include "components/BodyComp.h"
 #include "components/InputMap.h"
+#include "components/Light.h"
 #include "components/TouchControls.h"
 #include "components/MeshRenderer.h"
 #include "components/Transform3D.h"
@@ -118,6 +119,7 @@ public:
     ComponentStorage<Control>&      controls()        { return controls_; }    // 0.12-B
     ComponentStorage<UIRoot>&       uiRoots()         { return uiRoots_; }     // 0.12-B
     ComponentStorage<TerrainComp>&  terrains()        { return terrains_; }    // fase/terreno T1
+    ComponentStorage<Light>&        lights()          { return lights_; }      // c33-rendering-mobile
     const ComponentStorage<Transform3D>&  transforms() const      { return transforms_; }
     const ComponentStorage<MeshRenderer>& meshRenderers() const   { return meshRenderers_; }
     const ComponentStorage<InputMap>&     inputMaps() const       { return inputMaps_; }
@@ -136,6 +138,7 @@ public:
     const ComponentStorage<Control>&     controls() const         { return controls_; }    // 0.12-B
     const ComponentStorage<UIRoot>&      uiRoots() const          { return uiRoots_; }     // 0.12-B
     const ComponentStorage<TerrainComp>& terrains() const        { return terrains_; }    // fase/terreno T1
+    const ComponentStorage<Light>&       lights() const           { return lights_; }     // c33-rendering-mobile
 
     const ComponentRegistry& registry() const { return registry_; }
 
@@ -164,6 +167,7 @@ private:
     ComponentStorage<Control>       controls_;    // 0.12-B: elementos de UI (TICs)
     ComponentStorage<UIRoot>        uiRoots_;     // 0.12-B: raiz de UI
     ComponentStorage<TerrainComp>  terrains_;    // fase/terreno T1: heightmap
+    ComponentStorage<Light>         lights_;     // c33-rendering-mobile
     ComponentRegistry               registry_;
 };
 
@@ -312,6 +316,14 @@ template <>
 inline const ComponentStorage<TerrainComp>&
 ComponentStore::storageOf<TerrainComp>() const {
     return terrains_;   // fase/terreno T1
+}
+template <>
+inline ComponentStorage<Light>& ComponentStore::storageOf<Light>() {
+    return lights_;     // c33-rendering-mobile
+}
+template <>
+inline const ComponentStorage<Light>& ComponentStore::storageOf<Light>() const {
+    return lights_;     // c33-rendering-mobile
 }
 
 } // namespace vv

@@ -14,6 +14,7 @@
 #include "components/ParticleEmitter.h"  // 0.12-Y-F1: partículas GPU
 #include "components/WindTIC.h"          // 0.12-Y-F2: vento global
 #include "components/AmbientEnvironment.h" // 0.12-Y-F2: clima
+#include "components/Light.h"
 #include "components/SkeletonComp.h"  // 0.8.2: esqueleto (F7)
 #include "components/TerrainComp.h"    // fase/terreno T1: o heightmap
 #include "core/CameraUtil.h"          // 0.7.7: uma ativa por cena
@@ -23,6 +24,7 @@
 #include <cmath>   // F4: isfinite na dura das transições
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <variant>
 #include <vector>
 
@@ -54,6 +56,61 @@ bool readVec3(const Json* j, Vec3& out) {
                static_cast<f32>(j->items[1].number),
                static_cast<f32>(j->items[2].number)};
     return true;
+}
+
+void appendComponentJson(Json& arr, const Light* value) {
+    if (!value) {
+        return;
+    }
+    Light light = *value;
+    light.clampFields();
+    const char* kind = light.kind == Light::Kind::Directional ? "directional"
+                     : light.kind == Light::Kind::Spot ? "spot" : "point";
+    Json c = Json::makeObject();
+    c.addMember("type", Json::makeString("Light"));
+    c.addMember("kind", Json::makeString(kind));
+    c.addMember("enabled", Json::makeBool(light.enabled));
+    c.addMember("color", vec3ToJson(Vec3{light.color[0], light.color[1], light.color[2]}));
+    c.addMember("intensity", Json::makeNumber(light.intensity));
+    c.addMember("range", Json::makeNumber(light.range));
+    c.addMember("innerAngleDeg", Json::makeNumber(light.innerAngleDeg));
+    c.addMember("outerAngleDeg", Json::makeNumber(light.outerAngleDeg));
+    arr.addItem(std::move(c));
+}
+
+void fillLight(Light& light, const Json& comp) {
+    if (const Json* j = comp.find("enabled"); j && j->type == Json::Type::Bool) {
+        light.enabled = j->boolean;
+    }
+    if (const Json* j = comp.find("kind")) {
+        if (j->type == Json::Type::String && j->string == "directional") {
+            light.kind = Light::Kind::Directional;
+        } else if (j->type == Json::Type::String && j->string == "point") {
+            light.kind = Light::Kind::Point;
+        } else if (j->type == Json::Type::String && j->string == "spot") {
+            light.kind = Light::Kind::Spot;
+        } else {
+            // Uma variante desconhecida não pode acender uma luz de outro tipo.
+            light.enabled = false;
+        }
+    }
+    const auto read = [](const Json* j, f32& v) {
+        if (j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+            constexpr f64 max = std::numeric_limits<f32>::max();
+            v = static_cast<f32>(std::clamp(j->number, -max, max));
+        }
+    };
+    if (const Json* j = comp.find("color"); j && j->type == Json::Type::Array &&
+        j->items.size() == 3) {
+        for (size_t i = 0; i < 3; ++i) {
+            read(&j->items[i], light.color[i]);
+        }
+    }
+    read(comp.find("intensity"), light.intensity);
+    read(comp.find("range"), light.range);
+    read(comp.find("innerAngleDeg"), light.innerAngleDeg);
+    read(comp.find("outerAngleDeg"), light.outerAngleDeg);
+    light.clampFields();
 }
 
 // 0.9.2 — Script: o fonte .voni viaja como string JSON (escapes do Json)
@@ -1987,6 +2044,7 @@ std::string dump(const Scene& scene) {
         appendComponentJson(comps, cs.controls().find(t.handle));      // 0.12-B
         appendComponentJson(comps, cs.uiRoots().find(t.handle));       // 0.12-B
         appendComponentJson(comps, cs.terrains().find(t.handle));      // fase/terreno T1
+        appendComponentJson(comps, cs.lights().find(t.handle));        // c33-rendering-mobile
         jt.addMember("components", std::move(comps));
 
         tics.addItem(std::move(jt));
@@ -2185,6 +2243,8 @@ bool loadText(Scene& scene, const std::string& text, const LoadCtx& ctx) {
                 fillTerreno(store.get<TerrainComp>(h), jc);   // fase/terreno T1
             } else if (jt2->string == "Script") {
                 fillScriptComp(store.get<ScriptComp>(h), jc);   // 0.9.2
+            } else if (jt2->string == "Light") {
+                fillLight(*store.get<Light>(h), jc);
             }
             // InputMap: sem dados — presença basta
         }

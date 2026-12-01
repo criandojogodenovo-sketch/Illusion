@@ -36,6 +36,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -317,11 +320,13 @@ private fun ComponentSection(
             onDismissRequest = { confirmRemove = false },
             containerColor = IllusionTokens.elevated,
             title = { Text("Remover «${comp.label}»?") },
-            text = { Text("O componente sai do TIC (há desfazer no motor).") },
+            text = { Text("O componente será removido deste TIC.") },
             confirmButton = {
                 TextButton(onClick = {
-                    onRemove()
-                    confirmRemove = false
+                    runCatching {
+                        onRemove()
+                        confirmRemove = false
+                    }
                 }) { Text("Remover", color = IllusionTokens.danger) }
             },
             dismissButton = {
@@ -339,6 +344,13 @@ private fun ComponentSection(
 // ---------------------------------------------------------------------------
 @Composable
 private fun ComponentProperty(prop: PropInfo, handle: Long, comp: String) {
+    var sendFailed by remember(prop.value) { mutableStateOf(false) }
+    fun commit(value: Any): Boolean {
+        val queued = runCatching { EditorClient.setComponentProp(handle, comp, prop.id, value) }
+            .getOrDefault(false)
+        sendFailed = !queued
+        return queued
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -348,15 +360,13 @@ private fun ComponentProperty(prop: PropInfo, handle: Long, comp: String) {
         FieldCaption(if (prop.writable) prop.key else "${prop.key} · só leitura")
         when {
             !prop.writable -> Text(
-                text = prop.value,
+                text = prop.choices.firstOrNull { it.id == prop.value }?.label ?: prop.value,
                 style = MaterialTheme.typography.bodySmall,
                 color = IllusionTokens.textPrimary,
                 modifier = Modifier.fillMaxWidth(),
             )
             prop.type == "b" -> OutlinedButton(
-                onClick = {
-                    EditorClient.setComponentProp(handle, comp, prop.id, prop.value != "sim")
-                },
+                onClick = { commit(prop.value != "sim") },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -365,6 +375,7 @@ private fun ComponentProperty(prop: PropInfo, handle: Long, comp: String) {
                     modifier = Modifier.semantics { contentDescription = prop.key },
                 )
             }
+            prop.type == "e" -> ChoiceField(prop, ::commit)
             prop.type == "s" -> {
                 var text by remember(prop.value) { mutableStateOf(prop.value) }
                 InspectorField(
@@ -372,12 +383,53 @@ private fun ComponentProperty(prop: PropInfo, handle: Long, comp: String) {
                     value = text,
                     onValueChange = { text = it },
                     onApply = if (text.isNotBlank() && text.trim() != prop.value) {
-                        { EditorClient.setComponentProp(handle, comp, prop.id, text.trim()) }
+                        { commit(text.trim()) }
                     } else null,
                 )
             }
-            prop.type == "a" -> ArrayField(prop = prop, handle = handle, comp = comp)
-            else -> NumField(prop = prop, handle = handle, comp = comp)
+            prop.type == "a" -> ArrayField(prop, linearRgb = comp == "Light" && prop.id == "color", commit = ::commit)
+            else -> NumField(prop, ::commit)
+        }
+        if (sendFailed) {
+            Text(
+                "Não foi possível enviar à engine.",
+                style = MaterialTheme.typography.bodySmall,
+                color = IllusionTokens.warn,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChoiceField(prop: PropInfo, commit: (Any) -> Boolean) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = { runCatching { open = true } },
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = prop.key },
+        ) {
+            Text(
+                prop.choices.firstOrNull { it.id == prop.value }?.label ?: prop.value,
+                modifier = Modifier.weight(1f),
+                color = IllusionTokens.sapphireSoft,
+            )
+            Icon(IllusionIcons.chevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            prop.choices.forEach { choice ->
+                key(choice.id) {
+                    DropdownMenuItem(
+                        text = { Text(choice.label) },
+                        enabled = choice.id != prop.value,
+                        onClick = {
+                            runCatching {
+                                commit(choice.id)
+                                open = false
+                            }
+                        },
+                    )
+                }
+            }
         }
     }
 }
@@ -431,25 +483,23 @@ private fun ApplyInspectorField(label: String, onApply: () -> Unit, warn: Boolea
 @Composable
 private fun NumField(
     prop: PropInfo,
-    handle: Long,
-    comp: String,
+    commit: (Any) -> Boolean,
 ) {
     var text by remember(prop.value) { mutableStateOf(prop.value) }
     val edited = text != prop.value
-    val parsed = text.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+    val parsed = inspectorDecimal(text)
     val invalid = edited && (parsed == null || parsed !in prop.min..prop.max)
 
     InspectorField(
         label = prop.key,
         value = text,
         onValueChange = { text = it },
-        keyboardType = KeyboardType.Number,
+        keyboardType = KeyboardType.Decimal,
         invalid = invalid,
         onApply = if (edited && parsed != null) {
             {
                 val clamped = parsed.coerceIn(prop.min, prop.max)
-                EditorClient.setComponentProp(handle, comp, prop.id, clamped)
-                if (clamped == prop.value.toDoubleOrNull()) text = prop.value
+                if (commit(clamped) && clamped == prop.value.toDoubleOrNull()) text = prop.value
             }
         } else null,
     )
@@ -457,53 +507,56 @@ private fun NumField(
 
 /** O commit viaja com o vetor inteiro (o contrato do setComponentProp). */
 @Composable
-private fun ArrayField(prop: PropInfo, handle: Long, comp: String) {
+private fun ArrayField(prop: PropInfo, linearRgb: Boolean, commit: (Any) -> Boolean) {
     val nums = prop.numbers()
-    val original = remember(prop.value) { nums.map { "%.3g".format(Locale.ROOT, it) } }
+    val original = remember(prop.value) { prop.value.split(",").map(String::trim) }
     var texts by remember(original) { mutableStateOf(original) }
     var edited by remember(original) { mutableStateOf(false) }
 
     // o chip da cor (as props hex — o swatch do valor atual)
     if (prop.hex && nums.size >= 3) {
+        val color = Color(
+            nums[0].coerceIn(0.0, 1.0).toFloat(),
+            nums[1].coerceIn(0.0, 1.0).toFloat(),
+            nums[2].coerceIn(0.0, 1.0).toFloat(),
+            if (nums.size > 3) nums[3].coerceIn(0.0, 1.0).toFloat() else 1f,
+            colorSpace = if (linearRgb) ColorSpaces.LinearSrgb else ColorSpaces.Srgb,
+        )
         Box(
             Modifier
                 .size(15.dp)
                 .clip(CircleShape)
-                .background(
-                    Color(
-                        nums[0].coerceIn(0.0, 1.0).toFloat(),
-                        nums[1].coerceIn(0.0, 1.0).toFloat(),
-                        nums[2].coerceIn(0.0, 1.0).toFloat(),
-                        if (nums.size > 3) nums[3].coerceIn(0.0, 1.0).toFloat() else 1f,
-                    ),
-                ),
+                .background(color.convert(ColorSpaces.Srgb)),
         )
     }
     texts.forEachIndexed { i, text ->
         val axis = (if (prop.hex) "RGBA" else "XYZW").getOrNull(i)?.toString() ?: "${i + 1}"
-        FieldCaption(axis)
-        InspectorField(
-            label = "${prop.key} $axis",
-            value = text,
-            onValueChange = { v ->
-                texts = texts.toMutableList().also { it[i] = v }
-                edited = true
-            },
-            keyboardType = KeyboardType.Number,
-        )
+        key(i) {
+            FieldCaption(axis)
+            InspectorField(
+                label = "${prop.key} $axis",
+                value = text,
+                onValueChange = { v ->
+                    texts = texts.toMutableList().also { it[i] = v }
+                    edited = true
+                },
+                keyboardType = KeyboardType.Decimal,
+                invalid = edited && inspectorDecimal(text)?.let { it in prop.min..prop.max } != true,
+            )
+        }
     }
     if (edited && texts != original) {
-        val values = texts.mapNotNull { it.trim().toDoubleOrNull()?.takeIf { v -> v.isFinite() } }
+        val values = texts.mapNotNull(::inspectorDecimal)
         if (values.isNotEmpty() && values.size == texts.size) {
             ApplyInspectorField(prop.key, onApply = {
-                EditorClient.setComponentProp(handle, comp, prop.id, values.map {
-                    it.coerceIn(prop.min, prop.max)
-                })
-                edited = false
+                if (commit(values.map { it.coerceIn(prop.min, prop.max) })) edited = false
             })
         }
     }
 }
+
+private fun inspectorDecimal(text: String): Double? =
+    text.trim().replace(',', '.').toDoubleOrNull()?.takeIf(Double::isFinite)
 
 @Composable
 internal fun PanelHeader(title: String, action: (@Composable () -> Unit)? = null) {

@@ -18,6 +18,9 @@
 // "parent" guarda a posição do pai no array (-1 = raiz).
 // MeshRenderer só serializa a tag do mesh ("cube" = cubo procedural da F2);
 // o loader rebinda os ponteiros de runtime (mesh/material) via LoadCtx.
+// Light serializa kind ("directional"/"point"/"spot"), enabled, color (RGB
+// linear), intensity, range (unidades da cena) e inner/outerAngleDeg
+// (semiângulos em graus); a pose continua a ser a do Transform3D.
 //
 // Migrações: load() aplica migrate() antes de reconstruir — ficheiros v0
 // (sem "version", tics sem "active") abrem na v1. Tipos de componente

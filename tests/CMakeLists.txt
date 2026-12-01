@@ -397,6 +397,8 @@ add_executable(test_core
         # ILLUSION 1.0.0 (STAGE 1): os pins da PONTE editor↔engine
         # (fila/snapshot/fs/touch — ver o header do contrato)
         test_editor_bridge.cpp
+        test_light_gizmo.cpp
+        test_light_render.cpp
         test_animation_bridge.cpp
         test_sentinels.cpp)
 

@@ -4,7 +4,7 @@ package vv.goni.editor
 //
 // A DESCOBERTA REAL (o pedido do dono: «the interface must expose all of
 // them, provided they are actually registered and creatable»): a lista
-// vem do CATÁLOGO publicado pela ENGINE (o snapshot — os 13 PresetKind
+// vem do CATÁLOGO publicado pela ENGINE (o snapshot — os PresetKind
 // + o especial Camera), NUNCA de uma tabela hardcodada na UI (a 1.0.0
 // escondia PlayerBody3D/CharacterBody3D/StaticBody3D e o «Camera» estava
 // PARTIDO — mandava um preset inexistente à bridge).
@@ -19,14 +19,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
@@ -52,18 +51,17 @@ fun CreateTicDialog(
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    var sendFailed by remember { mutableStateOf(false) }
 
     // os grupos por categoria (a ordem de apresentação; as categorias
     // desconhecidas aparecem NO FIM — a engine manda, a UI organiza)
     val order = listOf(
-        "física", "render", "cena", "ambiente", "efeitos", "clima",
+        "física", "render", "iluminação", "cena", "ambiente", "efeitos", "clima",
         "áudio", "animação", "gameplay", "essencial", "ui",
     )
+    val needle = query.trim()
     val filtered = presets.distinctBy { it.name }.filter { p ->
-        query.isEmpty() ||
-            p.name.contains(query, true) ||
-            p.label.contains(query, true) ||
-            p.desc.contains(query, true)
+        p.name.contains(needle, true) || p.label.contains(needle, true) || p.desc.contains(needle, true)
     }
     val groups = filtered
         .groupBy { it.cat }
@@ -71,14 +69,17 @@ fun CreateTicDialog(
         .sortedBy { (cat, _) -> order.indexOf(cat).let { if (it < 0) 99 else it } }
 
     EditorAlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = IllusionTokens.elevated,
-        title = { Text("Criar TIC") },
+        onDismissRequest = { runCatching(onDismiss) },
+        containerColor = IllusionTokens.glassStrong,
+        title = { Text("Criar TIC", color = IllusionTokens.sapphireSoft) },
         text = {
             Column {
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = {
+                        query = it
+                        sendFailed = false
+                    },
                     singleLine = true,
                     label = { Text("pesquisar (${presets.size} tipos)") },
                     leadingIcon = {
@@ -88,16 +89,23 @@ fun CreateTicDialog(
                             modifier = Modifier.size(17.dp),
                         )
                     },
-                    textStyle = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                    textStyle = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 // o vazio da pesquisa é HONESTO (não é a cena vazia)
                 if (filtered.isEmpty()) {
                     Text(
                         "nenhum tipo de TIC casa com «$query»",
-                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = IllusionTokens.textDisabled,
                         modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                }
+                if (sendFailed) {
+                    Text(
+                        "Não foi possível enviar o pedido à engine.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = IllusionTokens.warn,
                     )
                 }
                 LazyColumn(
@@ -109,7 +117,7 @@ fun CreateTicDialog(
                         item(key = EditorRowType.PresetCategory.key(cat)) {
                             Text(
                                 cat.uppercase(),
-                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = IllusionTokens.textSecondary,
                                 modifier = Modifier.padding(
                                     top = 10.dp, bottom = 2.dp, start = 2.dp,
@@ -118,8 +126,10 @@ fun CreateTicDialog(
                         }
                         items(list, key = { EditorRowType.Preset.key(it.name) }) { p ->
                             PresetRow(preset = p, onClick = {
-                                EditorClient.send("createTic", "preset" to p.name)
-                                onDismiss()
+                                runCatching {
+                                    sendFailed = !EditorClient.sendChecked("createTic", "preset" to p.name)
+                                    if (!sendFailed) onDismiss()
+                                }.onFailure { sendFailed = true }
                             })
                         }
                     }
@@ -128,7 +138,7 @@ fun CreateTicDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = { runCatching(onDismiss) }) { Text("Cancelar") }
         },
     )
 }
@@ -139,10 +149,10 @@ private fun PresetRow(preset: PresetInfo, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .height(54.dp)
-            .clip(CircleShape)
+            .heightIn(min = 54.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -153,29 +163,15 @@ private fun PresetRow(preset: PresetInfo, onClick: () -> Unit) {
             modifier = Modifier.size(20.dp),
         )
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    preset.label,
-                    style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                    color = IllusionTokens.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (preset.special) {
-                    Text(
-                        " · especial",
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                        color = IllusionTokens.violet,
-                        maxLines = 1,
-                    )
-                }
-            }
+            Text(
+                if (preset.special) "${preset.label} · especial" else preset.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = IllusionTokens.textPrimary,
+            )
             Text(
                 preset.desc,
-                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = IllusionTokens.textSecondary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

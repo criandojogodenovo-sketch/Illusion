@@ -56,7 +56,14 @@ enum class PresetKind : u32 {
     Terreno           = 13, // fase/terreno T1: Transform+TerrenoComp — o
                            // chão esculpível (heightmap em chunks com LOD;
                            // SEM mesh, SEM física — a colisão vem na T4)
-    Count           = 14,
+    DirectionalLight = 14, // c33-rendering-mobile: Transform3D + Light
+                           // (sem malha ou física) — a INTEGRAÇÃO 1.2.4
+                           // renumerou (o 13 é do Terreno; nenhuma das
+                           // duas branches chegou a um APK publicado e
+                           // os kinds 0..12 ficam byte a byte)
+    PointLight       = 15,
+    SpotLight        = 16,
+    Count            = 17,
 };
 
 // Nome canônico do preset (usado no menu "+" e como nome base do TIC).

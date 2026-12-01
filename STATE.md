@@ -17,19 +17,28 @@ a INTEGRAÇÃO 1.2.4
   + docs/RELATORIO-1.2.4.md)**: a ordem do dono — f4 → terreno →
   rendering → docs F0, o CI inteiro VERDE entre merges; wip/terreno-
   paralela NÃO entra (DUPLICADO provado do T1 — backup); o gatilho do
-  workflow da rendering REVERTIDO no merge; tests/build-c33/*.o limpos
-  no fim (o CI compila da fonte). Identidade UMA vez: 1.2.4/163.
+  workflow da rendering REVERTIDO; build-c33/*.o limpos no fim.
+  Identidade UMA vez: 1.2.4/163.
 
 - **TERRENO T1..T4 — O TIC DE TERRENO COMPLETO (RELATORIO-TERRENO.md;
   entra na 1.2.4 sem bump próprio)**: T1 o heightmap em CHUNKS 33×33
-  com LOD (cabe no u16 do Mesh) · T2 a ESCULTURA (5 pincéis,
-  toque+pinch, undo/redo por pincelada) · T3 as CAMADAS PINTÁVEIS — o
-  splat de 4 camadas com peso por vértice (aSplat no location 5,
-  Σw≤1; o lit de sempre byte a byte com uSplat=0) · T4 o CHÃO NA
-  FÍSICA (terrainWorldHeight mundo→local; os corpos ficam grounded; o
-  sweep lateral = LIMITE no §T4). Pins ×8 (test_terrain.cpp) +
+  com LOD · T2 a ESCULTURA (5 pincéis, toque+pinch, undo/redo) · T3 as
+  CAMADAS PINTÁVEIS — o splat de 4 camadas com peso por vértice
+  (aSplat no location 5, Σw≤1; o lit de sempre byte a byte com
+  uSplat=0) · T4 o CHÃO NA FÍSICA (terrainWorldHeight mundo→local; os
+  corpos grounded; o sweep lateral = LIMITE no §T4). Pins ×8 +
   sculpt_paint_layers + terrain_physics_ground; o preset Terreno (o
-  pin R-060 13→14). **NÃO VERIFICADO em ecrã real**.
+  pin R-060 13→14→17). **NÃO VERIFICADO em ecrã real**.
+
+- **LUZ AUTORAL (c33-rendering-mobile) — OS 3 TICs DE LUZ + O GIZMO
+  (docs/C33-RENDER-*.md)**: os presets DirectionalLight/PointLight/
+  SpotLight (Transform3D+Light — SEM malha nem física), o componente
+  Light (o tipo POR NOME no .goni), o gizmo (ui/LightGizmo.h), o lit
+  AUTORAL (uAuthoredLightState + kMaxSceneLights=4, o highp no
+  vWorldPos) e o acknowledgement CPU (AuthoredLighting). Pins
+  test_light_gizmo/test_light_render. A INTEGRAÇÃO renumerou os kinds
+  (o 13 é do Terreno; as luzes 14..16 — os 0..12 byte a byte). **NÃO
+  VERIFICADO em ecrã real**.
 
 - **ANIM-IMPORT F4 (vc 162) — A UI COMPOSE DE ANIMAÇÃO COMPLETA
   (RELATORIO-ANIM-IMPORT-F4.md)**: 7 ações novas na bridge (playback
@@ -90,26 +99,18 @@ a INTEGRAÇÃO 1.2.4
   §4.1 segue FORA (a caça vive no passo TSAN).
 
 - **ANIM-IMPORT F1 (vc 159) — GLB/glTF COMPLETO
-  (RELATORIO-ANIM-IMPORT-F1.md)**: o BACKLOG 0.10-A FECHA — (1) o
-  streaming escreve pele nos blocos (o MESMO layout do writeGMesh; a
-  verificação bit a bit compara a pele) + o REMAP dos JOINTS_0 pela
-  ordem do esqueleto (`GltfSkin::origToJoint`, o bug latente CURADO no
-  merge E no streaming com pin); (2) o import EXPANDIDO anexa o .gm à
-  PEÇA SKINADA no finalize (`gltfExpandAttachAnim`); (3) os AVISOS
-  honestos de morph/câmaras/luzes/jpeg chegam ao toast. Pins F1 ×5. O
-  c33_virtual 26.1 segue verde pelo streaming. **NÃO VERIFICADO em
-  ecrã real** (a screenshot do C33 é do dono).
+  (RELATORIO-ANIM-IMPORT-F1.md)**: o BACKLOG 0.10-A FECHA — a PELE nos
+  BLOCOS do streaming (>65535 entra), o REMAP dos JOINTS_0 pela ordem
+  do esqueleto (`GltfSkin::origToJoint`), o .gm ATADO no import
+  EXPANDIDO e os AVISOS honestos de morph/câmaras/luzes/jpeg. Pins ×5.
+  **NÃO VERIFICADO em ecrã real**.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
-  (RELATORIO-1.2.1.md)**: o dono viu a 1.2.0 FALHAR no C33. A CADEIA: a
-  JANELA do Dialog com o tema POR DEFEITO (FLUTUANTE + o decor a
-  CONSUMIR os insets DUAS vezes) + os DEFAULTS a medir cfg + o
-  INVARIANTE da viewport inexistente. A CURA: o tema NÃO-flutuante
-  translúcido + decorFitsSystemWindows(false) + insets UMA vez; o
-  MODELO DE MEDIDA EditorMeasure (viewport NUNCA <50%); o
-  OverlayDiagnostics.kt (logcat ILLUSION/OVERLAY); o HUB em DUAS
-  COLUNAS; o gate overlay_layout_check.py. **NÃO VERIFICADO em ecrã
-  real** (§5). O R do tema é Illusion_EditorOverlay (a lição do CI).
+  (RELATORIO-1.2.1.md)**: o tema NÃO-flutuante translúcido +
+  decorFitsSystemWindows(false) + insets UMA vez; o MODELO DE MEDIDA
+  EditorMeasure (viewport NUNCA <50%); o OverlayDiagnostics.kt; o HUB
+  em DUAS COLUNAS; o gate overlay_layout_check.py. **NÃO VERIFICADO em
+  ecrã real** (§5). O R do tema é Illusion_EditorOverlay.
 
 - **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: o REPAIR
   DO WORKSPACE LANDSCAPE (o MODELO DE MEDIDA AUTORITATIVO, pins ×3) · O
@@ -157,10 +158,8 @@ a INTEGRAÇÃO 1.2.4
   (RELATORIO-FASE-UI.md + RELATORIO-0.12-Y-*.md — os tokens, as barras,
   a hierarquia, o viewport, o inspector, o editor de código, as abas
   Áudio/UI, a tela de projetos; o PBR, o céu, o dia/noite, as
-  partículas, o clima — pins e mutações em cada relatório).
-- **Campanha 0.12-QoL (UI POLISH + NAVEGADOR + AUTO-SAVE) — FECHADA (A..D, vc 102–105)** (RELATORIO-0.12-QoL.md; pins ×13 + R-056/057/058).
-- **Campanha 0.12-X (CÂMARA 3ª PESSOA) — FECHADA (3.9x, vc 101)** (camrig/camdrag/limit, o lookDelta a ZERAR; pins ×14 + R-055; RELATORIO-0.12-X-CAMRIG.md).
-- **Campanha 0.12-U (V.ONI BLOCO A) — FECHADA (3.9a..c + FECHO, vc 98–100)** (as 7 features, 64 entradas; pins ×37 + R-052..54; RELATORIO-0.12-U-*.md).
+  partículas, o clima).
+- **0.12-QoL/X/U (vc 98–105) — FECHADAS**: o QoL (pins ×13 + R-056/57/58), a CÂMARA DE 3.ª PESSOA (o lookDelta a zerar; R-055) e o V.ONI BLOCO A (7 features, pins ×37 + R-052..54) — nos RELATORIO-0.12-{QoL,X-CAMRIG,U}*.md.
 - **0.12-E/D/C/B/A + 0.11-Y/CTX/W — FECHADAS (vc 76–97)**: o SDF 3D
   abortado (E), o D-4 LOGO vivo com D-1..D-3 DORMENTES, o layout C, a
   árvore de UI B, os bugs P0 A, os PNGs do Y, a CTX e a 0.11-W (o fecho
@@ -171,17 +170,15 @@ a INTEGRAÇÃO 1.2.4
 > A história COMPLETA de cada campanha vive no seu RELATORIO-0.12-*.md
 > (docs/) — este parágrafo é o ÍNDICE denso, não o arquivo.
 
-- 0.6.x–0.9.5 — a fundação da engine (V.ONI core, device real, CI).
-- 0.9.6 + 0.9.6.4–.20 — os grupos A..J da UI (densidade, alvos, glifos,
-  teclado, layout, o pipeline de ícones).
-- 0.10-M..0.11-W (vc 68–76) — o .gmesh v3, a hierarquia, os materiais
-  glTF, a animação skinada, o cull+LOD, o instancing, o streaming.
+- 0.6.x–0.9.5 — a fundação da engine (V.ONI core, device real, CI) ·
+  0.9.6+.4–.20 — os grupos A..J da UI · 0.10-M..0.11-W (vc 68–76) — o
+  .gmesh v3, a hierarquia, os materiais glTF, a animação skinada, o
+  cull+LOD, o instancing, o streaming.
 - 0.11-Y (vc 77–81) + 0.11-CTX — a identidade visual completa e o
   contexto de trabalho (os pins ctx_state).
 - 0.12-A..J (vc 82–120) — os bugs P0, a árvore/Inspector de UI, o
   layout, a identidade, o redesign 2.5D, a emergência, a câmara 3.ª
-  pessoa, o QoL, o salto visual/asset (PBR, céu, dia/noite, partículas,
-  clima/vento), a FASE UI A..J.
+  pessoa, o QoL, o salto visual/asset, a FASE UI A..J.
 - 0.12-U (vc 98–100) — o View P universal, o spawn, os relógios
   every/after/when, o fecho pelo juiz do platformer.
 - 0.12-V/Y-F2/Z2/W-1 (vc 123–138) — os 3 bugs do viewport (R-063), o
@@ -199,6 +196,9 @@ a INTEGRAÇÃO 1.2.4
 - TERRENO T1..T4 — o TIC de terreno (o heightmap em chunks com LOD, a
   escultura com undo/redo, o splat de 4 camadas, o heightfield de
   repouso na física; RELATORIO-TERRENO.md).
+
+- LUZ AUTORAL (c33-rendering-mobile) — os 3 TICs de luz + o gizmo + o
+  lit de 4 luzes de cena no shader (docs/C33-RENDER-*.md).
 
 ## §3 O que está PENDENTE (por ordem)
 
@@ -230,9 +230,8 @@ a INTEGRAÇÃO 1.2.4
 - STATE.md e CODEMAP.md são ÍNDICES; o código é a verdade.
 - O APK instalado no device é SEMPRE o artefacto assinado do CI.
 - 0.12-C: as PASTAS ponto ficam fora do picker; os FICHEIROS ponto
-  ficam (a decisão 0.8.5 mantém-se); a lupa é SÓ «pesquisar»; o vazio
-  usa o glifo da PRÓPRIA função (emptyStateIcon); os vazios têm SEMPRE
-  uma ação real (nunca um convite que manda procurar o botão).
+  ficam (0.8.5); a lupa é SÓ «pesquisar»; o vazio usa o glifo da
+  PRÓPRIA função (emptyStateIcon) e tem SEMPRE uma ação real.
 
 ## §5 Regras de convivência
 
@@ -261,9 +260,9 @@ Commits puramente documentais não são afetados.
   depende do dono (APK vc 76, 203 MB, R-017) — nada na fila depende.
 - **R-048 (streaming progressivo)** — a verificar no fecho da 0.11-W;
   se não existir entrada no REGRESSOES.md, é dívida declarada, não
-  inventada.
-- Corrida latente do corte paralelo sob TSAN (§4.1 do 0.11-T) — passo de
-  diagnóstico continue-on-error no CI; a caça continua suspensa.
+  inventada · a corrida latente do corte paralelo sob TSAN (§4.1 do
+  0.11-T) — passo de diagnóstico continue-on-error no CI; a caça segue
+  suspensa.
 
 ## §8 Onde ir buscar detalhe
 

@@ -9,6 +9,32 @@
 namespace vv {
 namespace editor {
 
+namespace {
+
+void restoreLight(Tic& t, const std::optional<Light>& saved) {
+    if (!saved) {
+        t.removeComponent<Light>();
+    } else if (Light* light = t.getComponent<Light>()) {
+        *light = *saved;
+        light->owner = &t;
+    } else {
+        t.addComponent<Light>(*saved);
+    }
+}
+
+bool sameLight(const std::optional<Light>& a, const std::optional<Light>& b) {
+    if (!a || !b) {
+        return a.has_value() == b.has_value();
+    }
+    return a->kind == b->kind && a->enabled == b->enabled &&
+           a->color[0] == b->color[0] && a->color[1] == b->color[1] &&
+           a->color[2] == b->color[2] && a->intensity == b->intensity &&
+           a->range == b->range && a->innerAngleDeg == b->innerAngleDeg &&
+           a->outerAngleDeg == b->outerAngleDeg;
+}
+
+} // namespace
+
 TicSnap snapTic(const Scene& scene, Handle h) {
     TicSnap s;
     const Tic* t = scene.get(h);
@@ -18,6 +44,10 @@ TicSnap snapTic(const Scene& scene, Handle h) {
     std::snprintf(s.name, sizeof(s.name), "%s", t->name.c_str());
     s.parent = t->parent;
     s.visible = t->visible;
+    if (const Light* light = t->getComponent<Light>()) {
+        s.light = *light;
+        s.light->owner = nullptr;
+    }
     if (const Transform3D* tr = t->getComponent<Transform3D>()) {
         s.hasTr = true;
         s.pos = tr->pos;
@@ -94,6 +124,7 @@ Handle restoreTic(Scene& scene, const TicSnap& s, Handle current) {
     }
     t->parent = s.parent;
     t->visible = s.visible;
+    restoreLight(*t, s.light);
     Transform3D* tr = t->getComponent<Transform3D>();
     if (s.hasTr) {
         if (!tr) {
@@ -190,6 +221,7 @@ Handle pasteAsNew(Scene& scene, const TicSnap& s) {
         return Handle::invalid();
     }
     t->visible = s.visible;
+    restoreLight(*t, s.light);
     if (s.hasTr) {
         if (Transform3D* tr = t->addComponent<Transform3D>()) {
             tr->pos = s.pos;
@@ -248,6 +280,7 @@ Handle pasteAsNew(Scene& scene, const TicSnap& s) {
 bool snapEq(const TicSnap& a, const TicSnap& b) {
     return std::strcmp(a.name, b.name) == 0 && a.parent == b.parent &&
            a.visible == b.visible && a.hasTr == b.hasTr && a.hasMr == b.hasMr &&
+           sameLight(a.light, b.light) &&
            a.pos.x == b.pos.x && a.pos.y == b.pos.y && a.pos.z == b.pos.z &&
            a.scale.x == b.scale.x && a.scale.y == b.scale.y &&
            a.scale.z == b.scale.z &&
