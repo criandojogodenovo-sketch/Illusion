@@ -1,24 +1,30 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-30 · vc: 163 · 1.2.4 INTEGRAÇÃO — f4 (ANIM-IMPORT
-F1..F4) e terreno (T1..T4) entraram; a seguir: rendering (luz; o
-gatilho do workflow revertido), os docs F0, a limpeza dos build-c33 e
-o fecho (RELATORIO-1.2.4.md + pré-lançamento). C33 físico: do dono.
+Atualizado: 2026-12-01 · vc: 164 · 1.2.4.1 — A LISTA DO «CRIAR TIC»
+VISÍVEL no C33 paisagem (o weight do gémeo; o wrap media 0dp). A
+INTEGRAÇÃO 1.2.4 está FECHADA (os 4 jobs verdes em cada merge).
+C33 físico: do dono.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
-a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3 e
-a INTEGRAÇÃO 1.2.4
+a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
+a INTEGRAÇÃO 1.2.4 e a 1.2.4.1
 
-- **1.2.4 INTEGRAÇÃO (vc 163) — EM CURSO (docs/INTEGRACAO-INVENTARIO.md
-  + docs/RELATORIO-1.2.4.md)**: a ordem do dono — f4 → terreno →
-  rendering → docs F0, o CI inteiro VERDE entre merges; wip/terreno-
-  paralela NÃO entra (DUPLICADO provado do T1 — backup); o gatilho do
-  workflow da rendering REVERTIDO; build-c33/*.o limpos no fim.
-  Identidade UMA vez: 1.2.4/163.
+- **1.2.4.1 (vc 164) — A LISTA DO «CRIAR TIC» NO C33 PAISAGEM
+  (RELATORIO-1.2.4.1.md)**: o modal abria com «(18 tipos)» e ZERO
+  opções — o LazyColumn era wrap-content no slot `text` do M3, que o
+  `editorFloatingHeight` espreme para ~288dp em 360dp (o wrap media
+  0dp). A CURA: `weight(1f, fill=false)` na lista (o padrão provado do
+  AddComponentDialog). Nenhum estilo tocado.
+
+- **1.2.4 INTEGRAÇÃO (vc 163) — FECHADA (docs/RELATORIO-1.2.4.md)**:
+  a ordem do dono — f4 → terreno → rendering → docs F0, o CI inteiro
+  VERDE entre merges (46658384490 · 46662025097 · 46666854544 ·
+  46671518415); wip/terreno-paralela FORA (duplicado — backup); o
+  gatilho do workflow da rendering REVERTIDO; build-c33 fora do índice.
 
 - **TERRENO T1..T4 — O TIC DE TERRENO COMPLETO (RELATORIO-TERRENO.md;
   entra na 1.2.4 sem bump próprio)**: T1 o heightmap em CHUNKS 33×33
@@ -184,12 +190,9 @@ a INTEGRAÇÃO 1.2.4
 - 0.12-V/Y-F2/Z2/W-1 (vc 123–138) — os 3 bugs do viewport (R-063), o
   CLIMA E O VENTO (R-064), o raster GLES real + fuzzing + goldens
   (R-070..R-074), a ARQUITETURA DO CÉU (o achado mediump→highp; R-076).
-- ANIM-IMPORT F0..F4 (vc 158–162) — a auditoria confirmada (existe/
-  parcial/não-existe com ficheiro:linha) + F1 o streaming com pele, o
-  remap e o .gm no expand + F2 o FBX 7.x binário/ASCII + F3 a animação
-  separada com retargeting por nome + F4 a UI de animação (mistura,
-  máquina de estados, faixas de joint) + a REPARAÇÃO APK (as fontes FBX
-  no CMake da app).
+- ANIM-IMPORT F0..F4 (vc 158–162) — a auditoria confirmada + F1 o
+  streaming com pele/remap/.gm + F2 o FBX 7.x + F3 a animação separada
+  com retargeting + F4 a UI de animação + a REPARAÇÃO APK.
 - 1.2.3 (vc 160) — a CI VERDE na ponta de script + as 10 correções
   auditadas (RELATORIO-1.2.3.md).
 
@@ -270,10 +273,8 @@ Commits puramente documentais não são afetados.
   com veredictos teste-vs-código, a tabela das 10, a auditoria «não quebrar»).
 - `docs/INTEGRACAO-INVENTARIO.md` — o inventário da integração 1.2.4
   (as 26 branches, a matriz, os conflitos provados, as falhas herdadas).
-- `docs/RELATORIO-ANIM-IMPORT-F0.md` (a auditoria confirmada: existe/
-  parcial/não-existe com ficheiro:linha) e `-F2.md` / `-F3.md` /
-  `-F4.md` + `docs/FBX_formato.md` — as fases F0..F4 e o subconjunto
-  FBX real.
+- `docs/RELATORIO-ANIM-IMPORT-{F0,F2,F3,F4}.md` + `docs/FBX_formato.md`
+  — as fases F0..F4 e o subconjunto FBX real.
 - `CODEMAP.md` — onde vive o quê + receitas de extensão (o ler código).
 - `ARCHITECTURE.md` — o mapa dos módulos (o porquê das camadas).
 - `docs/REGRESSOES.md` — sentinelas R-NNN (consulta, não leitura inteira).

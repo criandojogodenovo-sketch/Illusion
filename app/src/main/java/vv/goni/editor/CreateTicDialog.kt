@@ -110,6 +110,17 @@ fun CreateTicDialog(
                 }
                 LazyColumn(
                     Modifier
+                        // 1.2.4.1 (a lista colapsada no C33 paisagem 800x360):
+                        // heightIn(max=420) SOZINHO é wrap-content — no slot
+                        // `text` do M3 (que o editorFloatingHeight já espreme
+                        // para ~288dp: 80% da janela − a folga da barra), a
+                        // sobra depois do campo chegava a 0 e a lista não
+                        // media NADA. O weight(fill=false) dá à lista TODO o
+                        // espaço que sobra (o padrão PROVADO do
+                        // AddComponentDialog — a lista gémea nunca colapsou),
+                        // com o teto de 420 a manter o look de sempre em
+                        // ecrãs altos.
+                        .weight(1f, fill = false)
                         .heightIn(max = 420.dp)
                         .padding(top = 6.dp),
                 ) {

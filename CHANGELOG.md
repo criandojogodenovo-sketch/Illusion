@@ -8,6 +8,25 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.4.1] — o modal «Criar TIC» volta a mostrar os 18 tipos no C33 paisagem
+
+O bug do dono: em paisagem 800x360dp o diálogo abria com a pesquisa
+«pesquisar (18 tipos)» e ZERO opções (mesmo a digitar) — a área entre
+o campo e o «Cancelar» ficava colapsada. A CAUSA
+(CreateTicDialog.kt): o LazyColumn era wrap-content —
+`heightIn(max = 420.dp)` sem weight — dentro do slot `text` do
+AlertDialog do M3, que o `editorFloatingHeight` (EditorAlertDialog.kt)
+espreme para `sheetMax = min(janela − 46dp, 80% da janela)`: em 360dp
+o diálogo inteiro fica ~288dp, o chrome do M3 come ~150dp e a corrente
+de medida wrap-content deixava a lista com **0dp**. O diálogo gémeo
+«Adicionar componente» nunca sofreu disto porque a sua lista usa o
+padrão oposto (`AddComponentDialog.kt:115` —
+`LazyColumn(...weight(1f))` numa Surface que enche o sheetMax). A CURA
+(1 linha de layout + o comentário da causa): `weight(1f, fill = false)`
+no LazyColumn do «Criar TIC» — a lista passa a tomar TODO o espaço que
+sobra depois do campo (com o teto 420 intacto, o look de sempre em
+ecrãs altos não muda). Nenhum estilo tocado.
+
 ## [ILLUSION-1.2.4 INTEGRAÇÃO] — a ponta de integração abre (f4 → terreno → rendering)
 
 O pedido do dono confirmado: `integracao-1.2.4` a partir de 4b5d19a
