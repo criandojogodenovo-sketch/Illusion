@@ -263,3 +263,74 @@ de morph targets/câmaras/luzes/jpeg chegam ao log e ao toast (nunca
 silêncio). O relatório próprio: `RELATORIO-ANIM-IMPORT-F1.md`. Sem
 validação visual no Realme C33 físico (as regras da campanha: nada
 declarado concluído sem a screenshot real do dispositivo).
+
+## ANIM-IMPORT F2 — FBX 7.x (binário E ASCII) — `versionCode 160`
+
+A fase F2 da campanha ANIM-IMPORT: o parser FBX 7.1-7.7 (registos u32 E
+u64) + o ASCII 7.x + o decoder zlib/DEFLATE PURO (os arrays comprimidos do
+binário), o subconjunto REAL documentado no `docs/FBX_formato.md`
+(geometria triangulada em leque · material por nome com a diffuse · pele
+LimbNode/Cluster com o inverse bind e o cap de 4 influências · clips com o
+ktime exato 46186158000/s) e os avisos honestos do que fica fora
+(câmaras/luzes/texturas/blendshapes contam e logam — nunca silêncio). A
+saída é um `GltfModel`: o MESMO downstream do glTF (merge em mundo →
+.gmesh → .gm). O relatório próprio: `RELATORIO-ANIM-IMPORT-F2.md`. Sem
+validação visual no Realme C33 físico (as regras da campanha: nada
+declarado concluído sem a screenshot real do dispositivo).
+
+## ANIM-IMPORT F2 · A CURA DO CACHE STALE — a Perna 3 do 0.11-T-FIX (mesmo `versionCode 160`)
+
+A caça ao crash intermitente da suíte que BARAVA o push da F2 (o perfil
+§4.1 de sempre: wild-write invisível ao TSAN/ASan): a causa PROVADA era o
+cache `thread_local` do `rangeIsFileBacked` que SOBREVIVIA ao munmap —
+o malloc reciclava o buraco do ficheiro desmapeado para heap/anónimas e
+um `dropRange` seguinte acertava o REGISTO MORTO: `madvise` sobre
+anónimas, páginas inteiras a zero (o KERNEL a escrever — por isso o TSAN
+não via corrida nenhuma). A CURA: a GERAÇÃO (`gMapGeneration` sobe em
+cada `unmapFile64`; o cache só responde com a geração IGUAL) + o span do
+madvise confinado às páginas inteiras do range. Red→green provado no pin
+`fix_p1_cache_stale_morre_no_munmap` (a anónima NO buraco: FALSE +
+conteúdo intacto; antes: TRUE + ZEROADA). As manifestações ≤4-workers
+desta sandbox MORRERAM; o residual ≥7 workers forçados segue ABERTO
+(pré-existente na base — o §3 do relatório da Perna 3). O relatório
+próprio: `RELATORIO-0.11-T-FIX-PERNA3-CACHE.md`. Sem validação visual
+no Realme C33 físico (as regras da campanha: nada declarado concluído
+sem a screenshot real do dispositivo).
+
+
+## ANIM-IMPORT F3 — Animação separada + retargeting por nome — `versionCode 161`
+
+A fase F3: o .glb/.gltf SEM malhas deixa de ser recusado (os clips entram
+sozinhos no .gm — o MESMO escritor de sempre extraído para o helper
+gltfWriteGanim) e o dialogo do finalize pergunta o TIC alvo (kind 'g') —
+o attachGAnim RETARGETA POR NOME de joint ao esqueleto que o TIC já tiver
+(outra ordem incluída; o esqueleto do TIC não é substituído) e AVISA os
+joints sem correspondência (nome+contagem no log, contagem no toast; sem
+esqueleto também avisa — nunca silêncio). O ficheiro vazio de vez continua
+recusado com a mensagem que NOMEIA o que falta. Pins ×5. O relatório
+próprio: `RELATORIO-ANIM-IMPORT-F3.md`. Sem validação visual no Realme C33
+físico (as regras da campanha: nada declarado concluído sem a screenshot
+real do dispositivo).
+
+
+## ANIM-IMPORT F4 — A UI Compose de animação — `versionCode 162`
+
+A fase F4 (a última da campanha): a janela ANIMAÇÃO deixa de ser só o clip
+do Transform3D — a bridge ganha sete ações (setMode/setSpeed — dados da
+cena gravados; setBlend/crossfade/stopBlend — runtime, o blend nunca
+serializa; addTransition/removeTransition — a MÁQUINA DE ESTADOS
+SERIALIZADA: o fim de um clip «once» com transição dispara o crossfade ao
+destino e o player segue a tocar, tempo contínuo; loop/ping-pong nunca
+disparam); as faixas de JOINT (jpos/jrot/jescala por NOME em element)
+editam-se na timeline com prefill do TRS local (o joint inexistente recusa
+com o nome); a MISTURA manual aparece na ANTEVISÃO da viewport (o
+crossfade anima o peso no Play); a UI Compose: o menu do modo + o stepper
+da velocidade, o menu de joints + as 3 faixas do joint escolhido, o slider
+do peso + crossfade + Parar mistura, a lista das transições com
+Adicionar/Remover — os «em breve» textuais (condições/parâmetros, faixas
+de UI). Pins ×4 + c33_virtual 1113/1113. O relatório próprio:
+`RELATORIO-ANIM-IMPORT-F4.md`. A REPARAÇÃO APK do mesmo ramo: as fontes
+FBX da F2 faltavam ao CMakeLists da app (o assembleRelease perdia o
+parseFbxAny desde a F2). Sem validação visual no Realme C33 físico (as
+regras da campanha: nada declarado concluído sem a screenshot real do
+dispositivo).

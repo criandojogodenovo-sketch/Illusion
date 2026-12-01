@@ -8,6 +8,23 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.4 INTEGRAÇÃO] — a ponta de integração abre (f4 → terreno → rendering)
+
+O pedido do dono confirmado: `integracao-1.2.4` a partir de 4b5d19a
+(1.2.3/160), um merge de cada vez com o release CI inteiro VERDE entre
+eles — f4 (contém f1/f2/f3: GLB completo, FBX 7.x, animação com
+mistura/máquina de estados/faixas), depois terreno (T1..T4), depois
+rendering (luz direcional/pontual/spot, com a alteração da ao gatilho
+do workflow c33-crash-capture.yml REVERTIDA — só o código entra). O
+`wip/terreno-paralela` NÃO entra (duplicado provado do T1 — backup
+intocado) e os docs F0 (`fase/anim-import`) entram no fim. A
+identidade é definida UMA vez pela integração: **versionName 1.2.4,
+versionCode 163** (> 162 da f4 e > 160 do instalado no C33), mesma
+keystore e os mesmos 4 secrets `VV_*`. O inventário completo, a matriz
+funcionalidade x branch e os conflitos provados vivem no
+`docs/INTEGRACAO-INVENTARIO.md` (o commit 1e13e8c) e o fecho no
+`docs/RELATORIO-1.2.4.md`.
+
 ## [ILLUSION-1.2.3 CI VERDE NA PONTA DE SCRIPT · C33 TESTE] — a herança curada entra na flegen-script-game-core e as 10 correções acumuladas ficam auditadas (vc 160)
 
 O pedido do dono: CI verde na ponta de script (sem desligar nem
@@ -51,6 +68,141 @@ renomear a linguagem.
 - O Realme C33 físico: nenhum teste no telemóvel — o CI corre o
   c33_virtual (o device headless do CI). A validação em ecrã real é
   do dono (as screenshots dele), e com ela fecha a versão.
+## [ILLUSION-1.2.2 ANIM-IMPORT F4 · REPARAÇÃO APK] — as fontes FBX da F2 faltavam ao CMake da app
+
+O job do APK (assembleRelease) perdia o `vv::fbx::parseFbxAny` desde a
+F2 — as fontes entraram no CMake dos TESTES (a suíte do host compila
+verde) mas não no `app/src/main/cpp/CMakeLists.txt` (o APK liga por
+ESTE). A REPARAÇÃO acrescenta `assets/FbxInflate.cpp` +
+`assets/FbxImporter.cpp` à lista da app — o release assinado volta às
+mãos do dono (a F1 foi a última verde; F2/F3 empurraram com o job
+vermelho).
+
+## [ILLUSION-1.2.2 ANIM-IMPORT F4] — A UI Compose de animação: mistura, máquina de estados e faixas de joint
+
+A fase F4 (a última) da campanha ANIM-IMPORT: a janela ANIMAÇÃO deixa
+de ser só o clip do Transform3D — a bridge ganha 7 ações (setMode/
+setSpeed/setBlend/crossfade/stopBlend/addTransition/removeTransition),
+as faixas de JOINT editam-se (jpos/jrot/jescala por NOME, o TRS local
+com prefill), a MISTURA manual aparece na ANTEVISÃO da viewport e a
+MÁQUINA DE ESTADOS básica entra no runtime SERIALIZADA (o fim de um
+clip «once» com transição dispara o crossfade ao destino e segue a
+tocar — tempo contínuo). O relatório próprio com ficheiro:linha e
+pins: `docs/RELATORIO-ANIM-IMPORT-F4.md`.
+
+### Feito
+- O protocolo: playback (modo/velocidade — dados da cena, gravados) +
+  mistura (runtime, nunca serializada) + transições (dados da cena,
+  gravadas); todos os recusos NOMEIAM o problema.
+- A UI Compose (a linguagem HUB): o menu do modo + o stepper da
+  velocidade, o menu de joints (teto de 256 publicados com o aviso
+  honesto) + as 3 faixas do joint escolhido, o slider do peso da
+  mistura + o crossfade + o estado corrente, a lista das transições
+  com adicionar/remover — os «em breve» textuais onde não existe
+  (condições/parâmetros, faixas de UI).
+- Pins ×4 (tests/test_animation_bridge.cpp) + o harness c33_virtual
+  1113/1113 VERDE.
+
+### Não feito / limitações declaradas
+- Gatilhos por CONDIÇÃO/PARÂMETRO («em breve» na UI — o que existe é o
+  fim do clip «once»); a árvore de esqueleto visual completa (o menu é
+  plano por nome); a edição de curvas; o blend por track (o peso é
+  global). Sem validação em ecrã real (a screenshot do C33 é do dono).
+
+## [ILLUSION-1.2.2 ANIM-IMPORT F3] — Animação separada + retargeting por nome (o básico REAL)
+
+A fase F3 da campanha ANIM-IMPORT (a prioridade 3 do dono): o .glb/.gltf
+SEM malhas deixa de ser recusado — os clips entram sozinhos (o .gm pelo
+helper gltfWriteGanim partilhado) e aplicam-se POR NOME de joint ao
+esqueleto do TIC SELECIONADO (o dialogo «aplicar ao TIC?» do finalize,
+kind 'g'); joints sem correspondência AVISAM com nome e contagem (o
+log + o toast — nunca silêncio). O ficheiro VAZIO de vez continua
+recusado (a mensagem NOMEIA o que falta). O relatório próprio com
+ficheiro:linha e pins: `docs/RELATORIO-ANIM-IMPORT-F3.md`.
+
+### Feito
+- O parse deixa o documento só-animações seguir (a recusa fica para o
+  vazio) e o conversor escreve o .gm sozinho (o MESMO bloco de sempre
+  extraído — serve o glTF, o só-animações E o FBX).
+- O attachGAnim retargeta POR NOME (a ordem do esqueleto alvo pode ser
+  outra — o pin prova) e AVISA os joints sem correspondência
+  (nome+contagem no log; contagem no out-param para o toast; sem
+  esqueleto também avisa).
+- A entrada do editor: o dialogo do import só-animações pergunta o TIC
+  alvo; o «Sim» attacha com undo + toast honesto.
+- Pins ×5 (tests/test_animimport.cpp).
+
+### Não feito / limitações declaradas
+- O .gm NÃO está no catálogo/seletor do Inspector (a via é o dialogo do
+  import; reaplicar = reimportar — a F4 pode estender o catálogo).
+- Retarget só por NOME (semântica/posição fora do básico); ficheiros de
+  exporters comerciais NÃO entraram nesta fase (o dono valida no C33).
+
+## [ILLUSION-1.2.2 ANIM-IMPORT F2 · CURA DO CACHE STALE] — a Perna 3 do 0.11-T-FIX: o madvise que mentia pelo cache morto
+
+A caça ao crash intermitente da suíte que BARAVA o push da F2: o MESMO
+perfil do §4.1 (wild-write invisível ao TSAN/ASan) — a causa PROVADA era o
+cache `thread_local` do `rangeIsFileBacked` que sobrevivia ao munmap: o
+malloc reciclava o buraco do ficheiro desmapeado para heap/anónimas e um
+`dropRange` seguinte acertava o REGISTO MORTO → `madvise(MADV_DONTNEED)`
+sobre anónimas → páginas inteiras a zero (é o KERNEL a escrever — por isso
+o TSAN não via corrida e o ASan via o runtime dele zeroado). O relatório
+com a prova red→green: `docs/RELATORIO-0.11-T-FIX-PERNA3-CACHE.md`.
+
+### Feito
+- A GERAÇÃO dos mapeamentos: `gMapGeneration` sobe em cada `unmapFile64` —
+  o cache do `rangeIsFileBacked` carimba a geração e só responde com a
+  geração IGUAL (um unmap QUALQUER, de qualquer thread, mata todos os
+  caches: a reciclagem de endereços nunca volta a mentir).
+- O span do madvise CONFINADO às páginas inteiras dentro de [addr, addr+len)
+  (defesa em profundidade no ponto único do FileApi).
+- O pin `fix_p1_cache_stale_morre_no_munmap` (a anónima NO buraco do
+  ficheiro desmapeado: o cache diz FALSE e o drop é no-op; sem a cura
+  dizia TRUE e ZEROAVA — red→green reproduzível).
+- Os binários de `tests/build-c33` refeitos com a cura (c33_virtual
+  1113/0).
+
+### Não feito / limitações declaradas
+- O residual ≥7 workers forçados do `regress_streaming_paralelo` segue
+  ABERTO (pré-existente na base 8ae3ebd; a ablação TOTAL do madvise não o
+  mata — é um write de dados de pesos f32 em memória reciclada, sensível
+  ao layout; as manifestações ≤4-workers desta sandbox MORRERAM com a
+  cura). A caça continua documentada no §3 do relatório da Perna 3.
+
+## [ILLUSION-1.2.2 ANIM-IMPORT F2] — FBX 7.x: binário E ASCII (o subconjunto REAL documentado)
+
+A F2 da campanha ANIM-IMPORT (a prioridade 2 do dono): o .fbx deixa de ser
+«formato não suportado ainda» e IMPORTA pelo subconjunto REAL cuja fonte de
+verdade é o `docs/FBX_formato.md`. O relatório próprio com ficheiro:linha e
+os pins: `docs/RELATORIO-ANIM-IMPORT-F2.md`.
+
+### Feito
+- O DECODER ZLIB/DEFLATE PURO (FbxInflate): os ARRAYS do FBX binário chegam
+  comprimidos (Encoding=1) — os três tipos de bloco, o adler-32 do fim
+  VERIFICADO, zero dependências (o espírito do loadPng da casa). Pins contra
+  streams REAIS do zlib de referência + 300 pares de fuzz no desenvolvimento.
+- O PARSER BINÁRIO 7.1-7.7 (registos u32 E u64) E O ASCII 7.x: a MESMA
+  árvore de registos, a MESMA caminhada; a versão 6.x recusa honesto.
+- A MALHA (triangulação em leque do PolygonVertexIndex), os MATERIAIS POR
+  NOME (o primeiro ligado; a DiffuseColor → baseColor; os extra e as
+  texturas avisam), a PELE (LimbNode+Cluster com o inverseBind; >4
+  influências descartadas com renormalização + aviso) e os CLIPS (ktime
+  46186158000/s → segundos exatos; o euler GRAUS → quat).
+- A SAÍDA é um GltfModel: o MESMO downstream do glTF — merge em mundo →
+  .gmesh (com LOD e props GTB2) → .gm (gltfAttachSkin/gltfAttachClips).
+  O import expandido pedido AVISA e entra fundido (o expand é do glTF).
+- Os AVISOS honestos (nunca silêncio — o §3 da F0): câmaras/luzes/vídeos/
+  blendshapes/camadas extra/materiais extra contam-se e logam; o total ao
+  toast pelo stats.formatWarn.
+- Pins ×9 (tests/test_fbx_import.cpp) + o contrato do wiring085
+  atualizado (o .fbx lista 'm' no catálogo).
+
+### Não feito / limitações declaradas
+- Ficheiros de exporters comerciais NÃO foram importados nesta fase (os
+  pins são a prova do CONTRATO documentado; o ficheiro real no C33 é a
+  validação do dono — a regra da campanha).
+- Texturas FBX não importam (aviso; .png à mão). 6.x recusado. Tetos: 256
+  MB · 65535 verts · 128 joints · 4 influências · 1 material · 1 camada.
 
 ## [ILLUSION-1.2.2 ANIM-IMPORT F1 · REPARAÇÃO CI] — a herança vermelha do merge 1.2.2 curada (a CI volta a ser o árbitro)
 

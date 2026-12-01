@@ -19,6 +19,7 @@
 #include "core/ComponentStore.h"
 #include "core/Scene.h"
 #include "platform/EngineLog.h"      // 0.8.9: cura de ciclos com erro legível
+#include <cmath>   // F4: isfinite na dura das transições
 #include <cstdio>
 #include <cstring>
 #include <variant>
@@ -1061,6 +1062,35 @@ void fillAnimationPlayer(AnimationPlayer* ap, const Json& comp) {
     if (ap->activeClip >= static_cast<i32>(ap->clips.size())) {
         ap->activeClip = ap->clips.empty() ? 0 : 0;   // fora do intervalo → 0
     }
+    // F4 (1.2.2): a MÁQUINA DE ESTADOS básica — as transições do fim de
+    // clip («once» → crossfade ao destino). Depois dos CLIPS (os índices
+    // só fazem sentido com a lista completa); fora do intervalo → IGNORA
+    // (forward-compat, a política de sempre); dur inválida → 0.4 (o
+    // default do crossfade).
+    if (const Json* jtrans = comp.find("transitions");
+        jtrans && jtrans->type == Json::Type::Array) {
+        for (const Json& jt : jtrans->items) {
+            const Json* jfrom = jt.find("from");
+            const Json* jto = jt.find("to");
+            if (!jfrom || jfrom->type != Json::Type::Number ||
+                !jto || jto->type != Json::Type::Number) {
+                continue;
+            }
+            AnimTransition tr;
+            tr.from = static_cast<i32>(jfrom->number);
+            tr.to = static_cast<i32>(jto->number);
+            if (tr.from < 0 || tr.from >= static_cast<i32>(ap->clips.size()) ||
+                tr.to < 0 || tr.to >= static_cast<i32>(ap->clips.size())) {
+                continue;   // alvo fora da lista — ignora (forward-compat)
+            }
+            if (const Json* j = jt.find("dur");
+                j && j->type == Json::Type::Number && std::isfinite(j->number) &&
+                j->number > 0.0 && j->number <= 600.0) {
+                tr.dur = static_cast<f32>(j->number);
+            }
+            ap->transitions.push_back(tr);
+        }
+    }
 }
 
 // 0.8.2 (F7) — Skeleton: reconstrói os joints (ausentes = defaults)
@@ -1663,6 +1693,20 @@ void appendComponentJson(Json& arr, const AnimationPlayer* ap) {
     }
     if (ap->activeClip != 0) {
         c.addMember("active", Json::makeNumber(static_cast<f64>(ap->activeClip)));
+    }
+    // F4 (1.2.2): as transições da máquina de estados (fim de clip once →
+    // crossfade ao destino) — SÓ quando existem (os ficheiros de sempre
+    // ficam byte a byte); o BLEND continua NUNCA serializado (runtime).
+    if (!ap->transitions.empty()) {
+        Json trans = Json::makeArray();
+        for (const AnimTransition& tr : ap->transitions) {
+            Json jt = Json::makeObject();
+            jt.addMember("from", Json::makeNumber(static_cast<f64>(tr.from)));
+            jt.addMember("to", Json::makeNumber(static_cast<f64>(tr.to)));
+            jt.addMember("dur", Json::makeNumber(static_cast<f64>(tr.dur)));
+            trans.addItem(std::move(jt));
+        }
+        c.addMember("transitions", std::move(trans));
     }
     // clips (com tracks/keys) — só quando existem; o runtime (playing/time)
     // NÃO é serializado: cena carregada nasce PARADA no t=0

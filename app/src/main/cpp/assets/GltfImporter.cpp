@@ -1039,11 +1039,33 @@ bool parseGltf(const char* json, size_t len, const std::vector<u8>& bin,
         }
     }
     const Json* jmeshes = doc.find("meshes");
-    if (!jmeshes || jmeshes->type != Json::Type::Array || jmeshes->items.empty()) {
-        err = "glTF: sem meshes";
-        return false;
+    const bool semMeshes =
+        !jmeshes || jmeshes->type != Json::Type::Array ||
+        jmeshes->items.empty();
+    // F3 (ANIM-IMPORT) — O GLTF SEM MALHAS DEIXA DE SER RECUSADO NO PARSE:
+    // com animações (ou skins) o documento SEGUE (os nós/skins/anims são o
+    // produto — o conversor escreve o .gm sozinho e o retarget é por NOME
+    // no attach); sem um e sem outro a recusa honesta fica AQUI (o
+    // ficheiro que nada traz — o conversor re-confirma mais tarde).
+    bool temAnimOuSkin = false;
+    if (semMeshes) {
+        if (const Json* jas = doc.find("animations");
+            jas && jas->type == Json::Type::Array && !jas->items.empty()) {
+            temAnimOuSkin = true;
+        }
+        if (const Json* jsk = doc.find("skins");
+            jsk && jsk->type == Json::Type::Array && !jsk->items.empty()) {
+            temAnimOuSkin = true;
+        }
+        if (!temAnimOuSkin) {
+            err = "glTF: sem meshes nem animações (nada para importar)";
+            return false;
+        }
     }
-    for (const Json& jm : jmeshes->items) {
+    if (!semMeshes) {
+        // F3: o loop só corre COM meshes (o documento só-animações nem
+        // traz a chave — o jmeshes seria nullptr)
+        for (const Json& jm : jmeshes->items) {
         if (streamMeshes) {
             // 0.10-M (PASSO 3): a geometria NÃO se materializa aqui — o
             // conversor streaming lê os accessors por bloco (mmap). O que
@@ -1278,6 +1300,8 @@ bool parseGltf(const char* json, size_t len, const std::vector<u8>& bin,
             out.meshMaterial.push_back(meshMatIdx);   // alinhado com meshes
         }
     }
+    }   // F3: o fim do if (!semMeshes) — o documento só-animações salta
+        // TODO o bloco das malhas (não há nenhuma)
     // 0.9.6.12 (A2): TODAS as primitivas caíram? o import falha COM a
     // comparação completa (a spec: fixture (ii) — a mensagem com os quatro
     // números) — nunca um «sem meshes» seco que esconde a causa
@@ -1297,8 +1321,12 @@ bool parseGltf(const char* json, size_t len, const std::vector<u8>& bin,
     // escrevia os meshes crus, «sem nós com mesh: o caminho antigo, mesh
     // a mesh»). Sem nós — ou nenhum nó a referenciar mesh — as refs ficam
     // com node=-1 = transformação IDENTIDADE, o MESMO resultado do cru.
-    std::vector<i32> meshRemapStream(jmeshes->items.size(), -1);
-    if (streamMeshes) {
+    // F3: o documento só-animações NÃO tem meshes — o remap/refs ficam
+    // VAZIOS (o jmeshes seria nullptr; a coleção das refs salta inteira)
+    const size_t nMeshesJson =
+        semMeshes ? 0u : jmeshes->items.size();
+    std::vector<i32> meshRemapStream(nMeshesJson, -1);
+    if (streamMeshes && nMeshesJson > 0) {
         const Json* jaccessors = doc.find("accessors");
         for (size_t m = 0; m < jmeshes->items.size(); ++m) {
             const Json& jm = jmeshes->items[m];
@@ -1393,10 +1421,12 @@ bool parseGltf(const char* json, size_t len, const std::vector<u8>& bin,
         out.nodes.reserve(jnodes->items.size());
         // mapeia o índice do mesh ORIGINAL → posição em out.meshes (meshes
         // sem primitivas TRIANGLES não entram no modelo)
-        std::vector<i32> meshRemap(jmeshes->items.size(), -1);
+        // F3: nMeshesJson — o documento só-animações não tem meshes (o
+        // jmeshes seria nullptr); o remap fica VAZIO e nenhum nó aponta mesh
+        std::vector<i32> meshRemap(nMeshesJson, -1);
         {
             size_t kept = 0;
-            for (size_t m = 0; m < jmeshes->items.size(); ++m) {
+            for (size_t m = 0; m < nMeshesJson; ++m) {
                 const Json& jm = jmeshes->items[m];
                 bool anyTriangles = false;
                 if (const Json* jprims = jm.find("primitives");

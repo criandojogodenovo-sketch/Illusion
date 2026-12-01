@@ -306,7 +306,15 @@ u32 gltfAttachSkin(Scene& scene, Handle ticH, const GltfModel& model,
 // O caminho do LOAD de cenas convertidas: o .goni aponta assets/x.gmesh e o
 // .gm irmão traz os clips baked + o esqueleto. MESMAS regras do glTF: clips
 // ACRESCENTAM ao "edit" (sem duplicar nome); esqueleto só se ainda não há.
-u32 attachGAnim(Scene& scene, Handle ticH, const GAnimFile& anim) {
+// F3 (ANIM-IMPORT) — o RETARGETING HONESTO no attach: os clips que entram
+// com tracks de JOINT aplicam-se POR NOME ao esqueleto do TIC (o apply de
+// sempre — findJoint(nome)); os nomes que NÃO existem no esqueleto contam
+// e LOGAM (o dono vê o que não mapeou — nunca silêncio).
+u32 attachGAnim(Scene& scene, Handle ticH, const GAnimFile& anim,
+                u32* jointsUnmapped) {
+    if (jointsUnmapped != nullptr) {
+        *jointsUnmapped = 0;
+    }
     if (!ticH.valid()) {
         return 0;
     }
@@ -344,6 +352,72 @@ u32 attachGAnim(Scene& scene, Handle ticH, const GAnimFile& anim) {
         SkeletonComp* sk = tic->addComponent<SkeletonComp>();
         if (sk) {
             sk->joints = anim.joints;
+        }
+    }
+    // F3 (ANIM-IMPORT) — O AVISO HONESTO do retargeting: os tracks de JOINT
+    // dos clips ACABADOS de entrar apontam a nomes — o esqueleto do TIC (o
+    // DELE, de outro import, é o caso retarget) responde findJoint; os
+    // nomes SEM correspondência contam-se e LOGAM com os primeiros nomes
+    // (teto de 8 no log — a conta inteira vai no out-param para o toast)
+    {
+        const SkeletonComp* sk = tic->getComponent<SkeletonComp>();
+        std::vector<std::string> missing;
+        for (const AnimClip& c : anim.clips) {
+            for (const AnimTrack& tr : c.tracks) {
+                if (tr.target != AnimTarget::JointPos &&
+                    tr.target != AnimTarget::JointRot &&
+                    tr.target != AnimTarget::JointScale) {
+                    continue;
+                }
+                if (tr.element.empty()) {
+                    continue;
+                }
+                if (sk != nullptr && sk->findJoint(tr.element) >= 0) {
+                    continue;   // mapeou — o retargeting de nome vive
+                }
+                bool ja = false;
+                for (const std::string& m : missing) {
+                    if (m == tr.element) {
+                        ja = true;
+                        break;
+                    }
+                }
+                if (!ja) {
+                    missing.push_back(tr.element);
+                }
+            }
+        }
+        if (!missing.empty()) {
+            if (sk == nullptr) {
+                elog::warn("anim: TIC '%s' SEM esqueleto — %u nome(s) de "
+                           "joint nos clips ficam SEM alvo (aplica um .gmesh "
+                           "skinado ou um esqueleto primeiro; os clips "
+                           "entram à mesma e os tracks de TIC vivem)",
+                           tic->name.c_str(),
+                           static_cast<u32>(missing.size()));
+            } else {
+                std::string lista;
+                const size_t cap =
+                    missing.size() < 8 ? missing.size() : 8;
+                for (size_t i = 0; i < cap; ++i) {
+                    if (i > 0) {
+                        lista += ", ";
+                    }
+                    lista += missing[i];
+                }
+                if (missing.size() > cap) {
+                    lista += ", …";
+                }
+                elog::warn("anim: RETARGET incompleto no TIC '%s' — %u "
+                           "joint(s) SEM correspondência por nome (%s): "
+                           "esses tracks ficam dormentes (os restantes "
+                           "aplicam por NOME ao esqueleto do TIC)",
+                           tic->name.c_str(),
+                           static_cast<u32>(missing.size()), lista.c_str());
+            }
+            if (jointsUnmapped != nullptr) {
+                *jointsUnmapped = static_cast<u32>(missing.size());
+            }
         }
     }
     return added;

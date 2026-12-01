@@ -198,6 +198,17 @@ f32 AnimationPlayer::duration() const {
     return clips[static_cast<size_t>(activeClip)].duration();
 }
 
+// ---- F4 (1.2.2): máquina de estados básica ----------------------------------
+
+const AnimTransition* AnimationPlayer::transitionFrom(i32 from) const {
+    for (const AnimTransition& tr : transitions) {
+        if (tr.from == from) {
+            return &tr;
+        }
+    }
+    return nullptr;
+}
+
 void AnimationPlayer::advance(f32 dt) {
     if (!playing) {
         return;
@@ -244,7 +255,21 @@ void AnimationPlayer::advance(f32 dt) {
         case Mode::Once:
             if (time >= dur) {
                 time = dur;         // para EXATAMENTE no fim
-                playing = false;
+                // F4: MÁQUINA DE ESTADOS — a PRIMEIRA transição do clip
+                // dispara no FIM do once: crossfade ao destino e SEGUE a
+                // tocar (a troca completa é a do crossfade — tempo
+                // contínuo). Só dispara SEM blend em curso (senão o fim
+                // do clip RE-arrancava o crossfade a cada tick e ele
+                // nunca completava — o pin aferre a cura). Sem transição
+                // (ou destino inválido): o fim de sempre (para).
+                if (const AnimTransition* tr = transitionFrom(activeClip);
+                    blendClip < 0 && tr && tr->to != activeClip && tr->to >= 0 &&
+                    static_cast<size_t>(tr->to) < clips.size()) {
+    crossfade(tr->to, tr->dur);
+                    playing = true;
+                } else if (blendClip < 0) {
+                    playing = false;
+                }
             } else if (time < 0.0f) {
                 time = 0.0f;        // speed negativa? clamp honesto
             }
@@ -277,7 +302,18 @@ void AnimationPlayer::advancePreview(f32 dt, f32& cursor, i32& direction, bool& 
     const auto savedTime = time;
     const auto savedDir = dir_;
     const auto savedPlaying = playing;
+    // F4: a antevisão ISOLA TUDO o que uma transição do advance pode
+    // tocar — o fim de um once com transição agora arranca um crossfade
+    // (escreve blendWeight/duration/elapsed/blendTime) e a TROCA do
+    // crossfade completo mexe no activeClip (estado SERIALIZADO). A
+    // antevisão nunca persiste nada disto no player (a regra de sempre:
+    // o preview não é o Play).
     const auto savedBlend = blendClip;
+    const auto savedWeight = blendWeight;
+    const auto savedBlendDur = blendDuration;
+    const auto savedBlendElapsed = blendElapsed;
+    const auto savedBlendTime = blendTime;
+    const auto savedActive = activeClip;
     time = cursor;
     dir_ = direction;
     playing = running;
@@ -295,6 +331,11 @@ void AnimationPlayer::advancePreview(f32 dt, f32& cursor, i32& direction, bool& 
     dir_ = savedDir;
     playing = savedPlaying;
     blendClip = savedBlend;
+    blendWeight = savedWeight;
+    blendDuration = savedBlendDur;
+    blendElapsed = savedBlendElapsed;
+    blendTime = savedBlendTime;
+    activeClip = savedActive;
 }
 
 void AnimationPlayer::setBlend(i32 clipIdx, f32 w) {
@@ -351,9 +392,15 @@ void AnimationPlayer::applyAt(Scene& scene, const Tic& owner, f32 cursor, bool p
     }
     Transform3D* tr = tic->getComponent<Transform3D>();
     SkeletonComp* sk = tic->getComponent<SkeletonComp>();   // 0.8.2
-    // 0.8.3: clip de BLEND (mesmos alvos por track; o peso mistura)
+    // 0.8.3: clip de BLEND (mesmos alvos por track; o peso mistura).
+    // F4: a MISTURA MANUAL entra também na ANTEVISÃO do editor (o
+    // DrawPose amostra com o peso fixo do setBlend — o dono VÊ a pose
+    // misturada na viewport sem entrar em Play). O crossfade ANIMADO
+    // (peso 0→1) continua a correr só no Play — a antevisão não anima
+    // pesos (documentado no relatório F4; o advancePreview isola os
+    // campos do blend).
     const AnimClip* blendClipPtr = nullptr;
-    if (!preview3d && blendClip >= 0 && blendWeight > 0.0f &&
+    if (blendClip >= 0 && blendWeight > 0.0f &&
         static_cast<size_t>(blendClip) < clips.size() &&
         blendClip != activeClip) {
         blendClipPtr = &clips[static_cast<size_t>(blendClip)];
@@ -380,7 +427,11 @@ void AnimationPlayer::applyAt(Scene& scene, const Tic& owner, f32 cursor, bool p
                     break;
                 }
             }
-            if (tb && evalTrack(*tb, blendTime, vB)) {
+            // F4: na ANTEVISÃO o clip de blend amostra no MESMO cursor do
+            // scrub (o blendTime é o relógio do Play; na antevisão os DOIS
+            // clips mostram o mesmo instante — o dono vê a mistura que
+            // aquele tempo teria ao peso corrente).
+            if (tb && evalTrack(*tb, preview3d ? cursor : blendTime, vB)) {
                 blendKeys(vA, vB, blendWeight, v);
             } else if (sk &&
                        (track.target == AnimTarget::JointPos ||

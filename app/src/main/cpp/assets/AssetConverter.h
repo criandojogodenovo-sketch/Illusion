@@ -45,6 +45,9 @@ namespace convert {
 constexpr size_t kChunkBytes = 6ull * 1024 * 1024;
 // JSON do glTF inteiro (o documento tem de caber — além: erro legível)
 constexpr size_t kMaxJsonBytes = 16ull * 1024 * 1024;
+// F2 (ANIM-IMPORT): o teto do FBX materializado (o parse lê o ficheiro
+// INTEIRO em RAM — os arrays zlib descodificam pelo mesmo orçamento)
+constexpr size_t kMaxFbxBytes = 256ull * 1024 * 1024;
 // PNG em RAM p/ decode (fotos normais: 2-8 MB)
 constexpr size_t kMaxImageBytes = 64ull * 1024 * 1024;
 

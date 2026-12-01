@@ -473,3 +473,77 @@ TEST(fix_p1_streaming_ok) {
     }
     rmRf(dir);
 }
+
+// ---- 7 · 0.11-T-FIX (PERNA 3 — a CURA REAL): O CACHE DO rangeIsFileBacked
+// MORRE COM O MUNMAP — a reciclagem de endereços NÃO volta a mentir -------
+// O vetor provado do crash intermitente §4.1: o cache thread-local de uma
+// entrada SOBREVIVIA ao unmapFile64. Um ficheiro mapeado e «droppado»
+// deixava o intervalo registado como file-backed; o malloc reciclava o
+// buraco para heap/anónimas; um dropRange seguinte com ponteiro lá dentro
+// acertava o REGISTRO MORTO → madvise(MADV_DONTNEED) sobre anónimas →
+// páginas INTEIRAS zeroadas (o wild-write invisível ao TSAN: o KERNEL
+// escreve) → a corrupção intermitente da suíte (a destruição do
+// std::map do ~FakeSafIo, o pthread_join, o CHECK do ASan com
+// h->map_size=0 — o runtime do ASan também apanhou). A CURA: a GERAÇÃO —
+// cada unmap sobe-a; o cache só responde com a geração IGUAL. O pin
+// monta o cenário EXATO: o MAP_FIXED anónimo NO buraco do ficheiro
+// acabado de largar é a reciclagem do malloc, garantida por decreto.
+TEST(fix_p1_cache_stale_morre_no_munmap) {
+    const long pz = ::sysconf(_SC_PAGESIZE);
+    ASSERT(pz > 0);
+    constexpr size_t kBig = 8u * 1024 * 1024;   // acima do teto mmap do malloc
+    const std::string path =
+        "/tmp/goni_fixp1_gen_" + std::to_string(::getpid()) + ".bin";
+    {
+        std::vector<u8> w(kBig, 0xAB);
+        FILE* f = std::fopen(path.c_str(), "wb");
+        ASSERT(f != nullptr);
+        std::fwrite(w.data(), 1, w.size(), f);
+        std::fclose(f);
+    }
+    // (a) mapeia, pergunta (TRUE — o cache desta thread aquece com o
+    // intervalo), droppa (o aquecimento do caminho real) e DESMAPEIA
+    unsigned long long mapped = 0;
+    void* m = fileapi::mapFile64(path.c_str(), 0, kBig, &mapped);
+    ASSERT(m != nullptr);
+    EXPECT(fileapi::rangeIsFileBacked(m, kBig));
+    fileapi::dropRange(m, 0, kBig);
+    const uintptr_t hole = reinterpret_cast<uintptr_t>(m);
+    fileapi::unmapFile64(m, mapped);
+    // (b) a «reciclagem do malloc»: uma anónima MAP_FIXED NO buraco (o
+    // que o kernel/malloc faz com o espaço acabado de largar)
+    void* heap = ::mmap(reinterpret_cast<void*>(hole), kBig,
+                        PROT_READ | PROT_WRITE,
+                        MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    ASSERT(heap != MAP_FAILED);
+    std::memset(heap, 0x5A, kBig);
+    // (c) O PIN: a pergunta sobre a anónima NO intervalo do registro
+    // morto tem de dizer FALSE — sem a geração, o cache MENTIA TRUE
+    // (provado: o madvise corria e as páginas zeroavam)
+    EXPECT(!fileapi::rangeIsFileBacked(heap, kBig));
+    // (d) o dropRange sobre a anónima é NO-OP — o conteúdo INTACTO
+    fileapi::dropRange(heap, 0, kBig);
+    const u8* h = static_cast<const u8*>(heap);
+    bool intact = true;
+    for (size_t i = 0; i < kBig && intact; ++i) {
+        intact = h[i] == 0x5A;
+    }
+    EXPECT(intact);   // byte a byte — o madvise NÃO correu na anónima
+    // (e) a geração NÃO estraga o caminho legítimo: mapear DE NOVO,
+    // perguntar (TRUE de verdade — o /proc re-lido), droppa e o
+    // conteúdo re-lê do ficheiro
+    unsigned long long mapped2 = 0;
+    void* m2 = fileapi::mapFile64(path.c_str(), 0, kBig, &mapped2);
+    ASSERT(m2 != nullptr);
+    EXPECT(fileapi::rangeIsFileBacked(m2, kBig));
+    fileapi::dropRange(m2, 0, kBig);
+    const u8* f2 = static_cast<const u8*>(m2);
+    bool relido = true;
+    for (size_t i = 0; i < kBig && relido; ++i) {
+        relido = f2[i] == 0xAB;
+    }
+    EXPECT(relido);   // a higiene legítima segue viva
+    fileapi::unmapFile64(m2, mapped2);
+    ::munmap(heap, kBig);
+    std::remove(path.c_str());
+}

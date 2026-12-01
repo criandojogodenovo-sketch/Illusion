@@ -133,6 +133,17 @@ struct AnimClip {
     f32 duration() const;             // max dos tracks
 };
 
+// F4 (1.2.2): UMA transição da MÁQUINA DE ESTADOS básica — o fim de um
+// clip «once» com uma transição de ORIGEM dispara o crossfade para o
+// DESTINO (a PRIMEIRA da lista; a ordem é a prioridade do dono).
+// Gatilhos por CONDIÇÃO/PARÂMETRO não existem (documentado no relatório
+// F4 — o «em breve» da UI é honesto, nunca silêncio).
+struct AnimTransition {
+    i32 from = 0;    // clip de ORIGEM (índice em clips)
+    i32 to = 0;      // clip de DESTINO (índice em clips)
+    f32 dur = 0.4f;  // duração do crossfade (s)
+};
+
 // interpolação: avalia o track em `t` (puro — CI). false = sem keys.
 // Fora do intervalo: primeiro/último valor (clamp honesto).
 bool evalTrack(const AnimTrack& tr, f32 t, f32 out[4]);
@@ -156,6 +167,16 @@ public:
     f32  time = 0.0f;         // segundos DENTRO do clip
     f32  speed = 1.0f;        // multiplicador (0.1..3 na UI)
     Mode mode = Mode::Loop;
+
+    // ---- F4 (1.2.2): MÁQUINA DE ESTADOS básica --------------------------
+    // Transições do fim de clip: quando um clip «once» CHEGA AO FIM, a
+    // PRIMEIRA transição com from == activeClip dispara um crossfade ao
+    // destino e o player SEGUE a tocar (a troca completa no advance é a
+    // do crossfade de sempre — tempo contínuo, sem salto). «loop» e
+    // «pingpong» NUNCA chegam ao fim — transições não disparam (o
+    // contrato honesto; gatilhos por condição ficam no «em breve»).
+    // SERIALIZADO no .goni (dados da cena, ao contrário do blend).
+    std::vector<AnimTransition> transitions;
 
     // ---- 0.8.3 (F7): BLENDING -----------------------------------------------
     // O clip ATIVO mistura-se com o `blendClip` ao peso `blendWeight`
@@ -206,6 +227,11 @@ public:
     void stopBlend();
     // há blend em curso? (clip válido com peso > 0)
     bool blending() const { return blendClip >= 0 && blendWeight > 0.0f; }
+
+    // ---- F4 (1.2.2): máquina de estados --------------------------------------
+    // a PRIMEIRA transição com origem `from` (nullptr se nenhuma); o
+    // advance do fim-do-once chama isto para decidir crossfade vs parar
+    const AnimTransition* transitionFrom(i32 from) const;
 
     // ---- aplicação (escreve nos componentes do TIC dono) -------------------
     // avalia TODOS os tracks do clip ativo em `time` e escreve:

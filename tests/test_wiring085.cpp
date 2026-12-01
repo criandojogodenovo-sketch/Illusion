@@ -391,13 +391,15 @@ TEST(wiring085_browser_lista_nao_suportados_e_catálogo_lowercase) {
     EXPECT(fileapi::kindOfExtension("MODELO.GLTF") == 'm');
     EXPECT(fileapi::kindOfExtension("coisa.OBJ") == 'm');
     EXPECT(fileapi::kindOfExtension("img.PNG") == 't');
-    EXPECT(fileapi::kindOfExtension("trap.fbx") == 0);
     EXPECT(fileapi::kindOfExtension("trap.psd") == 0);
     EXPECT(fileapi::kindOfExtension("semext") == 0);
 
-    // o .fbx VISÍVEL no browser (o erro claro é o toast do main ao tapar —
-    // o contrato do kind 0 é o que o main consome)
-    EXPECT(fileapi::kindOfExtension("x.fbx") == 0);
+    // F2 (ANIM-IMPORT): o .fbx ENTRA no catálogo de malhas ('m' — o
+    // subconjunto REAL do docs/FBX_formato.md importa; o «trap.fbx» de
+    // antes era o contrato do kind 0 quando o formato era recusado)
+    EXPECT(fileapi::kindOfExtension("trap.fbx") == 'm');
+    EXPECT(fileapi::kindOfExtension("x.fbx") == 'm');
+    EXPECT(fileapi::kindOfExtension("MIXED.FBX") == 'm');
 }
 
 // ---- 6. o caminho COMPLETO do import de animação (morto no device) ---------

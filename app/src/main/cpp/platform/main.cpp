@@ -3965,6 +3965,22 @@ void importJobFinish() {
                   // o resultado; o overlay mostra o progresso
     }
     Tic* tsel = g_scene.get(g_editor.selected);
+    // F3 (ANIM-IMPORT) — O IMPORT SÓ-ANIMAÇÕES PERGUNTA O TIC ALVO: sem
+    // malhas/texturas mas COM o .gm (clips) o dialogo abre para o TIC
+    // SELECIONADO (qualquer TIC — o retargeting é por NOME de joint ao
+    // esqueleto que o TIC já tiver; o attach AVISA o que não mapear).
+    if (tsel && out.meshes.empty() && out.textures.empty() &&
+        !out.anim.empty()) {
+        g_applyAsk.open = true;
+        g_applyAsk.kind = 'g';   // animação (.gm) — o retarget por nome
+        g_applyAsk.rel = out.anim;
+        g_applyAsk.fileName = g_importJob.fileName;
+        g_editor.applyAsk = true;
+        elog::info("import: dialogo 'aplicar animação ao TIC?' aberto (%s → "
+                   "TIC '%s' — retarget POR NOME de joint)",
+                   g_applyAsk.rel.c_str(), tsel->name.c_str());
+        return;
+    }
     if (tsel && tsel->getComponent<MeshRenderer>() &&
         (!out.meshes.empty() || !out.textures.empty())) {
         g_applyAsk.open = true;
@@ -5354,6 +5370,62 @@ void applyImportedAssetToSelectedTic() {
         } else {
             showToast("selecione um TIC de Audio");
             elog::warn("audio: aplicar sem AudioPlayer no TIC selecionado");
+        }
+        g_applyAsk.open = false;
+        g_editor.applyAsk = false;
+        return;
+    }
+    // F3 (ANIM-IMPORT) — O KIND 'g' (animação .gm sozinha): o attach é
+    // DIRETO pelo caminho (o .gm não vive no catálogo de meshes/texturas
+    // — o dialogo veio do import só-animações) e o RETARGETING é por NOME
+    // de joint ao esqueleto do TIC selecionado (attachGAnim conta e loga
+    // o que não mapear — o toast diz o número)
+    if (g_applyAsk.kind == 'g') {
+        Tic* tsel = g_scene.get(g_editor.selected);
+        if (tsel) {
+            GAnimFile anim;
+            std::string aerr;
+            std::vector<u8> gmb;
+            if (g_storage && g_storage->exists(g_applyAsk.rel) &&
+                g_storage->readBytes(g_applyAsk.rel, gmb) && !gmb.empty() &&
+                readGAnim(gmb.data(), gmb.size(), anim, aerr)) {
+                u32 unmapped = 0;
+                const u32 nClips = attachGAnim(g_scene, g_editor.selected,
+                                               anim, &unmapped);
+                if (nClips > 0) {
+                    char msg[128];
+                    if (unmapped > 0) {
+                        std::snprintf(msg, sizeof(msg),
+                                      "%u clip(s) — %u joint(s) sem "
+                                      "correspondência (engine.log)",
+                                      nClips, unmapped);
+                    } else {
+                        std::snprintf(msg, sizeof(msg),
+                                      "%u clip(s) importados (timeline)",
+                                      nClips);
+                    }
+                    showToast(msg);
+                    LOGI("editor: %u clip(s) do %s no TIC '%s' (retarget "
+                         "por nome; %u sem correspondência)",
+                         nClips, g_applyAsk.rel.c_str(), tsel->name.c_str(),
+                         unmapped);
+                    const editor::TicSnap uBefore =
+                        editor::snapTic(g_scene, g_editor.selected);
+                    pushUndo(uBefore, g_scene.get(g_editor.selected));
+                } else {
+                    showToast("clips não entraram (nomes duplicados?)");
+                    elog::warn("anim: 0 clips entraram do %s (todos "
+                               "duplicados ou vazios?)",
+                               g_applyAsk.rel.c_str());
+                }
+            } else {
+                showToast("o .gm não relê (causa no engine.log)");
+                elog::warn("anim: %s não relê (%s)",
+                           g_applyAsk.rel.c_str(), aerr.c_str());
+            }
+        } else {
+            showToast("selecione um TIC");
+            elog::warn("anim: aplicar sem TIC selecionado");
         }
         g_applyAsk.open = false;
         g_editor.applyAsk = false;
