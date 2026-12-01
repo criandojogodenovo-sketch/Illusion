@@ -1,14 +1,17 @@
 package vv.goni.editor
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -22,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -39,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** Pesquisa e regras do catálogo real. Só a engine decide se o attach foi aplicado. */
@@ -66,6 +73,21 @@ fun AddComponentDialog(
             order.indexOf(cat).let { if (it < 0) order.size else it }
         }
     }
+    val itemCount = groups.sumOf { it.second.size }
+    val density = LocalDensity.current
+
+    // A VIGIA (1.2.4.2): as contagens e as medidas no logcat (tag GoniDialog),
+    // sempre dentro de runCatching — logar nunca pode partir o diálogo. O
+    // marcador ILLUSION-GATE-LISTA-0PX grita se uma lista com N itens medir 0px.
+    LaunchedEffect(catalog.size, itemCount) {
+        runCatching {
+            Log.i(
+                "GoniDialog",
+                "adicionarComp contagem catalogo=${catalog.size} itens=$itemCount " +
+                    "grupos=${groups.size}",
+            )
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -74,7 +96,16 @@ fun AddComponentDialog(
         val focus = LocalFocusManager.current
         Surface(
             modifier = Modifier.editorFloatingHeight()
-                .widthIn(max = 620.dp).fillMaxWidth(.95f).fillMaxHeight(),
+                .widthIn(max = 620.dp).fillMaxWidth(.95f).fillMaxHeight()
+                .onSizeChanged { px ->
+                    runCatching {
+                        Log.i(
+                            "GoniDialog",
+                            "adicionarComp dialogo ${px.width}x${px.height}px " +
+                                "ime=${WindowInsets.ime.getBottom(density)}px",
+                        )
+                    }
+                },
             shape = RoundedCornerShape(16.dp),
             color = IllusionTokens.glassStrong,
             border = BorderStroke(1.dp, IllusionTokens.glassBorder),
@@ -112,7 +143,29 @@ fun AddComponentDialog(
                             .semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                LazyColumn(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .onSizeChanged { px ->
+                            runCatching {
+                                val listDp = (px.height / density.density).roundToInt()
+                                Log.i(
+                                    "GoniDialog",
+                                    "adicionarComp lista ${px.height}px/${listDp}dp " +
+                                        "itens=$itemCount catalogo=${catalog.size} " +
+                                        "ime=${WindowInsets.ime.getBottom(density)}px",
+                                )
+                                if (px.height == 0 && itemCount > 0) {
+                                    Log.e(
+                                        "GoniDialog",
+                                        "ILLUSION-GATE-LISTA-0PX adicionarComp altura=0 " +
+                                            "itens=$itemCount catalogo=${catalog.size}",
+                                    )
+                                }
+                            }
+                        },
+                ) {
                     if (groups.isEmpty()) {
                         item {
                             Text(

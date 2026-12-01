@@ -8,24 +8,43 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
-## [ILLUSION-1.2.4.1] — o modal «Criar TIC» volta a mostrar os 18 tipos no C33 paisagem
+## [ILLUSION-1.2.4.2] — o «Criar TIC» muda para o host do gémeo + o gate R-077 + a vigia no logcat
 
-O bug do dono: em paisagem 800x360dp o diálogo abria com a pesquisa
-«pesquisar (18 tipos)» e ZERO opções (mesmo a digitar) — a área entre
-o campo e o «Cancelar» ficava colapsada. A CAUSA
-(CreateTicDialog.kt): o LazyColumn era wrap-content —
-`heightIn(max = 420.dp)` sem weight — dentro do slot `text` do
-AlertDialog do M3, que o `editorFloatingHeight` (EditorAlertDialog.kt)
-espreme para `sheetMax = min(janela − 46dp, 80% da janela)`: em 360dp
-o diálogo inteiro fica ~288dp, o chrome do M3 come ~150dp e a corrente
-de medida wrap-content deixava a lista com **0dp**. O diálogo gémeo
-«Adicionar componente» nunca sofreu disto porque a sua lista usa o
-padrão oposto (`AddComponentDialog.kt:115` —
-`LazyColumn(...weight(1f))` numa Surface que enche o sheetMax). A CURA
-(1 linha de layout + o comentário da causa): `weight(1f, fill = false)`
-no LazyColumn do «Criar TIC» — a lista passa a tomar TODO o espaço que
-sobra depois do campo (com o teto 420 intacto, o look de sempre em
-ecrãs altos não muda). Nenhum estilo tocado.
+O dono provou no C33: a 1.2.4.1 instalada (vc 164, construída à mão da
+única fonte 1.2.4.1 do repo — `d048f5a`) AINDA não mostrava a lista
+«(18 tipos)» (nem com o campo vazio, nem com «pl»), e a 1.2.3 também
+não. A CONFISSÃO: o «fix» da 1.2.4.1 — `weight(1f, fill = false)` no
+ÚLTIMO filho da Column — é ESTRUTURALMENTE INERTE (um último filho com
+weight(fill=false) mede o mesmo que sem weight); a análise da causa era
+certa, a cura não media nada — declarada sem prova em ecrã real. A
+CURA REAL (a estrutura que o dono prescreveu e que o gémeo
+«Adicionar componente» sempre usou): o CreateTicDialog sai do
+AlertDialog do M3 (o slot `text` pesa weight(1f, fill=false) e o
+wrap-content dentro media a lista a 0dp no C33 paisagem 800x360dp) e
+passa a `Dialog(usePlatformDefaultWidth=false, decorFitsSystemWindows=
+false)` + `Surface(editorFloatingHeight().imePadding().fillMaxHeight())`
++ Column(título, pesquisa, lista `weight(1f, fill=true)` +
+`heightIn(min=140.dp)`, botões fixos). A VIGIA: os dois diálogos
+logam em runCatching (tag `GoniDialog`) as contagens antes/depois do
+filtro, a altura da lista e do diálogo, com e sem teclado — e o
+marcador `ILLUSION-GATE-LISTA-0PX` (Log.e) grita se uma lista com N
+itens medir 0px. O GATE (R-077, `scripts/check_dialog_lists.py`, no
+workflow a seguir ao docs-lint): falha VERMELHO se um diálogo com
+lista voltar ao host M3, se a lista perder o weight(fill=true), ou se
+o CreateTicDialog perder o chão 140dp/imePadding — provado VERMELHO
+na 1.2.4.1 (M-77A) e na 1.2.3 (M-77B), VERDE na árvore corrente.
+**AGUARDA SCREENSHOT DO C33 — nada de «corrigido» sem ecrã real.**
+
+## [ILLUSION-1.2.4.1] — o registo CORRIGIDO: o diagnóstico era certo, a «cura» era inerte
+
+O bug: em paisagem 800x360dp o diálogo abria com «pesquisar (18
+tipos)» e ZERO opções — o LazyColumn wrap-content
+(`heightIn(max=420.dp)`) dentro do slot `text` do AlertDialog do M3
+media 0dp quando a sobra depois do chrome era ≤ 0. A CAUSA estava
+certa. A «cura» publicada na altura — `weight(1f, fill = false)` no
+LazyColumn (último filho) — NÃO MEDIA NADA: um último filho com
+weight(fill=false) recebe a mesma restrição (a sobra) que sem weight
+nenhum. A 1.2.4.2 aplica a cura real e o gate R-077 proíbe voltar.
 
 ## [ILLUSION-1.2.4 INTEGRAÇÃO] — a ponta de integração abre (f4 → terreno → rendering)
 

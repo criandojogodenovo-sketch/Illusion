@@ -9,28 +9,47 @@ package vv.goni.editor
 // escondia PlayerBody3D/CharacterBody3D/StaticBody3D e o «Camera» estava
 // PARTIDO — mandava um preset inexistente à bridge).
 //
-//   · a PESQUISA filtra por nome/label/descrição;
-//   · as CATEGORIAS (física/render/cena/ambiente/efeitos/clima/…) agrupam;
-//   · cada entrada com o ÍCONE, o NOME e a DESCRIÇÃO do que cria;
-//   · a criação fala com a MESMA engine (o createTic da bridge).
+// 1.2.4.2 (A LISTA QUE NÃO APARECIA NO C33 PAISAGEM 800x360dp): o diálogo
+// deixou de viver no AlertDialog do M3 — o slot `text` dele pesa
+// weight(1f, fill=false) e o conteúdo wrap-content dentro media a
+// LazyColumn a 0dp quando a sobra depois do chrome era ≤ 0 (o
+// «heightIn(max=420)» da 1.2.3 e o «weight(fill=false)» da 1.2.4.1 eram
+// ESTRUTURALMENTE INERTES: um último filho com weight(fill=false) mede o
+// mesmo que sem weight nenhum). A estrutura passa a ser a do gémeo que
+// sempre funcionou (AddComponentDialog): o Dialog próprio com Surface de
+// ALTURA DEFINIDA (fillMaxHeight dentro do sheetMax) e a lista com
+// weight(1f, fill=true) — a fatia garantida — mais o chão
+// heightIn(min=140dp) e imePadding (o teclado nunca cobre o diálogo). As
+// medidas vão para o logcat (tag GoniDialog) dentro de runCatching — e
+// o marcador ILLUSION-GATE-LISTA-0PX grita se alguma vez voltar a haver
+// N itens numa lista de 0px.
 
+import android.util.Log
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,12 +57,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlin.math.roundToInt
 
 /**
  * O diálogo «Criar TIC» — pesquisa + categorias + descrições, alimentado
  * PELO CATÁLOGO DA ENGINE (a fonte única: se a engine ganha um preset, a
- * UI mostra-o NO PRÓXIMO SNAPSHOT sem tocar em código da UI).
+ * UI mostra-o NO PRÓXIMO SNAPSHOT sem tocar em código da UI). A altura da
+ * lista é garantida POR ESTRUTURA (Surface de altura definida +
+ * weight(fill=true) + o chão heightIn(min=140dp)): nunca mais um
+ * wrap-content a medir 0dp no C33 paisagem (800x360dp). As medidas vão
+ * para o logcat (tag GoniDialog) dentro de runCatching.
  */
 @Composable
 fun CreateTicDialog(
@@ -67,13 +95,59 @@ fun CreateTicDialog(
         .groupBy { it.cat }
         .toList()
         .sortedBy { (cat, _) -> order.indexOf(cat).let { if (it < 0) 99 else it } }
+    val itemCount = groups.sumOf { it.second.size }
+    val density = LocalDensity.current
 
-    EditorAlertDialog(
+    // A VIGIA (as contagens): o logcat diz SEMPRE quantos presets entraram
+    // e quantos sobreviveram ao filtro — mesmo quando a altura não muda,
+    // a contagem revela se os itens se perdem no filtro (runCatching:
+    // logar nunca pode partir o diálogo).
+    LaunchedEffect(presets.size, filtered.size, itemCount) {
+        runCatching {
+            Log.i(
+                "GoniDialog",
+                "criarTIC contagem presets=${presets.size} filtrados=${filtered.size} " +
+                    "grupos=${groups.size} itens=$itemCount",
+            )
+        }
+    }
+
+    Dialog(
         onDismissRequest = { runCatching(onDismiss) },
-        containerColor = IllusionTokens.glassStrong,
-        title = { Text("Criar TIC", color = IllusionTokens.sapphireSoft) },
-        text = {
-            Column {
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Surface(
+            modifier = Modifier
+                // a regra da casa: a folga da barra de topo + o teto sheetMax
+                .editorFloatingHeight()
+                // o teclado NUNCA cobre o diálogo (o IME entra no orçamento)
+                .imePadding()
+                .widthIn(max = 620.dp)
+                .fillMaxWidth(.95f)
+                // a ALTURA DEFINIDA — sem isto o weight da lista não trabalha
+                .fillMaxHeight()
+                .onSizeChanged { px ->
+                    runCatching {
+                        val imePx = WindowInsets.ime.getBottom(density)
+                        Log.i(
+                            "GoniDialog",
+                            "criarTIC dialogo ${px.width}x${px.height}px ime=${imePx}px",
+                        )
+                    }
+                },
+            shape = RoundedCornerShape(16.dp),
+            color = IllusionTokens.glassStrong,
+            border = BorderStroke(1.dp, IllusionTokens.glassBorder),
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                Text(
+                    "Criar TIC",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = IllusionTokens.sapphireSoft,
+                )
                 OutlinedTextField(
                     value = query,
                     onValueChange = {
@@ -110,19 +184,31 @@ fun CreateTicDialog(
                 }
                 LazyColumn(
                     Modifier
-                        // 1.2.4.1 (a lista colapsada no C33 paisagem 800x360):
-                        // heightIn(max=420) SOZINHO é wrap-content — no slot
-                        // `text` do M3 (que o editorFloatingHeight já espreme
-                        // para ~288dp: 80% da janela − a folga da barra), a
-                        // sobra depois do campo chegava a 0 e a lista não
-                        // media NADA. O weight(fill=false) dá à lista TODO o
-                        // espaço que sobra (o padrão PROVADO do
-                        // AddComponentDialog — a lista gémea nunca colapsou),
-                        // com o teto de 420 a manter o look de sempre em
-                        // ecrãs altos.
-                        .weight(1f, fill = false)
-                        .heightIn(max = 420.dp)
-                        .padding(top = 6.dp),
+                        .fillMaxWidth()
+                        // A CURA: a fatia GARANTIDA da altura definida do
+                        // Surface — nunca mais um wrap-content a medir 0dp
+                        .weight(1f, fill = true)
+                        // o chão: com N itens a lista EXIGE pelo menos 140dp
+                        .heightIn(min = 140.dp)
+                        .onSizeChanged { px ->
+                            runCatching {
+                                val listDp = (px.height / density.density).roundToInt()
+                                val imePx = WindowInsets.ime.getBottom(density)
+                                Log.i(
+                                    "GoniDialog",
+                                    "criarTIC lista ${px.height}px/${listDp}dp itens=$itemCount " +
+                                        "filtrados=${filtered.size} presets=${presets.size} ime=${imePx}px",
+                                )
+                                if (px.height == 0 && itemCount > 0) {
+                                    Log.e(
+                                        "GoniDialog",
+                                        "ILLUSION-GATE-LISTA-0PX criarTIC altura=0 " +
+                                            "itens=$itemCount filtrados=${filtered.size} " +
+                                            "presets=${presets.size}",
+                                    )
+                                }
+                            }
+                        },
                 ) {
                     groups.forEach { (cat, list) ->
                         item(key = EditorRowType.PresetCategory.key(cat)) {
@@ -145,13 +231,16 @@ fun CreateTicDialog(
                         }
                     }
                 }
+                // os botões FIXOS no fundo (nunca dentro da área flexível)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = { runCatching(onDismiss) }) { Text("Cancelar") }
+                }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = { runCatching(onDismiss) }) { Text("Cancelar") }
-        },
-    )
+        }
+    }
 }
 
 /** Uma linha de preset (o ícone + o nome + a descrição do que cria). */

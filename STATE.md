@@ -1,9 +1,10 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-01 · vc: 164 · 1.2.4.1 — A LISTA DO «CRIAR TIC»
-VISÍVEL no C33 paisagem (o weight do gémeo; o wrap media 0dp). A
-INTEGRAÇÃO 1.2.4 está FECHADA (os 4 jobs verdes em cada merge).
-C33 físico: do dono.
+Atualizado: 2026-12-01 · vc: 165 · 1.2.4.2 — O «CRIAR TIC» MUDA PARA O
+HOST DO GÉMEO: o fix da 1.2.4.1 era INERTE (weight(fill=false) no
+último filho mede o mesmo que nada). Nasce o gate R-077 + a vigia no
+logcat (GoniDialog). AGUARDA SCREENSHOT DO C33 — nada de «corrigido»
+sem ecrã real. C33 físico: do dono.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -11,55 +12,55 @@ C33 físico: do dono.
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
-a INTEGRAÇÃO 1.2.4 e a 1.2.4.1
+a INTEGRAÇÃO 1.2.4 e as 1.2.4.1/1.2.4.2
 
-- **1.2.4.1 (vc 164) — A LISTA DO «CRIAR TIC» NO C33 PAISAGEM
-  (RELATORIO-1.2.4.1.md)**: o modal abria com «(18 tipos)» e ZERO
-  opções — o LazyColumn era wrap-content no slot `text` do M3, que o
-  `editorFloatingHeight` espreme para ~288dp em 360dp (o wrap media
-  0dp). A CURA: `weight(1f, fill=false)` na lista (o padrão provado do
-  AddComponentDialog). Nenhum estilo tocado.
+- **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO + O GATE R-077
+  (RELATORIO-1.2.4.2.md)**: o dono provou que a 1.2.4.1 instalada
+  (vc 164, feita à mão da fonte de d048f5a) AINDA não mostrava a lista
+  (nem a 1.2.3). A cura real: o host do AddComponentDialog (Dialog +
+  Surface fillMaxHeight + lista weight(fill=true) + chão
+  heightIn(min=140dp) + imePadding). Gate scripts/check_dialog_lists.py
+  (R-077, no workflow) + vigia logcat GoniDialog + marcador
+  ILLUSION-GATE-LISTA-0PX. **AGUARDA SCREENSHOT DO C33**.
+
+- **1.2.4.1 (vc 164) — A LISTA DO «CRIAR TIC» (RELATORIO-1.2.4.1.md)**:
+  diagnóstico certo (o wrap-content no slot `text` do M3 media 0dp),
+  CURA ERRADA — o weight(fill=false) no último filho é INERTE
+  (a 1.2.4.2 corrige). Lição (R-077): fix de layout sem ecrã real
+  não conta.
 
 - **1.2.4 INTEGRAÇÃO (vc 163) — FECHADA (docs/RELATORIO-1.2.4.md)**:
-  a ordem do dono — f4 → terreno → rendering → docs F0, o CI inteiro
-  VERDE entre merges (46658384490 · 46662025097 · 46666854544 ·
-  46671518415); wip/terreno-paralela FORA (duplicado — backup); o
-  gatilho do workflow da rendering REVERTIDO; build-c33 fora do índice.
+  f4 → terreno → rendering → docs F0, o CI inteiro VERDE entre merges
+  (46658384490 · 46662025097 · 46666854544 · 46671518415);
+  wip/terreno-paralela FORA (duplicado); o gatilho da rendering
+  REVERTIDO; build-c33 fora do índice.
 
-- **TERRENO T1..T4 — O TIC DE TERRENO COMPLETO (RELATORIO-TERRENO.md;
-  entra na 1.2.4 sem bump próprio)**: T1 o heightmap em CHUNKS 33×33
-  com LOD · T2 a ESCULTURA (5 pincéis, toque+pinch, undo/redo) · T3 as
-  CAMADAS PINTÁVEIS — o splat de 4 camadas com peso por vértice
-  (aSplat no location 5, Σw≤1; o lit de sempre byte a byte com
-  uSplat=0) · T4 o CHÃO NA FÍSICA (terrainWorldHeight mundo→local; os
-  corpos grounded; o sweep lateral = LIMITE no §T4). Pins ×8 +
-  sculpt_paint_layers + terrain_physics_ground; o preset Terreno (o
-  pin R-060 13→14→17). **NÃO VERIFICADO em ecrã real**.
+- **TERRENO T1..T4 — O TIC DE TERRENO COMPLETO (RELATORIO-TERRENO.md)**:
+  T1 heightmap em CHUNKS 33×33 com LOD · T2 a ESCULTURA (5 pincéis,
+  undo/redo) · T3 as CAMADAS PINTÁVEIS (o splat de 4 camadas, Σw≤1) ·
+  T4 o CHÃO NA FÍSICA (terrainWorldHeight; o sweep lateral = LIMITE no
+  §T4). Pins ×8 + o preset Terreno (R-060 13→14→17). **NÃO VERIFICADO
+  em ecrã real**.
 
 - **LUZ AUTORAL (c33-rendering-mobile) — OS 3 TICs DE LUZ + O GIZMO
   (docs/C33-RENDER-*.md)**: os presets DirectionalLight/PointLight/
-  SpotLight (Transform3D+Light — SEM malha nem física), o componente
-  Light (o tipo POR NOME no .goni), o gizmo (ui/LightGizmo.h), o lit
-  AUTORAL (uAuthoredLightState + kMaxSceneLights=4, o highp no
-  vWorldPos) e o acknowledgement CPU (AuthoredLighting). Pins
-  test_light_gizmo/test_light_render. A INTEGRAÇÃO renumerou os kinds
-  (o 13 é do Terreno; as luzes 14..16 — os 0..12 byte a byte). **NÃO
+  SpotLight (Transform3D+Light), o componente Light (o tipo POR NOME
+  no .goni), o gizmo, o lit AUTORAL (uAuthoredLightState +
+  kMaxSceneLights=4) e o ack CPU. Pins test_light_gizmo/test_light_render.
+  A INTEGRAÇÃO renumerou os kinds (13=Terreno; luzes 14..16). **NÃO
   VERIFICADO em ecrã real**.
 
 - **ANIM-IMPORT F4 (vc 162) — A UI COMPOSE DE ANIMAÇÃO COMPLETA
   (RELATORIO-ANIM-IMPORT-F4.md)**: 7 ações novas na bridge (playback
-  mode/speed — DADOS gravados; mistura setBlend/crossfade/stopBlend —
-  RUNTIME; transições add/remove — SERIALIZADAS; recusos que NOMEIAM o
+  mode/speed — DADOS; mistura setBlend/crossfade/stopBlend — RUNTIME;
+  transições add/remove — SERIALIZADAS; recusos que NOMEIAM o
   problema) · as faixas de JOINT (jpos/jrot/jescala POR NOME em
-  element) editam-se com prefill e recusa honesta (a snapshot publica o
-  esqueleto 256+contagem; otherTracks fica SÓ à UI) · o runtime: a
-  MÁQUINA DE ESTADOS (o fim do clip «once» dispara a PRIMEIRA
-  transição — crossfade ao destino, tempo contínuo; a antevisão ISOLA
-  tudo) e a antevisão da viewport MISTURA o peso manual · a UI
-  Compose: modo+velocidade, menu de joints+3 faixas, slider do peso,
-  crossfade+Parar, transições com Adicionar/Remover, os «em breve»
-  textuais (condições, faixas de UI). Pins ×4 + c33_virtual 1113/1113.
-  **NÃO VERIFICADO em ecrã real**.
+  element) com prefill e recusa honesta (otherTracks fica SÓ à UI) ·
+  o runtime: a MÁQUINA DE ESTADOS (o «once» dispara a PRIMEIRA
+  transição; a antevisão ISOLA tudo) e a viewport MISTURA o peso
+  manual · a UI: modo+velocidade, joints+3 faixas, slider do peso,
+  crossfade+Parar, transições, os «em breve» textuais. Pins ×4 +
+  c33_virtual 1113/1113. **NÃO VERIFICADO em ecrã real**.
 
 - **ANIM-IMPORT F3 (vc 161) — ANIMAÇÃO SEPARADA + RETARGETING BÁSICO
   (RELATORIO-ANIM-IMPORT-F3.md)**: o .glb/.gltf SEM malhas deixa de ser
@@ -67,9 +68,8 @@ a INTEGRAÇÃO 1.2.4 e a 1.2.4.1
   sozinho — serve o glTF E o FBX) e o dialogo do finalize pergunta o
   TIC alvo (kind 'g'): o attachGAnim RETARGETA POR NOME ao esqueleto
   que o TIC JÁ TIVER (outra ordem incluída) e AVISA os joints sem
-  correspondência (nome+contagem — nunca silêncio; o VAZIO continua
-  recusado com a mensagem a NOMEAR o que falta). Pins ×5. **NÃO
-  VERIFICADO em ecrã real**.
+  correspondência (nunca silêncio; o VAZIO continua recusado). Pins
+  ×5. **NÃO VERIFICADO em ecrã real**.
 
 - **A CURA DO CACHE STALE (0.11-T-FIX PERNA 3 — RELATORIO-0.11-T-FIX-
   PERNA3-CACHE.md)**: o cache do `rangeIsFileBacked` sobrevivia ao munmap

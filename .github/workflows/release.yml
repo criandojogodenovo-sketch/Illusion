@@ -72,6 +72,17 @@ jobs:
       - name: Gate docs-lint (R-016)
         run: python3 scripts/docs_lint_check.py
 
+      # 1.2.4.2 (R-077) — GATE DAS LISTAS DE DIÁLOGO: a lista de um
+      # diálogo NUNCA colapsa a 0px com N itens. A causa da 1.2.4.1: o
+      # slot `text` do AlertDialog do M3 pesa weight(1f, fill=false) e
+      # o wrap-content dentro media a LazyColumn do «Criar TIC» a 0dp
+      # no C33 paisagem (800x360dp). O gate afera a ESTRUTURA que
+      # garante a altura: o host próprio (Dialog + Surface de altura
+      # definida), o weight(fill=true) na lista e, no CreateTicDialog,
+      # o chão heightIn(min=140dp) + imePadding
+      - name: Gate listas de diálogo (R-077)
+        run: python3 scripts/check_dialog_lists.py
+
       # 0.11-CTX (§1.2) — GATE STATE.md: o commit que toca código (app/,
       # cpp/, tests/, tests-java/) e declara sub-fase/feat/fix no assunto
       # TEM de viajar COM o STATE.md no diff; commit puramente documental
