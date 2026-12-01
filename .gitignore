@@ -61,3 +61,5 @@ out-raster/
 raster-logs/
 raster-cache/
 tests/build-f4/
+
+tests/build-c33/
