@@ -1,12 +1,10 @@
 # STATE.md — estado do projeto
 
 Atualizado: 2026-12-01 · vc: 165 · 1.2.4.2 — O «CRIAR TIC» MUDA PARA O
-HOST DO GÉMEO: o fix da 1.2.4.1 era INERTE (weight(fill=false) no
-último filho mede o mesmo que nada). Nasce o gate R-077 + a vigia no
-logcat (GoniDialog). NOTA de compilação: o getter de WindowInsets.ime
-é @Composable — o IME lê-se no corpo composable e captura-se no
-lambda. AGUARDA SCREENSHOT DO C33 — nada de «corrigido» sem ecrã
-real. C33 físico: do dono.
+HOST DO GÉMEO (o fix 1.2.4.1 era INERTE: weight(fill=false) no último
+filho não mede nada). Gate R-077 + vigia GoniDialog (o IME lê-se no
+corpo composable — o getter é @Composable). AGUARDA SCREENSHOT DO C33
+— nada de «corrigido» sem ecrã real. C33 físico: do dono.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
