@@ -270,8 +270,10 @@ Commits puramente documentais não são afetados.
   com veredictos teste-vs-código, a tabela das 10, a auditoria «não quebrar»).
 - `docs/INTEGRACAO-INVENTARIO.md` — o inventário da integração 1.2.4
   (as 26 branches, a matriz, os conflitos provados, as falhas herdadas).
-- `docs/RELATORIO-ANIM-IMPORT-F2.md` / `-F3.md` / `-F4.md` e
-  `docs/FBX_formato.md` — as fases F2..F4 e o subconjunto FBX real.
+- `docs/RELATORIO-ANIM-IMPORT-F0.md` (a auditoria confirmada: existe/
+  parcial/não-existe com ficheiro:linha) e `-F2.md` / `-F3.md` /
+  `-F4.md` + `docs/FBX_formato.md` — as fases F0..F4 e o subconjunto
+  FBX real.
 - `CODEMAP.md` — onde vive o quê + receitas de extensão (o ler código).
 - `ARCHITECTURE.md` — o mapa dos módulos (o porquê das camadas).
 - `docs/REGRESSOES.md` — sentinelas R-NNN (consulta, não leitura inteira).
