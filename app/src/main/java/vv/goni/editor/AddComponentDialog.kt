@@ -76,6 +76,11 @@ fun AddComponentDialog(
     val itemCount = groups.sumOf { it.second.size }
     val density = LocalDensity.current
 
+    // o IME lido NO CONTEXTO COMPOSABLE (o getter de WindowInsets.ime é
+    // @Composable — dentro do onSizeChanged não compila); a recomposição
+    // ao abrir/fechar o teclado refresca o valor capturado
+    val imePx = WindowInsets.ime.getBottom(density)
+
     // A VIGIA (1.2.4.2): as contagens e as medidas no logcat (tag GoniDialog),
     // sempre dentro de runCatching — logar nunca pode partir o diálogo. O
     // marcador ILLUSION-GATE-LISTA-0PX grita se uma lista com N itens medir 0px.
@@ -102,7 +107,7 @@ fun AddComponentDialog(
                         Log.i(
                             "GoniDialog",
                             "adicionarComp dialogo ${px.width}x${px.height}px " +
-                                "ime=${WindowInsets.ime.getBottom(density)}px",
+                                "ime=${imePx}px",
                         )
                     }
                 },
@@ -154,7 +159,7 @@ fun AddComponentDialog(
                                     "GoniDialog",
                                     "adicionarComp lista ${px.height}px/${listDp}dp " +
                                         "itens=$itemCount catalogo=${catalog.size} " +
-                                        "ime=${WindowInsets.ime.getBottom(density)}px",
+                                        "ime=${imePx}px",
                                 )
                                 if (px.height == 0 && itemCount > 0) {
                                     Log.e(

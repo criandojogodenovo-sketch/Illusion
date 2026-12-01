@@ -98,6 +98,11 @@ fun CreateTicDialog(
     val itemCount = groups.sumOf { it.second.size }
     val density = LocalDensity.current
 
+    // o IME lido NO CONTEXTO COMPOSABLE (o getter de WindowInsets.ime é
+    // @Composable — dentro do onSizeChanged não compila); a recomposição
+    // ao abrir/fechar o teclado refresca o valor capturado
+    val imePx = WindowInsets.ime.getBottom(density)
+
     // A VIGIA (as contagens): o logcat diz SEMPRE quantos presets entraram
     // e quantos sobreviveram ao filtro — mesmo quando a altura não muda,
     // a contagem revela se os itens se perdem no filtro (runCatching:
@@ -131,7 +136,6 @@ fun CreateTicDialog(
                 .fillMaxHeight()
                 .onSizeChanged { px ->
                     runCatching {
-                        val imePx = WindowInsets.ime.getBottom(density)
                         Log.i(
                             "GoniDialog",
                             "criarTIC dialogo ${px.width}x${px.height}px ime=${imePx}px",
@@ -193,7 +197,6 @@ fun CreateTicDialog(
                         .onSizeChanged { px ->
                             runCatching {
                                 val listDp = (px.height / density.density).roundToInt()
-                                val imePx = WindowInsets.ime.getBottom(density)
                                 Log.i(
                                     "GoniDialog",
                                     "criarTIC lista ${px.height}px/${listDp}dp itens=$itemCount " +

@@ -3,8 +3,10 @@
 Atualizado: 2026-12-01 · vc: 165 · 1.2.4.2 — O «CRIAR TIC» MUDA PARA O
 HOST DO GÉMEO: o fix da 1.2.4.1 era INERTE (weight(fill=false) no
 último filho mede o mesmo que nada). Nasce o gate R-077 + a vigia no
-logcat (GoniDialog). AGUARDA SCREENSHOT DO C33 — nada de «corrigido»
-sem ecrã real. C33 físico: do dono.
+logcat (GoniDialog). NOTA de compilação: o getter de WindowInsets.ime
+é @Composable — o IME lê-se no corpo composable e captura-se no
+lambda. AGUARDA SCREENSHOT DO C33 — nada de «corrigido» sem ecrã
+real. C33 físico: do dono.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -56,9 +58,8 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1/1.2.4.2
   transições add/remove — SERIALIZADAS; recusos que NOMEIAM o
   problema) · as faixas de JOINT (jpos/jrot/jescala POR NOME em
   element) com prefill e recusa honesta (otherTracks fica SÓ à UI) ·
-  o runtime: a MÁQUINA DE ESTADOS (o «once» dispara a PRIMEIRA
-  transição; a antevisão ISOLA tudo) e a viewport MISTURA o peso
-  manual · a UI: modo+velocidade, joints+3 faixas, slider do peso,
+  o runtime: a MÁQUINA DE ESTADOS e a viewport MISTURA o peso manual ·
+  a UI: modo+velocidade, joints+3 faixas, slider do peso,
   crossfade+Parar, transições, os «em breve» textuais. Pins ×4 +
   c33_virtual 1113/1113. **NÃO VERIFICADO em ecrã real**.
 
