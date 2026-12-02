@@ -384,19 +384,22 @@ TEST(jni_onload_registers_two_natives) {
 
     EXPECT(rc == JNI_VERSION_1_6);
     EXPECT(g_jni.register_natives_calls == 1);
-    // ILLUSION 1.0.0 (STAGE 1): +os 4 nativos da editor-bridge (11 =
-    // 7 da 0.9.6.8 + ping/snapshot/command/blob — o gate jni_parity
-    // afere a tabela inteira contra a VvActivity.java)
-    EXPECT(g_jni.register_natives_names.size() == 11);
-    EXPECT(g_jni.register_natives_sigs.size() == 11);
+    // ILLUSION 1.0.0 (STAGE 1): +os 4 nativos da editor-bridge; 1.2.4.4:
+    // +a SONDA do detector de travamento (12 = 7 da 0.9.6.8 + ping/
+    // snapshot/command/blob/probe — o gate jni_parity afere a tabela
+    // inteira contra a VvActivity.java)
+    EXPECT(g_jni.register_natives_names.size() == 12);
+    EXPECT(g_jni.register_natives_sigs.size() == 12);
     bool hasRegister = false, hasResult = false, hasOpenProject = false;
-    bool hasBridge = false;
+    bool hasBridge = false, hasProbe = false;
     for (const std::string& n : g_jni.register_natives_names) {
         if (n == "nativeRegisterActivity") hasRegister = true;
         if (n == "nativeOnActivityResult") hasResult = true;
         if (n == "nativeOpenProject") hasOpenProject = true;
         if (n == "nativeBridgeSnapshot") hasBridge = true;
+        if (n == "nativeBridgeProbe") hasProbe = true;
     }
+    EXPECT(hasProbe);   // 1.2.4.4: a sonda do detector registada
     EXPECT(hasBridge);   // ILLUSION: a bridge do editor Compose registada
     EXPECT(hasRegister);   // handshake invertido registado
     EXPECT(hasResult);     // retorno das definições registado
@@ -461,7 +464,7 @@ TEST(jni_onload_findclass_failure_soft_recovery) {
 
     EXPECT(vv::storage::handshakeOk());
     EXPECT(g_jni.register_natives_calls == 1);   // registo recuperado AQUI
-    EXPECT(g_jni.register_natives_names.size() == 11);   // ILLUSION 1.0.0: +bridge (4)
+    EXPECT(g_jni.register_natives_names.size() == 12);   // ILLUSION 1.0.0: +bridge (5 com a sonda do detector)
     bool hasRegister = false, hasResult = false, hasOpenProject = false;
     bool hasBuildInfo = false, hasImeInset = false;
     for (const std::string& n : g_jni.register_natives_names) {
