@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /** O mesmo painel no dock, na gaveta ou na vista expandida. */
@@ -188,6 +190,38 @@ private fun InspectorContents(
                     EditorClient.detachComponent(insp.handle, comp.name)
                 },
             )
+        }
+    }
+
+    // 1.2.4.4 — o pedido do dono: a secção Script TEM de existir para o
+    // Player e o TIC vazio (PROVADO no código: o scriptAttach RECUSA sem o
+    // componente — «Escolhe um TIC com componente Script», ScriptBridge —
+    // e a secção só nascia COM o componente: um TIC fresco ficava sem a
+    // porta em silêncio). Quando falta o componente, a secção nasce com a
+    // PORTA (o attach); anexado, o fluxo inteiro (Escolher/Criar/Abrir)
+    // aparece no sítio de sempre, na recomposição seguinte.
+    if (insp.components.none { it.name == "Script" }) {
+        key("script-attach") {
+            val scope = rememberCoroutineScope()
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                FieldCaption("Elegen Script")
+                OutlinedButton(
+                    onClick = {
+                        // o attachComponent é SUSPEND (o mesmo caminho do
+                        // «Adicionar componente» — o resultado volta pelo
+                        // attachResults); o scope do compose local resolve
+                        scope.launch {
+                            runCatching {
+                                EditorClient.attachComponent(insp.handle, "Script")
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Anexar componente Script") }
+            }
         }
     }
 

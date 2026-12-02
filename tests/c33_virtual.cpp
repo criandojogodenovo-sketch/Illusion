@@ -50,6 +50,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -10717,6 +10718,302 @@ int main() {
         }
         check(g_contextRecreations == rec0,
               "F4: sem recuperações pendentes no fim dos 20 cenários");
+    }
+
+    // ======================================================================
+    // 1.2.4.4 — O STRESS DE 200 (o dono: «o editor trava depois de várias
+    // acções, incluindo criar um TIC Player — não assumas que depende do
+    // tipo de TIC»). O grupo {criar, apagar, desfazer, refazer, mudar
+    // seleção} repetido 200×, presets Player/luz/WorldEnvironment MISTURADOS
+    // (o ciclo i%3), TODOS pelo caminho da BRIDGE (enqueueCommand — o MESMO
+    // da UI Compose) com o par REAL do loop (frameTick + frame()). A cada
+    // 20 passos sai A CURVA: frame (média/máx da janela), a latência do
+    // «toque aceite» (o criar até o snapshot O REFLETIR), a fila da bridge,
+    // as entradas do undo, a memória (VmRSS) e as threads. Se alguma métrica
+    // cresce sem parar ou o toque deixa de ser aceite, o harness fica
+    // VERMELHO (a pista do dono vira gate). A curva sai no stress-curve.csv
+    // (o artefacto do CI + o gráfico do RELATORIO-1.2.4.4).
+    // ======================================================================
+    fase("1.2.4.4 — STRESS DE 200 (criar/apagar/desfazer/refazer/selecionar; "
+         "Player+luz+WorldEnvironment; TODOS pela bridge)");
+    {
+        // A fiação REAL do device (extraída do android_main na 1.2.4.4 —
+        // a MESMA Host, zero duplicação)
+        installEditorBridgeHost();
+
+        struct Win {
+            double frSum = 0.0; int frN = 0; double frMax = 0.0;
+            double latSum = 0.0; int latN = 0; double latMax = 0.0;
+            int qMax = 0;
+        };
+        Win win;
+        int qMaxGlobal = 0;
+        std::vector<std::string> rows;
+        rows.push_back("passo,frame_ms_avg,frame_ms_max,toque_ms_avg,"
+                       "toque_ms_max,fila_pico,undo,vmrss_kb,threads");
+
+        auto snapTics = []() -> int {
+            const std::string s = bridge::snapshotCopy();
+            Json j;
+            if (s.empty() || !Json::parse(s.c_str(), s.size(), j)) return -1;
+            const Json* st = j.find("stats");
+            const Json* tc = st ? st->find("tics") : nullptr;
+            return (tc && tc->type == Json::Type::Number)
+                       ? static_cast<int>(tc->number) : -1;
+        };
+        auto snapUndoDepth = []() -> int {
+            const std::string s = bridge::snapshotCopy();
+            Json j;
+            if (s.empty() || !Json::parse(s.c_str(), s.size(), j)) return -1;
+            const Json* ed = j.find("editor");
+            const Json* ud = ed ? ed->find("undoDepth") : nullptr;
+            return (ud && ud->type == Json::Type::Number)
+                       ? static_cast<int>(ud->number) : -1;
+        };
+        auto snapSelection = []() -> std::string {
+            const std::string s = bridge::snapshotCopy();
+            Json j;
+            if (s.empty() || !Json::parse(s.c_str(), s.size(), j)) return "";
+            const Json* sel = j.find("selection");
+            return (sel && sel->type == Json::Type::String)
+                       ? sel->string : "";
+        };
+        auto handleRawStr = [](const Tic& t) {
+            const u64 raw =
+                (static_cast<u64>(t.handle.generation) << 32) | t.handle.index;
+            return std::to_string(raw);
+        };
+        // o par do loop do device: frameTick (drena + publica) + frame()
+        auto pumpStep = [&]() -> double {
+            const auto t0 = std::chrono::steady_clock::now();
+            bridge::frameTick(1.0f / 60.0f);
+            frame();
+            return msSince(t0);
+        };
+        // o pico da fila por JANELA e global (o mesmo número nos dois)
+        auto noteQueue = [&]() {
+            const int p = static_cast<int>(bridge::pendingCount());
+            if (p > win.qMax) win.qMax = p;
+            if (p > qMaxGlobal) qMaxGlobal = p;
+        };
+        // drena+render até o predicado (2 s de teto = «o toque deixou de ser
+        // aceite»); devolve a latência em ms ou -1 (NUNCA aceite)
+        auto pumpUntil = [&](auto&& pred) -> double {
+            const auto t0 = std::chrono::steady_clock::now();
+            while (msSince(t0) < 2000.0) {
+                const double f = pumpStep();
+                win.frSum += f; ++win.frN;
+                if (f > win.frMax) win.frMax = f;
+                if (pred()) return msSince(t0);
+            }
+            return -1.0;
+        };
+        auto sendCmd = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto vmrssKb = []() -> long {
+            FILE* f = std::fopen("/proc/self/status", "r");
+            if (!f) return -1;
+            char line[128];
+            long kb = -1;
+            while (std::fgets(line, sizeof(line), f)) {
+                if (std::strncmp(line, "VmRSS:", 6) == 0) {
+                    kb = std::strtol(line + 6, nullptr, 10);
+                    break;
+                }
+            }
+            std::fclose(f);
+            return kb;
+        };
+        auto threadCount = []() -> int {
+            DIR* d = ::opendir("/proc/self/task");
+            if (!d) return -1;
+            int n = 0;
+            while (::readdir(d) != nullptr) ++n;
+            ::closedir(d);
+            return n - 2;   // . e ..
+        };
+
+        // ---- o GUARD do WorldEnvironment sob stress (o 2.º é RECUSADO) ----
+        {
+            pumpStep();   // o 1.º tick publica o snapshot (o «antes» honesto)
+            const int before = snapTics();
+            std::set<u32> idxBefore;
+            g_scene.forEachActive([&](const Tic& t) {
+                idxBefore.insert(t.handle.index);
+            });
+            (void)sendCmd("{\"op\":\"createTic\",\"preset\":\"WorldEnvironment\"}");
+            const double lat = pumpUntil([&] { return snapTics() == before + 1; });
+            check(lat >= 0.0, "stress: o 1.º WorldEnvironment nasce (a bridge)");
+            std::string weRaw;
+            g_scene.forEachActive([&](const Tic& t) {
+                if (weRaw.empty() &&
+                    idxBefore.find(t.handle.index) == idxBefore.end()) {
+                    weRaw = handleRawStr(t);
+                }
+            });
+            (void)sendCmd("{\"op\":\"createTic\",\"preset\":\"WorldEnvironment\"}");
+            const double lat2 = pumpUntil([&] { return snapTics() == before + 1; });
+            check(lat2 >= 0.0,
+                  "stress: o 2.º WorldEnvironment é RECUSADO pelo guard "
+                  "(a cena fica com UM — o teto não sobe)");
+            check(logCount("WorldEnvironment recusado") > 0,
+                  "stress: a recusa LOGA E/ (nunca silêncio)");
+            // devolve a cena ao ponto de partida DE FORMA VERIFICADA (o
+            // deleteTic — o MESMO gesto da hierarquia; o undo deixaria o
+            // estado dependente do stack e um WE vivo recusava as 66
+            // iterações WE de cima — foi EXATAMENTE o que a 1.ª run provou)
+            char cmd[128];
+            std::snprintf(cmd, sizeof(cmd),
+                          "{\"op\":\"deleteTic\",\"handle\":\"%s\"}",
+                          weRaw.c_str());
+            (void)sendCmd(cmd);
+            const double lat3 =
+                pumpUntil([&] { return snapTics() == before; });
+            check(lat3 >= 0.0,
+                  "stress: o WE do guard é APAGADO (a cena volta à base "
+                  "antes das 200 — verificado, não assumido)");
+        }
+
+        // ---- as 200 iterações -------------------------------------------
+        const char* kPresets[] = {"PlayerBody3D", "DirectionalLight",
+                                  "WorldEnvironment"};
+        int okCreate = 0, okDelete = 0, okUndo = 0, okRedo = 0, okSelect = 0;
+        for (int i = 0; i < 200; ++i) {
+            const char* preset = kPresets[i % 3];
+            const int before = snapTics();
+            std::set<u32> idxBefore;
+            g_scene.forEachActive([&](const Tic& t) {
+                idxBefore.insert(t.handle.index);
+            });
+            // (1) CRIAR — a latência do «toque aceite» (o comando até o
+            //     snapshot O REFLETIR: o caminho inteiro da UI Compose)
+            char cmd[128];
+            std::snprintf(cmd, sizeof(cmd),
+                          "{\"op\":\"createTic\",\"preset\":\"%s\"}", preset);
+            (void)sendCmd(cmd);
+            noteQueue();
+            const double lat = pumpUntil(
+                [&] { return snapTics() == before + 1; });
+            if (lat >= 0.0) {
+                ++okCreate;
+                win.latSum += lat; ++win.latN;
+                if (lat > win.latMax) win.latMax = lat;
+            }
+            // o handle do recém-nascido (o índice NOVO da cena)
+            std::string createdRaw;
+            g_scene.forEachActive([&](const Tic& t) {
+                if (createdRaw.empty() &&
+                    idxBefore.find(t.handle.index) == idxBefore.end()) {
+                    createdRaw = handleRawStr(t);
+                }
+            });
+            // (2) APAGAR
+            if (!createdRaw.empty()) {
+                std::snprintf(cmd, sizeof(cmd),
+                              "{\"op\":\"deleteTic\",\"handle\":\"%s\"}",
+                              createdRaw.c_str());
+                (void)sendCmd(cmd);
+                noteQueue();
+                if (pumpUntil([&] { return snapTics() == before; }) >= 0.0) {
+                    ++okDelete;
+                }
+            }
+            // (3) DESFAZER (o TIC volta)
+            (void)sendCmd("{\"op\":\"undo\"}");
+            noteQueue();
+            if (pumpUntil([&] { return snapTics() == before + 1; }) >= 0.0) {
+                ++okUndo;
+            }
+            // (4) REFAZER (o TIC morre de novo)
+            (void)sendCmd("{\"op\":\"redo\"}");
+            noteQueue();
+            if (pumpUntil([&] { return snapTics() == before; }) >= 0.0) {
+                ++okRedo;
+            }
+            // (5) MUDAR SELEÇÃO (um sobrevivente qualquer — o mesmo gesto
+            //     da hierarquia da UI; sem TIC, o deselect ("0"))
+            std::string targetRaw;
+            g_scene.forEachActive([&](const Tic& t) {
+                if (targetRaw.empty()) targetRaw = handleRawStr(t);
+            });
+            if (targetRaw.empty()) targetRaw = "0";
+            std::snprintf(cmd, sizeof(cmd),
+                          "{\"op\":\"select\",\"handle\":\"%s\"}",
+                          targetRaw.c_str());
+            (void)sendCmd(cmd);
+            noteQueue();
+            const std::string wantSel = targetRaw;
+            if (pumpUntil([&] { return snapSelection() == wantSel; }) >= 0.0) {
+                ++okSelect;
+            }
+            // ---- a CURVA: a cada 20 passos, UMA linha ------------------
+            if (i % 20 == 19) {
+                const int undoD = snapUndoDepth();
+                const long rss = vmrssKb();
+                const int thr = threadCount();
+                char row[192];
+                std::snprintf(row, sizeof(row), "%d,%.3f,%.3f,%.3f,%.3f,%d,%d,%ld,%d",
+                              i + 1,
+                              win.frN ? win.frSum / win.frN : 0.0, win.frMax,
+                              win.latN ? win.latSum / win.latN : 0.0,
+                              win.latMax, win.qMax, undoD, rss, thr);
+                rows.push_back(row);
+                std::printf("    [curva] passo %3d: frame %6.2fms (máx %6.2f) · "
+                            "toque %6.2fms (máx %6.2f) · fila %d · undo %d · "
+                            "rss %ldkB · threads %d\n",
+                            i + 1,
+                            win.frN ? win.frSum / win.frN : 0.0, win.frMax,
+                            win.latN ? win.latSum / win.latN : 0.0,
+                            win.latMax, win.qMax, undoD, rss, thr);
+                std::fflush(stdout);
+                win = Win{};
+            }
+        }
+
+        std::printf("  [stress] criados=%d apagados=%d desfazer=%d refazer=%d "
+                    "seleções=%d (de 200)\n",
+                    okCreate, okDelete, okUndo, okRedo, okSelect);
+        check(okCreate == 200, "stress: os 200 CRIAR são aceites (o toque "
+                              "NUNCA deixou de ser aceite)");
+        check(okDelete == 200, "stress: os 200 APAGAR reagem");
+        check(okUndo == 200, "stress: os 200 DESFAZER reagem");
+        check(okRedo == 200, "stress: os 200 REFAZER reagem");
+        check(okSelect == 200, "stress: as 200 SELEÇÕES reagem");
+        check(rows.size() == 11, "stress: a curva tem as 10 janelas "
+                                 "(+ o cabeçalho do CSV)");
+        // o CRESCIMENTO SEM PARAR: a última janela contra a primeira
+        // (rows[0] é o CABEÇALHO — as janelas são rows[1]..rows[10])
+        {
+            double a0 = 0.0, a9 = 0.0;
+            long r0 = 0, r9 = 0;
+            int t0 = 0, t9 = 0, u9 = 0;
+            std::sscanf(rows[1].c_str(), "%*d,%lf,%*f,%*f,%*f,%*d,%*d,%ld,%d",
+                        &a0, &r0, &t0);
+            std::sscanf(rows[10].c_str(), "%*d,%lf,%*f,%*f,%*f,%*d,%d,%ld,%d",
+                        &a9, &u9, &r9, &t9);
+            check(a9 <= a0 * 3.0 + 10.0,
+                  "stress: o frame NÃO cresce sem parar (a última janela "
+                  "dentro de 3× a primeira + 10ms)");
+            check(r9 <= r0 + 131072L,
+                  "stress: a memória NÃO cresce sem parar (+128MB no teto)");
+            check(u9 <= 128,
+                  "stress: o undo satura NO TETO de desenho (2 stacks × 64; "
+                  "não cresce infinitamente)");
+            check(t9 >= 0 && t0 >= 0 && (t9 - t0) <= 2,
+                  "stress: as threads ficam estáveis (±2)");
+        }
+        // a curva no ficheiro (o artefacto do CI + o gráfico do relatório)
+        FILE* csv = std::fopen("stress-curve.csv", "w");
+        check(csv != nullptr, "stress: stress-curve.csv abre");
+        if (csv) {
+            for (const std::string& r : rows) {
+                std::fprintf(csv, "%s\n", r.c_str());
+            }
+            std::fclose(csv);
+        }
+        std::printf("  [stress] fila_pico_global=%d (o pico da bridge em "
+                    "todo o stress)\n", qMaxGlobal);
     }
 
     // ---- sumário -----------------------------------------------------------

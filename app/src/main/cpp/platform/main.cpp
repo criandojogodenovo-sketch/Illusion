@@ -11273,6 +11273,227 @@ void frame() {
 
 } // namespace
 
+// ---------------------------------------------------------------------------
+// 1.2.4.4 — A INSTALAÇÃO DA PONTE EDITOR↔ENGINE (extraída do android_main):
+// o c33_virtual do STRESS de 200 precisa da MESMA fiação SEM duplicar —
+// android_main e o harness chamam ESTA função (a única fonte da Host).
+// ---------------------------------------------------------------------------
+static void installEditorBridgeHost() {
+// ILLUSION 1.0.0 (STAGE 1) — A INSTALAÇÃO DA PONTE EDITOR↔ENGINE: a UI
+// Compose reconstruída fala com a engine SÓ por aqui (comandos
+// assíncronos + snapshots — o contrato no editor-bridge/EditorBridge.h).
+// Os ponteiros de AÇÃO apontam às MESMAS funções que os botões C++
+// chamam (createTicUndoable/enterPlayMode/…); o storage vem por FUNÇÃO
+// (o unique_ptr troca entre projetos — um ponteiro cru ficaria velho);
+// os toques da zona do viewport da Compose injetam no MESMO InputState
+// (os hooks inject* de teste — o mesmo caminho puro do AInputQueue).
+    bridge::Host bh;
+    bh.scene = &g_scene;
+    bh.voni = &g_voni;
+    bh.selected = &g_editor.selected;
+    bh.playMode = &g_editor.playMode;
+    bh.paused = &g_editor.paused;
+    bh.fps = &g_fps;
+    g_viewportRenderMode = 100; // the active app preferences are synced by the bridge
+    bh.viewportRenderMode = &g_viewportRenderMode;
+    bh.viewportRenderMeter = &g_viewportRenderMeter;
+    bh.drawStats = &g_st3dLast;
+    bh.authoredLightingEnabled = &g_authoredLightingEnabled;
+    bh.authoredLightingCpuMs = &g_authoredLightingCpuMs;
+    bh.authoredLightingSubmitted = &g_authoredLightingSubmitted;
+    bh.projectName = [] { return g_project.name.c_str(); };
+    bh.activeScene = [] {
+        const std::string* p = g_project.activeScenePath();
+        return p ? p->c_str() : "";
+    };
+    bh.storage = [] { return g_storage.get(); };
+    bh.importActive = &g_importJob.active;
+    bh.importBytesDone = &g_importJob.bytesDone;
+    bh.importBytesTotal = &g_importJob.bytesTotal;
+    bh.enterPlay = [] { enterPlayMode(); };
+    bh.leavePlay = [] { leavePlayMode(); };
+    bh.setPaused = [](bool p) { g_editor.paused = p; };
+    bh.createTicPreset = [](const char* preset) {
+        // 1.1.0 — o especial «Camera» (o MESMO caminho do choice==5 do
+        // plusMenu C++: TIC+Transform+CameraComp+setOnlyActiveCamera; a
+        // 1.0.0 mandava «Camera» a um presetName inexistente e o comando
+        // morria em silêncio — o bug da «Câmara» que não criava)
+        if (std::strcmp(preset, "Camera") == 0) {
+            const Handle hnew = g_scene.create("Camera");
+            Tic* ct = g_scene.get(hnew);
+            if (!ct) {
+                return Handle::invalid();
+            }
+            ct->addComponent<Transform3D>();
+            if (ct->addComponent<CameraComp>()) {
+                setOnlyActiveCamera(g_scene, hnew);
+            }
+            editor::selectTic(g_editor, hnew);
+            showToast("Câmara criada (ativa)");
+            return hnew;
+        }
+        for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
+            if (std::strcmp(presetName(static_cast<PresetKind>(k)),
+                            preset) == 0) {
+                return createTicUndoable(static_cast<PresetKind>(k));
+            }
+        }
+        elog::error("bridge: preset desconhecido '%s'", preset);
+        return Handle::invalid();
+    };
+    bh.deleteTic = [](Handle h) {
+        Tic* t = g_scene.get(h);
+        if (!t) {
+            return false;
+        }
+        // o MESMO undo do delete do menu C++ (before=TIC, after=vazio)
+        const editor::TicSnap gone = editor::snapTic(g_scene, t->handle);
+        editor::TicSnap empty;
+        g_undo.push(gone, empty, t->handle);
+        g_scene.destroy(h);
+        if (g_editor.selected == h) {
+            editor::clearSelection(g_editor);
+        }
+        return true;
+    };
+    bh.renameTic = [](Handle h, const char* name) {
+        Tic* t = g_scene.get(h);
+        if (!t || !name || !name[0]) {
+            return false;
+        }
+        t->name = name;   // o mesmo campo que o teclado in-app escreve
+        return true;
+    };
+    bh.startImport = [](const char* absPath, const char* safeName) {
+        if (!g_storage || !absPath || !absPath[0] || !safeName) {
+            return false;
+        }
+        // O browser clássico devolve "pode fechar", mesmo se não
+        // importou. A bridge precisa do resultado do arranque real.
+        fileapi::DirEntry e;
+        e.name = safeName;
+        e.path = absPath;
+        e.isDir = false;
+        e.kind = fileapi::kindOfExtension(absPath);
+        if (!fileapi::isFile(e.path)) return false;
+        if (e.kind == 'a') return browserExtractArchive(e);
+        if (e.kind == 's') return browserImportAudio(e);
+        return e.kind != 0 && importJobStart(e);
+    };
+    bh.refreshCatalog = [] { refreshCatalog(); };
+    bh.touchDown = [](f32 x, f32 y, i32 pid) {
+        handleTouch(TouchAction::Down, x, y, pid);
+    };
+    bh.touchMove = [](f32 x, f32 y, i32 pid) {
+        handleTouch(TouchAction::Move, x, y, pid);
+    };
+    bh.touchUp = [](f32 x, f32 y, i32 pid) {
+        handleTouch(TouchAction::Up, x, y, pid);
+    };
+    bh.touchCancel = [](f32 x, f32 y, i32 pid) {
+        handleTouch(TouchAction::Cancel, x, y, pid);
+    };
+    bh.gizmoMode = [] { return g_gizmoMode.mode; };
+    bh.setGizmoMode = [](int m) {
+        if (m >= 0 && m <= 2) {
+            g_gizmoMode.mode = m;
+        }
+    };
+    bh.resetCamera = [] { cameraResetToDefault("bridge"); };
+    // 1.1.0 — UNDO/REDO (o MESMO g_undo dos botões da barra C++; o
+    // selectTic acompanha — o MESMO comportamento do ta.undoPressed)
+    // fase/terreno T2: o DESFACHER UNIFICADO (TICs + pinceladas — quem
+    // sai primeiro é o MAIS RECENTE pelo seq partilhado)
+    bh.canUndo = &g_editor.canUndo;
+    bh.canRedo = &g_editor.canRedo;
+    bh.undo = [] {
+        const Handle uh = editorUndoAny();
+        if (uh.valid()) {
+            editor::selectTic(g_editor, uh);
+            showToast("desfeito");
+        } else {
+            showToast("nada a desfazer");
+        }
+        return uh;
+    };
+    bh.redo = [] {
+        const Handle rh = editorRedoAny();
+        if (rh.valid()) {
+            editor::selectTic(g_editor, rh);
+            showToast("refeito");
+        } else {
+            showToast("nada a refazer");
+        }
+        return rh;
+    };
+    // 1.1.0 — o DUPLICATE (o deep clone do menu C++: duplicateWithChildren)
+    bh.duplicateTic = [](Handle h) {
+        if (!g_scene.get(h)) {
+            return Handle::invalid();
+        }
+        g_clipSnap = editor::snapTic(g_scene, h);
+        g_clipValid = true;   // o MESMO caminho do botão do viewport
+        const Handle dup = editor::duplicateWithChildren(g_scene, h);
+        if (dup.valid()) {
+            showToast("TIC duplicado");
+        }
+        return dup;
+    };
+    // 1.1.0 — o GUARDAR (o MESMO «Guardar cena» do menu ≡: cena+manifesto)
+    bh.saveScene = [] {
+        if (!g_projectReady || !g_storage) {
+            return false;
+        }
+        const bool ok = g_project.saveActiveScene(*g_storage, g_scene) &&
+                        g_project.saveManifest(*g_storage);
+        armThumbCapture();
+        showToast(ok ? "cena salva" : "falha ao salvar");
+        if (ok) {
+            // o baseline do dirty do autosave acompanha (o MESMO
+            // contrato do autoSaveOnSceneLoaded)
+            g_autoLastDump = SceneSerializer::dump(g_scene);
+            elog::info("bridge: cena guardada (saveActiveScene+manifesto)");
+        } else {
+            elog::error("bridge: a gravação FALHOU");
+        }
+        return ok;
+    };
+    // 1.1.0 — o REPARENT (o MESMO consumo do drag da hierarquia C++:
+    // canReparentTo revalida + reparentTic + undo push; invalid = raiz)
+    bh.reparentTic = [](Handle child, Handle parent) {
+        if (!g_scene.get(child)) {
+            return false;
+        }
+        if (!editor::canReparentTo(g_scene, child, parent)) {
+            showToast("reparent recusado (alvo inválido ou ciclo)");
+            return false;
+        }
+        const editor::TicSnap before = editor::snapTic(g_scene, child);
+        if (!editor::reparentTic(g_scene, child, parent)) {
+            return false;
+        }
+        g_undo.push(before, editor::snapTic(g_scene, child), child);
+        showToast(parent.valid() ? "reparent concluído" : "TIC movido para a raiz");
+        return true;
+    };
+    // 1.1.0 — o SNAP (o chip [snap: N] da barra C++)
+    bh.snapValue = &g_snapValue;
+    // 1.2.4.4 — a PROFUNDIDADE dos stacks do undo (os DOIS intercalados:
+    // TICs + escultura — a curva do stress e o dump do detector leem-na)
+        bh.undoDepth = [] {
+            return static_cast<int>(g_undo.count) +
+                   static_cast<int>(g_sculptUndo.count());
+        };
+    // fase/terreno T2 — A ESCULTURA: os params vivem NA ENGINE (o padrão
+    // gizmoMode); a toolbar Compose lê o "sculpt" do snapshot e manda o
+    // "sculptSet" — a bridge escreve AQUI com as clamps de defesa
+    bh.sculpt = &g_sculptParams;
+    bh.setSnapValue = [](f32 v) {
+        g_snapValue = v < 0.0f ? 0.0f : v;
+        elog::info("bridge: snapping %s", g_snapValue > 0.0f ? "ligado" : "desligado");
+    };
+    bridge::install(bh);
+}
 void android_main(android_app* app) {
     g_bootTime = nowSeconds();   // 0.12-Z F0: os timestamps de lifecycle
     glResourcesRegister();       // 0.12-Z F1: as camadas do gestor, UMA vez
@@ -11557,216 +11778,10 @@ void android_main(android_app* app) {
     app->onAppCmd = onAppCmd;
     app->onInputEvent = onInputEvent;
 
-    // ILLUSION 1.0.0 (STAGE 1) — A INSTALAÇÃO DA PONTE EDITOR↔ENGINE: a UI
-    // Compose reconstruída fala com a engine SÓ por aqui (comandos
-    // assíncronos + snapshots — o contrato no editor-bridge/EditorBridge.h).
-    // Os ponteiros de AÇÃO apontam às MESMAS funções que os botões C++
-    // chamam (createTicUndoable/enterPlayMode/…); o storage vem por FUNÇÃO
-    // (o unique_ptr troca entre projetos — um ponteiro cru ficaria velho);
-    // os toques da zona do viewport da Compose injetam no MESMO InputState
-    // (os hooks inject* de teste — o mesmo caminho puro do AInputQueue).
-    {
-        bridge::Host bh;
-        bh.scene = &g_scene;
-        bh.voni = &g_voni;
-        bh.selected = &g_editor.selected;
-        bh.playMode = &g_editor.playMode;
-        bh.paused = &g_editor.paused;
-        bh.fps = &g_fps;
-        g_viewportRenderMode = 100; // the active app preferences are synced by the bridge
-        bh.viewportRenderMode = &g_viewportRenderMode;
-        bh.viewportRenderMeter = &g_viewportRenderMeter;
-        bh.drawStats = &g_st3dLast;
-        bh.authoredLightingEnabled = &g_authoredLightingEnabled;
-        bh.authoredLightingCpuMs = &g_authoredLightingCpuMs;
-        bh.authoredLightingSubmitted = &g_authoredLightingSubmitted;
-        bh.projectName = [] { return g_project.name.c_str(); };
-        bh.activeScene = [] {
-            const std::string* p = g_project.activeScenePath();
-            return p ? p->c_str() : "";
-        };
-        bh.storage = [] { return g_storage.get(); };
-        bh.importActive = &g_importJob.active;
-        bh.importBytesDone = &g_importJob.bytesDone;
-        bh.importBytesTotal = &g_importJob.bytesTotal;
-        bh.enterPlay = [] { enterPlayMode(); };
-        bh.leavePlay = [] { leavePlayMode(); };
-        bh.setPaused = [](bool p) { g_editor.paused = p; };
-        bh.createTicPreset = [](const char* preset) {
-            // 1.1.0 — o especial «Camera» (o MESMO caminho do choice==5 do
-            // plusMenu C++: TIC+Transform+CameraComp+setOnlyActiveCamera; a
-            // 1.0.0 mandava «Camera» a um presetName inexistente e o comando
-            // morria em silêncio — o bug da «Câmara» que não criava)
-            if (std::strcmp(preset, "Camera") == 0) {
-                const Handle hnew = g_scene.create("Camera");
-                Tic* ct = g_scene.get(hnew);
-                if (!ct) {
-                    return Handle::invalid();
-                }
-                ct->addComponent<Transform3D>();
-                if (ct->addComponent<CameraComp>()) {
-                    setOnlyActiveCamera(g_scene, hnew);
-                }
-                editor::selectTic(g_editor, hnew);
-                showToast("Câmara criada (ativa)");
-                return hnew;
-            }
-            for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
-                if (std::strcmp(presetName(static_cast<PresetKind>(k)),
-                                preset) == 0) {
-                    return createTicUndoable(static_cast<PresetKind>(k));
-                }
-            }
-            elog::error("bridge: preset desconhecido '%s'", preset);
-            return Handle::invalid();
-        };
-        bh.deleteTic = [](Handle h) {
-            Tic* t = g_scene.get(h);
-            if (!t) {
-                return false;
-            }
-            // o MESMO undo do delete do menu C++ (before=TIC, after=vazio)
-            const editor::TicSnap gone = editor::snapTic(g_scene, t->handle);
-            editor::TicSnap empty;
-            g_undo.push(gone, empty, t->handle);
-            g_scene.destroy(h);
-            if (g_editor.selected == h) {
-                editor::clearSelection(g_editor);
-            }
-            return true;
-        };
-        bh.renameTic = [](Handle h, const char* name) {
-            Tic* t = g_scene.get(h);
-            if (!t || !name || !name[0]) {
-                return false;
-            }
-            t->name = name;   // o mesmo campo que o teclado in-app escreve
-            return true;
-        };
-        bh.startImport = [](const char* absPath, const char* safeName) {
-            if (!g_storage || !absPath || !absPath[0] || !safeName) {
-                return false;
-            }
-            // O browser clássico devolve "pode fechar", mesmo se não
-            // importou. A bridge precisa do resultado do arranque real.
-            fileapi::DirEntry e;
-            e.name = safeName;
-            e.path = absPath;
-            e.isDir = false;
-            e.kind = fileapi::kindOfExtension(absPath);
-            if (!fileapi::isFile(e.path)) return false;
-            if (e.kind == 'a') return browserExtractArchive(e);
-            if (e.kind == 's') return browserImportAudio(e);
-            return e.kind != 0 && importJobStart(e);
-        };
-        bh.refreshCatalog = [] { refreshCatalog(); };
-        bh.touchDown = [](f32 x, f32 y, i32 pid) {
-            handleTouch(TouchAction::Down, x, y, pid);
-        };
-        bh.touchMove = [](f32 x, f32 y, i32 pid) {
-            handleTouch(TouchAction::Move, x, y, pid);
-        };
-        bh.touchUp = [](f32 x, f32 y, i32 pid) {
-            handleTouch(TouchAction::Up, x, y, pid);
-        };
-        bh.touchCancel = [](f32 x, f32 y, i32 pid) {
-            handleTouch(TouchAction::Cancel, x, y, pid);
-        };
-        bh.gizmoMode = [] { return g_gizmoMode.mode; };
-        bh.setGizmoMode = [](int m) {
-            if (m >= 0 && m <= 2) {
-                g_gizmoMode.mode = m;
-            }
-        };
-        bh.resetCamera = [] { cameraResetToDefault("bridge"); };
-        // 1.1.0 — UNDO/REDO (o MESMO g_undo dos botões da barra C++; o
-        // selectTic acompanha — o MESMO comportamento do ta.undoPressed)
-        // fase/terreno T2: o DESFACHER UNIFICADO (TICs + pinceladas — quem
-        // sai primeiro é o MAIS RECENTE pelo seq partilhado)
-        bh.canUndo = &g_editor.canUndo;
-        bh.canRedo = &g_editor.canRedo;
-        bh.undo = [] {
-            const Handle uh = editorUndoAny();
-            if (uh.valid()) {
-                editor::selectTic(g_editor, uh);
-                showToast("desfeito");
-            } else {
-                showToast("nada a desfazer");
-            }
-            return uh;
-        };
-        bh.redo = [] {
-            const Handle rh = editorRedoAny();
-            if (rh.valid()) {
-                editor::selectTic(g_editor, rh);
-                showToast("refeito");
-            } else {
-                showToast("nada a refazer");
-            }
-            return rh;
-        };
-        // 1.1.0 — o DUPLICATE (o deep clone do menu C++: duplicateWithChildren)
-        bh.duplicateTic = [](Handle h) {
-            if (!g_scene.get(h)) {
-                return Handle::invalid();
-            }
-            g_clipSnap = editor::snapTic(g_scene, h);
-            g_clipValid = true;   // o MESMO caminho do botão do viewport
-            const Handle dup = editor::duplicateWithChildren(g_scene, h);
-            if (dup.valid()) {
-                showToast("TIC duplicado");
-            }
-            return dup;
-        };
-        // 1.1.0 — o GUARDAR (o MESMO «Guardar cena» do menu ≡: cena+manifesto)
-        bh.saveScene = [] {
-            if (!g_projectReady || !g_storage) {
-                return false;
-            }
-            const bool ok = g_project.saveActiveScene(*g_storage, g_scene) &&
-                            g_project.saveManifest(*g_storage);
-            armThumbCapture();
-            showToast(ok ? "cena salva" : "falha ao salvar");
-            if (ok) {
-                // o baseline do dirty do autosave acompanha (o MESMO
-                // contrato do autoSaveOnSceneLoaded)
-                g_autoLastDump = SceneSerializer::dump(g_scene);
-                elog::info("bridge: cena guardada (saveActiveScene+manifesto)");
-            } else {
-                elog::error("bridge: a gravação FALHOU");
-            }
-            return ok;
-        };
-        // 1.1.0 — o REPARENT (o MESMO consumo do drag da hierarquia C++:
-        // canReparentTo revalida + reparentTic + undo push; invalid = raiz)
-        bh.reparentTic = [](Handle child, Handle parent) {
-            if (!g_scene.get(child)) {
-                return false;
-            }
-            if (!editor::canReparentTo(g_scene, child, parent)) {
-                showToast("reparent recusado (alvo inválido ou ciclo)");
-                return false;
-            }
-            const editor::TicSnap before = editor::snapTic(g_scene, child);
-            if (!editor::reparentTic(g_scene, child, parent)) {
-                return false;
-            }
-            g_undo.push(before, editor::snapTic(g_scene, child), child);
-            showToast(parent.valid() ? "reparent concluído" : "TIC movido para a raiz");
-            return true;
-        };
-        // 1.1.0 — o SNAP (o chip [snap: N] da barra C++)
-        bh.snapValue = &g_snapValue;
-        // fase/terreno T2 — A ESCULTURA: os params vivem NA ENGINE (o padrão
-        // gizmoMode); a toolbar Compose lê o "sculpt" do snapshot e manda o
-        // "sculptSet" — a bridge escreve AQUI com as clamps de defesa
-        bh.sculpt = &g_sculptParams;
-        bh.setSnapValue = [](f32 v) {
-            g_snapValue = v < 0.0f ? 0.0f : v;
-            elog::info("bridge: snapping %s", g_snapValue > 0.0f ? "ligado" : "desligado");
-        };
-        bridge::install(bh);
-    }
+    // ILLUSION 1.0.0 (STAGE 1) — a ponte editor↔engine: a MESMA instalação
+    // do device (installEditorBridgeHost — extraída na 1.2.4.4 para o
+    // stress do c33_virtual usar a fiação REAL sem duplicar nada)
+    installEditorBridgeHost();
 
     double last = nowSeconds();
     while (true) {

@@ -1,10 +1,11 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-02 · vc: 166 · 1.2.4.3 — A VIGIA DO «COLAR»
-(GoniPerf: motor/compose/uploads/fila/mem/threads/tick do MOTOR PARADO)
-+ a auditoria do Inspector FECHADA (gate R-078, 84 campos; 4 bugs de
-persistência mortos; a secção Material; o guard do WorldEnvironment).
-AGUARDA o LOG do C33 (o «colar») + os screenshots. C33 físico: do dono.
+Atualizado: 2026-12-02 · vc: 167 · 1.2.4.4 — O TRAVAMENTO: o stress de
+200 apanhou o bug do ZUMBI (o redo do apagar criava TIC "" por ciclo —
+corrigido com a lápide, refazer=0×200 → 200) + o DETECTOR de travamento
+(dump c33-last-freeze.txt: sonda try_lock + anel de comandos + stacks;
+o Hub mostra no arranque) + o gate R-079. Auditorias: locks sem ciclo,
+imports nunca na main. **AGUARDA o dump/log do C33.** C33 físico: do dono.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -12,86 +13,89 @@ AGUARDA o LOG do C33 (o «colar») + os screenshots. C33 físico: do dono.
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
-a INTEGRAÇÃO 1.2.4 e as 1.2.4.1/1.2.4.2/1.2.4.3
+a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
+
+- **1.2.4.4 (vc 167) — O TRAVAMENTO: O STRESS DE 200 + O DETECTOR
+  (RELATORIO-1.2.4.4.md)**: o stress {criar,apagar,desfazer,refazer,
+  selecionar}×200 (Player+luz+WE pela bridge REAL) ficou VERMELHO e
+  PROVOU o bug: o redo do apagar criava um TIC ZUMBI "" por ciclo (a
+  cena enchia sozinha — o perfil do «colar»); fix: `snapIsTombstone` (o
+  lado vazio APAGA nos 2 sentidos) + o handle re-criado guardado na op →
+  VERDE 1128 checks, refazer=200, fila=1, memória plana. O DETECTOR:
+  tick >1s / main >3s → o dump c33-last-freeze.txt (sonda try_lock +
+  anel dos últimos comandos + stacks; o Hub mostra com Copiar) +
+  `installEditorBridgeHost` extraída + undoDepth na bridge + a porta
+  «Anexar componente Script» no Inspector + auditorias (locks sem
+  ciclo; imports na ENGINE para assets/ e textures/; o estado C++
+  partilhado por desenho). Gate R-079 (M-79A/M-79B). **AGUARDA o dump
+  do C33.**
 
 - **1.2.4.3 (vc 166) — A VIGIA DO «COLAR» + A AUDITORIA DO INSPECTOR
-  (RELATORIO-1.2.4.3.md)**: o dono: «a engine fica a colar até sair e
-  voltar». Nasce a MEDIÇÃO (tag GoniPerf: motor/compose/uploads/fila/
-  mem/threads/MOTOR PARADO) + o gate R-078 (a auditoria como contrato —
-  84 campos; mortos: WindTIC/Clima/Emissor active + o skyType) + a
-  secção Material (5 slots) + o guard do WorldEnvironment + o Inspector
-  compacto. Terreno/undo NÃO re-enviam por frame (provado). **AGUARDA o
-  LOG do C33 + screenshots.**
+  (RELATORIO-1.2.4.3.md)**: MEDIÇÃO (tag GoniPerf: motor/compose/
+  uploads/fila/mem/threads/tick) + o gate R-078 (a auditoria como
+  contrato — 84 campos; mortos: WindTIC/Clima/Emissor active + o
+  skyType) + a secção Material (5 slots) + o guard do WorldEnvironment
+  + o Inspector compacto. Terreno/undo NÃO re-enviam por frame.
 
 - **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO (RELATORIO-
-  1.2.4.2.md)**: o fix da 1.2.4.1 era um NO-OP estrutural (o dono
-  provou no C33). A cura: o host do AddComponentDialog (Dialog + Surface
-  fillMaxHeight + lista weight(fill=true) + chão 140dp + imePadding) +
-  o gate R-077 + a vigia GoniDialog. **AGUARDA SCREENSHOT DO C33**.
+  1.2.4.2.md)**: o fix da 1.2.4.1 era um NO-OP (o dono provou no C33).
+  A cura: o host do AddComponentDialog (Dialog + Surface fillMaxHeight
+  + lista weight(fill=true) + chão 140dp + imePadding) + o gate R-077 +
+  a vigia GoniDialog. **AGUARDA SCREENSHOT DO C33**.
 
 - **1.2.4.1 (vc 164) — A LISTA DO «CRIAR TIC» (RELATORIO-1.2.4.1.md)**:
-  diagnóstico certo (o wrap-content no slot `text` do M3 media 0dp),
-  CURA ERRADA — o weight(fill=false) no último filho é INERTE (a
-  1.2.4.2 corrige). Lição (R-077): fix de layout sem ecrã real não
-  conta.
+  diagnóstico certo, CURA ERRADA — o weight(fill=false) no último filho
+  é INERTE (a 1.2.4.2 corrige). Lição (R-077): fix de layout sem ecrã
+  real não conta.
 
 - **1.2.4 INTEGRAÇÃO (vc 163) — FECHADA (docs/RELATORIO-1.2.4.md)**:
-  f4 → terreno → rendering → docs F0, o CI inteiro VERDE entre merges
-  (46658384490 · 46662025097 · 46666854544 · 46671518415); o
-  wip/terreno-paralela FORA (duplicado); o gatilho da rendering
+  f4 → terreno → rendering → docs F0, o CI inteiro VERDE entre merges;
+  o wip/terreno-paralela FORA (duplicado); o gatilho da rendering
   REVERTIDO; build-c33 fora do índice.
 
 - **TERRENO T1..T4 — O TIC DE TERRENO COMPLETO (RELATORIO-TERRENO.md)**:
-  T1 heightmap em CHUNKS 33×33 com LOD · T2 a ESCULTURA (5 pincéis,
-  undo/redo) · T3 as CAMADAS PINTÁVEIS (o splat de 4 camadas, Σw≤1) ·
-  T4 o CHÃO NA FÍSICA (o sweep lateral = LIMITE no §T4). Pins ×8 + o
-  preset Terreno (R-060). **NÃO VERIFICADO em ecrã real**.
+  heightmap em CHUNKS 33×33 com LOD · a ESCULTURA (5 pincéis, undo) ·
+  as CAMADAS PINTÁVEIS (splat 4 camadas, Σw≤1) · o CHÃO NA FÍSICA (o
+  sweep lateral = LIMITE). Pins ×8 + o preset. **NÃO VERIFICADO em
+  ecrã real**.
 
 - **LUZ AUTORAL (c33-rendering-mobile) — OS 3 TICs DE LUZ + O GIZMO
-  (docs/C33-RENDER-*.md)**: os presets DirectionalLight/PointLight/
-  SpotLight (Transform3D+Light), o componente Light, o gizmo, o lit
-  AUTORAL (kMaxSceneLights=4) e o ack CPU. Pins test_light_gizmo/
-  test_light_render. A INTEGRAÇÃO renumerou os kinds (13=Terreno;
-  luzes 14..16). **NÃO VERIFICADO em ecrã real**.
+  (docs/C33-RENDER-*.md)**: os presets Directional/Point/Spot, o
+  componente Light, o gizmo, o lit AUTORAL (kMaxSceneLights=4) + o ack
+  CPU; kinds renumerados (13=Terreno; luzes 14..16). **NÃO VERIFICADO
+  em ecrã real**.
 
 - **ANIM-IMPORT F4 (vc 162) — A UI COMPOSE DE ANIMAÇÃO COMPLETA
   (RELATORIO-ANIM-IMPORT-F4.md)**: 7 ações novas na bridge (playback
-  mode/speed — DADOS; mistura — RUNTIME; transições — SERIALIZADAS;
-  recusos que NOMEIAM o problema) · as faixas de JOINT com prefill e
-  recusa honesta · a MÁQUINA DE ESTADOS + a viewport MISTURA o peso
-  manual · a UI: modo+velocidade, joints+3 faixas, slider do peso,
-  crossfade+Parar, transições. Pins ×4 + c33_virtual 1113/1113. **NÃO
+  DADOS; mistura RUNTIME; transições SERIALIZADAS; recusos que NOMEIAM)
+  · faixas de JOINT com prefill · a MÁQUINA DE ESTADOS + a viewport
+  MISTURA o peso · a UI completa. Pins ×4 + c33_virtual 1113/1113. **NÃO
   VERIFICADO em ecrã real**.
 
-- **ANIM-IMPORT F3 (vc 161) — ANIMAÇÃO SEPARADA + RETARGETING BÁSICO
-  (RELATORIO-ANIM-IMPORT-F3.md)**: o .glb/.gltf SEM malhas deixa de ser
-  recusado (o gltfWriteGanim escreve o .gm sozinho) e o dialogo do
-  finalize pergunta o TIC alvo (kind 'g'): o attachGAnim RETARGETA POR
-  NOME ao esqueleto que o TIC JÁ TIVER e AVISA os joints sem
-  correspondência (nunca silêncio; o VAZIO continua recusado). Pins
-  ×5. **NÃO VERIFICADO em ecrã real**.
+- **ANIM-IMPORT F3 (vc 161) — ANIMAÇÃO SEPARADA + RETARGETING (RELATORIO-
+  ANIM-IMPORT-F3.md)**: o .glb SEM malhas deixa de ser recusado (o
+  gltfWriteGanim escreve o .gm) + o attachGAnim RETARGETA POR NOME e
+  AVISA os joints sem correspondência. Pins ×5. **NÃO VERIFICADO em
+  ecrã real**.
 
 - **A CURA DO CACHE STALE (0.11-T-FIX PERNA 3 — RELATORIO-0.11-T-FIX-
   PERNA3-CACHE.md)**: o cache do `rangeIsFileBacked` sobrevivia ao munmap
   (o wild-write no REGISTO MORTO que o TSAN não via). A CURA: a GERAÇÃO
-  (um unmap QUALQUER mata todos os caches) + o span do madvise
-  confinado. Pin `fix_p1_cache_stale_morre_no_munmap` (red→green
-  provado). As manifestações ≤4-workers desta sandbox MORRERAM; o
-  residual ≥7 workers forçados segue ABERTO (pré-existente na base — §3 do relatório).
+  (um unmap QUALQUER mata todos os caches) + o madvise confinado. Pin
+  red→green. As manifestações ≤4-workers MORRERAM; o residual ≥7 workers
+  segue ABERTO (pré-existente na base).
 
 - **ANIM-IMPORT F2 (vc 160) — FBX 7.x BINÁRIO E ASCII
   (RELATORIO-ANIM-IMPORT-F2.md · docs/FBX_formato.md)**: o .fbx IMPORTA
-  pelo subconjunto REAL (parser binário 7.1-7.7 + ASCII 7.x + zlib
-  PURO FbxInflate); malha/material/PELE/CLIPS no MESMO downstream do
-  glTF; os avisos honestos contam. Pins ×9 + wiring085 ('m'). **NÃO
-  VERIFICADO em ecrã real**.
+  pelo subconjunto REAL (binário 7.1-7.7 + ASCII + zlib PURO); malha/
+  material/PELE/CLIPS no MESMO downstream do glTF; avisos honestos.
+  Pins ×9 + wiring085 ('m'). **NÃO VERIFICADO em ecrã real**.
 
 - **1.2.3 (vc 160) — A CI VERDE NA PONTA DE SCRIPT + AS 10 CORREÇÕES
-  AUDITADAS (RELATORIO-1.2.3.md)**: a REPARAÇÃO CI (a32ed11) entra
-  nesta ponta por rebase (os diffs re-verificados; a run 35 é a prova
-  da cura); a auditoria das 10 fecha com as dez EXISTENTES (§3) e a
-  «não quebrar» no §4 (runCatching, capturador, chaves, %d=0, blur=0);
-  o APK de teste é o artefacto assinado do CI (160 > 159 > 158).
+  AUDITADAS (RELATORIO-1.2.3.md)**: a REPARAÇÃO CI (a32ed11) por rebase
+  (a run 35 prova a cura); a auditoria das 10 fecha com as dez
+  EXISTENTES e o «não quebrar»; o APK de teste é o artefacto assinado
+  do CI (160 > 159 > 158).
   **NÃO VERIFICADO em ecrã real** (o C33 físico é do dono).
 
 - **REPARAÇÃO CI — a herança vermelha do merge 1.2.2 (vc 159; o detalhe
@@ -106,33 +110,29 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1/1.2.4.2/1.2.4.3
 
 - **ANIM-IMPORT F1 (vc 159) — GLB/glTF COMPLETO
   (RELATORIO-ANIM-IMPORT-F1.md)**: o BACKLOG 0.10-A FECHA — a PELE nos
-  BLOCOS do streaming (>65535 entra), o REMAP dos JOINTS_0 pela ordem
-  do esqueleto (`GltfSkin::origToJoint`), o .gm ATADO no import
-  EXPANDIDO e os AVISOS honestos de morph/câmaras/luzes/jpeg. Pins ×5.
-  **NÃO VERIFICADO em ecrã real**.
+  BLOCOS do streaming (>65535 entra), o REMAP dos JOINTS_0, o .gm ATADO
+  no import EXPANDIDO e os AVISOS honestos. Pins ×5. **NÃO VERIFICADO
+  em ecrã real**.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
   (RELATORIO-1.2.1.md)**: o tema NÃO-flutuante translúcido +
-  decorFitsSystemWindows(false) + insets UMA vez; o MODELO DE MEDIDA
-  EditorMeasure (viewport NUNCA <50%); o OverlayDiagnostics.kt; o HUB
-  em DUAS COLUNAS; o gate overlay_layout_check.py. **NÃO VERIFICADO em
-  ecrã real** (§5). O R do tema é Illusion_EditorOverlay.
+  decorFitsSystemWindows(false) + insets UMA vez; o EditorMeasure
+  (viewport NUNCA <50%); o HUB em DUAS COLUNAS; o gate
+  overlay_layout_check.py. **NÃO VERIFICADO em ecrã real** (§5).
 
-- **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: o REPAIR
-  DO WORKSPACE LANDSCAPE (o MODELO DE MEDIDA AUTORITATIVO, pins ×3) · O
-  OLHO HIPER-REALISTA ANIMADO do hub (9 camadas, 7 animações em
-  FloatState) · O ÍCONE «ILS».
+- **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: o
+  REPAIR DO WORKSPACE LANDSCAPE (pins ×3) · o OLHO HIPER-REALISTA do
+  hub · o ÍCONE «ILS».
 
 - **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a
-  PONTE 1.1.0 (CATÁLOGO pela ENGINE; EDIÇÃO por componente com lista
-  branca; undo/redo/dirty; O BUG DA CÂMARA curado; pins ×7) · a
-  IDENTIDADE «buraco negro + olho» · o LAYOUT responsivo.
+  PONTE 1.1.0 (CATÁLOGO pela ENGINE; EDIÇÃO com lista branca; undo/
+  redo/dirty; o BUG DA CÂMARA curado; pins ×7) · a IDENTIDADE «buraco
+  negro + olho» · o LAYOUT responsivo.
 
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
-  reconstruída em Kotlin + Compose (hub + overlay pela PONTE
-  cpp/editor-bridge/; o editor C++ INTACTO como fallback) · a ASSINATURA
-  D-6 FECHADA (keystore NOVA + 4 secrets `VV_*`) · pins ×13 · 12 gates
-  VERDES · c33_virtual 1113/0.
+  reconstruída em Compose (hub + overlay pela PONTE; o editor C++
+  INTACTO) · a ASSINATURA D-6 (keystore nova + secrets `VV_*`) · pins
+  ×13 · 12 gates VERDES · c33_virtual 1113/0.
 - **ETAPA 0 — FECHADA (MIGRATION.md)**: o repo ativo é o `Illusion` (a origem `g.oni.vv` INTOCIDA, 5/5 ramos SHA-idênticos, fsck limpo) · a build VERDE no pin ubuntu-24.04 (o ubuntu-latest GCC 15.2 virava 2 testes FP — MIGRATION.md §3-a).
 
 ## §1 Onde estamos

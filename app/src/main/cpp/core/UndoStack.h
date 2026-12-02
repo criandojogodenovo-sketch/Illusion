@@ -95,6 +95,19 @@ struct TicSnap {
 // captura o snapshot do TIC (vive AQUI — o main e os testes partilham)
 TicSnap snapTic(const class Scene& scene, Handle h);
 
+// 1.2.4.4 — a LÁPIDE (o lado vazio de uma op): o push do delete grava
+// (before=TIC, after=VAZIO) e o push do create grava (before=VAZIO,
+// after=TIC). O lado vazio tem de APAGAR no restore correspondente —
+// nunca re-criar (o harness do stress de 200 apanhou o bug: o redo do
+// apagar restaurava o snapshot VAZIO, caía na «re-criação» e nascia um
+// TIC zumbi "" por ciclo criar→apagar→desfazer→refazer — refazer=0×200,
+// a cena a crescer sem o dono criar nada — o perfil do «colar»).
+inline bool snapIsTombstone(const TicSnap& s) {
+    return s.name[0] == '\0' && s.parent < 0 && s.visible &&
+           !s.hasTr && !s.hasMr && !s.hasTer && !s.light &&
+           s.matExtraTex.empty() && s.terH.empty() && !s.primOn;
+}
+
 // repõe o snapshot (o handle corrente primeiro — renames/undo de edição;
 // re-cria por nome se o TIC morreu — undo de delete). Devolve o handle vivo.
 Handle restoreTic(class Scene& scene, const TicSnap& s,

@@ -186,19 +186,26 @@ class ProjectManagerActivity : ComponentActivity() {
                 }
             }
         }.getOrThrow() // a falha fatal conserva a stack no capturador da aplicação
-        if (savedInstanceState == null) showPreviousCrash()
+        if (savedInstanceState == null) {
+            // 1.2.4.4 — o DETECTOR DE TRAVAMENTO no MESMO molde do capturador
+            // de crashes: o cartão do crash primeiro e o do TRAVAMENTO
+            // (c33-last-freeze.txt) a seguir — cada um com Copiar/Apagar.
+            showPreviousCrash { showPreviousFreeze() }
+        }
     }
 
-    private fun showPreviousCrash() {
+    private fun showPreviousCrash(onDone: () -> Unit = {}) {
         val report = android.util.AtomicFile(
             java.io.File(filesDir, CrashCaptureApplication.REPORT),
         )
         val stack = try {
             String(report.readFully(), Charsets.UTF_8)
         } catch (_: java.io.FileNotFoundException) {
+            onDone()
             return
         } catch (error: java.io.IOException) {
             runCatching { android.util.Log.w("ILLUSION-CRASH", "Não foi possível ler o relatório", error) }
+            onDone()
             return
         }
         android.app.AlertDialog.Builder(this)
@@ -207,6 +214,35 @@ class ProjectManagerActivity : ComponentActivity() {
             .setPositiveButton("Copiar") { _, _ ->
                 getSystemService(android.content.ClipboardManager::class.java)
                     ?.setPrimaryClip(android.content.ClipData.newPlainText("ILLUSION crash", stack))
+            }
+            .setNeutralButton("Apagar") { _, _ -> report.delete() }
+            .setNegativeButton("Fechar") { _, _ -> onDone() }
+            .setOnCancelListener { onDone() }
+            .show()
+    }
+
+    /** 1.2.4.4 — o DUMP do detector de travamento (o tick do motor parado
+     *  >1 s ou a main bloqueada >3 s escreve c33-last-freeze.txt — o MESMO
+     *  AtomicFile do capturador de crashes; o arranque seguinte mostra-o
+     *  com o botão de COPIAR, o mesmo ritual do crash de sempre). */
+    private fun showPreviousFreeze() {
+        val report = android.util.AtomicFile(
+            java.io.File(filesDir, "c33-last-freeze.txt"),
+        )
+        val dump = try {
+            String(report.readFully(), Charsets.UTF_8)
+        } catch (_: java.io.FileNotFoundException) {
+            return
+        } catch (error: java.io.IOException) {
+            runCatching { android.util.Log.w("GoniPerf", "Não foi possível ler o dump do travamento", error) }
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Travamento anterior do ILLUSION")
+            .setMessage(dump)
+            .setPositiveButton("Copiar") { _, _ ->
+                getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText("ILLUSION travamento", dump))
             }
             .setNeutralButton("Apagar") { _, _ -> report.delete() }
             .setNegativeButton("Fechar", null)

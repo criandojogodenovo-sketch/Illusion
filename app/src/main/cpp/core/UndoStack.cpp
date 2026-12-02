@@ -339,14 +339,49 @@ Handle UndoStack::undo(Scene& scene) {
         return Handle::invalid();
     }
     --cursor;
-    return restoreTic(scene, ops[cursor].before, ops[cursor].tic);
+    // 1.2.4.4 — o undo de um CREATE (before = LÁPIDE) APAGA o criado: o
+    // restore do vazio deixava o TIC vivo com os campos intactos (o zumbi
+    // do mesmo bug que o redo do apagar — a família inteira se corrige)
+    if (snapIsTombstone(ops[cursor].before)) {
+        const Handle dead = ops[cursor].tic;
+        if (scene.get(dead)) {
+            scene.destroy(dead);
+            return dead;
+        }
+        return Handle::invalid();
+    }
+    const Handle h = restoreTic(scene, ops[cursor].before, ops[cursor].tic);
+    if (h.valid() && h != ops[cursor].tic) {
+        // a re-criação (delete→undo) nasce com handle NOVO: a op guarda-o
+        // para o REDO achar o TIC vivo (o redo apagava às cegas pelo
+        // handle morto — é aqui que o refazer=0×200 nascia)
+        ops[cursor].tic = h;
+    }
+    return h;
 }
 
 Handle UndoStack::redo(Scene& scene) {
     if (!canRedo()) {
         return Handle::invalid();
     }
+    // 1.2.4.4 — o redo de um DELETE (after = LÁPIDE) APAGA de verdade o
+    // TIC que o undo re-criou (o handle ATUALIZADO pelo undo aponta-o).
+    // Era AQUI o bug do dono: o restore do vazio caía na «re-criação» e
+    // nascia um TIC "" por ciclo — a cena enchia de zumbis (refazer=0×200
+    // no stress; «colar» no device até sair e voltar, que os limpava).
+    if (snapIsTombstone(ops[cursor].after)) {
+        const Handle dead = ops[cursor].tic;
+        if (scene.get(dead)) {
+            scene.destroy(dead);
+            ++cursor;
+            return dead;
+        }
+        return Handle::invalid();
+    }
     const Handle h = restoreTic(scene, ops[cursor].after, ops[cursor].tic);
+    if (h.valid() && h != ops[cursor].tic) {
+        ops[cursor].tic = h;   // o mesmo guard do undo (a re-criação)
+    }
     ++cursor;
     return h;
 }

@@ -85,6 +85,9 @@ struct Shared {
     bool        installed = false;
     bool        overlay   = false;   // o overlay Compose pediu os painéis C++ fora
     std::deque<std::string> queue;   // comandos JSON por executar
+    // 1.2.4.4 — o ANEL dos últimos comandos (o dump do detector): 8 × 120
+    // chars, escrito no enqueue sob o MESMO mutex curto; nunca cresce.
+    std::deque<std::string> cmdRing;
     std::string snapshot;            // último JSON publicado ("" = nenhum)
     bool        snapshotDirty = true;
     f32         snapshotTimer = 0.0f;
@@ -2096,7 +2099,47 @@ bool enqueueCommand(const char* json, size_t len) {
         return false;
     }
     g.queue.emplace_back(json, len);
+    // 1.2.4.4 — o ANEL dos últimos comandos (o dump do detector mostra o
+    // «último comando enviado» mesmo depois da fila esvaziar): 8 entradas,
+    // cada uma capada a 120 chars (o op + os argumentos essenciais chegam).
+    {
+        std::string last(json, std::min<size_t>(len, 120));
+        if (len > 120) last += "…";
+        g.cmdRing.push_back(std::move(last));
+        while (g.cmdRing.size() > 8) g.cmdRing.pop_front();
+    }
     return true;
+}
+
+// 1.2.4.4 — a SONDA (o contrato no EditorBridge.h): try_lock NUNCA espera —
+// o dump do detector chama-a da thread do poll com a engine possivelmente
+// presa DENTRO do mutex; uma espera aqui transformava o diagnóstico em
+// vítima (o congelamento capturado morria no congelamento da captura).
+std::string probe() {
+    if (!g.mtx.try_lock()) {
+        return "held=true — o mutex da bridge está PRESO neste instante\n"
+               "(quem o segura é a pista: o dump das stacks nameia o suspeito)";
+    }
+    // tomamos o lock SEM esperar — largamos no fim (o RAII de uma linha)
+    struct Rel {
+        std::mutex& m;
+        ~Rel() { m.unlock(); }
+    } rel{g.mtx};
+    std::string out = "held=false";
+    out += "\nqueue=" + std::to_string(g.queue.size());
+    out += "\ninstalled=" + std::string(g.installed ? "1" : "0");
+    out += "\nultimos_comandos(" + std::to_string(g.cmdRing.size()) + "):";
+    for (const std::string& c : g.cmdRing) {
+        out += "\n  " + c;
+    }
+    return out;
+}
+
+// 1.2.4.4 — a PROFUNDIDADE atual da fila (o stress + o dump do detector);
+// o MESMO mutex curto (a leitura é consistente com o enqueue).
+size_t pendingCount() {
+    std::lock_guard<std::mutex> lk(g.mtx);
+    return g.queue.size();
 }
 
 std::string snapshotCopy() {
@@ -2320,6 +2363,8 @@ void frameTick(f32 dt) {
         Json ed = jobj();
         put(ed, "canUndo", jbool(H.canUndo && *H.canUndo));
         put(ed, "canRedo", jbool(H.canRedo && *H.canRedo));
+        // 1.2.4.4 — a PROFUNDIDADE do undo (aditiva; null = não publicada)
+        if (H.undoDepth) put(ed, "undoDepth", jnum(H.undoDepth()));
         if (H.snapValue) put(ed, "snap", jnum(*H.snapValue));
         put(ed, "lastSaveOk", jbool(S.lastSaveOk));
         put(root, "editor", std::move(ed));

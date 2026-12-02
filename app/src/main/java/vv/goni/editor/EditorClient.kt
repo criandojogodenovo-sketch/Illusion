@@ -303,6 +303,17 @@ private fun nativeBridgeCommand(json: String) = vv.goni.VvActivity.bridgeCommand
 private fun nativeBridgeBlob(key: String): ByteArray? = vv.goni.VvActivity.bridgeBlob(key)
 
 /**
+ * 1.2.4.4 — A SONDA não bloqueante (o dump do detector de travamento):
+ * try_lock no mutex da bridge — held=true é a PISTA (o mutex PRESO noutro
+ * lado); com o lock em mão devolve a fila + o anel dos últimos comandos.
+ * Nunca espera: o dump escrito por aqui não pode virar a vítima do que
+ * diagnostica.
+ */
+fun bridgeProbe(): String =
+    runCatching { vv.goni.VvActivity.bridgeProbe() }
+        .getOrDefault("sonda indisponível")
+
+/**
  * O CLIENTE da ponte — singleton (uma engine por processo).
  *
  * O ciclo: [start] lança o poll (10 Hz, Dispatchers.IO); [send] enfileira
@@ -335,9 +346,12 @@ object EditorClient {
 
     fun start(context: Context) {
         if (pollJob?.isActive == true) return
+        val appContext = context.applicationContext
         // 1.2.4.3 — a VIGIA do «colar» acompanha o poll (o Choreographer na
-        // main + o relatório GoniPerf a cada ~5 s; runCatching lá dentro)
-        PerfMonitor.start()
+        // main + o relatório GoniPerf a cada ~5 s; runCatching lá dentro).
+        // 1.2.4.4 — ganha o CONTEXTO: o dump do travamento grava em filesDir
+        // (o AtomicFile do MESMO molde do capturador de crashes).
+        PerfMonitor.start(appContext)
         val appContext = context.applicationContext
         pollJob = scope.launch {
             var lastRenderRequestAt = -1_000L

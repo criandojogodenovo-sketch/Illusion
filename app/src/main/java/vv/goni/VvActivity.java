@@ -128,6 +128,9 @@ public class VvActivity extends NativeActivity {
     private static native String nativeBridgeSnapshot();
     private static native boolean nativeBridgeCommand(String json);
     private static native byte[] nativeBridgeBlob(String key);
+    // 1.2.4.4 — a sonda do detector de travamento (try_lock NUNCA espera;
+    // held=true = o mutex da bridge preso — a pista fica nas stacks do dump)
+    private static native String nativeBridgeProbe();
 
     // os wrappers PÚBLICOS da bridge — o EditorClient (Kotlin, pacote
     // editor) chama POR AQUI: os nativos ficam declarados nesta classe
@@ -136,6 +139,7 @@ public class VvActivity extends NativeActivity {
     public static String bridgeSnapshot() { return nativeBridgeSnapshot(); }
     public static boolean bridgeCommand(String json) { return nativeBridgeCommand(json); }
     public static byte[] bridgeBlob(String key) { return nativeBridgeBlob(key); }
+    public static String bridgeProbe() { return nativeBridgeProbe(); }
 
     // lê UMA linha "chave=valor" do assets/build_info.txt (vazio se ausente)
     private String assetInfo(String key) {

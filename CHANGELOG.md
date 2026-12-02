@@ -8,6 +8,39 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.4.4] — o travamento do C33: o stress de 200 apanha o bug do zumbi + o detector de travamento embutido
+
+O dono: «o editor trava até sair e voltar a entrar, intermitente, com
+TIC Player incluído». O **stress de 200** novo no c33_virtual
+({criar,apagar,desfazer,refazer,selecionar}×200 com Player+luz+
+WorldEnvironment pela bridge REAL, métricas a cada 20 passos) ficou
+**VERMELHO na 1.ª run** e apanhou um bug REAL: o **redo de um apagar
+nunca re-apagava** — o restore do lado vazio caía na «re-criação» e
+nascia um **TIC zumbi "" por ciclo**, a cena enchia sem o dono criar
+nada (o perfil do «colar»: tudo abranda até sair e voltar, que limpa os
+zumbis). Fix PROVADO ×200: `snapIsTombstone` (o lado vazio APAGA nos
+dois sentidos) + o undo guarda o handle re-criado — a 2.ª run VERDE,
+1128 checks, refazer=200, fila=1, memória plana (a curva:
+`stress-1.2.4.4-curva.png` + o CSV como artefacto do CI). O **detector
+de travamento embutido**: tick do motor parado >1 s OU main bloqueada
+>3 s grava `c33-last-freeze.txt` (a sonda da bridge NÃO BLOQUEANTE —
+try_lock, held=true = mutex preso; a fila + o anel dos ÚLTIMOS 8
+COMANDOS; memória; as stacks de TODAS as threads Java; as nativas de
+/proc/self/task) e o **Hub mostra no arranque seguinte** com Copiar —
+o mesmo ritual do capturador de crashes. Auditoria de bloqueios
+PROVADA: sem ciclo de locks, sem espera sem timeout (a única ordem é
+bridge→elog, acíclica; jobs = worker+join do terminado no frame
+seguinte; ProjectSlot espera COM timeout). Importação PROVADA: corre na
+thread da ENGINE (nunca na main), para `assets/` (.gmesh) e
+`textures/` (.gtext; HDRI → `textures/hdri_*.png`). Interfaces: o C++
+clássico e o overlay PARTILHAM `g_editor`/`g_scene` POR DESENHO (uma
+fonte, o overlay só esconde o desenho). Secção Script: o buraco PROVADO
+(recusa sem o componente) ganhou a porta — «Anexar componente Script»
+no Inspector do Player e do TIC vazio. **NÃO CONFIRMADO**: que o zumbi
+era O motor do travamento (o detector + o `stats.tics` do GoniPerf
+decidem no device), bloqueio GL/EGL do driver, a duração real de
+imports no C33. Gate **R-079** + mutações M-79A/M-79B.
+
 ## [ILLUSION-1.2.4.3] — a vigia do «colar» (GoniPerf) + a auditoria do Inspector fechada (gate R-078)
 
 O dono: «a engine fica a colar até sair e voltar a entrar» — e

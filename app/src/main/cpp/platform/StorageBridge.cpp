@@ -66,6 +66,9 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_vv_goni_VvActivity_nativeBridgePing(JNIEnv* env, jclass);
 extern "C" JNIEXPORT jstring JNICALL
 Java_vv_goni_VvActivity_nativeBridgeSnapshot(JNIEnv* env, jclass);
+// 1.2.4.4: a sonda do detector de travamento (try_lock; nunca espera)
+extern "C" JNIEXPORT jstring JNICALL
+Java_vv_goni_VvActivity_nativeBridgeProbe(JNIEnv* env, jclass);
 extern "C" JNIEXPORT jboolean JNICALL
 Java_vv_goni_VvActivity_nativeBridgeCommand(JNIEnv* env, jclass,
                                             jstring json);
@@ -261,6 +264,11 @@ const JNINativeMethod kNativeMethods[] = {
     { const_cast<char*>("nativeBridgeSnapshot"),
       const_cast<char*>("()Ljava/lang/String;"),
       reinterpret_cast<void*>(&Java_vv_goni_VvActivity_nativeBridgeSnapshot) },
+    { const_cast<char*>("nativeBridgeProbe"),
+      // 1.2.4.4 — a sonda do detector de travamento (try_lock NUNCA espera;
+      // o texto sai cru para o c33-last-freeze.txt)
+      const_cast<char*>("()Ljava/lang/String;"),
+      reinterpret_cast<void*>(&Java_vv_goni_VvActivity_nativeBridgeProbe) },
     { const_cast<char*>("nativeBridgeCommand"),
       const_cast<char*>("(Ljava/lang/String;)Z"),
       reinterpret_cast<void*>(&Java_vv_goni_VvActivity_nativeBridgeCommand) },
@@ -1398,6 +1406,19 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_vv_goni_VvActivity_nativeBridgeSnapshot(JNIEnv* env, jclass) {
     const std::string s = vv::bridge::snapshotCopy();
     jstring out = env->NewStringUTF(s.c_str());
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
+    return out;
+}
+
+// 1.2.4.4 — a SONDA do detector (try_lock nunca espera — o dump é escrito
+// pela thread do poll ENQUANTO a engine possivelmente segura o mutex; uma
+// espera aqui transformava o diagnóstico na vítima do que diagnosticava)
+extern "C" JNIEXPORT jstring JNICALL
+Java_vv_goni_VvActivity_nativeBridgeProbe(JNIEnv* env, jclass) {
+    const std::string p = vv::bridge::probe();
+    jstring out = env->NewStringUTF(p.c_str());
     if (env->ExceptionCheck()) {
         env->ExceptionClear();
     }

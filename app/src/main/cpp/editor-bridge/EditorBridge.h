@@ -141,6 +141,11 @@ struct Host {
     const bool* canRedo = nullptr;
     Handle (*undo)() = nullptr;   // devolve o TIC tocado (invalid = nada)
     Handle (*redo)() = nullptr;
+    // 1.2.4.4 — a PROFUNDIDADE dos stacks (o pedido do dono: a curva do
+    // stress + o detector de travamento leem-na no snapshot; os DOIS
+    // stacks intercalados contam — o de TICs + o da escultura). null =
+    // a bridge não publica (a UI velha ignora o campo aditivo).
+    int (*undoDepth)() = nullptr;    // entradas retidas nos DOIS stacks
     // 1.1.0 — AÇÕES DO EDITOR que faltavam à UI Compose (as MESMAS dos
     // menus C++: o duplicate do menu de contexto, o guardar do menu ≡,
     // o reparent do drag da hierarquia — com a validação canReparentTo
@@ -187,6 +192,19 @@ bool enqueueCommand(const char* json, size_t len);
 // CÓPIA do último snapshot publicado ("" se ainda nenhum — a UI mostra o
 // estado de carregamento honesto, nunca dados velhos fingindo-se atuais)
 std::string snapshotCopy();
+
+// 1.2.4.4 — a PROFUNDIDADE ATUAL da fila de comandos (o stress do
+// c33_virtual + o dump do detector leem-na; o mesmo mutex curto).
+size_t pendingCount();
+
+// 1.2.4.4 — A SONDA do detector de travamento (o pedido do dono: o dump
+// com «fila da bridge, último comando enviado, estado do lock/mutex»).
+// NUNCA bloqueia: try_lock — se o mutex estiver PRESO noutro lado, a
+// sonda devolve held=true e sai na hora (o dump nunca vira a vítima).
+// Com o lock em mão: held=false + a fila + o ANEL dos últimos comandos
+// (Shared.cmdRing — escrito no enqueue) + o installed. A thread do dump
+// (o poll Kotlin) chama via JNI; o texto sai cru para o ficheiro.
+std::string probe();
 
 // CÓPIA dos bytes de um blob pedido ("thumb:<rel>") — false = ausente (a
 // UI pede de novo no próximo tick; o frameTick materializa devagar)
