@@ -3,8 +3,7 @@
 Atualizado: 2026-12-02 · vc: 166 · 1.2.4.3 — A VIGIA DO «COLAR»
 (GoniPerf: motor/compose/uploads/fila/mem/threads) + a auditoria do
 Inspector FECHADA (gate R-078, 84 campos; 4 bugs de persistência
-mortos; a secção Material nasce; o guard do WorldEnvironment — nota:
-o ComponentStorage não tem .empty(), é .size()).
+mortos; a secção Material nasce; o guard do WorldEnvironment).
 AGUARDA o LOG do C33 (o «colar») + os screenshots. C33 físico: do dono.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
