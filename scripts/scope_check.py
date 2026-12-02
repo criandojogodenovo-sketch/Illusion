@@ -51,8 +51,18 @@ def main() -> None:
     if len(sys.argv) == 3 and sys.argv[1] != "--diff":
         before, after = sys.argv[1], sys.argv[2]
         try:
+            # 1.2.4.4 — --diff-filter=d: as ELIMINAÇÕES PURAS saem da
+            # aferição. O motivo é o episódio real deste commit: o
+            # `git add -A` levou 116 .o do build-c33/ para o repo e a
+            # remoção deles listava os caminhos FORA no diff do push
+            # seguinte (o BEFORE do push ainda os tinha na árvore) — o
+            # gate bloqueava a LIMPEZA do que ele próprio tinha
+            # bloqueado. A SUBSTÂNCIA da P-01 fica intacta: ficheiro
+            # ADICIONADO ou MODIFICADO fora do scope continua a arder
+            # (as duas runs vermelhas de 2026-12-02 são a prova viva).
             out = subprocess.run(
-                ["git", "diff", "--name-only", before, after],
+                ["git", "diff", "--name-only", "--diff-filter=d",
+                 before, after],
                 cwd=REPO, capture_output=True, text=True, check=True)
             changed = [l for l in out.stdout.splitlines() if l.strip()]
         except subprocess.CalledProcessError:
