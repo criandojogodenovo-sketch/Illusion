@@ -28,8 +28,11 @@ real; o que esta versão traz é a MEDIÇÃO que o decide:
   (used heap) — a nativa a subir sem travão é a assinatura da fuga;
 - **threads** (total + as `BLOCKED`) e o **batimento da main** (o
   Choreographer; >3 s sem bater = `MAIN BLOQUEADA`);
-- **MOTOR PARADO**: uma janela `"perf"` com 0 frames com a bridge viva é
-  o loop da engine que não corre — o «colar» visto de fora.
+- **MOTOR PARADO**: o `tick` total (um contador que nunca zera,
+  publicado no `perf`) que não avança há mais de 1 s com a bridge a
+  responder é o loop da engine que não corre — o «colar» visto de fora
+  (o `frames` da janela congelava com os últimos valores e nunca
+  denunciava um loop morto).
 
 **Onde ver**: `adb logcat -s GoniPerf` — um relatório a cada ~5 s e os
 alertas imediatos (`Log.w` quando o compose passa de 50 ms no próprio

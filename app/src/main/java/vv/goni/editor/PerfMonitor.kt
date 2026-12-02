@@ -50,6 +50,11 @@ internal object PerfMonitor {
 
     // o relatório (só o poll toca)
     private var polls = 0
+    // o MOTOR PARADO: o tick TOTAL nunca zera; um tick que não avança com a
+    // bridge viva é o loop morto (o frames da janela congelava com os
+    // últimos valores e nunca dizia nada)
+    private var lastTick = -1L
+    private var tickFreshAt = 0L
 
     private val frameCb = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -110,13 +115,22 @@ internal object PerfMonitor {
         runCatching {
             polls++
             val perf = snap.perf
-            // o «colar» visto de fora: a bridge viva + UMA JANELA SEM
-            // FRAMES = o loop da engine que NÃO CORRE (Log.e imediato)
-            if (perf != null && snap.bridgeOk.value && perf.frames == 0) {
-                Log.e(TAG, "MOTOR PARADO — o frameTick não corre há uma " +
-                    "janela inteira (o «colar» do dono visto de fora)")
+            if (perf == null) return
+            // o «colar» visto de fora: a bridge viva + o tick QUE NÃO
+            // AVANÇA = o loop da engine que não corre (Log.e por segundo)
+            val now = SystemClock.uptimeMillis()
+            if (perf.tick != lastTick) {
+                lastTick = perf.tick
+                tickFreshAt = now
             }
-            if (polls % REPORT_EVERY_POLLS != 0 || perf == null) return
+            val staleMs = if (tickFreshAt != 0L) now - tickFreshAt else 0L
+            if (staleMs > 1_000L) {
+                Log.e(TAG, String.format(Locale.ROOT,
+                    "MOTOR PARADO — o tick %d não avança há %dms (o «colar» " +
+                        "do dono visto de fora)", perf.tick, staleMs))
+                tickFreshAt = now   // 1 grito por segundo, não por poll
+            }
+            if (polls % REPORT_EVERY_POLLS != 0) return
 
             // o batimento da main: o Choreographer não bate há 3 s?
             val stale = SystemClock.uptimeMillis() - heartbeatAt

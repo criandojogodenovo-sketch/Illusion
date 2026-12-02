@@ -195,6 +195,7 @@ data class EngineStats(
  */
 data class EnginePerf(
     val frames: Int,
+    val tick: Long,
     val frameMs: Double,
     val frameAvgMs: Double,
     val frameMaxMs: Double,
@@ -679,6 +680,7 @@ object EditorClient {
             perf = o.optJSONObject("perf")?.let { pf ->
                 EnginePerf(
                     frames = pf.optInt("frames", 0),
+                    tick = pf.optLong("tick", 0L),
                     frameMs = pf.optDouble("frameMs", 0.0),
                     frameAvgMs = pf.optDouble("frameAvgMs", 0.0),
                     frameMaxMs = pf.optDouble("frameMaxMs", 0.0),

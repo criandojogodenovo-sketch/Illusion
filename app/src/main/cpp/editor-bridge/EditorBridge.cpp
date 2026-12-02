@@ -129,6 +129,10 @@ struct Shared {
     u32         perfFrames = 0;
     f32         perfMsLast = 0.0f, perfMsSum = 0.0f, perfMsMax = 0.0f;
     u32         perfUploads = 0, perfQueueDrained = 0, perfQueueMax = 0;
+    // o tick TOTAL (nunca zera — o Kotlin afere o MOTOR PARADO: um tick que
+    // não avança com a bridge viva é o loop morto; o frames da janela
+    // congelava com os últimos valores e nunca dizia nada)
+    u64         perfTotalTicks = 0;
 };
 
 // 1.2.0 — o piso do rect publicado (um rect menor que Isto não é um
@@ -2157,6 +2161,7 @@ void frameTick(f32 dt) {
     // 1.2.4.3 — a VIGIA acumula ANTES de tudo (o dt deste frame + os
     // uploads do draw do frame anterior + a fila que vai drenar)
     ++S.perfFrames;
+    ++S.perfTotalTicks;
     S.perfMsLast = dt * 1000.0f;
     S.perfMsSum += S.perfMsLast;
     if (S.perfMsLast > S.perfMsMax) S.perfMsMax = S.perfMsLast;
@@ -2391,6 +2396,7 @@ void frameTick(f32 dt) {
         // fila da bridge — a vigia do «colar» do dono no C33. ZERA aqui.
         Json perf = jobj();
         put(perf, "frames", jnum(static_cast<f64>(S.perfFrames)));
+        put(perf, "tick", jnum(static_cast<f64>(S.perfTotalTicks)));
         put(perf, "frameMs", jnum(static_cast<f64>(S.perfMsLast)));
         put(perf, "frameAvgMs", jnum(S.perfFrames
                                          ? static_cast<f64>(S.perfMsSum /
