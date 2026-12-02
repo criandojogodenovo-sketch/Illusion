@@ -875,7 +875,7 @@ static Handle createTicUndoable(PresetKind kind) {
     // RECUSA aqui (o comando às escuras nunca cria o segundo). O elog é a
     // linha E/ que a consola da UI mostra — nunca silêncio.
     if (kind == PresetKind::WorldEnvironment &&
-        !g_scene.components().environments().empty()) {
+        g_scene.components().environments().size() > 0) {
         elog::error("createTic: WorldEnvironment recusado — já existe um na "
                     "cena (o 1.º ativo manda); remova-o primeiro");
         return Handle::invalid();
