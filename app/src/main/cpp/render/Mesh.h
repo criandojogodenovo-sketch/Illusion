@@ -14,6 +14,14 @@
 
 namespace vv {
 
+// 1.2.4.3 — A VIGIA dos uploads (o perfil do «colar» do dono no C33):
+// cada upload de geometria (create*/updateVertices/updateIndices/
+// updateSplat) soma no contador interno do Mesh.cpp (a thread do render
+// — a MESMA que drena); o frameTick da bridge lê e ZERA por
+// drainMeshUploads() e publica no objeto ADITIVO "perf" do snapshot
+// (a UI afere se o terreno/escultura re-sobem dados todos os frames).
+u32 drainMeshUploads();
+
 class Mesh {
 public:
     Mesh() = default;

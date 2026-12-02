@@ -52,6 +52,17 @@ Mesh& Mesh::operator=(Mesh&& o) noexcept {
     return *this;
 }
 
+// 1.2.4.3 — A VIGIA dos uploads (o «colar» do dono): cada glBufferData de
+// GEOMETRIA soma aqui (a thread do render); o frameTick da bridge drena
+// (lê+zero) para o "perf" do snapshot. Não é atómico POR DESENHO: os
+// uploads e a drena correm na MESMA thread (a do render).
+static u32 s_meshUploads = 0;
+u32 drainMeshUploads() {
+    const u32 n = s_meshUploads;
+    s_meshUploads = 0;
+    return n;
+}
+
 bool Mesh::create(const Vertex* vertices, u32 vertexCount,
                   const u16* indices, u32 indexCount) {
     return createSkinned(vertices, vertexCount, indices, indexCount,
@@ -78,6 +89,7 @@ bool Mesh::createSplat(const Vertex* vertices, u32 vertexCount,
     glBufferData(GL_ARRAY_BUFFER,
                  static_cast<GLsizeiptr>(vertexCount) * 3 * sizeof(f32),
                  splats, GL_STATIC_DRAW);
+    ++s_meshUploads;   // 1.2.4.3: a vigia (o VBO do splat é um upload)
     glEnableVertexAttribArray(5);
     glVertexAttribPointer(5, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(f32),
                           nullptr);
@@ -97,6 +109,7 @@ bool Mesh::updateSplat(const f32* splats, u32 vertexCount) {
     glBufferData(GL_ARRAY_BUFFER,
                  static_cast<GLsizeiptr>(vertexCount) * 3 * sizeof(f32),
                  splats, GL_STATIC_DRAW);
+    ++s_meshUploads;   // 1.2.4.3: a vigia (o re-upload dos pesos)
     return true;
 }
 
@@ -210,6 +223,7 @@ bool Mesh::createSkinned(const Vertex* vertices, u32 vertexCount,
 
     vertexCount_ = vertexCount;
     indexCount_ = indexCount;
+    s_meshUploads += 2;   // 1.2.4.3: a vigia (o VBO + o EBO do create)
     return true;
 }
 
@@ -250,6 +264,7 @@ bool Mesh::updateVertices(const Vertex* vertices, u32 vertexCount) {
     glBufferData(GL_ARRAY_BUFFER,
                  static_cast<GLsizeiptr>(vertexCount) * sizeof(Vertex),
                  vertices, GL_STATIC_DRAW);
+    ++s_meshUploads;   // 1.2.4.3: a vigia (o re-upload da escultura)
     return true;
 }
 
@@ -262,6 +277,7 @@ bool Mesh::updateIndices(const u16* indices, u32 indexCount) {
                  static_cast<GLsizeiptr>(indexCount) * sizeof(u16),
                  indices, GL_STATIC_DRAW);
     indexCount_ = indexCount;
+    ++s_meshUploads;   // 1.2.4.3: a vigia (a troca de LOD é um upload)
     return true;
 }
 

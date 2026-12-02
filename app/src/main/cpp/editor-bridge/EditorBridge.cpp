@@ -43,6 +43,7 @@
 #include "platform/EngineLog.h"
 #include "platform/FileApi.h"   // ILLUSION 1.0.0: o fsListPublic (o import)
 #include "physics/Shapes.h"    // 1.1.0: os defaults dos shapes do BodyComp
+#include "render/Mesh.h"        // 1.2.4.3: drainMeshUploads (a vigia do «colar»)
 #include "render/SceneScale.h"
 
 // componentes lidos pelo inspector da bridge (os MESMOS campos do C++)
@@ -112,13 +113,22 @@ struct Shared {
     u32         selEchoHandle = 0;
     f32         selEcho[9] = {};
     // 1.2.0 — o RECT DO VIEWPORT COMPOSE publicado pela UI (px, superfície
-    // da engine). O modelo de medida AUTORITÁTIVO do espaço de trabalho:
+    // da engine). O modelo de medida AUTORITÁRIO do espaço de trabalho:
     // a UI é quem SABE onde está o buraco (a engine desenhava o 3D no rect
     // LEGADO do editor C++ e o dono via uma cena recortada atrás dos
     // painéis — a regressão de landscape da 1.1.0). valid=false = a UI
     // nunca publicou (fallback panelsRect) OU publicou lixo (o pin aferra).
     bool        viewportValid = false;
     f32         viewport[4] = {0.0f, 0.0f, 0.0f, 0.0f};  // x, y, w, h
+    // 1.2.4.3 — a JANELA DE PERF (o perfil do «colar» do dono no C33):
+    // acumula entre publishes (100 ms): o dt de CADA frameTick em ms (o
+    // último/a média/o máx — o frame do MOTOR), os uploads de geometria
+    // drenados de drainMeshUploads() (o frame ANTERIOR ao tick desenha
+    // depois — a janela apanha-o no tick seguinte) e a fila (comandos
+    // drenados + o pico de backlog no drain). Zera a cada publish.
+    u32         perfFrames = 0;
+    f32         perfMsLast = 0.0f, perfMsSum = 0.0f, perfMsMax = 0.0f;
+    u32         perfUploads = 0, perfQueueDrained = 0, perfQueueMax = 0;
 };
 
 // 1.2.0 — o piso do rect publicado (um rect menor que Isto não é um
@@ -357,7 +367,19 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
         Json p = jarr();
         prop(p, "mesh", "malha",
              mr->meshPath.empty() ? "(primitiva)" : mr->meshPath);
-        prop(p, "tex", "textura", mr->texPath.empty() ? "(sem)" : mr->texPath);
+        // 1.2.4.3 — A SECÇÃO MATERIAL (os 5 SLOTS do C++ antigo, EDITÁVEIS:
+        // o caminho escreve-se como o tex do Terreno — o draw resolve a ref
+        // e a viewport muda no frame seguinte)
+        prop(p, "tex", "albedo",
+             mr->texPath.empty() ? "(sem)" : mr->texPath, true, "s");
+        prop(p, "texNormal", "normal map",
+             mr->texNormal.empty() ? "(sem)" : mr->texNormal, true, "s");
+        prop(p, "texMetalRough", "rugosidade/metálico",
+             mr->texMetalRough.empty() ? "(sem)" : mr->texMetalRough, true, "s");
+        prop(p, "texEmissive", "emissivo",
+             mr->texEmissive.empty() ? "(sem)" : mr->texEmissive, true, "s");
+        prop(p, "texOcclusion", "oclusão",
+             mr->texOcclusion.empty() ? "(sem)" : mr->texOcclusion, true, "s");
         propVec(p, "tint", "tint", mr->tint, 3, true, 0.0, 1.0, 0.05, true);
         propNum(p, "lod", "dist. LOD", mr->lodDistance, true, 0.0, 1000.0, 0.5);
         propBool(p, "instancing", "instancing", mr->instancing, true);
@@ -471,8 +493,23 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
         compHead(list, "Environment", "WorldEnvironment");
         Json& o = *compBody(list);
         Json p = jarr();
-        prop(p, "skyType", "céu", we->skyType == Environment::kSkyTypeProcedural
-                 ? "procedural" : "cor sólida", true, "s");
+        {   // 1.2.4.3 — o tipo do céu como ESCOLHA (era texto e a lista
+            // branca lia NÚMERO — qualquer edição gravava 0 às escondidas)
+            const char* sel =
+                we->skyType == Environment::kSkyTypeProcedural
+                    ? "procedural" : "solida";
+            prop(p, "skyType", "céu", sel, true, "e");
+            Json skyChoices = jarr();
+            const char* const ids[] = {"solida", "procedural"};
+            const char* const labels[] = {"cor sólida", "procedural"};
+            for (int i = 0; i < 2; ++i) {
+                Json entry = jobj();
+                put(entry, "id", jstr(ids[i]));
+                put(entry, "label", jstr(labels[i]));
+                skyChoices.items.push_back(std::move(entry));
+            }
+            put(p.items.back(), "choices", std::move(skyChoices));
+        }
         propVec(p, "skyColor", "cor do céu", we->skyColor, 4, true,
                 0.0, 1.0, 0.05, true);
         propVec(p, "horizon", "horizonte", we->skyColorHorizon, 3, true,
@@ -760,7 +797,15 @@ const char* presetIconOf(PresetKind kind) {
     return "tic";
 }
 
-Json catalogJson(const ComponentRegistry& reg) {
+Json catalogJson(const Scene& scene) {
+    const ComponentRegistry& reg = scene.components().registry();
+    // 1.2.4.3 — o GUARD do WorldEnvironment (o pedido do dono: «impede um
+    // segundo, ou mostra aviso claro»): a MARCA vive no CATÁLOGO (o MESMO
+    // padrão attachable/reason do «Adicionar componente» — a UI desativa a
+    // linha com o motivo à vista); o createTicPreset RECUSA na engine (a
+    // defesa em profundidade vive no main.cpp)
+    const bool worldEnvExists =
+        scene.components().environments().size() > 0;
     Json cat = jobj();
     // ---- os PRESETS (17 PresetKind REAIS + o Camera especial) ----------
     struct PMeta { const char* label; const char* desc; const char* cat; };
@@ -812,6 +857,11 @@ Json catalogJson(const ComponentRegistry& reg) {
         put(o, "desc", jstr(m.desc));
         put(o, "cat", jstr(m.cat));
         put(o, "icon", jstr(presetIconOf(kind)));
+        if (kind == PresetKind::WorldEnvironment && worldEnvExists) {
+            // 1.2.4.3 — o aviso claro: é um singleton lógico da cena
+            put(o, "reason", jstr("já existe um WorldEnvironment na cena — "
+                                  "o 1.º ativo manda; remova-o primeiro"));
+        }
         presets.items.push_back(std::move(o));
     }
     {   // o especial Camera (o main.cpp cria por conta própria — 1.1.0)
@@ -1045,6 +1095,14 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
         } else if (prop == "lod")   mr->lodDistance = v;
         else if (prop == "instancing") mr->instancing = b;
         else if (prop == "streaming")  mr->streaming = b;
+        // 1.2.4.3 — A SECÇÃO MATERIAL (os 5 SLOTS do Inspector C++ antigo,
+        // o HOTFIX TEXTURAS-VINCULA: cada slot grava/liga por conta própria
+        // e o serializer faz o round-trip de TODOS)
+        else if (prop == "tex")           mr->texPath = sv;
+        else if (prop == "texNormal")     mr->texNormal = sv;
+        else if (prop == "texMetalRough") mr->texMetalRough = sv;
+        else if (prop == "texEmissive")   mr->texEmissive = sv;
+        else if (prop == "texOcclusion")  mr->texOcclusion = sv;
         else return false;
         return true;
     }
@@ -1173,7 +1231,13 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
         Environment* we = cs.environments().find(h);
         if (!we) return false;
         const bool isArr = value.type == Json::Type::Array;
-        if      (prop == "skyType")   we->skyType = static_cast<u8>(v);
+        // 1.2.4.3 — o skyType lê-se por STRING (era lido como NÚMERO: o
+        // campo era publicado como TEXTO e QUALQUER edição gravava 0 —
+        // cor sólida às escondidas; agora é uma ESCOLHA honesta)
+        if      (prop == "skyType" && isStr)
+            we->skyType = sv == "procedural"
+                              ? Environment::kSkyTypeProcedural
+                              : Environment::kSkyTypeSolid;
         else if (prop == "coverage")  we->cloudCoverage = v;
         else if (prop == "speed")     we->cloudSpeed = v;
         else if (prop == "tod")       we->timeOfDay = v;
@@ -2090,12 +2154,23 @@ bool clampViewportToContent(f32 x, f32 y, f32 w, f32 h,
 
 void frameTick(f32 dt) {
     Shared& S = g;
+    // 1.2.4.3 — a VIGIA acumula ANTES de tudo (o dt deste frame + os
+    // uploads do draw do frame anterior + a fila que vai drenar)
+    ++S.perfFrames;
+    S.perfMsLast = dt * 1000.0f;
+    S.perfMsSum += S.perfMsLast;
+    if (S.perfMsLast > S.perfMsMax) S.perfMsMax = S.perfMsLast;
+    S.perfUploads += drainMeshUploads();
     // 1) drena os comandos (cópia da fila sob mutex curto; executa fora)
     std::deque<std::string> pending;
     {
         std::lock_guard<std::mutex> lk(S.mtx);
         if (!S.installed) return;
         pending.swap(S.queue);
+    }
+    S.perfQueueDrained += static_cast<u32>(pending.size());
+    if (pending.size() > S.perfQueueMax) {
+        S.perfQueueMax = static_cast<u32>(pending.size());
     }
     for (const std::string& c : pending) {
         Json cmd;
@@ -2297,7 +2372,7 @@ void frameTick(f32 dt) {
         // 1.1.0 — O CATÁLOGO (a descoberta real; o custo é o rebuild do
         // JSON de alguns presets/componentes a cada publicação suja,
         // e o throttle de 100ms já limita a frequência)
-        put(root, "catalog", catalogJson(H.scene->components().registry()));
+        put(root, "catalog", catalogJson(*H.scene));
     }
     {
         Json st = jobj();
@@ -2309,6 +2384,30 @@ void frameTick(f32 dt) {
         }
         if (H.scene) put(st, "tics", jnum(H.scene->count()));
         put(root, "stats", std::move(st));
+    }
+    {   // 1.2.4.3 — a JANELA DE PERF (aditiva: a bridge velha não a
+        // publica e o decode 1.2.4.2 ignora-a sem mentir). O frame do MOTOR
+        // (o dt de cada frameTick), os uploads de geometria drenados e a
+        // fila da bridge — a vigia do «colar» do dono no C33. ZERA aqui.
+        Json perf = jobj();
+        put(perf, "frames", jnum(static_cast<f64>(S.perfFrames)));
+        put(perf, "frameMs", jnum(static_cast<f64>(S.perfMsLast)));
+        put(perf, "frameAvgMs", jnum(S.perfFrames
+                                         ? static_cast<f64>(S.perfMsSum /
+                                                            S.perfFrames)
+                                         : 0.0));
+        put(perf, "frameMaxMs", jnum(static_cast<f64>(S.perfMsMax)));
+        put(perf, "uploads", jnum(static_cast<f64>(S.perfUploads)));
+        put(perf, "queueDrained",
+            jnum(static_cast<f64>(S.perfQueueDrained)));
+        put(perf, "queueMax", jnum(static_cast<f64>(S.perfQueueMax)));
+        put(root, "perf", std::move(perf));
+        S.perfFrames = 0;
+        S.perfMsSum = 0.0f;
+        S.perfMsMax = 0.0f;
+        S.perfUploads = 0;
+        S.perfQueueDrained = 0;
+        S.perfQueueMax = 0;
     }
     if (H.scene) {
         const Handle sel = H.selected ? *H.selected : Handle::invalid();

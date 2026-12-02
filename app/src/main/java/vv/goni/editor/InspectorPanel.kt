@@ -138,8 +138,8 @@ private fun InspectorContents(
 ) {
     var name by remember(insp.name) { mutableStateOf(insp.name) }
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         FieldCaption("nome")
         InspectorField(
@@ -154,7 +154,7 @@ private fun InspectorContents(
         )
     }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         FieldCaption("visível")
         OutlinedButton(
             onClick = {
@@ -259,13 +259,13 @@ private fun ComponentSection(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 3.dp),
+            .padding(horizontal = 12.dp, vertical = 2.dp),
     ) {
         // O cabeçalho cresce com o nome; não o reduz a uma linha.
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 36.dp),
+                .heightIn(min = 32.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -309,7 +309,23 @@ private fun ComponentSection(
                 ) { Text("Abrir timeline") }
             }
             comp.props.forEach { p ->
-                key(p.id) { ComponentProperty(prop = p, handle = handle, comp = comp.name) }
+                // 1.2.4.3 — a SUB-SECÇÃO MATERIAL do MeshRenderer (o MESMO
+                // agrupamento do Inspector C++ antigo: os 5 SLOTS de textura
+                // + o tint — o albedo/normal/rugosidade/emissivo/oclusão)
+                if (comp.name == "MeshRenderer" && p.id == "tex") {
+                    FieldCaption("Material")
+                }
+                key(p.id) {
+                    ComponentProperty(
+                        prop = p,
+                        handle = handle,
+                        comp = comp.name,
+                        // 1.2.4.3 — o AVISO honesto do campo RUNTIME (não
+                        // grava por DESENHO: o estado de reprodução não é
+                        // trabalho; a UI nunca mais falha em silêncio)
+                        runtime = comp.name == "AnimationPlayer" && p.id == "playing",
+                    )
+                }
             }
         }
     }
@@ -343,7 +359,12 @@ private fun ComponentSection(
 // o só-leitura MARCADO — a engine disse w=0, a UI não finge)
 // ---------------------------------------------------------------------------
 @Composable
-private fun ComponentProperty(prop: PropInfo, handle: Long, comp: String) {
+private fun ComponentProperty(
+    prop: PropInfo,
+    handle: Long,
+    comp: String,
+    runtime: Boolean = false,
+) {
     var sendFailed by remember(prop.value) { mutableStateOf(false) }
     fun commit(value: Any): Boolean {
         val queued = runCatching { EditorClient.setComponentProp(handle, comp, prop.id, value) }
@@ -354,10 +375,18 @@ private fun ComponentProperty(prop: PropInfo, handle: Long, comp: String) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        FieldCaption(if (prop.writable) prop.key else "${prop.key} · só leitura")
+        // 1.2.4.3 — o selo RUNTIME (não grava por desenho) na legenda:
+        // o dono SABE antes de editar, nunca depois à sorte
+        FieldCaption(
+            when {
+                !prop.writable -> "${prop.key} · só leitura"
+                runtime -> "${prop.key} · runtime (não grava)"
+                else -> prop.key
+            }
+        )
         when {
             !prop.writable -> Text(
                 text = prop.choices.firstOrNull { it.id == prop.value }?.label ?: prop.value,
@@ -596,7 +625,7 @@ internal fun SectionTitle(title: String) {
         color = IllusionTokens.textSecondary,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 2.dp),
     )
 }
 
@@ -608,8 +637,8 @@ private fun TransformFields(
     handle: Long,
 ) {
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         fields.forEach { (field, value) ->
             val caption = "$label ${field.last().uppercaseChar()}"

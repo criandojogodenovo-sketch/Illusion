@@ -62,6 +62,11 @@ data class PresetInfo(
     val cat: String,        // a categoria do diálogo
     val icon: String,       // o glifo (o kind do ticIcon)
     val special: Boolean,   // o Camera (o caminho próprio do main.cpp)
+    // 1.2.4.3 — o motivo de BLOQUEIO (o padrão attachable/reason do
+    // «Adicionar componente»): o WorldEnvironment é um singleton lógico
+    // da cena — quando já existe um, a engine marca-o AQUI e a UI
+    // desativa a linha com o aviso claro (nunca silêncio).
+    val reason: String? = null,
 )
 
 /** Um componente do registo da engine (o «Adicionar componente»). */
@@ -182,6 +187,22 @@ data class EngineStats(
     val drawCalls: Int, val instances: Int,
 )
 
+/**
+ * 1.2.4.3 — a JANELA DE PERF do motor (o «colar» do dono no C33): o
+ * frameMs de CADA frameTick (o último/a média/o máx), os uploads de
+ * geometria drenados e a fila da bridge (drenados + o pico). Objeto
+ * ADITIVO do snapshot — a bridge velha não o publica (null = sem vigia).
+ */
+data class EnginePerf(
+    val frames: Int,
+    val frameMs: Double,
+    val frameAvgMs: Double,
+    val frameMaxMs: Double,
+    val uploads: Int,
+    val queueDrained: Int,
+    val queueMax: Int,
+)
+
 /** O estado do job de import (atómicos da engine). */
 data class ImportState(
     val active: Boolean,
@@ -255,6 +276,7 @@ data class EditorSnapshot(
     val viewportRender: ViewportRender? = null,
     val sculpt: SculptState? = null,                                  // fase/terreno T2
     val authoredLighting: AuthoredLighting? = null,                   // c33-rendering-mobile
+    val perf: EnginePerf? = null,                                     // 1.2.4.3 — a vigia do «colar»
 )
 
 private fun emptySnapshot() = EditorSnapshot(
@@ -312,6 +334,9 @@ object EditorClient {
 
     fun start(context: Context) {
         if (pollJob?.isActive == true) return
+        // 1.2.4.3 — a VIGIA do «colar» acompanha o poll (o Choreographer na
+        // main + o relatório GoniPerf a cada ~5 s; runCatching lá dentro)
+        PerfMonitor.start()
         val appContext = context.applicationContext
         pollJob = scope.launch {
             var lastRenderRequestAt = -1_000L
@@ -326,6 +351,10 @@ object EditorClient {
                         if (raw.isNotEmpty()) {
                             val next = decode(JSONObject(raw))
                             _snapshot.value = next
+                            // 1.2.4.3 — a vigia do «colar»: o monitor lê a
+                            // janela de perf do motor e decide sozinho o
+                            // ritmo do relatório (runCatching lá dentro)
+                            PerfMonitor.onSnapshot(next)
                             // Compare with engine acknowledgement, so activity/context
                             // recreation or a full command queue cannot lose a preference.
                             val ack = next.viewportRender
@@ -357,6 +386,7 @@ object EditorClient {
     fun stop() {
         pollJob?.cancel()
         pollJob = null
+        PerfMonitor.stop()   // 1.2.4.3 — a vigia desliga com o poll
     }
 
     private fun commandJson(op: String, vararg args: Pair<String, Any?>): String {
@@ -591,6 +621,7 @@ object EditorClient {
                     cat = p.wireString("cat") ?: "outros",
                     icon = p.wireString("icon") ?: "tic",
                     special = p.optBoolean("special", false),
+                    reason = p.wireString("reason"),
                 )
             }?.distinctBy { it.name }.orEmpty(),
             catalogComponents = cat?.optJSONArray("components")?.objects { c ->
@@ -645,6 +676,17 @@ object EditorClient {
             } ?: emptyList(),
             animation = AnimationWire.state(o.optJSONObject("animation")),
             animationResults = AnimationWire.results(o.optJSONArray("animationResults")),
+            perf = o.optJSONObject("perf")?.let { pf ->
+                EnginePerf(
+                    frames = pf.optInt("frames", 0),
+                    frameMs = pf.optDouble("frameMs", 0.0),
+                    frameAvgMs = pf.optDouble("frameAvgMs", 0.0),
+                    frameMaxMs = pf.optDouble("frameMaxMs", 0.0),
+                    uploads = pf.optInt("uploads", 0),
+                    queueDrained = pf.optInt("queueDrained", 0),
+                    queueMax = pf.optInt("queueMax", 0),
+                )
+            },
         )
     }
 

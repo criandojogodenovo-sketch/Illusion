@@ -56,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -226,6 +227,11 @@ fun CreateTicDialog(
                         }
                         items(list, key = { EditorRowType.Preset.key(it.name) }) { p ->
                             PresetRow(preset = p, onClick = {
+                                // 1.2.4.3 — o GUARD do WorldEnvironment chega
+                                // pelo CATALOGO (reason): a linha bloqueada NÃO
+                                // envia (a engine recusa às escuras também — a
+                                // defesa vive nos DOIS lados, nunca silêncio)
+                                if (p.reason != null) return@PresetRow
                                 runCatching {
                                     sendFailed = !EditorClient.sendChecked("createTic", "preset" to p.name)
                                     if (!sendFailed) onDismiss()
@@ -249,13 +255,18 @@ fun CreateTicDialog(
 /** Uma linha de preset (o ícone + o nome + a descrição do que cria). */
 @Composable
 private fun PresetRow(preset: PresetInfo, onClick: () -> Unit) {
+    // 1.2.4.3 — o BLOQUEADO (o reason do catálogo: o WorldEnvironment é um
+    // singleton LÓGICO da cena — quando já existe um, a linha DESLIGA e o
+    // MOTIVO fica à vista em vez do silêncio de um clique que não cria nada)
+    val blocked = preset.reason != null
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 54.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .then(if (blocked) Modifier else Modifier.clickable(onClick = onClick))
+            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .alpha(if (blocked) 0.55f else 1f),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -276,6 +287,13 @@ private fun PresetRow(preset: PresetInfo, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = IllusionTokens.textSecondary,
             )
+            if (blocked) {
+                Text(
+                    preset.reason.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = IllusionTokens.warn,
+                )
+            }
         }
     }
 }

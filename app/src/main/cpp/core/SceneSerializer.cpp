@@ -1598,6 +1598,11 @@ void appendComponentJson(Json& arr, const ParticleEmitter* pe) {
     if (pe->spawnRadius != ParticleEmitter::kSpawnRadiusDefault) {
         c.addMember("rad", Json::makeNumber(pe->spawnRadius));
     }
+    // 1.2.4.3 — o ACTIVE grava (a auditoria do dono: campo editável que não
+    // gravava era silêncio sujo; o default true fica omitido como a casa)
+    if (!pe->active) {
+        c.addMember("active", Json::makeNumber(0));
+    }
     arr.addItem(std::move(c));
 }
 
@@ -1650,6 +1655,11 @@ void fillParticleEmitter(ParticleEmitter* pe, const Json& comp) {
     if (const Json* j = comp.find("rad");
         j && j->type == Json::Type::Number) {
         pe->spawnRadius = static_cast<f32>(j->number);
+    }
+    // 1.2.4.3 — o ACTIVE lê de volta (ausente = o default true da casa)
+    if (const Json* j = comp.find("active");
+        j && j->type == Json::Type::Number) {
+        pe->active = j->number != 0.0;
     }
     pe->clampFields();
 }
@@ -1837,6 +1847,11 @@ void appendComponentJson(Json& arr, const WindTIC* w) {
     if (w->windStrength != WindTIC::kStrengthDefault) {
         c.addMember("strength", Json::makeNumber(w->windStrength));
     }
+    // 1.2.4.3 — o ACTIVE grava (a auditoria do dono: o campo editável que
+    // não gravava era silêncio sujo; o default true fica omitido como a casa)
+    if (!w->active) {
+        c.addMember("active", Json::makeNumber(0));
+    }
     arr.addItem(std::move(c));
 }
 
@@ -1850,6 +1865,11 @@ void fillWindTIC(WindTIC* w, const Json& comp) {
     if (const Json* j = comp.find("strength");
         j && j->type == Json::Type::Number) {
         w->windStrength = static_cast<f32>(j->number);
+    }
+    // 1.2.4.3 — o ACTIVE lê de volta (ausente = o default true da casa)
+    if (const Json* j = comp.find("active");
+        j && j->type == Json::Type::Number) {
+        w->active = j->number != 0.0;
     }
     w->clampFields();   // a direção NORMALIZA ao carregar (o contrato)
 }
@@ -1874,6 +1894,10 @@ void appendComponentJson(Json& arr, const AmbientEnvironment* ae) {
     if (ae->targetEmitter != AmbientEnvironment::kTargetDefault) {
         c.addMember("target", Json::makeString(ae->targetEmitter));
     }
+    // 1.2.4.3 — o ACTIVE grava (a auditoria do dono; default true omitido)
+    if (!ae->active) {
+        c.addMember("active", Json::makeNumber(0));
+    }
     arr.addItem(std::move(c));
 }
 
@@ -1890,6 +1914,11 @@ void fillAmbientEnvironment(AmbientEnvironment* ae, const Json& comp) {
     if (const Json* j = comp.find("target");
         j && j->type == Json::Type::String) {
         ae->targetEmitter = j->string;
+    }
+    // 1.2.4.3 — o ACTIVE lê de volta (ausente = o default true da casa)
+    if (const Json* j = comp.find("active");
+        j && j->type == Json::Type::Number) {
+        ae->active = j->number != 0.0;
     }
     ae->clampFields();   // o tipo desconhecido cai no NONE (o seguro)
 }

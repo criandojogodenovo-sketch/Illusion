@@ -83,6 +83,17 @@ jobs:
       - name: Gate listas de diálogo (R-077)
         run: python3 scripts/check_dialog_lists.py
 
+      # 1.2.4.3 (R-078) — GATE DAS PROPS DO INSPECTOR: o campo editável
+      # que não grava nunca mais falha em silêncio. Cada (componente,
+      # prop) da TABELA tem de ter o caminho COMPLETO — publicação
+      # editável na bridge + ramo na lista branca do setComponentProp +
+      # save e load no serializer — e NADA editável pode viver fora da
+      # tabela (o Light.kind pelo lightKindProp; as camadas tex2..4 do
+      # Terreno pelo ciclo «tex%u»; o playing é RUNTIME com selo na UI).
+      # A tabela É a auditoria do RELATORIO-1.2.4.3.md §3.
+      - name: Gate props do Inspector (R-078)
+        run: python3 scripts/check_inspector_props.py
+
       # 0.11-CTX (§1.2) — GATE STATE.md: o commit que toca código (app/,
       # cpp/, tests/, tests-java/) e declara sub-fase/feat/fix no assunto
       # TEM de viajar COM o STATE.md no diff; commit puramente documental

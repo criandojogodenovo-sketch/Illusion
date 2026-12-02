@@ -868,6 +868,18 @@ static void pushUndo(editor::TicSnap before, const Tic* tic) {
 // 0.9.0 — CRIAÇÃO com undo (a op CREATE: before vazio + after = o TIC novo;
 // o undo re-cria pelo snapshot — mesmo após o delete da cena)
 static Handle createTicUndoable(PresetKind kind) {
+    // 1.2.4.3 — o GUARD do WorldEnvironment (o pedido do dono: «impede um
+    // segundo, ou mostra aviso claro»): é um SINGLETON LÓGICO da cena (o
+    // 1.º Environment ativo manda — Presets.cpp). A defesa em profundidade:
+    // o CATÁLOGO marca a linha com o motivo (a UI desativa) E a engine
+    // RECUSA aqui (o comando às escuras nunca cria o segundo). O elog é a
+    // linha E/ que a consola da UI mostra — nunca silêncio.
+    if (kind == PresetKind::WorldEnvironment &&
+        !g_scene.components().environments().empty()) {
+        elog::error("createTic: WorldEnvironment recusado — já existe um na "
+                    "cena (o 1.º ativo manda); remova-o primeiro");
+        return Handle::invalid();
+    }
     editor::TicSnap empty;
     const Handle h = createTicFromPreset(g_scene, kind, &g_cubeMesh,
                                          g_renderer.litMaterial());

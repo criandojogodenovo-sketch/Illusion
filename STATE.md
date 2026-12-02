@@ -1,10 +1,10 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-01 · vc: 165 · 1.2.4.2 — O «CRIAR TIC» MUDA PARA O
-HOST DO GÉMEO (o fix 1.2.4.1 era INERTE: weight(fill=false) no último
-filho não mede nada). Gate R-077 + vigia GoniDialog (o IME lê-se no
-corpo composable — o getter é @Composable). AGUARDA SCREENSHOT DO C33
-— nada de «corrigido» sem ecrã real. C33 físico: do dono.
+Atualizado: 2026-12-02 · vc: 166 · 1.2.4.3 — A VIGIA DO «COLAR»
+(GoniPerf: motor/compose/uploads/fila/mem/threads) + a auditoria do
+Inspector FECHADA (gate R-078, 84 campos; 4 bugs de persistência
+mortos; a secção Material nasce; o guard do WorldEnvironment).
+AGUARDA o LOG do C33 (o «colar») + os screenshots. C33 físico: do dono.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -12,61 +12,62 @@ corpo composable — o getter é @Composable). AGUARDA SCREENSHOT DO C33
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
-a INTEGRAÇÃO 1.2.4 e as 1.2.4.1/1.2.4.2
+a INTEGRAÇÃO 1.2.4 e as 1.2.4.1/1.2.4.2/1.2.4.3
 
-- **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO + O GATE R-077
-  (RELATORIO-1.2.4.2.md)**: o dono provou que a 1.2.4.1 instalada
-  (vc 164, feita à mão da fonte de d048f5a) AINDA não mostrava a lista
-  (nem a 1.2.3). A cura real: o host do AddComponentDialog (Dialog +
-  Surface fillMaxHeight + lista weight(fill=true) + chão
-  heightIn(min=140dp) + imePadding). Gate scripts/check_dialog_lists.py
-  (R-077, no workflow) + vigia logcat GoniDialog + marcador
-  ILLUSION-GATE-LISTA-0PX. **AGUARDA SCREENSHOT DO C33**.
+- **1.2.4.3 (vc 166) — A VIGIA DO «COLAR» + A AUDITORIA DO INSPECTOR
+  (RELATORIO-1.2.4.3.md)**: o dono: «a engine fica a colar até sair e
+  voltar». Nasce a MEDIÇÃO (tag GoniPerf: motor/compose/uploads/fila/
+  mem/threads/MOTOR PARADO) + o gate R-078 (a auditoria como contrato —
+  84 campos; mortos: WindTIC/Clima/Emissor active + o skyType) + a
+  secção Material (5 slots) + o guard do WorldEnvironment + o Inspector
+  compacto. Terreno/undo NÃO re-enviam por frame (provado). **AGUARDA o
+  LOG do C33 + screenshots.**
+
+- **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO (RELATORIO-
+  1.2.4.2.md)**: o fix da 1.2.4.1 era um NO-OP estrutural (o dono
+  provou no C33). A cura: o host do AddComponentDialog (Dialog + Surface
+  fillMaxHeight + lista weight(fill=true) + chão 140dp + imePadding) +
+  o gate R-077 + a vigia GoniDialog. **AGUARDA SCREENSHOT DO C33**.
 
 - **1.2.4.1 (vc 164) — A LISTA DO «CRIAR TIC» (RELATORIO-1.2.4.1.md)**:
   diagnóstico certo (o wrap-content no slot `text` do M3 media 0dp),
-  CURA ERRADA — o weight(fill=false) no último filho é INERTE
-  (a 1.2.4.2 corrige). Lição (R-077): fix de layout sem ecrã real
-  não conta.
+  CURA ERRADA — o weight(fill=false) no último filho é INERTE (a
+  1.2.4.2 corrige). Lição (R-077): fix de layout sem ecrã real não
+  conta.
 
 - **1.2.4 INTEGRAÇÃO (vc 163) — FECHADA (docs/RELATORIO-1.2.4.md)**:
   f4 → terreno → rendering → docs F0, o CI inteiro VERDE entre merges
-  (46658384490 · 46662025097 · 46666854544 · 46671518415);
+  (46658384490 · 46662025097 · 46666854544 · 46671518415); o
   wip/terreno-paralela FORA (duplicado); o gatilho da rendering
   REVERTIDO; build-c33 fora do índice.
 
 - **TERRENO T1..T4 — O TIC DE TERRENO COMPLETO (RELATORIO-TERRENO.md)**:
   T1 heightmap em CHUNKS 33×33 com LOD · T2 a ESCULTURA (5 pincéis,
   undo/redo) · T3 as CAMADAS PINTÁVEIS (o splat de 4 camadas, Σw≤1) ·
-  T4 o CHÃO NA FÍSICA (terrainWorldHeight; o sweep lateral = LIMITE no
-  §T4). Pins ×8 + o preset Terreno (R-060 13→14→17). **NÃO VERIFICADO
-  em ecrã real**.
+  T4 o CHÃO NA FÍSICA (o sweep lateral = LIMITE no §T4). Pins ×8 + o
+  preset Terreno (R-060). **NÃO VERIFICADO em ecrã real**.
 
 - **LUZ AUTORAL (c33-rendering-mobile) — OS 3 TICs DE LUZ + O GIZMO
   (docs/C33-RENDER-*.md)**: os presets DirectionalLight/PointLight/
-  SpotLight (Transform3D+Light), o componente Light (o tipo POR NOME
-  no .goni), o gizmo, o lit AUTORAL (uAuthoredLightState +
-  kMaxSceneLights=4) e o ack CPU. Pins test_light_gizmo/test_light_render.
-  A INTEGRAÇÃO renumerou os kinds (13=Terreno; luzes 14..16). **NÃO
-  VERIFICADO em ecrã real**.
+  SpotLight (Transform3D+Light), o componente Light, o gizmo, o lit
+  AUTORAL (kMaxSceneLights=4) e o ack CPU. Pins test_light_gizmo/
+  test_light_render. A INTEGRAÇÃO renumerou os kinds (13=Terreno;
+  luzes 14..16). **NÃO VERIFICADO em ecrã real**.
 
 - **ANIM-IMPORT F4 (vc 162) — A UI COMPOSE DE ANIMAÇÃO COMPLETA
   (RELATORIO-ANIM-IMPORT-F4.md)**: 7 ações novas na bridge (playback
-  mode/speed — DADOS; mistura setBlend/crossfade/stopBlend — RUNTIME;
-  transições add/remove — SERIALIZADAS; recusos que NOMEIAM o
-  problema) · as faixas de JOINT (jpos/jrot/jescala POR NOME em
-  element) com prefill e recusa honesta (otherTracks fica SÓ à UI) ·
-  o runtime: a MÁQUINA DE ESTADOS e a viewport MISTURA o peso manual ·
-  a UI: modo+velocidade, joints+3 faixas, slider do peso,
-  crossfade+Parar, transições, os «em breve» textuais. Pins ×4 +
-  c33_virtual 1113/1113. **NÃO VERIFICADO em ecrã real**.
+  mode/speed — DADOS; mistura — RUNTIME; transições — SERIALIZADAS;
+  recusos que NOMEIAM o problema) · as faixas de JOINT com prefill e
+  recusa honesta · a MÁQUINA DE ESTADOS + a viewport MISTURA o peso
+  manual · a UI: modo+velocidade, joints+3 faixas, slider do peso,
+  crossfade+Parar, transições. Pins ×4 + c33_virtual 1113/1113. **NÃO
+  VERIFICADO em ecrã real**.
 
 - **ANIM-IMPORT F3 (vc 161) — ANIMAÇÃO SEPARADA + RETARGETING BÁSICO
   (RELATORIO-ANIM-IMPORT-F3.md)**: o .glb/.gltf SEM malhas deixa de ser
-  recusado (o parse segue; o helper gltfWriteGanim escreve o .gm
-  sozinho — serve o glTF E o FBX) e o dialogo do finalize pergunta o
-  TIC alvo (kind 'g'): o attachGAnim RETARGETA POR NOME ao esqueleto
-  que o TIC JÁ TIVER (outra ordem incluída) e AVISA os joints sem
+  recusado (o gltfWriteGanim escreve o .gm sozinho) e o dialogo do
+  finalize pergunta o TIC alvo (kind 'g'): o attachGAnim RETARGETA POR
+  NOME ao esqueleto que o TIC JÁ TIVER e AVISA os joints sem
   correspondência (nunca silêncio; o VAZIO continua recusado). Pins
   ×5. **NÃO VERIFICADO em ecrã real**.
 

@@ -8,6 +8,42 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.4.3] — a vigia do «colar» (GoniPerf) + a auditoria do Inspector fechada (gate R-078)
+
+O dono: «a engine fica a colar até sair e voltar a entrar» — e
+«campo que não grava deve avisar, nunca falhar em silêncio». A
+primeira frente NÃO se declara curada: nasce a MEDIÇÃO que a decide
+(tudo em runCatching, tag `GoniPerf`): o frame do MOTOR (o dt de cada
+frameTick, publicado no objeto aditivo `perf` do snapshot — o
+protocolo 2 mantém-se), o frame do COMPOSE (Choreographer), os
+UPLOADS de malha por janela (`drainMeshUploads` no Mesh.cpp), a FILA
+da bridge (drenados+pico), a memória NATIVA e JAVA, as THREADS (+
+BLOCKED) e o batimento da main, e os gritos: `ALERTA` >50 ms,
+`MOTOR PARADO` (janela sem frames) e `MAIN BLOQUEADA`. A segunda
+fronte fecha com PROVA: o gate **R-078**
+(`scripts/check_inspector_props.py`, no CI) — a TABELA da auditoria é
+o contrato (84 campos; cada um com publicação + lista branca + save +
+load, com os aliases reais e o ciclo `tex%u` do Terreno) — e a
+mutação M-78B prova que a 1.2.4.2 tinha **4 campos partidos**:
+`WindTIC.active`, `AmbientEnvironment.active` e
+`ParticleEmitter.active` editavam-se sem gravar (perdiam-se ao
+recarregar sem UM aviso) e o `skyType` publicava-se TEXTO mas a
+lista branca lia NÚMERO (qualquer edição gravava 0 às escondidas) —
+todos corrigidos (o skyType vira ESCOLHA). NOTA HONESTA: a primeira
+leitura suspeitou do instancing/streaming/frustum/autoPlay
+«hardcoded false» — eram o padrão «só o false nasce» (default ON
+omitido) e estavam CORRETOS. A secção **Material** nasce no
+Inspector (os 5 slots de textura do C++ antigo: albedo/normal/
+rugosidade-metálico/emissivo/oclusão + tint — já serializados e
+usados pelo draw PBR-lite); o campo `AnimationPlayer.playing` traz o
+selo honesto «runtime (não grava)». O **WorldEnvironment** ganha o
+guard pedido: o catálogo desativa a linha com o motivo («já existe um
+— o 1.º ativo manda») e a engine recusa o comando às escuras. O
+Inspector fica mais compacto (paddings/espaçamentos). O terreno/undo
+NÃO re-enviam dados por frame (provado em código: dirty-driven; o
+autosave só a cada 180 s). **AGUARDA o LOG do C33 + screenshots** —
+nada do «colar» se declara sem eles.
+
 ## [ILLUSION-1.2.4.2] — o «Criar TIC» muda para o host do gémeo + o gate R-077 + a vigia no logcat
 
 O dono provou no C33: a 1.2.4.1 instalada (vc 164, construída à mão da
