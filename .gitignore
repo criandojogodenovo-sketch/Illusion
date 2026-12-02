@@ -63,3 +63,9 @@ raster-cache/
 tests/build-f4/
 
 tests/build-c33/
+
+# 1.2.4.4 — a build LOCAL do c33_virtual (scripts/build_c33_virtual.sh) e a
+# curva do stress ficam FORA do repo (o CI regenera o CSV como artefacto;
+# o scope P-01 não cobre artefactos)
+build-c33/
+stress-curve.csv
