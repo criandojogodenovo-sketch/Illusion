@@ -5,7 +5,8 @@ Atualizado: 2026-12-02 · vc: 167 · 1.2.4.4 — O TRAVAMENTO: o stress de
 corrigido com a lápide, refazer=0×200 → 200) + o DETECTOR de travamento
 (dump c33-last-freeze.txt: sonda try_lock + anel de comandos + stacks;
 o Hub mostra no arranque) + o gate R-079. Auditorias: locks sem ciclo,
-imports nunca na main. **AGUARDA o dump/log do C33.** C33 físico: do dono.
+imports nunca na main; pins jni_parity = 12 (com a sonda). **AGUARDA o
+dump/log do C33.** C33 físico: do dono.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
