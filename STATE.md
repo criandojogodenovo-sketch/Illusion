@@ -4,7 +4,8 @@ Atualizado: 2026-12-02 · vc: 167 · 1.2.4.4 — O TRAVAMENTO: o stress de
 200 apanhou o bug do ZUMBI (o redo do apagar criava TIC "" por ciclo —
 corrigido com a lápide, refazer=0×200 → 200) + o DETECTOR de travamento
 (dump c33-last-freeze.txt com a sonda+anel+stacks; o Hub mostra) +
-o gate R-079; pins jni_parity = 12. **AGUARDA o dump/log do C33.**
+o gate R-079; pins jni_parity = 12; a cura de compilação Kotlin
+viaja aqui. **AGUARDA o dump/log do C33.**
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.

@@ -214,9 +214,10 @@ internal object PerfMonitor {
             sb.append("UTC epoch ms: ").append(System.currentTimeMillis())
                 .append('\n')
             sb.append("Motivo: ").append(reason).append('\n')
-            // a sonda (held=true = o mutex da bridge PRESO — a pista)
+            // a sonda (held=true = o mutex da bridge PRESO — a pista;
+            // bridgeProbe é o top-level do pacote, o MESMO ficheiro-fonte)
             sb.append("\n=== a sonda da bridge (não bloqueante) ===\n")
-                .append(EditorClient.bridgeProbe()).append('\n')
+                .append(bridgeProbe()).append('\n')
             sb.append("\n=== a memória ===\n")
                 .append(String.format(Locale.ROOT,
                     "nativa alocada %dMB · java usada %dMB\n",
@@ -237,7 +238,7 @@ internal object PerfMonitor {
             nativeThreads(sb)
             val atomic = AtomicFile(File(ctx.filesDir, "c33-last-freeze.txt"))
             val stream = atomic.startWrite()
-            val saved: Boolean
+            var saved = false
             try {
                 OutputStreamWriter(stream, StandardCharsets.UTF_8).use { w ->
                     w.write(sb.toString())

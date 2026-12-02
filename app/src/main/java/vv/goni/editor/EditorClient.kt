@@ -352,7 +352,6 @@ object EditorClient {
         // 1.2.4.4 — ganha o CONTEXTO: o dump do travamento grava em filesDir
         // (o AtomicFile do MESMO molde do capturador de crashes).
         PerfMonitor.start(appContext)
-        val appContext = context.applicationContext
         pollJob = scope.launch {
             var lastRenderRequestAt = -1_000L
             var lastRenderRequest: Int? = null
