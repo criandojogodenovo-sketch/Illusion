@@ -1,6 +1,6 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-03 · vc: 169 · 1.2.6 — A FASE A/B: o componente
+Atualizado: 2026-12-03 · vc: 169 · 1.2.6 — A FASE A/B (fix glyph: os rótulos «ação2»; o gate R-008 com a isenção do identificador acao2 — o precedente do Audio). O componente
 Collider (formas/trigger/máscara, vários por TIC) + a restituição (0..1
 com limiar anti-jitter) + os EVENTOS hit()/entered()/exited() e o
 raycast() à V.ONI + os factores de material por TIC (DrawProps) + o 2.º
