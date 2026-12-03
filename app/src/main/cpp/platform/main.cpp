@@ -4669,6 +4669,26 @@ static void voniInstallHooks() {
         g_lookDy = 0.0f;
         return true;
     });
+    // 1.2.5 (ADR-003): o áudio por script (playSound/stopSound) — o cache
+    // de clipes .gi + o AudioEngine vivem AQUI (o padrão do transition);
+    // as vozes morrem com a run (o VoniSystem chama o stop ao matá-la)
+    g_voni.setAudioFns(
+        [](const std::string& clip, bool loop, f32 volume, i32& voiceId,
+           std::string& err) {
+            const GiClip* c = audioClipFor(clip);
+            if (!c) {
+                err = "playSound(): o clip '" + clip +
+                      "' não existe (importa-o na aba Áudio; o caminho é "
+                      "relativo ao projeto, ex.: \"audio/salto.gi\")";
+                return false;
+            }
+            voiceId = g_audioEngine.play(c, loop, volume, 1.0f);
+            return true;
+        },
+        [](i32 voiceId) {
+            g_audioEngine.stop(voiceId);
+            return true;
+        });
 }
 
 void openScriptEditor(Handle tic) {

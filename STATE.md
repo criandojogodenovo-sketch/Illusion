@@ -1,11 +1,10 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-02 · vc: 167 · 1.2.4.4 — O TRAVAMENTO: o stress de
-200 apanhou o bug do ZUMBI (o redo do apagar criava TIC "" por ciclo —
-corrigido com a lápide, refazer=0×200 → 200) + o DETECTOR de travamento
-(dump c33-last-freeze.txt com a sonda+anel+stacks; o Hub mostra) +
-o gate R-079; pins jni_parity = 12; a cura de compilação Kotlin
-viaja aqui. **AGUARDA o dump/log do C33.**
+Atualizado: 2026-12-03 · vc: 168 · 1.2.5 — OS 10 ADRs (docs/adr/) + A
+V.ONI FASE 1: o destroy(alvo) SOFT (o PlaySnapshot ganhou `actives` — o
+sandbox do Play repõe) + o som por script playSound/stopSound (vozes
+AGARRADAS à run — nunca órfãs) + a LIÇÃO ABI: virtuals novos vão SEMPRE
+no FIM da vtable. A 1.2.4.4 AGUARDA o dump/log do C33.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -15,38 +14,33 @@ viaja aqui. **AGUARDA o dump/log do C33.**
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1 (docs/adr/ ·
+  RELATORIO-1.2.5.md)**: a auditoria dos 12 blocos vira 10 ADRs com
+  estado REAL por área; a FASE 1: destroy(alvo) SOFT (active=false —
+  iterações/undo/sandbox intactos; o PlaySnapshot ganhou `actives`) +
+  playSound/stopSound (vozes AGARRADAS à run — killVoices em todos os
+  fins); a referência regenerada (R-013); 15 pins; a LIÇÃO ABI:
+  virtuals novos SEMPRE no FIM da vtable. IMPLEMENTATION_STATUS.md (raiz).
+
 - **1.2.4.4 (vc 167) — O TRAVAMENTO: O STRESS DE 200 + O DETECTOR
   (RELATORIO-1.2.4.4.md)**: o stress {criar,apagar,desfazer,refazer,
-  selecionar}×200 (Player+luz+WE pela bridge REAL) ficou VERMELHO e
-  PROVOU o bug: o redo do apagar criava um TIC ZUMBI "" por ciclo (a
-  cena enchia sozinha — o perfil do «colar»); fix: `snapIsTombstone` (o
-  lado vazio APAGA nos 2 sentidos) + o handle re-criado guardado na op →
-  VERDE 1128 checks, refazer=200, fila=1, memória plana. O DETECTOR:
-  tick >1s / main >3s → o dump c33-last-freeze.txt (sonda try_lock +
-  anel dos últimos comandos + stacks; o Hub mostra com Copiar) +
-  `installEditorBridgeHost` extraída + undoDepth na bridge + a porta
-  «Anexar componente Script» no Inspector + auditorias (locks sem
-  ciclo; imports na ENGINE para assets/ e textures/; o estado C++
-  partilhado por desenho). Gate R-079 (M-79A/M-79B). **AGUARDA o dump
-  do C33.**
+  selecionar}×200 ficou VERMELHO e PROVOU: o redo do apagar criava um
+  TIC ZUMBI "" por ciclo; fix: `snapIsTombstone` + o handle re-criado
+  guardado na op → VERDE 1128 checks, refazer=200, memória plana. O
+  DETECTOR: tick >1s / main >3s → dump c33-last-freeze.txt + a porta
+  «Anexar componente Script». Gate R-079. **AGUARDA o dump do C33.**
 
 - **1.2.4.3 (vc 166) — A VIGIA DO «COLAR» + A AUDITORIA DO INSPECTOR
-  (RELATORIO-1.2.4.3.md)**: MEDIÇÃO (tag GoniPerf: motor/compose/
-  uploads/fila/mem/threads/tick) + o gate R-078 (a auditoria como
-  contrato — 84 campos; mortos: WindTIC/Clima/Emissor active + o
-  skyType) + a secção Material (5 slots) + o guard do WorldEnvironment
-  + o Inspector compacto. Terreno/undo NÃO re-enviam por frame.
+  (RELATORIO-1.2.4.3.md)**: MEDIÇÃO (tag GoniPerf) + o gate R-078 (a
+  auditoria como contrato — 84 campos) + a secção Material (5 slots) +
+  o guard do WorldEnvironment + o Inspector compacto.
 
-- **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO (RELATORIO-
-  1.2.4.2.md)**: o fix da 1.2.4.1 era um NO-OP (o dono provou no C33).
-  A cura: o host do AddComponentDialog (Dialog + Surface fillMaxHeight
-  + lista weight(fill=true) + chão 140dp + imePadding) + o gate R-077 +
-  a vigia GoniDialog. **AGUARDA SCREENSHOT DO C33**.
-
-- **1.2.4.1 (vc 164) — A LISTA DO «CRIAR TIC» (RELATORIO-1.2.4.1.md)**:
-  diagnóstico certo, CURA ERRADA — o weight(fill=false) no último filho
-  é INERTE (a 1.2.4.2 corrige). Lição (R-077): fix de layout sem ecrã
-  real não conta.
+- **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO + a 1.2.4.1
+  (RELATORIO-1.2.4.2.md)**: a 1.2.4.1 (a lista) diagnosticou certo e
+  curou ERRADO (weight inerte — lição R-077: fix de layout sem ecrã
+  real não conta); a cura REAL: o host do AddComponentDialog (Dialog +
+  Surface fillMaxHeight + lista weight) + o gate R-077 + a vigia
+  GoniDialog. **AGUARDA SCREENSHOT DO C33**.
 
 - **1.2.4 INTEGRAÇÃO (vc 163) — FECHADA (docs/RELATORIO-1.2.4.md)**:
   f4 → terreno → rendering → docs F0, o CI inteiro VERDE entre merges;
@@ -212,8 +206,11 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 2. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
    RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md; o pin
    C33 (§1) entra no §3 do fecho.
-3. **3 métricas qualitativas da CTX** fecham no relatório da campanha
-   SEGUINTE (tempo até à 1.ª ação útil, erros de contexto, cobertura do CODEMAP).
+3. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR do dono** —
+   a ordem recomendada: ADR-001 P1 (parâmetros dos colisores) + P2
+   (restituição/onHit); depois input P1 (2.º botão) + widgets UI.
+4. **3 métricas qualitativas da CTX** fecham no relatório da campanha
+   SEGUINTE.
 
 ## §4 Decisões fechadas (NÃO REABRIR)
 

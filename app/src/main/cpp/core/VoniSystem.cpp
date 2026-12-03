@@ -40,8 +40,12 @@ bool VoniSystem::ensureStarted(Scene& scene, Run& r, voni::Error& err) {
         if (!err.ok) {
             return false;
         }
+        // 1.2.5: o SOM também vive no arranque — o on moment pode tocar
+        // (jingle de início) e a voz tem de ficar AGARRADA à run como
+        // qualquer outra (o MESMO EngineHost do allmoments, abaixo)
         voni::EngineHost host(scene, r.tic, &transitionHook_, &sceneNameFn_,
-                              &lookDeltaFn_);
+                              &lookDeltaFn_, &audioPlayFn_, &audioStopFn_,
+                              &r.voices);
         if (!r.script.runStart(host, err)) {
             return false;
         }
@@ -78,6 +82,7 @@ void VoniSystem::editorStop(Handle tic) {
     auto it = runs_.find(keyOf(tic));
     if (it != runs_.end()) {
         if (it->second.editorDriven && !playEnabled) {
+            killVoices(it->second);   // 1.2.5: as vozes morrem com a run
             runs_.erase(it);   // sem Play a morrer = run era só do editor
         } else {
             it->second.editorDriven = false;   // o Play mantém-na viva
@@ -97,6 +102,10 @@ bool VoniSystem::running(Handle tic) const {
 }
 
 void VoniSystem::invalidateSource(Handle tic) {
+    auto it = runs_.find(keyOf(tic));
+    if (it != runs_.end()) {
+        killVoices(it->second);   // 1.2.5: as vozes morrem com a run
+    }
     runs_.erase(keyOf(tic));  // changed code may not expose the old VM's globals
 }
 
@@ -199,12 +208,14 @@ void VoniSystem::tick(Scene& scene, f32 dt) {
         Run& r = it->second;
         Tic* tic = scene.get(r.tic);
         if (!tic || !tic->getComponent<ScriptComp>()) {
+            killVoices(r);   // 1.2.5: as vozes morrem com a run
             it = runs_.erase(it);   // TIC destruído — a run morre
             continue;
         }
         if (r.script.started() && r.script.running()) {
             voni::EngineHost host(scene, r.tic, &transitionHook_,
-                                  &sceneNameFn_, &lookDeltaFn_);
+                                  &sceneNameFn_, &lookDeltaFn_, &audioPlayFn_,
+                                  &audioStopFn_, &r.voices);   // 1.2.5: som
             voni::Error err;
             if (!r.script.runFrame(host, (f64)dt, err)) {
                 r.diagnostic = err;
@@ -220,13 +231,28 @@ void VoniSystem::tick(Scene& scene, f32 dt) {
     }
 }
 
+void VoniSystem::killVoices(Run& r) {
+    // 1.2.5 (ADR-003): a run morre → as vozes DELA param (nunca órfãs a
+    // tocar depois do TIC/stop/sair do Play); sem hook (testes) é no-op.
+    if (audioStopFn_) {
+        for (const i32 id : r.voices) {
+            audioStopFn_(id);
+        }
+    }
+    r.voices.clear();
+}
+
 void VoniSystem::stopAll() {
+    for (auto& kv : runs_) {
+        killVoices(kv.second);   // 1.2.5: as vozes morrem com as runs
+    }
     runs_.clear();
 }
 
 void VoniSystem::stopPlayRuns() {
     for (auto it = runs_.begin(); it != runs_.end();) {
         if (!it->second.editorDriven) {
+            killVoices(it->second);   // 1.2.5: as vozes morrem com a run
             it = runs_.erase(it);   // run de Play morre (auto-restart na
         } else {                    // próxima entrada em Play)
             ++it;

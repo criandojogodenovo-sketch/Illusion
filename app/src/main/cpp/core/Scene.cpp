@@ -68,6 +68,36 @@ Handle Scene::find(const std::string& name) const {
     return Handle::invalid();
 }
 
+// 1.2.5 (ADR-003 · FASE 1): o SOFT-destroy — a geração NÃO muda (o handle
+// continua válido para o revive do PlaySnapshot) e os componentes ficam.
+Tic* Scene::deactivate(Handle h) {
+    if (!h.valid() || h.index >= slots_.size()) {
+        return nullptr;
+    }
+    Tic& t = slots_[h.index];
+    if (t.handle.generation != h.generation || !t.active) {
+        return nullptr;   // obsoleto ou já desativado (idempotente)
+    }
+    t.active = false;
+    --active_;
+    return &t;
+}
+
+Tic* Scene::revive(Handle h) {
+    if (!h.valid() || h.index >= slots_.size()) {
+        return nullptr;
+    }
+    Tic& t = slots_[h.index];
+    if (t.handle.generation != h.generation) {
+        return nullptr;   // obsoleto (destroy REAL passou por aqui)
+    }
+    if (!t.active) {
+        t.active = true;
+        ++active_;
+    }
+    return &t;
+}
+
 void Scene::clear() {
     // Destrói de cima para baixo: free-list termina em ordem ascendente,
     // logo o próximo create() reutiliza os índices baixos primeiro (0,1,2…)

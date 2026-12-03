@@ -1408,6 +1408,84 @@ bool cmdDeltatimeIncrement(Vm& vm, const Stmt& s) {
     return true;
 }
 
+// 1.2.5 (ADR-003 · FASE 1): destroy("alvo") — o SOFT-DESTROY: o TIC alvo
+// DESATIVA (active=false + visible=false — sai do jogo; em Play a ação é
+// sandbox: ao sair, o snapshot repõe o active). O alvo aceita Texto OU um
+// valor TIC (o nome vem no tic — o mesmo que o Search/spawn devolvem).
+bool cmdDestroy(Vm& vm, const Stmt& s) {
+    if (!s.hasArgs || s.args.size() != 1) {
+        vm.fail(s.line, std::string("destroy: escreve assim — destroy(\"alvo\") ") +
+                        "com o NOME do TIC a destruir");
+    }
+    Value v = vm.eval(*s.args[0]);
+    const std::string alvo = v.t == Type::Txt ? v.s
+                                             : (v.t == Type::Tic ? v.tic
+                                                                  : "");
+    if (alvo.empty()) {
+        vm.fail(s.line, std::string("destroy: o alvo tem de ser um NOME ") +
+                        "(Texto ou TIC) — destroy(\"inimigo\")");
+    }
+    std::string err;
+    if (!vm.host.destroyTic(alvo, err)) {
+        vm.fail(s.line, err);
+    }
+    return true;
+}
+
+// 1.2.5: playSound("audio/x.gi", volume?, loop?) — volume 0..1 (default
+// 1), loop Bool (default false); a voz fica AGARRADA à run (stopSound()).
+bool cmdPlaySound(Vm& vm, const Stmt& s) {
+    if (!s.hasArgs || s.args.empty() || s.args.size() > 3) {
+        vm.fail(s.line, std::string("playSound: escreve assim — "
+                        "playSound(\"audio/x.gi\") ou "
+                        "playSound(\"audio/x.gi\", 0.5, true)"));
+    }
+    std::vector<Value> a = vm.evalArgs(s);
+    if (a[0].t != Type::Txt) {
+        vm.fail(s.line, std::string("playSound: o 1.º valor tem de ser o ") +
+                        "CAMINHO do clip (Texto) — playSound(\"audio/salto.gi\")");
+    }
+    f64 volume = 1.0;
+    if (a.size() > 1) {
+        if (!vm.isNum(a[1])) {
+            vm.fail(s.line, std::string("playSound: o volume tem de ser um ") +
+                            "NÚMERO 0..1 — playSound(\"audio/x.gi\", 0.5)");
+        }
+        volume = vm.asNum(a[1]);
+        if (volume < 0.0) volume = 0.0;
+        if (volume > 1.0) volume = 1.0;
+    }
+    bool loop = false;
+    if (a.size() > 2) {
+        if (a[2].t != Type::Bool) {
+            vm.fail(s.line, std::string("playSound: o 3.º valor tem de ser "
+                            "Bool (true = repetir) — "
+                            "playSound(\"audio/x.gi\", 1, true)"));
+        }
+        loop = a[2].b;
+    }
+    std::string err;
+    i32 voiceId = -1;
+    if (!vm.host.playSound(a[0].s, loop, (f32)volume, voiceId, err)) {
+        vm.fail(s.line, err);
+    }
+    return true;
+}
+
+// 1.2.5: stopSound() — para TODAS as vozes iniciadas por ESTA run (o par
+// do playSound; sem argumentos — a voz é da run, não do script).
+bool cmdStopSound(Vm& vm, const Stmt& s) {
+    if (s.hasArgs && !s.args.empty()) {
+        vm.fail(s.line, std::string("stopSound: escreve assim — stopSound() ") +
+                        "(para TODAS as vozes iniciadas por este script)");
+    }
+    std::string err;
+    if (!vm.host.stopSounds(err)) {
+        vm.fail(s.line, err);
+    }
+    return true;
+}
+
 struct CmdEntry {
     const char* key;                    // caminho com pontos: "View.P"
     bool (*fn)(Vm&, const Stmt&);
@@ -1422,6 +1500,9 @@ static const CmdEntry kCommands[] = {
     {"Explode.TIC.et",      &cmdExplodeEt},
     {"Explode.TIC.er",      &cmdExplodeEr},
     {"Deltatime.Increment", &cmdDeltatimeIncrement},
+    {"destroy",             &cmdDestroy},        // 1.2.5 (ADR-003)
+    {"playSound",           &cmdPlaySound},      // 1.2.5 (ADR-003)
+    {"stopSound",           &cmdStopSound},      // 1.2.5 (ADR-003)
 };
 
 void Vm::runCommand(const Stmt& s) {

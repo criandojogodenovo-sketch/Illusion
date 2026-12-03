@@ -34,9 +34,13 @@ inline f32 locRad2Deg(f32 r) { return r * 57.2957795131f; }
 EngineHost::EngineHost(vv::Scene& scene, vv::Handle hostTic,
                        const vv::voni_engine::TransitionHook* transition,
                        const vv::voni_engine::SceneNameFn* sceneName,
-                       const vv::voni_engine::LookDeltaFn* lookDelta)
+                       const vv::voni_engine::LookDeltaFn* lookDelta,
+                       const vv::voni_engine::AudioPlayFn* audioPlay,
+                       const vv::voni_engine::AudioStopFn* audioStop,
+                       std::vector<i32>* voices)
     : scene_(scene), hostTic_(hostTic), transition_(transition),
-      sceneName_(sceneName), lookDelta_(lookDelta) {}
+      sceneName_(sceneName), lookDelta_(lookDelta), audioPlay_(audioPlay),
+      audioStop_(audioStop), voices_(voices) {}
 
 namespace {
 
@@ -481,6 +485,66 @@ bool EngineHost::search(const std::string& target,
               "escala name visible active — funções RTTI chegam na 0.9.3)";
         return false;
     }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// 1.2.5 (ADR-003 · FASE 1): destroy/som — o gameplay chega à linguagem
+// ---------------------------------------------------------------------------
+
+// destroy(alvo) — o SOFT-DESTROY: o TIC DESATIVA pela API da Scene
+// (`deactivate` — a Scene é dona da contagem; o handle e os componentes
+// ficam para o PlaySnapshot::revive ao SAIR do Play). As iterações do tick
+// (forEachActive/runs_) não são partidas (nenhuma mutação estrutural) e o
+// undo do editor não é contornado. O destroy REAL estrutural fica para
+// fase futura (ADR-003).
+bool EngineHost::destroyTic(const std::string& ticName, std::string& err) {
+    const vv::Handle h = scene_.find(ticName);   // só vê ATIVOS: 2.º destroy = "não existe"
+    if (!h.valid()) {
+        err = "TIC '" + ticName + "' não existe";
+        return false;
+    }
+    Tic* t = scene_.deactivate(h);
+    if (!t) {
+        err = "TIC '" + ticName + "' não existe";
+        return false;
+    }
+    t->visible = false;
+    return true;
+}
+
+// playSound(clip, loop, volume) — o hook do main resolve o clip (cache
+// .gi) e cria a voz; a voz fica AGARRADA à run (o VoniSystem para-a quando
+// a run morre — o vetor voices_ É da run).
+bool EngineHost::playSound(const std::string& clipPath, bool loop,
+                           f32 volume, i32& voiceId, std::string& err) {
+    voiceId = -1;
+    if (!audioPlay_) {
+        err = "playSound(): áudio indisponível aqui";
+        return false;
+    }
+    if (!(*audioPlay_)(clipPath, loop, volume, voiceId, err)) {
+        return false;
+    }
+    if (voices_ && voiceId >= 0) {
+        voices_->push_back(voiceId);
+    }
+    return true;
+}
+
+// stopSound() — para TODAS as vozes desta run (o comando do script).
+bool EngineHost::stopSounds(std::string& err) {
+    if (!voices_ || voices_->empty()) {
+        return true;   // nada tocando por esta run — não é erro
+    }
+    if (!audioStop_) {
+        err = "playSound(): áudio indisponível aqui";
+        return false;
+    }
+    for (const i32 id : *voices_) {
+        (*audioStop_)(id);
+    }
+    voices_->clear();
     return true;
 }
 

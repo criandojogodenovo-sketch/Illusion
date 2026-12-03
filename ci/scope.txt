@@ -79,3 +79,8 @@ docs/capturas-0.12-Z2/
 # produto tocadas neste commit — só documentação + este alargamento.
 MIGRATION.md
 CHANGELOG.md
+# 1.2.5 (ADR + V.ONI FASE 1): IMPLEMENTATION_STATUS.md na raiz — a ordem
+# do dono (a campanha dos ADRs manda «atualização de
+# IMPLEMENTATION_STATUS.md com evidências reais»); os 10 ADRs vivem em
+# docs/adr/ (docs/ já está no scope acima). Alargar o scope É o pedido.
+IMPLEMENTATION_STATUS.md

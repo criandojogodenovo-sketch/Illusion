@@ -46,6 +46,16 @@ struct FakeHost : Host {
     std::string transitionedTo;
     std::string importedAnim;
     f64 dt = 1.0 / 60.0;
+    // 1.2.5 (ADR-003): o destroy/som por script — o FAKE regista as
+    // chamadas (os pins de MOTOR sobre a Scene real: test_wiring092.cpp)
+    std::vector<std::string> destroyed;
+    struct Som {
+        std::string clip;
+        bool loop = false;
+        f32 volume = 1.0f;
+    };
+    std::vector<Som> sounds;
+    int stopSoundCalls = 0;
 
     FakeTic* tic(const std::string& n) {
         for (auto& t : tics) {
@@ -57,6 +67,28 @@ struct FakeHost : Host {
     }
 
     void log(const char* line) override { logs.push_back(line); }
+
+    // 1.2.5 (ADR-003): as três novas faces do Host no FAKE
+    bool destroyTic(const std::string& n, std::string& err) override {
+        if (!tic(n)) {
+            err = "TIC '" + n + "' não existe";
+            return false;
+        }
+        destroyed.push_back(n);
+        return true;
+    }
+    bool playSound(const std::string& clip, bool loop, f32 volume,
+                   i32& voiceId, std::string& err) override {
+        (void)err;
+        sounds.push_back(Som{clip, loop, volume});
+        voiceId = static_cast<i32>(sounds.size());
+        return true;
+    }
+    bool stopSounds(std::string& err) override {
+        (void)err;
+        ++stopSoundCalls;
+        return true;
+    }
 
     bool getProp(const std::string& n, const std::vector<std::string>& chain,
                  Value& out, std::string& err) override {
@@ -3336,4 +3368,134 @@ central main {
         EXPECT(ex[0].value.t == Type::Int);
         EXPECT(ex[0].value.i >= 1 && ex[0].value.i <= 6);   // o dado honesto
     }
+}
+
+// ---------------------------------------------------------------------------
+// 1.2.5 (ADR-003 · FASE 1): destroy(alvo) + playSound/stopSound — os pins de
+// LINGUAGEM (os pins de MOTOR — o soft-destroy sobre a Scene real e as vozes
+// a morrer com a run — estão no test_wiring092.cpp)
+// ---------------------------------------------------------------------------
+
+TEST(destroy_alvo_o_comando_chega_ao_host) {
+    FakeHost h;
+    h.tics.push_back(FakeTic{"inimigo"});
+    h.tics.push_back(FakeTic{"bola"});
+    // o padrão da casa para testes com HOST POVOADO: compile + runStart(h) —
+    // o helper runScript tem FakeHost PRÓPRIO e VAZIO (só serve aos casos
+    // que não dependem do estado do host)
+    Error err;
+    Script s = Script::compile(
+        "central main { on moment { destroy(\"inimigo\") } allmoments { } }",
+        err);
+    EXPECT(err.ok);
+    EXPECT(s.runStart(h, err));
+    EXPECT(h.destroyed.size() == 1);
+    if (h.destroyed.size() == 1) {
+        EXPECT(h.destroyed[0] == "inimigo");
+    }
+    EXPECT(h.tic("bola") != nullptr);   // o outro TIC intacto
+}
+
+TEST(destroy_alvo_valor_tic_aceito) {
+    FakeHost h;
+    h.tics.push_back(FakeTic{"inimigo"});
+    // o nome nu de um TIC avalia para um valor TIC (evalVarByName) — o
+    // destroy aceita-o (o mesmo que o Search/spawn devolvem)
+    Error err;
+    Script s = Script::compile(
+        "v++alvo=inimigo\n"
+        "central main { on moment { destroy(alvo) } allmoments { } }",
+        err);
+    EXPECT(err.ok);
+    EXPECT(s.runStart(h, err));
+    EXPECT(h.destroyed.size() == 1);
+    if (h.destroyed.size() == 1) {
+        EXPECT(h.destroyed[0] == "inimigo");
+    }
+}
+
+TEST(destroy_sem_alvo_erro_que_ensina) {
+    RunResult r = runScript(
+        "central main { on moment { destroy() } allmoments { } }");
+    EXPECT(!r.ok);
+    EXPECT(r.err.message.find("destroy") != std::string::npos);
+}
+
+TEST(destroy_alvo_numerico_erro_que_ensina) {
+    RunResult r = runScript(
+        "central main { on moment { destroy(5) } allmoments { } }");
+    EXPECT(!r.ok);
+    EXPECT(r.err.message.find("NOME") != std::string::npos);
+}
+
+TEST(destroy_alvo_inexistente_erro_do_host) {
+    // o host do runScript é VAZIO por desenho — serve: o erro tem de vir
+    // do HOST (o nome do alvo na mensagem), não de um crash
+    RunResult r = runScript(
+        "central main { on moment { destroy(\"fantasma\") } allmoments { } }");
+    EXPECT(!r.ok);
+    EXPECT(r.err.message.find("fantasma") != std::string::npos);
+}
+
+TEST(play_sound_tres_formas_e_o_stop) {
+    FakeHost h;
+    // o padrão com HOST: compile + runStart + runFrame (o runScript criaria
+    // um FakeHost vazio à parte — os sons têm de chegar a ESTE host)
+    Error err;
+    Script s = Script::compile(
+        "central main { on moment { playSound(\"audio/a.gi\") } "
+        "allmoments { playSound(\"audio/b.gi\", 0.5) "
+        "playSound(\"audio/c.gi\", 1, true) stopSound() } }",
+        err);
+    EXPECT(err.ok);
+    EXPECT(s.runStart(h, err));
+    EXPECT(s.runFrame(h, 1.0 / 60.0, err));   // 1× allmoments
+    EXPECT(h.sounds.size() == 3);
+    if (h.sounds.size() == 3) {
+        EXPECT(h.sounds[0].clip == "audio/a.gi");
+        EXPECT(!h.sounds[0].loop);
+        EXPECT(std::fabs(h.sounds[0].volume - 1.0) < 1e-6);
+        EXPECT(h.sounds[1].clip == "audio/b.gi");
+        EXPECT(std::fabs(h.sounds[1].volume - 0.5) < 1e-6);
+        EXPECT(h.sounds[2].clip == "audio/c.gi");
+        EXPECT(h.sounds[2].loop);
+    }
+    EXPECT(h.stopSoundCalls == 1);
+}
+
+TEST(play_sound_sem_caminho_erro_que_ensina) {
+    RunResult r = runScript(
+        "central main { on moment { playSound() } allmoments { } }");
+    EXPECT(!r.ok);
+    EXPECT(r.err.message.find("playSound") != std::string::npos);
+}
+
+TEST(play_sound_caminho_errado_erro_que_ensina) {
+    RunResult r = runScript(
+        "central main { on moment { playSound(5) } allmoments { } }");
+    EXPECT(!r.ok);
+    EXPECT(r.err.message.find("CAMINHO") != std::string::npos);
+}
+
+TEST(play_sound_volume_errado_erro_que_ensina) {
+    RunResult r = runScript(
+        "central main { on moment { playSound(\"audio/a.gi\", \"alto\") } "
+        "allmoments { } }");
+    EXPECT(!r.ok);
+    EXPECT(r.err.message.find("volume") != std::string::npos);
+}
+
+TEST(play_sound_loop_errado_erro_que_ensina) {
+    RunResult r = runScript(
+        "central main { on moment { playSound(\"audio/a.gi\", 1, 2) } "
+        "allmoments { } }");
+    EXPECT(!r.ok);
+    EXPECT(r.err.message.find("Bool") != std::string::npos);
+}
+
+TEST(stop_sound_com_argumentos_erro_que_ensina) {
+    RunResult r = runScript(
+        "central main { on moment { stopSound(1) } allmoments { } }");
+    EXPECT(!r.ok);
+    EXPECT(r.err.message.find("stopSound") != std::string::npos);
 }

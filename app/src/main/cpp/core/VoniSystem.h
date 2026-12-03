@@ -79,6 +79,18 @@ public:
     void setLookDeltaFn(std::function<bool(f32&, f32&)> fn) {
         lookDeltaFn_ = std::move(fn);
     }
+    // 1.2.5 (ADR-003): o áudio por script — o main instala os reais (o
+    // cache de clipes .gi + o AudioEngine vivem lá); sem hooks o som
+    // responde "indisponível" (o padrão do transition). As vozes ficam
+    // AGARRADAS à run: morrem com ela (TIC destruído, stop do editor,
+    // sair do Play) — nunca ficam órfãs a tocar.
+    void setAudioFns(
+        std::function<bool(const std::string& clipPath, bool loop, f32 volume,
+                           i32& voiceId, std::string& err)> play,
+        std::function<bool(i32 voiceId)> stop) {
+        audioPlayFn_ = std::move(play);
+        audioStopFn_ = std::move(stop);
+    }
 
     void tick(Scene& scene, f32 dt) override;
 
@@ -99,16 +111,22 @@ private:
         bool editorDriven = false;   // veio do Run do editor
         bool deadLogged = false;     // erro fatal já reportado
         voni::Error diagnostic;
+        std::vector<i32> voices;     // 1.2.5: vozes do AudioEngine desta run
     };
 
     Run* findRun(Handle tic);
     bool ensureStarted(Scene& scene, Run& r, voni::Error& err);
+    // 1.2.5: para as vozes da run antes de a matar (nunca órfãs)
+    void killVoices(Run& r);
 
     std::unordered_map<u64, Run> runs_;   // chave = index<<32|generation
     std::function<bool(const std::string&, const std::string&, std::string&)>
         transitionHook_;
     std::function<std::string()> sceneNameFn_;
     std::function<bool(f32&, f32&)> lookDeltaFn_;   // 0.12-X (camdrag)
+    std::function<bool(const std::string&, bool, f32, i32&, std::string&)>
+        audioPlayFn_;   // 1.2.5 (ADR-003): o som por script
+    std::function<bool(i32)> audioStopFn_;   // 1.2.5: parar a voz da run
 
     // erro fatal pendente (popError drena → main: engine.log/toast/editor)
     voni::Error lastFatal_;

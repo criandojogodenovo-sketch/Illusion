@@ -8,6 +8,27 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.5] — os 10 ADRs + a V.ONI FASE 1: destroy(alvo) e som por script
+
+A auditoria técnica dos 12 blocos vira **arquitetura**: 10 ADRs em
+`docs/adr/` (física/colisões, tempo/interpolação, V.ONI, input, UI/áudio,
+ambiente/água/vegetação, terreno/splines/estradas, gameplay/veículos/NPCs/
+diálogos, modelagem/UV/rigging/animação, exportação/distribuição) — cada
+um com o estado REAL (implementado/parcial/ausente/não verificado/
+proposto) e critérios de aceitação por fase. A **FASE 1** implementa os
+dois buracos essenciais da linguagem: **`destroy("alvo")`** — o
+SOFT-destroy (`Scene::deactivate/revive`: o TIC sai do jogo sem perder o
+slot nem os componentes; o `PlaySnapshot` ganhou `actives` e repõe ao
+SAIR do Play — o sandbox continua honesto) — e **`playSound("audio/x.gi",
+volume?, loop?)`/`stopSound()`** (as vozes ficam AGARRADAS à run:
+`killVoices` em todos os fins de run — nunca ficam órfãs a tocar). A
+referência pública regenerada do registo (R-013); 15 pins novos
+(linguagem+motor); a **LIÇÃO ABI**: virtuals novos do `Host` SEMPRE no
+FIM da vtable (o crash do 1.º build era ABI misto de `.o` velhos — a
+mesma lição tc7/tc8 do 0.12-Z2-F4, agora escrita no `Voni.h`).
+`IMPLEMENTATION_STATUS.md` (raiz) com as evidências; o detalhe no
+`docs/RELATORIO-1.2.5.md`.
+
 ## [ILLUSION-1.2.4.4] — o travamento do C33: o stress de 200 apanha o bug do zumbi + o detector de travamento embutido
 
 O dono: «o editor trava até sair e voltar a entrar, intermitente, com

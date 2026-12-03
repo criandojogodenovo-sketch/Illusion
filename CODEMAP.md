@@ -1,6 +1,7 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-11-30 · vc: 162
+Atualizado: 2026-12-03 · vc: 168
+> 1.2.5: os ADRs vivem em docs/adr/ (ADR-001..010) · o destroy(alvo) SOFT é `Scene::deactivate/revive` (app/src/main/cpp/core/Scene.h; o PlaySnapshot revive ao sair do Play) · o som por script é `VoniSystem::setAudioFns` (app/src/main/cpp/core/VoniSystem.h) · os virtuals novos do Host vão SEMPRE no FIM da vtable (app/src/main/cpp/voni/Voni.h).
 
 > ANIM-IMPORT F4: A UI COMPOSE DE ANIMAÇÃO — 7 ações novas na
 > app/src/main/cpp/editor-bridge/AnimationBridge.cpp (playback/mistura/
@@ -14,8 +15,7 @@ Atualizado: 2026-11-30 · vc: 162
 > ANIM-IMPORT F2: o FBX 7.x — FbxImporter.cpp (binário+ASCII →
 > GltfModel) + FbxInflate.cpp (o zlib/DEFLATE puro); docs/FBX_formato.md.
 
-> ANIM-IMPORT F1 · REPARAÇÃO CI: a LIMPEZA DOS SLOTS INJECTADOS na
-> TRANSIÇÃO da rota (main.cpp:7843-7866) · camadas GL 9 · launchHubIo.
+> ANIM-IMPORT F1 · REPARAÇÃO CI: a limpeza dos slots injectados na transição da rota (main.cpp:7843-7866) · camadas GL 9 · launchHubIo.
 
 > ANIM-IMPORT F1: a PELE no CONVERSOR STREAMING (GmeshV3Stream.cpp ·
 > kAttrBones/kAttrWeights, o layout do writeGMesh) · o REMAP dos JOINTS_0

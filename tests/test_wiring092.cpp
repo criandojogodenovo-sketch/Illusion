@@ -10,6 +10,7 @@
 #include "core/Scene.h"
 #include "core/Tic.h"
 #include "core/VoniSystem.h"
+#include "core/PlaySnapshot.h"   // 1.2.5 (ADR-003): o sandbox do soft-destroy
 #include "render/Primitives.h"   // 0.12-U (3.9b): o kind do spawn
 #include "core/SceneSerializer.h"
 #include "core/Project.h"        // 0.12-X: o round-trip .goni REAL
@@ -20,6 +21,7 @@
 
 #include <cmath>
 #include <string>
+#include <vector>
 
 using namespace vv;
 
@@ -1178,4 +1180,101 @@ TEST(voni_goni_roundtrip_preserva_o_camrig) {
     EXPECT(tr != nullptr);
     EXPECT(test::nearEqF(tr->pos.y, 3.0f, 1e-2f));   // converge ao pivô (0,3,0)
     EXPECT(test::nearEqF(tr->pos.z, 8.0f, 1e-2f));   // a distância 8 a +Z
+}
+
+// ---------------------------------------------------------------------------
+// 1.2.5 (ADR-003 · FASE 1): o destroy/som sobre a CENA REAL — o soft-destroy
+// não parte as iterações do tick, as vozes morrem com a run e o snapshot do
+// Play repõe o active (o destroy em Play é SANDBOX)
+// ---------------------------------------------------------------------------
+
+TEST(voni_destroy_soft_desativa_o_alvo_na_cena_real) {
+    VmEnv e;
+    Handle alvo = e.scene.create("alvo");
+    e.scene.get(alvo)->addComponent<Transform3D>();
+    e.script()->source =
+        "central main { on moment { destroy(\"alvo\") } allmoments { } }";
+    e.voni.playEnabled = true;
+    e.voni.tick(e.scene, 1.0f / 60.0f);
+
+    // o SOFT-destroy: o TIC SAI do jogo (get/alive/find não o veem)…
+    EXPECT(!e.scene.alive(alvo));
+    EXPECT(e.scene.get(alvo) == nullptr);
+    EXPECT(!e.scene.find("alvo").valid());
+    // …mas o SLOT e os componentes FICAM (o destroy REAL liberta o slot —
+    // este é reversível: o PlaySnapshot::revive ao sair do Play)
+    EXPECT(e.scene.capacity() == 2);
+    EXPECT(e.scene.count() == 1);
+    EXPECT(e.voni.activeRuns() == 1);   // o ator continua a correr
+}
+
+TEST(voni_som_as_vozes_morrem_com_a_run) {
+    VmEnv e;
+    std::vector<i32> started, stopped;
+    e.voni.setAudioFns(
+        [&](const std::string& clip, bool, f32, i32& id, std::string& err) {
+            if (clip != "audio/x.gi") {
+                err = "playSound(): o clip '" + clip + "' não existe";
+                return false;
+            }
+            id = 100 + static_cast<i32>(started.size());
+            started.push_back(id);
+            return true;
+        },
+        [&](i32 id) {
+            stopped.push_back(id);
+            return true;
+        });
+    e.script()->source =
+        "central main { on moment { playSound(\"audio/x.gi\") } "
+        "allmoments { playSound(\"audio/x.gi\") } }";
+    e.voni.playEnabled = true;
+    e.voni.tick(e.scene, 1.0f / 60.0f);
+    e.voni.tick(e.scene, 1.0f / 60.0f);
+    // on moment (1×) + allmoments (2×) = 3 vozes AGARRADAS à run
+    EXPECT(started.size() == 3);
+    EXPECT(stopped.empty());
+    e.voni.stopAll();   // a run morre → as vozes DELA param (nunca órfãs)
+    EXPECT(stopped.size() == 3);
+}
+
+TEST(voni_som_erro_do_clip_chega_ao_script) {
+    VmEnv e;
+    e.voni.setAudioFns(
+        [](const std::string&, bool, f32, i32&, std::string& err) {
+            err = "playSound(): o clip 'audio/nao.gi' não existe (importa-o "
+                  "na aba Áudio; o caminho é relativo ao projeto)";
+            return false;
+        },
+        [](i32) { return true; });
+    e.script()->source =
+        "central main { on moment { playSound(\"audio/nao.gi\") } "
+        "allmoments { } }";
+    e.voni.playEnabled = true;
+    e.voni.tick(e.scene, 1.0f / 60.0f);
+    voni::Error err = e.voni.diagnostic(e.tic);
+    EXPECT(!err.ok);
+    EXPECT(err.message.find("nao.gi") != std::string::npos);
+}
+
+TEST(play_snapshot_repoe_o_active_do_soft_destroy) {
+    VmEnv e;
+    Handle alvo = e.scene.create("alvo");
+    e.scene.get(alvo)->visible = false;   // o editor tinha-o ESCONDIDO
+    PlaySnapshot snap;
+    playSnapshotCapture(e.scene, snap);
+    EXPECT(snap.actives.size() == 2);     // ator + alvo (ativos ao ENTRAR)
+
+    // o soft-destroy da V.ONI em Play (o MESMO caminho do EngineHost:
+    // deactivate + visible=false — o handle e os componentes ficam)
+    Tic* antes = e.scene.get(alvo);
+    antes->visible = false;
+    EXPECT(e.scene.deactivate(alvo) != nullptr);
+    EXPECT(!e.scene.alive(alvo));         // saiu do jogo em Play
+
+    playSnapshotRestore(e.scene, snap);
+    Tic* t2 = e.scene.get(alvo);         // o get volta a vê-lo (revive)
+    EXPECT(t2 != nullptr);
+    EXPECT(t2->active);                  // o TIC VOLTA (o Play é sandbox)
+    EXPECT(!t2->visible);                 // …com o visible DE EDITOR dele
 }

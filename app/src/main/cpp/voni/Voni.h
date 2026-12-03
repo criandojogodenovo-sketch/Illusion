@@ -31,6 +31,7 @@ namespace voni {
 using vv::u8;
 using vv::u32;
 using vv::u64;
+using vv::i32;   // 1.2.5: o voiceId do playSound (a voz AGARRADA à run)
 using vv::i64;
 using vv::f32;
 using vv::f64;
@@ -206,6 +207,45 @@ public:
 
     // dt do frame corrente (Deltatime.Increment usa valor × dt — spec §9)
     virtual f64 frameDt() = 0;
+
+    // ---- 1.2.5 (ADR-003 · FASE 1): NO FIM DA VTABLE, APPEND-ONLY 🔶 ------
+    // A lição tc7/tc8 do 0.12-Z2-F4 (objetos velhos com headers novos = ABI
+    // misturado = SEGV): virtuals novos entram SEMPRE DEPOIS dos existentes
+    // — os slots antigos NUNCA se deslocam; um .o velho chamando um slot
+    // antigo continua a acertar mesmo com o resto da árvore mista.
+    //
+    // destroy("alvo") — DESATIVA o TIC alvo (active=false + visible=false —
+    // o SOFT-DESTROY da fase 1: sai do jogo — find/forEachActive/física/
+    // scripts já não o veem — sem partir as iterações do tick, o sandbox do
+    // Play nem o undo; o destroy REAL estrutural, que remove o TIC da cena,
+    // é decisão futura que exige o snapshot de EXISTÊNCIA — ver
+    // docs/adr/ADR-003-voni.md). Default "indisponível" — hospedeiros sem
+    // cena respondem com erro legível, o script não morre (o padrão do
+    // stopAnim/spawnTic).
+    virtual bool destroyTic(const std::string& ticName, std::string& err) {
+        (void)ticName;
+        err = "destroy(): indisponível neste hospedeiro";
+        return false;
+    }
+    // playSound("audio/x.gi", volume?, loop?) — toca um clip pelo caminho
+    // relativo do projeto; a voz criada fica AGARRADA à run que a pediu
+    // (morre com ela: stopSound(), TIC destruído, stop do editor, sair do
+    // Play). Default "indisponível" (o padrão do stopAnim).
+    virtual bool playSound(const std::string& clipPath, bool loop,
+                           f32 volume, i32& voiceId, std::string& err) {
+        (void)clipPath;
+        (void)loop;
+        (void)volume;
+        (void)voiceId;
+        err = "playSound(): áudio indisponível neste hospedeiro";
+        return false;
+    }
+    // stopSound() — para TODAS as vozes iniciadas por ESTA run.
+    // Sem vozes não é erro (nada a parar).
+    virtual bool stopSounds(std::string& err) {
+        (void)err;
+        return true;
+    }
 };
 
 // ---------------------------------------------------------------------------

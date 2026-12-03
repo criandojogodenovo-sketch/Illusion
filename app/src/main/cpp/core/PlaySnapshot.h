@@ -48,10 +48,19 @@ struct PlaySnapshot {
         f32  ox = 0.0f, oy = 0.0f;
         f32  color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     };
+    // 1.2.5 (ADR-003): o soft-destroy da V.ONI (destroy(alvo) desativa o
+    // TIC em Play) é SANDBOX — ao SAIR, os TICs ATIVOS ao ENTRAR voltam a
+    // ATIVAR (com o visible de editor deles; o destroy REAL estrutural,
+    // que remove o TIC, é decisão futura que exige snapshot de existência)
+    struct Act {
+        Handle h{};
+        bool   visible = true;
+    };
 
     std::vector<Tf>   transforms;
     std::vector<Body> bodies;
     std::vector<Ui>   uiElems;   // 0.8.0
+    std::vector<Act>  actives;   // 1.2.5 (ADR-003): o sandbox do soft-destroy
     bool captured = false;   // true entre capture e restore (sandbox aberta)
 };
 
@@ -60,12 +69,17 @@ inline void playSnapshotCapture(const Scene& scene, PlaySnapshot& out) {
     out.transforms.clear();
     out.bodies.clear();
     out.uiElems.clear();   // 0.8.0
+    out.actives.clear();   // 1.2.5 (ADR-003)
     using Tf   = PlaySnapshot::Tf;
     using Body = PlaySnapshot::Body;
     using Ui   = PlaySnapshot::Ui;
+    using Act  = PlaySnapshot::Act;
     // storages independentes: um TIC pode ter Body sem Transform e vice-versa
     scene.forEachActive([&scene, &out](const Tic& t) {
         const Handle h = t.handle;
+        // 1.2.5: TODOS os ativos (com ou sem componentes) — o restore repõe
+        // o active/visible de quem o soft-destroy da V.ONI desligou
+        out.actives.push_back(Act{h, t.visible});
         if (const Transform3D* tr = scene.components().transforms().find(h)) {
             out.transforms.push_back(Tf{h, tr->pos, tr->rot, tr->scale});
         }
@@ -96,6 +110,15 @@ inline void playSnapshotCapture(const Scene& scene, PlaySnapshot& out) {
 inline void playSnapshotRestore(Scene& scene, const PlaySnapshot& snap) {
     if (!snap.captured) {
         return;   // Play nunca abriu — nada a restaurar
+    }
+    // 1.2.5 (ADR-003): PRIMEIRO o active — o soft-destroy da V.ONI em Play
+    // desligou TICs que o editor tinha ATIVOS; eles voltam a ATIVAR (com o
+    // visible de editor) ANTES das poses — os loops abaixo usam Scene::get,
+    // que NÃO devolve inativos (o revive é o único caminho)
+    for (const PlaySnapshot::Act& rec : snap.actives) {
+        if (Tic* t = scene.revive(rec.h)) {
+            t->visible = rec.visible;
+        }
     }
     for (const PlaySnapshot::Tf& rec : snap.transforms) {
         Tic* t = scene.get(rec.h);

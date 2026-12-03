@@ -39,6 +39,15 @@ using SceneNameFn = std::function<std::string()>;
 // frame recebe zeros — a auto-proteção do Host::lookDelta)
 using LookDeltaFn = std::function<bool(f32& dx, f32& dy)>;
 
+// 1.2.5 (ADR-003): o áudio por script — o main instala os reais (o cache
+// de clipes .gi + o AudioEngine vivem lá, o padrão do transition); a voz
+// criada fica AGARRADA à run que a pediu (o VoniSystem para-a quando a
+// run morre — o vetor `voices` passado ao EngineHost é DA run).
+using AudioPlayFn = std::function<bool(const std::string& clipPath,
+                                       bool loop, f32 volume, i32& voiceId,
+                                       std::string& err)>;
+using AudioStopFn = std::function<bool(i32 voiceId)>;
+
 } // namespace voni_engine
 } // namespace vv
 
@@ -50,7 +59,10 @@ public:
     EngineHost(vv::Scene& scene, vv::Handle hostTic,
                const vv::voni_engine::TransitionHook* transition,
                const vv::voni_engine::SceneNameFn* sceneName,
-               const vv::voni_engine::LookDeltaFn* lookDelta = nullptr);
+               const vv::voni_engine::LookDeltaFn* lookDelta = nullptr,
+               const vv::voni_engine::AudioPlayFn* audioPlay = nullptr,
+               const vv::voni_engine::AudioStopFn* audioStop = nullptr,
+               std::vector<i32>* voices = nullptr);   // 1.2.5: as vozes DA run
 
     void log(const char* line) override;
     bool getProp(const std::string& ticName,
@@ -69,6 +81,11 @@ public:
     bool spawnTic(const std::string& tipo, f32 x, f32 y, f32 z,
                   std::string& outName, std::string& err) override;  // 0.12-U
     bool lookDelta(f32& dx, f32& dy) override;                       // 0.12-X
+    bool destroyTic(const std::string& ticName,
+                    std::string& err) override;                      // 1.2.5
+    bool playSound(const std::string& clipPath, bool loop, f32 volume,
+                   i32& voiceId, std::string& err) override;          // 1.2.5
+    bool stopSounds(std::string& err) override;                      // 1.2.5
     bool transitionTo(const std::string& fromName, const std::string& toName,
                       std::string& err) override;
     std::string currentSceneName() override;
@@ -97,6 +114,9 @@ private:
     const vv::voni_engine::TransitionHook* transition_;
     const vv::voni_engine::SceneNameFn* sceneName_;
     const vv::voni_engine::LookDeltaFn* lookDelta_;
+    const vv::voni_engine::AudioPlayFn* audioPlay_ = nullptr;   // 1.2.5
+    const vv::voni_engine::AudioStopFn* audioStop_ = nullptr;    // 1.2.5
+    std::vector<i32>* voices_ = nullptr;   // 1.2.5: as vozes desta run
     f64 dt_ = 1.0 / 60.0;   // o VoniSystem pode afinar por tick
 public:
     void setDt(f64 dt) { dt_ = dt; }

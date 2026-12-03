@@ -481,6 +481,32 @@ static const Entry kEntries[] = {
       "tyker(s){ find(p) shading() }",
       "sombreado (reservado)",
       "", 0, CompKind::Reservado, 0, 0 },
+
+    // ---- 1.2.5 (ADR-003 · FASE 1): destroy/som por script -------------------
+    // NO FIM da tabela, DEPOIS de "play"/"stop" (a bijeção do prefixMatch
+    // do R-013: prefixMatch("play") tem de achar O "play" da animação —
+    // uma entrada que é PREFIXO de outra tem de vir PRIMEIRO; colocá-las
+    // na secção dos Comandos virava a bijeção — apanhado pelo pin).
+    { "destroy", Kind::Comando,
+      "destroy(\"alvo\")",
+      "Desativa o TIC alvo (sai do jogo: find/física/scripts já não o "
+      "veem); em Play a ação é sandbox — ao sair, o TIC volta ao editor.",
+      "on moment { destroy(\"inimigo\") }",
+      "queue_free()",
+      "destroy()", 8, CompKind::Nenhum, 0, 0 },
+    { "playSound", Kind::Comando,
+      "playSound(\"audio/clip.gi\", volume?, loop?)",
+      "Toca um clip de áudio pelo caminho relativo (volume 0..1 default "
+      "1; loop default false); a voz morre com o script (stopSound()).",
+      "allmoments { playSound(\"audio/salto.gi\", 0.8) }",
+      "new Audio(\"x\").play()",
+      "playSound(\"audio/\")", 17, CompKind::Nenhum, 0, 0 },
+    { "stopSound", Kind::Comando,
+      "stopSound()",
+      "Para TODAS as vozes de áudio iniciadas por este script.",
+      "allmoments { stopSound() }",
+      "audio.stop()",
+      "", 0, CompKind::Nenhum, 0, 0 },
 };
 
 // ---------------------------------------------------------------------------

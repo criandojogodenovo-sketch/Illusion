@@ -319,6 +319,33 @@ v++px=Search.jogador.pos.x
 jogador.pos.x=5
 ```
 
+### destroy
+- **Sintaxe**: `destroy("alvo")`
+- **Descrição**: Desativa o TIC alvo (sai do jogo: find/física/scripts já não o veem); em Play a ação é sandbox — ao sair, o TIC volta ao editor.
+- **Equivalência**: queue_free()
+- **Exemplo**:
+```
+on moment { destroy("inimigo") }
+```
+
+### playSound
+- **Sintaxe**: `playSound("audio/clip.gi", volume?, loop?)`
+- **Descrição**: Toca um clip de áudio pelo caminho relativo (volume 0..1 default 1; loop default false); a voz morre com o script (stopSound()).
+- **Equivalência**: new Audio("x").play()
+- **Exemplo**:
+```
+allmoments { playSound("audio/salto.gi", 0.8) }
+```
+
+### stopSound
+- **Sintaxe**: `stopSound()`
+- **Descrição**: Para TODAS as vozes de áudio iniciadas por este script.
+- **Equivalência**: audio.stop()
+- **Exemplo**:
+```
+allmoments { stopSound() }
+```
+
 ## Funções
 
 ### abs

@@ -32,6 +32,14 @@ public:
     Tic*   get(Handle h);       // nullptr se handle obsoleto/inválido
     const Tic* get(Handle h) const;
     Handle find(const std::string& name) const;   // primeiro TIC ativo com o nome
+
+    // 1.2.5 (ADR-003 · FASE 1): o SOFT-destroy da V.ONI — o TIC desativa
+    // (sai do jogo: get/alive/find/forEachActive já não o veem) SEM perder
+    // o slot nem os componentes (o destroy REAL liberta o slot e apaga os
+    // componentes; este é reversível — o PlaySnapshot::restore revive ao
+    // SAIR do Play). A Scene é DONA do `active_` (a contagem fica certa).
+    Tic*   deactivate(Handle h);   // nullptr se handle obsoleto; devolve o Tic desativado
+    Tic*   revive(Handle h);       // nullptr se handle obsoleto; re-ativa (+1 na contagem)
     u32    count() const { return active_; }
     u32    capacity() const { return static_cast<u32>(slots_.size()); }
 
