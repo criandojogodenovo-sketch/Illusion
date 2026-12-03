@@ -670,9 +670,9 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
         propNum(p, "sens", "sensibilidade", tc->sens, true, 0.1, 4.0, 0.1);
         propNum(p, "dead", "zona morta", tc->dead, true, 0.0, 0.5, 0.05);
         // 1.2.6 (B.8): o 2.º botão (acao2) — -1 = o default derivado
-        propNum(p, "btn2x", "acao2 pos x", tc->btn2RelX, true, -1.0, 1.0, 0.01);
-        propNum(p, "btn2y", "acao2 pos y", tc->btn2RelY, true, -1.0, 1.0, 0.01);
-        propNum(p, "btn2size", "acao2 tamanho", tc->btn2Size, true, 0.2, 4.0, 0.1);
+        propNum(p, "btn2x", "ação2 x", tc->btn2RelX, true, -1.0, 1.0, 0.01);
+        propNum(p, "btn2y", "ação2 y", tc->btn2RelY, true, -1.0, 1.0, 0.01);
+        propNum(p, "btn2size", "ação2 tamanho", tc->btn2Size, true, 0.2, 4.0, 0.1);
         put(o, "props", std::move(p));
     }
     if (const SkeletonComp* sk = cs.skeletons().find(t.handle)) {

@@ -35,7 +35,11 @@ TARGETS = [
         '"posicional: nao"', '"nao e ', '"nao achados', '"nao resolvida',
         '"nao encontrada', '"nao encontrado', '"nao aplicado',
         '"nao finito', '"nao batem', '"nao ha ', '"nao ligado',
-        '"nao-PCM', '"NAO ', '"acao', '"Botao', '"posicao', '"rotacao',
+        '"nao-PCM', '"NAO ', '"Botao', '"posicao', '"rotacao',
+        # 1.2.6: '"acao' NÃO está na lista — é IDENTIFICADOR de input (o
+        # action("acao2") pedido pelo dono + as props RTTI acao/acao2 da
+        # V.ONI; acentuá-los partiria a API — o MESMO precedente do Audio).
+        # Os RÓTULOS de UI continuam acentuados («ação2 x» na bridge).
         '"ja existe', '"cena ja ', '"validacao', '"proxima',
         '"ALVO DA ACAO"', '"sao apagados',
     ]),

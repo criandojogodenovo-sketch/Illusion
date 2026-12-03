@@ -180,3 +180,23 @@ Docs/meta: `docs/adr/ADR-011-vento-perfis.md` (NOVO) ·
 (299 linhas) · `CHANGELOG.md` · `CODEMAP.md` (399) ·
 `scripts/check_inspector_props.py` (a tabela R-078) · este relatório ·
 `IMPLEMENTATION_STATUS.md`.
+
+## §8 A caça do CI (a run 47216095682 do 1.º push — e as curas)
+
+O 1.º push (commit 38d27ec) ficou VERMELHO no job «Testes do core»
+por DUAS causas (o c33_virtual ficou VERDE):
+1. **GLYPH-SOURCE (R-008) — MEU**: 8 literais «acao2» sem acento. A
+   cura: os RÓTULOS de UI acentuados («ação2 x/y/tamanho» na bridge —
+   os propIds `btn2x/...` não mudam) + o identificador
+   `action("acao2")`/props `acao/acao2` mantidos SEM acento — é o NOME
+   DE API pedido pelo dono; o gate ganhou a isenção DOCUMENTADA (o
+   MESMO precedente do «Audio NÃO está na lista — é identificador»).
+2. **[CRASH sinal 11 no `safstream_saf_importa_city_em_blocos_pelo_fd_
+   do_bridge`]**: a CORRIDA LATENTE do corte paralelo — DOCUMENTADA
+   como ABERTA (STATE.md §0/§7 «o residual ≥7 workers segue ABERTO —
+   pré-existente na base»; o workflow tem o passo TSAN §4.1
+   continue-on-error por causa DELA). A MESMA família flakou duas
+   vezes nas minhas runs locais (`regress_streaming_paralelo`, 3/3
+   verde isolado na 1.2.5). O meu diff NÃO toca o caminho
+   (streaming/SAF/GmeshV3Stream: zero ficheiros). O re-push corre de
+   novo — se voltar a flakar, fica registado aqui com a data.
