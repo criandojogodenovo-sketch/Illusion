@@ -38,6 +38,9 @@ TABLE = {
         'streaming': 'streaming', 'tex': 'texPath', 'texNormal': 'texNormal',
         'texMetalRough': 'texMetalRough', 'texEmissive': 'texEmissive',
         'texOcclusion': 'texOcclusion',
+        # 1.2.6 (A.6): os factores de material POR TIC (todos no "matf")
+        'metal': 'matf', 'rough': 'matf', 'emissive': 'matf',
+        'matfOn': 'matf',
     }),
     'Light': ('Light', {
         'kind': 'kind', 'enabled': 'enabled', 'color': 'color',
@@ -48,7 +51,15 @@ TABLE = {
         'fov': 'fov', 'near': 'near', 'far': 'far', 'projection': 'proj',
         'orthoSize': 'orthoSize', 'showFrustum': 'frustum',
     }),
-    'BodyComp': ('BodyComp', {'type': 'body', 'shape': 'shape'}),
+    'BodyComp': ('BodyComp', {'type': 'body', 'shape': 'shape',
+                               'rest': 'rest'}),
+    # 1.2.6 (ADR-001): os colisores — a edição é da 1.ª forma (cx/cy/cz → o
+    # "center" do serializer; he/r/hh → as chaves da forma; trigger/mask)
+    'Collider': ('ColliderComp', {
+        'form': 'form', 'cx': 'center', 'cy': 'center', 'cz': 'center',
+        'he': 'he', 'r': 'r', 'hh': 'hh', 'trigger': 'trigger',
+        'mask': 'mask',
+    }),
     'AnimationPlayer': ('AnimationPlayer', {'playing': RUNTIME}),
     'Script': ('ScriptComp', {'autoPlay': 'auto'}),
     'AudioPlayer': ('AudioPlayer', {
@@ -85,6 +96,9 @@ TABLE = {
     'TouchControls': ('TouchControls', {
         'relX': 'pos', 'relY': 'pos', 'size': 'size', 'sens': 'sens',
         'dead': 'dead',
+        # 1.2.6 (B.8): o 2.º botão (acao2) — pos/tamanho (a cor fica no
+        # editor clássico, como a do 1.º)
+        'btn2x': 'btn2pos', 'btn2y': 'btn2pos', 'btn2size': 'btn2size',
     }),
 }
 

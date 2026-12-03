@@ -8,6 +8,34 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.6] — a FASE A/B: colisores próprios, restituição, eventos hit()/entered()/exited(), raycast(), factores de material e o 2.º botão
+
+**Identidade da build: versionCode 169 · versionName '1.2.6'** (o gate
+R-015 afere o par). O **componente `Collider`** (novo, no fim do
+registry — ids intactos): caixa/esfera/cápsula/OBB com centro/tamanho/
+raio/altura, `trigger` (overlap sem resposta física) e `mask` de
+camadas (u8); **vários por TIC** (a lista `shapes`); o BodyComp passa a
+USAR os colisores do TIC (o 1.º sólido é a forma do corpo; os extras
+são alvos estáticos); **byte-compat**: sem Collider é o caminho de
+sempre (o `.goni` antigo fica byte a byte — só grava não-defaults; o
+pin `dump == dump(load(dump))`). A **restituição 0..1** no BodyComp
+(default 0 = o de sempre; limiar anti-jitter de 1 u/s) com a bola a
+quicar+assentar aferrada por pins. Os **triggers** geram **enter/exit
+por diferença de conjunto** e os eventos chegam à V.ONI como as
+**funções `hit(alvo?)` / `entered(alvo?)` / `exited(alvo?)`** (leitura
+que CONSOME; o filtro por nome não consome o pendente de outro) e o
+**`raycast(x,y,z,dx,dy,dz,dist?,mask?)`** devolve o NOME do TIC sólido
+mais próximo (as entradas NO FIM da tabela — a bijeção do R-013; a
+referência pública regenerada). Os **factores de material por TIC**
+(metálico/rugosidade/emissivo → `DrawProps`; o gate `matfOn` por TIC;
+TICs com factores saem do batch de instancing — a fusão é por
+assinatura). O **2.º botão «acao2»** no TouchControls (a mesma máquina
+de slots; 3 toques simultâneos aferrados; `action("acao2")` + as props
+RTTI `acao`/`acao2` para a V.ONI ler). O **ADR-011** desenha o vento
+como campo (`windAt` + perfis folha/árvore/corda/bola/água — o capim
+só depois). 17 pins novos + a tabela R-078 alargada. O detalhe no
+`docs/RELATORIO-1.2.6.md`.
+
 ## [ILLUSION-1.2.5] — os 10 ADRs + a V.ONI FASE 1: destroy(alvo) e som por script
 
 A auditoria técnica dos 12 blocos vira **arquitetura**: 10 ADRs em

@@ -86,6 +86,10 @@ public:
     bool playSound(const std::string& clipPath, bool loop, f32 volume,
                    i32& voiceId, std::string& err) override;          // 1.2.5
     bool stopSounds(std::string& err) override;                      // 1.2.5
+    bool collisionEvent(u8 kind, const std::string& alvo, bool& out,
+                        std::string& err) override;                   // 1.2.6
+    std::string raycast(f32 ox, f32 oy, f32 oz, f32 dx, f32 dy, f32 dz,
+                        f32 dist, u8 mask, std::string& err) override; // 1.2.6
     bool transitionTo(const std::string& fromName, const std::string& toName,
                       std::string& err) override;
     std::string currentSceneName() override;

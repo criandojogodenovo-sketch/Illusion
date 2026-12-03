@@ -1,7 +1,7 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-03 · vc: 168
-> 1.2.5: os ADRs vivem em docs/adr/ (ADR-001..010) · o destroy(alvo) SOFT é `Scene::deactivate/revive` (app/src/main/cpp/core/Scene.h; o PlaySnapshot revive ao sair do Play) · o som por script é `VoniSystem::setAudioFns` (app/src/main/cpp/core/VoniSystem.h) · os virtuals novos do Host vão SEMPRE no FIM da vtable (app/src/main/cpp/voni/Voni.h).
+Atualizado: 2026-12-03 · vc: 169
+> 1.2.6: os ADRs em docs/adr/ (001..011) · o Collider vive em app/src/main/cpp/components/Collider.h (vários por TIC; a derivação ÚNICA é `PhysicsSystem::deriveBody/shapeBody` em app/src/main/cpp/physics/PhysicsSystem.h) · os eventos hit()/entered()/exited()/raycast() são FUNÇÕES V.ONI (app/src/main/cpp/voni/VoniVm.cpp; o estado runtime no BodyComp) · os factores de material por TIC viajam no DrawProps (app/src/main/cpp/render/BlockMesh.cpp applyMatf) · o 2.º botão «acao2» vive no app/src/main/cpp/components/TouchControls.h.
 
 > ANIM-IMPORT F4: A UI COMPOSE DE ANIMAÇÃO — 7 ações novas na
 > app/src/main/cpp/editor-bridge/AnimationBridge.cpp (playback/mistura/

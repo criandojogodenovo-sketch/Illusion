@@ -83,6 +83,9 @@ ComponentStore::ComponentStore(Scene* owner) : scene_(owner) {
     registry_.add("Light", [](ComponentStore& s, Handle h) {   // c33-rendering-mobile (a seguir ao TerrenoComp — os ids de sempre intactos)
         return resolveTic(s.scene_, h) && s.add<Light>(h) != nullptr;
     });
+    registry_.add("Collider", [](ComponentStore& s, Handle h) {   // 1.2.6 (ADR-001) — SEMPRE NO FIM (ids intactos)
+        return resolveTic(s.scene_, h) && s.add<ColliderComp>(h) != nullptr;
+    });
 }
 
 void ComponentStore::removeAll(Handle h) {
@@ -105,6 +108,7 @@ void ComponentStore::removeAll(Handle h) {
     uiRoots_.remove(h);     // 0.12-B
     terrains_.remove(h);    // fase/terreno T1
     lights_.remove(h);      // c33-rendering-mobile
+    colliders_.remove(h);   // 1.2.6 (ADR-001): os colisores do TIC
 }
 
 bool ComponentStore::hasAny(Handle h) const {
@@ -112,6 +116,7 @@ bool ComponentStore::hasAny(Handle h) const {
            meshRenderers_.find(h) != nullptr ||
            inputMaps_.find(h) != nullptr ||
            bodies_.find(h) != nullptr ||
+           colliders_.find(h) != nullptr ||   // 1.2.6
            touchControls_.find(h) != nullptr ||
            uiCanvases_.find(h) != nullptr ||
            cameras_.find(h) != nullptr ||   // 0.7.7
@@ -121,7 +126,7 @@ bool ComponentStore::hasAny(Handle h) const {
            environments_.find(h) != nullptr ||   // 0.12-Y
            particleEmitters_.find(h) != nullptr ||   // 0.12-Y-F1
            winds_.find(h) != nullptr ||   // 0.12-Y-F2
-           ambients_.find(h) != nullptr ||   // 0.12-Y-F2
+           ambients().find(h) != nullptr ||   // 0.12-Y-F2
            terrains_.find(h) != nullptr ||   // fase/terreno T1
            lights_.find(h) != nullptr;       // c33-rendering-mobile
 }

@@ -7,10 +7,15 @@
 #include "core/Scene.h"
 #include "core/Tic.h"
 #include "components/AnimationPlayer.h"
+#include "components/BodyComp.h"       // 1.2.6: os eventos de colisão (hit)
+#include "components/Collider.h"       // 1.2.6: o raycast contra os colisores
 #include "components/MeshRenderer.h"   // 0.9.5: cor (tint) p/ o colorpars
 #include "components/ScriptComp.h"
+#include "components/TouchControls.h"   // 1.2.6: acao/acao2 (o 2.º botão)
 #include "components/Transform3D.h"
 #include "math/Math.h"
+#include "physics/PhysicsSystem.h"    // 1.2.6: deriveBody/shapeBody (raio)
+#include "physics/Shapes.h"           // 1.2.6: closest-point do raycast
 #include "platform/EngineLog.h"
 #include "render/Primitives.h"          // 0.12-U (3.9b): os tipos do spawn
 
@@ -25,7 +30,11 @@ using vv::Vec3;
 using vv::Transform3D;
 using vv::AnimationPlayer;
 using vv::MeshRenderer;
+using vv::BodyComp;       // 1.2.6: os eventos de colisão (hit)
+using vv::TouchControls;   // 1.2.6: acao/acao2 (o 2.º botão)
 using vv::i32;
+using vv::phys::closestPointOnSegment;   // 1.2.6: o raycast
+using vv::length;                        // idem (o helper do math/Math.h)
 
 // (graus↔radianos — helpers locais como no AnimationPlayer/GltfAnim)
 inline f32 locDeg2Rad(f32 d) { return d * 0.01745329252f; }
@@ -117,6 +126,17 @@ bool EngineHost::propGet(Tic& tic, const std::string& prop, Value& out,
     }
     if (prop == "active") {
         out = Value::ofBool(tic.active);
+        return true;
+    }
+    // 1.2.6 (ADR-004 P1): os BOTÕES de toque do TIC (jump→acao; o 2.º botão
+    // → acao2) — leitura-Only (o toque é do jogador, o script consulta)
+    if (prop == "acao" || prop == "acao2") {
+        TouchControls* tc = tic.getComponent<TouchControls>();
+        if (!tc) {
+            err = "TIC '" + tic.name + "' não tem controlos de toque";
+            return false;
+        }
+        out = Value::ofBool(tc->action(prop == "acao" ? "jump" : "acao2"));
         return true;
     }
     // 0.9.5 · LINKERS & TYKERS: cor do material (Vec3 0..1) — o colorpars
@@ -546,6 +566,147 @@ bool EngineHost::stopSounds(std::string& err) {
     }
     voices_->clear();
     return true;
+}
+
+// ---------------------------------------------------------------------------
+// 1.2.6 (ADR-001 P3): os eventos de colisão do TIC dono — hit()/entered()/
+// exited(). O PhysicsSystem escreveu no BodyComp; a leitura CONSOME (1×).
+// ---------------------------------------------------------------------------
+bool EngineHost::collisionEvent(u8 kind, const std::string& alvo, bool& out,
+                                std::string& err) {
+    out = false;
+    Tic* t = hostTic();
+    if (!t) {
+        err = "hit(): o TIC dono do script não existe (foi destruído?)";
+        return false;
+    }
+    BodyComp* bc = t->getComponent<BodyComp>();
+    if (!bc) {
+        // sem corpo não há eventos — NÃO é erro (um TIC sem física não
+        // colide; o script vê false e segue)
+        return true;
+    }
+    const std::string* name = nullptr;
+    bool* pending = nullptr;
+    if (kind == 0) {
+        name = &bc->lastHitName;
+        pending = &bc->hitPending;
+    } else if (kind == 1) {
+        name = &bc->lastEnterName;
+        pending = &bc->enterPending;
+    } else {
+        name = &bc->lastExitName;
+        pending = &bc->exitPending;
+    }
+    if (!*pending) {
+        return true;   // sem evento novo (out fica false)
+    }
+    if (!alvo.empty() && *name != alvo) {
+        // o pendente é de OUTRO TIC — o filtro não casou; NÃO consome (um
+        // hit() sem filtro a seguir ainda o vê)
+        return true;
+    }
+    *pending = false;   // CONSOME (a leitura é 1×)
+    out = true;
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// 1.2.6 (ADR-001 P3): raycast — o TIC SÓLIDO mais próximo ao longo do raio.
+// Deriva IGUAL à física (PhysicsSystem::deriveBody/shapeBody — uma fonte);
+// os colliders passam pelo `mask` (legacy bodies = todas as camadas); os
+// TRIGGERS nunca respondem ao raio (são volumétricos de eventos).
+// ---------------------------------------------------------------------------
+std::string EngineHost::raycast(f32 ox, f32 oy, f32 oz, f32 dx, f32 dy,
+                                f32 dz, f32 dist, u8 mask, std::string& err) {
+    const Vec3 o{ox, oy, oz};
+    Vec3 d{dx, dy, dz};
+    const f32 len = length(d);
+    if (len < 1e-9f) {
+        err = "raycast: a direção é nula";
+        return "";
+    }
+    d = d * (1.0f / len);
+    const Vec3 end = o + d * dist;
+    vv::ComponentStore& store = scene_.components();
+    std::string best;
+    f32 bestAlong = dist + 1.0f;
+
+    // dist do segmento (o→end) à forma + o ponto mais próximo do raio
+    auto consider = [&](const vv::phys::WorldBody& w, const Tic* t) {
+        if (!t) {
+            return;
+        }
+        f32 segDist = 1e30f;
+        Vec3 ps = o;
+        if (w.kind == 1) {
+            Vec3 pb;
+            vv::phys::segBoxClosest(vv::phys::Segment{o, end}, w.center, w.he,
+                                    w.rot, ps, pb);
+            segDist = length(ps - pb);
+        } else if (w.kind == 0) {
+            ps = closestPointOnSegment(o, end, w.center);
+            segDist = length(ps - w.center);
+        } else {
+            Vec3 p2;
+            vv::phys::segSegClosest(vv::phys::Segment{o, end},
+                                    vv::phys::Segment{w.segA, w.segB}, ps, p2);
+            segDist = length(ps - p2);
+        }
+        const f32 touch = w.kind == 1 ? 0.0f : w.r;
+        if (segDist <= touch + 1e-4f) {
+            const f32 along = length(ps - o);
+            if (along < bestAlong) {
+                bestAlong = along;
+                best = t->name;
+            }
+        }
+    };
+
+    // os corpos da cena (com Collider, o Collider manda — como na física)
+    auto& bs = store.bodies();
+    for (u32 i = 0; i < bs.size(); ++i) {
+        const vv::Handle oh = bs.owner(i);
+        Tic* t = scene_.get(oh);
+        vv::Transform3D* tr = store.transforms().find(oh);
+        if (!t || !t->active || !tr) {
+            continue;
+        }
+        if (const vv::ColliderComp* col = store.colliders().find(oh)) {
+            for (const vv::ColliderComp::Shape& sh : col->shapes) {
+                if (sh.trigger || (sh.mask & mask) == 0) {
+                    continue;
+                }
+                consider(vv::phys::PhysicsSystem::shapeBody(
+                             sh, *tr, oh, vv::BodyType::Static, 0.0f),
+                         t);
+            }
+            continue;
+        }
+        consider(vv::phys::PhysicsSystem::deriveBody(bs.at(i), *tr, oh), t);
+    }
+    // os colisores de TICs SÓ com Collider
+    auto& cs = store.colliders();
+    for (u32 i = 0; i < cs.size(); ++i) {
+        const vv::Handle oh = cs.owner(i);
+        if (store.bodies().find(oh)) {
+            continue;   // já tratado no ciclo de cima
+        }
+        Tic* t = scene_.get(oh);
+        vv::Transform3D* tr = store.transforms().find(oh);
+        if (!t || !t->active || !tr) {
+            continue;
+        }
+        for (const vv::ColliderComp::Shape& sh : cs.at(i).shapes) {
+            if (sh.trigger || (sh.mask & mask) == 0) {
+                continue;
+            }
+            consider(vv::phys::PhysicsSystem::shapeBody(
+                         sh, *tr, oh, vv::BodyType::Static, 0.0f),
+                     t);
+        }
+    }
+    return best;
 }
 
 void EngineHost::log(const char* line) {

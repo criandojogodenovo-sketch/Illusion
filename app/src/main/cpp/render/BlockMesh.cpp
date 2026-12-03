@@ -27,6 +27,26 @@
 
 namespace vv {
 
+// 1.2.6 (FASE A · ADR-001 A.6): o override POR TIC dos factores de
+// material — DEPOIS do fromGMesh, ANTES do drawMesh (nullptr = o material
+// do .gmesh manda, byte a byte o de sempre).
+namespace {
+void applyMatf(DrawProps& dp, const f32* matf) {
+    if (matf == nullptr) {
+        return;
+    }
+    if (matf[0] >= 0.0f) {
+        dp.metallic = matf[0];   // -1 = mantém o do .gmesh
+    }
+    if (matf[1] >= 0.0f) {
+        dp.roughness = matf[1];
+    }
+    dp.emissive[0] = matf[2];
+    dp.emissive[1] = matf[3];
+    dp.emissive[2] = matf[4];
+}
+}   // namespace
+
 // teto da faixa de materiais lida de uma vez (nomes 4-alinhados — 1 MB é
 // ~10k materiais de ~100 chars: muito além de qualquer modelo real; um
 // ficheiro que precise de mais é recusado com erro legível)
@@ -970,7 +990,8 @@ void BlockMesh::classifyFrame(const Mat4& model, const Mat4& vp,
 DrawStats BlockMesh::draw(Renderer& r, const Mat4& model, const Mat4& vp,
                           const Texture* tex, const f32* tint,
                           const Mat4* bones, u32 boneCount, Stats& st,
-                          const Vec3* camPos, f32 lodDistance) {
+                          const Vec3* camPos, f32 lodDistance,
+                          const f32* matf) {
     DrawStats total{};
     st = Stats{};
     if (!opened_) {
@@ -1027,6 +1048,7 @@ DrawStats BlockMesh::draw(Renderer& r, const Mat4& model, const Mat4& vp,
         if (mp != nullptr) {
             dp = DrawProps::fromGMesh(*mp);
             dpp = &dp;
+            applyMatf(dp, matf);   // 1.2.6: o override POR TIC
         }
         const Texture* eff =
             tex ? tex : materialTexture(blocks_[i].materialIndex);
@@ -1064,6 +1086,7 @@ DrawStats BlockMesh::draw(Renderer& r, const Mat4& model, const Mat4& vp,
             if (mp != nullptr) {
                 dp = DrawProps::fromGMesh(*mp);
                 dpp = &dp;
+                applyMatf(dp, matf);   // 1.2.6: o override POR TIC
             }
             const Texture* eff =
                 tex ? tex : materialTexture(blocks_[i].materialIndex);
@@ -1120,7 +1143,8 @@ u32 BlockMesh::collectVisible(const Mat4& model, const Mat4& vp,
 DrawStats BlockMesh::drawInstancedGroup(Renderer& r, u32 entryIdx,
                                         const Mat4* mats, u32 count,
                                         const Mat4& vp, const Texture* tex,
-                                        const f32* tint, Stats& st) {
+                                        const f32* tint, Stats& st,
+                                        const f32* matf) {
     DrawStats total{};
     if (!opened_ || mats == nullptr || count == 0 ||
         entryIdx >= entries_.size()) {
@@ -1138,6 +1162,7 @@ DrawStats BlockMesh::drawInstancedGroup(Renderer& r, u32 entryIdx,
     if (mp != nullptr) {
         dp = DrawProps::fromGMesh(*mp);
         dpp = &dp;
+        applyMatf(dp, matf);   // 1.2.6: o override POR TIC
     }
     const Texture* eff =
         tex ? tex : materialTexture(blocks_[blockIdx].materialIndex);
@@ -1181,7 +1206,7 @@ DrawStats BlockMesh::drawBlendPicks(Renderer& r, const u32* entries,
                                     const Mat4* model, const f32* zNdc,
                                     u32 count, const Mat4& vp,
                                     const Texture* tex, const f32* tint,
-                                    Stats& st) {
+                                    Stats& st, const f32* matf) {
     DrawStats total{};
     if (!opened_ || entries == nullptr || model == nullptr || count == 0) {
         return total;
@@ -1216,6 +1241,7 @@ DrawStats BlockMesh::drawBlendPicks(Renderer& r, const u32* entries,
         if (mp != nullptr) {
             dp = DrawProps::fromGMesh(*mp);
             dpp = &dp;
+            applyMatf(dp, matf);   // 1.2.6: o override POR TIC
         }
         const Texture* eff =
             tex ? tex : materialTexture(blocks_[blockIdx].materialIndex);

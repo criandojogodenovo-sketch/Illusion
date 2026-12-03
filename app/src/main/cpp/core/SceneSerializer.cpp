@@ -1,5 +1,6 @@
 #include "core/SceneSerializer.h"
 #include "components/BodyComp.h"
+#include "components/Collider.h"   // 1.2.6 (ADR-001): os colisores do TIC
 #include "components/InputMap.h"
 #include "components/MeshRenderer.h"
 #include "components/TouchControls.h"
@@ -235,6 +236,18 @@ void appendComponentJson(Json& arr, const MeshRenderer* mr) {
     if (mr->impostorDistance != 0.0f) {
         c.addMember("impostorDist", Json::makeNumber(mr->impostorDistance));
     }
+    // 1.2.6 (FASE A · A.6) — os factores de material POR TIC: "matf" SÓ
+    // quando ligado (o gate bool + 5 números [metal, rough, emissive rgb];
+    // ausente = o material do .gmesh manda — os .goni ficam byte a byte)
+    if (mr->matFactorsOn) {
+        Json matf = Json::makeArray();
+        matf.addItem(Json::makeNumber(mr->metalFactor));
+        matf.addItem(Json::makeNumber(mr->roughFactor));
+        matf.addItem(Json::makeNumber(mr->emissFactor[0]));
+        matf.addItem(Json::makeNumber(mr->emissFactor[1]));
+        matf.addItem(Json::makeNumber(mr->emissFactor[2]));
+        c.addMember("matf", std::move(matf));
+    }
     arr.addItem(std::move(c));
 }
 
@@ -274,6 +287,25 @@ void appendComponentJson(Json& arr, const TouchControls* tc) {
     }
     if (tc->dead != 0.0f) {
         c.addMember("dead", Json::makeNumber(tc->dead));   // 0.12-B: a zona morta
+    }
+    // 1.2.6 (ADR-004 P1) — o 2.º botão (acao2): SÓ quando != default (os
+    // .goni de sempre ficam byte a byte; ausente = default derivado)
+    if (tc->btn2RelX >= 0.0f || tc->btn2RelY >= 0.0f) {
+        Json b2p = Json::makeArray();
+        b2p.addItem(Json::makeNumber(tc->btn2RelX));
+        b2p.addItem(Json::makeNumber(tc->btn2RelY));
+        c.addMember("btn2pos", std::move(b2p));
+    }
+    if (tc->btn2Size != 1.0f) {
+        c.addMember("btn2size", Json::makeNumber(tc->btn2Size));
+    }
+    if (tc->btn2R != 0.1804f || tc->btn2G != 0.4078f ||
+        tc->btn2B != 0.1804f) {
+        Json b2c = Json::makeArray();
+        b2c.addItem(Json::makeNumber(tc->btn2R));
+        b2c.addItem(Json::makeNumber(tc->btn2G));
+        b2c.addItem(Json::makeNumber(tc->btn2B));
+        c.addMember("btn2color", std::move(b2c));
     }
     if (!defRest || tc->colR != 0.1804f) {
         Json col = Json::makeArray();
@@ -491,7 +523,130 @@ void appendComponentJson(Json& arr, const BodyComp* b) {
         c.addMember("hh", Json::makeNumber(cp->halfHeight));
         c.addMember("center", vec3ToJson(cp->center));
     }
+    // 1.2.6 (ADR-001 P2): a restituição SÓ quando != 0 (byte-compat — os
+    // .goni de sempre ficam exatamente iguais)
+    if (b->restitution != 0.0f) {
+        c.addMember("rest", Json::makeNumber(b->restitution));
+    }
     arr.addItem(std::move(c));
+}
+
+// 1.2.6 (ADR-001 P1) — o Collider: a LISTA de formas ("cols"); cada forma
+// grava SÓ o que não é default (o round-trip dump = dump(load(dump)) é o
+// contrato; um Collider de UMA forma caixa default grava "cols":[{}] — o
+// componente SÓ é gravado quando EXISTE no TIC).
+void appendComponentJson(Json& arr, const ColliderComp* col) {
+    if (!col) {
+        return;
+    }
+    Json c = Json::makeObject();
+    c.addMember("type", Json::makeString("Collider"));
+    Json cols = Json::makeArray();
+    for (const ColliderComp::Shape& s : col->shapes) {
+        Json o = Json::makeObject();
+        if (s.form != ColliderComp::Form::Box) {
+            o.addMember("form", Json::makeString(ColliderComp::formName(s.form)));
+        }
+        if (s.center.x != 0.0f || s.center.y != 0.0f || s.center.z != 0.0f) {
+            o.addMember("center", vec3ToJson(s.center));
+        }
+        if (s.form == ColliderComp::Form::Box ||
+            s.form == ColliderComp::Form::OBB) {
+            if (s.halfExtents.x != 0.5f || s.halfExtents.y != 0.5f ||
+                s.halfExtents.z != 0.5f) {
+                Json he = Json::makeArray();
+                he.addItem(Json::makeNumber(s.halfExtents.x));
+                he.addItem(Json::makeNumber(s.halfExtents.y));
+                he.addItem(Json::makeNumber(s.halfExtents.z));
+                o.addMember("he", std::move(he));
+            }
+        } else if (s.form == ColliderComp::Form::Sphere) {
+            if (s.radius != 0.5f) {
+                o.addMember("r", Json::makeNumber(s.radius));
+            }
+        } else {   // capsule (r default do struct: 0.5)
+            if (s.radius != 0.5f) {
+                o.addMember("r", Json::makeNumber(s.radius));
+            }
+            if (s.halfHeight != 0.25f) {
+                o.addMember("hh", Json::makeNumber(s.halfHeight));
+            }
+        }
+        if (s.form == ColliderComp::Form::OBB &&
+            !(s.rot.x == 0.0f && s.rot.y == 0.0f && s.rot.z == 0.0f &&
+              s.rot.w == 1.0f)) {
+            Json q = Json::makeArray();
+            q.addItem(Json::makeNumber(s.rot.x));
+            q.addItem(Json::makeNumber(s.rot.y));
+            q.addItem(Json::makeNumber(s.rot.z));
+            q.addItem(Json::makeNumber(s.rot.w));
+            o.addMember("rot", std::move(q));
+        }
+        if (s.trigger) {
+            o.addMember("trigger", Json::makeBool(true));
+        }
+        if (s.mask != 0xFF) {
+            o.addMember("mask", Json::makeNumber(s.mask));
+        }
+        cols.addItem(std::move(o));
+    }
+    c.addMember("cols", std::move(cols));
+    arr.addItem(std::move(c));
+}
+
+void fillColliderComp(ColliderComp* col, const Json& comp) {
+    if (!col) {
+        return;
+    }
+    const Json* cols = comp.find("cols");
+    if (!cols || cols->type != Json::Type::Array) {
+        return;
+    }
+    col->shapes.clear();
+    for (const Json& o : cols->items) {
+        ColliderComp::Shape s;   // os defaults de sempre (caixa 1×1×1)
+        if (const Json* j = o.find("form");
+            j && j->type == Json::Type::String) {
+            if (j->string == "esfera") s.form = ColliderComp::Form::Sphere;
+            else if (j->string == "capsula") s.form = ColliderComp::Form::Capsule;
+            else if (j->string == "obb") s.form = ColliderComp::Form::OBB;
+            else s.form = ColliderComp::Form::Box;
+        }
+        readVec3(o.find("center"), s.center);
+        if (const Json* j = o.find("he");
+            j && j->type == Json::Type::Array && j->items.size() == 3) {
+            s.halfExtents = Vec3{static_cast<f32>(j->items[0].number),
+                                 static_cast<f32>(j->items[1].number),
+                                 static_cast<f32>(j->items[2].number)};
+        }
+        if (const Json* j = o.find("r"); j && j->type == Json::Type::Number) {
+            s.radius = static_cast<f32>(j->number);
+        }
+        if (const Json* j = o.find("hh"); j && j->type == Json::Type::Number) {
+            s.halfHeight = static_cast<f32>(j->number);
+        }
+        if (const Json* j = o.find("rot");
+            j && j->type == Json::Type::Array && j->items.size() == 4) {
+            s.rot = Quat{static_cast<f32>(j->items[0].number),
+                         static_cast<f32>(j->items[1].number),
+                         static_cast<f32>(j->items[2].number),
+                         static_cast<f32>(j->items[3].number)};
+        }
+        if (const Json* j = o.find("trigger");
+            j && j->type == Json::Type::Bool) {
+            s.trigger = j->boolean;
+        }
+        if (const Json* j = o.find("mask"); j && j->type == Json::Type::Number) {
+            const f64 m = j->number;
+            s.mask = m < 0.0 ? 0 : (m > 255.0 ? 255 : static_cast<u8>(m));
+        }
+        col->shapes.push_back(s);
+    }
+    if (col->shapes.empty()) {
+        // "cols":[] — volta ao default de sempre (1 caixa) para nunca
+        // existir um Collider SEM formas (o PhysicsSystem ignorá-lo-ia)
+        col->shapes.push_back(ColliderComp::Shape{});
+    }
 }
 
 void fillBodyComp(BodyComp* b, const Json& comp) {
@@ -502,6 +657,12 @@ void fillBodyComp(BodyComp* b, const Json& comp) {
         if (j->string == "character") b->type = BodyType::Character;
         else if (j->string == "rigid") b->type = BodyType::Rigid;
         else b->type = BodyType::Static;
+    }
+    // 1.2.6 (P2): a restituição (ausente = 0 = o comportamento de sempre)
+    if (const Json* j = comp.find("rest");
+        j && j->type == Json::Type::Number) {
+        const f32 r = static_cast<f32>(j->number);
+        b->restitution = r < 0.0f ? 0.0f : (r > 1.0f ? 1.0f : r);
     }
     const Json* js = comp.find("shape");
     const char* shape = (js && js->type == Json::Type::String) ? js->string.c_str() : "";
@@ -719,6 +880,21 @@ void fillMeshRenderer(MeshRenderer* mr, const Json& comp, const LoadCtx& ctx) {
             mr->impostorDistance = vimp;
         }
     }
+    // 1.2.6 (FASE A · A.6): "matf" opcional (ausente = OFF — o material do
+    // .gmesh manda; os .goni antigos ficam byte a byte)
+    mr->matFactorsOn = false;
+    mr->metalFactor = -1.0f;
+    mr->roughFactor = -1.0f;
+    mr->emissFactor[0] = mr->emissFactor[1] = mr->emissFactor[2] = 0.0f;
+    if (const Json* jm = comp.find("matf");
+        jm && jm->type == Json::Type::Array && jm->items.size() == 5) {
+        mr->matFactorsOn = true;
+        mr->metalFactor = static_cast<f32>(jm->items[0].number);
+        mr->roughFactor = static_cast<f32>(jm->items[1].number);
+        mr->emissFactor[0] = static_cast<f32>(jm->items[2].number);
+        mr->emissFactor[1] = static_cast<f32>(jm->items[3].number);
+        mr->emissFactor[2] = static_cast<f32>(jm->items[4].number);
+    }
 }
 
 // 0.12-B — o LEITOR de UM elemento de UI SEM o "kind" (o chamador consome o
@@ -905,6 +1081,22 @@ void fillTouchControls(TouchControls* tc, const Json& comp) {
     }
     if (const Json* j = comp.find("dead"); j && j->type == Json::Type::Number) {
         tc->dead = static_cast<f32>(j->number);   // 0.12-B: a zona morta
+    }
+    // 1.2.6 (ADR-004 P1): o 2.º botão (ausente = default derivado)
+    if (const Json* jb = comp.find("btn2pos");
+        jb && jb->type == Json::Type::Array && jb->items.size() == 2) {
+        tc->btn2RelX = static_cast<f32>(jb->items[0].number);
+        tc->btn2RelY = static_cast<f32>(jb->items[1].number);
+    }
+    if (const Json* j = comp.find("btn2size");
+        j && j->type == Json::Type::Number) {
+        tc->btn2Size = static_cast<f32>(j->number);
+    }
+    if (const Json* jc2 = comp.find("btn2color");
+        jc2 && jc2->type == Json::Type::Array && jc2->items.size() == 3) {
+        tc->btn2R = static_cast<f32>(jc2->items[0].number);
+        tc->btn2G = static_cast<f32>(jc2->items[1].number);
+        tc->btn2B = static_cast<f32>(jc2->items[2].number);
     }
     if (const Json* jc = comp.find("color");
         jc && jc->type == Json::Type::Array && jc->items.size() == 3) {
@@ -2058,6 +2250,7 @@ std::string dump(const Scene& scene) {
         appendComponentJson(comps, cs.meshRenderers().find(t.handle));
         appendComponentJson(comps, cs.inputMaps().find(t.handle));
         appendComponentJson(comps, cs.bodies().find(t.handle));
+        appendComponentJson(comps, cs.colliders().find(t.handle));   // 1.2.6 (ADR-001)
         appendComponentJson(comps, cs.touchControls().find(t.handle));
         appendComponentJson(comps, cs.uiCanvases().find(t.handle));   // 0.7.0
         appendComponentJson(comps, cs.cameras().find(t.handle));       // 0.7.7
@@ -2244,6 +2437,8 @@ bool loadText(Scene& scene, const std::string& text, const LoadCtx& ctx) {
                 fillMeshRenderer(store.get<MeshRenderer>(h), jc, ctx);
             } else if (jt2->string == "BodyComp") {
                 fillBodyComp(store.get<BodyComp>(h), jc);
+            } else if (jt2->string == "Collider") {   // 1.2.6 (ADR-001)
+                fillColliderComp(store.get<ColliderComp>(h), jc);
             } else if (jt2->string == "UiCanvas") {
                 fillUiCanvas(store.get<UiCanvas>(h), jc);   // 0.7.0 (compat)
             } else if (jt2->string == "Control") {

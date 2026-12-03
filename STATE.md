@@ -1,10 +1,11 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-03 · vc: 168 · 1.2.5 — OS 10 ADRs (docs/adr/) + A
-V.ONI FASE 1: o destroy(alvo) SOFT (o PlaySnapshot ganhou `actives` — o
-sandbox do Play repõe) + o som por script playSound/stopSound (vozes
-AGARRADAS à run — nunca órfãs) + a LIÇÃO ABI: virtuals novos vão SEMPRE
-no FIM da vtable. A 1.2.4.4 AGUARDA o dump/log do C33.
+Atualizado: 2026-12-03 · vc: 169 · 1.2.6 — A FASE A/B: o componente
+Collider (formas/trigger/máscara, vários por TIC) + a restituição (0..1
+com limiar anti-jitter) + os EVENTOS hit()/entered()/exited() e o
+raycast() à V.ONI + os factores de material por TIC (DrawProps) + o 2.º
+botão «acao2» (3 toques simultâneos) + o ADR-011 (o vento como campo).
+A 1.2.4.4 AGUARDA o dump/log do C33.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -14,33 +15,36 @@ no FIM da vtable. A 1.2.4.4 AGUARDA o dump/log do C33.
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.2.6 (vc 169) — A FASE A/B (ADR-001/004 · RELATORIO-1.2.6.md)**:
+  o componente **Collider** (caixa/esfera/cápsula/OBB + trigger +
+  máscara; vários por TIC; byte-compat) + a **restituição** 0..1
+  (anti-jitter) + os **triggers** (enter/exit por diferença) + os
+  eventos **hit()/entered()/exited()** e o **raycast()** à V.ONI (o
+  registo no FIM, R-013 regenerada) + os **factores de material por
+  TIC** (→ DrawProps) + o **2.º botão «acao2»** (3 toques; as props
+  RTTI acao/acao2) + o **ADR-011** (o vento como campo). 17 pins.
+
 - **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1 (docs/adr/ ·
-  RELATORIO-1.2.5.md)**: a auditoria dos 12 blocos vira 10 ADRs com
-  estado REAL por área; a FASE 1: destroy(alvo) SOFT (active=false —
-  iterações/undo/sandbox intactos; o PlaySnapshot ganhou `actives`) +
-  playSound/stopSound (vozes AGARRADAS à run — killVoices em todos os
-  fins); a referência regenerada (R-013); 15 pins; a LIÇÃO ABI:
-  virtuals novos SEMPRE no FIM da vtable. IMPLEMENTATION_STATUS.md (raiz).
+  RELATORIO-1.2.5.md)**: a auditoria dos 12 blocos vira 10 ADRs; a
+  FASE 1: destroy(alvo) SOFT (o PlaySnapshot ganhou `actives`) +
+  playSound/stopSound (vozes AGARRADAS à run); R-013 regenerada; 15
+  pins; a LIÇÃO ABI (virtuals no FIM da vtable).
+  IMPLEMENTATION_STATUS.md (raiz).
 
 - **1.2.4.4 (vc 167) — O TRAVAMENTO: O STRESS DE 200 + O DETECTOR
-  (RELATORIO-1.2.4.4.md)**: o stress {criar,apagar,desfazer,refazer,
-  selecionar}×200 ficou VERMELHO e PROVOU: o redo do apagar criava um
-  TIC ZUMBI "" por ciclo; fix: `snapIsTombstone` + o handle re-criado
-  guardado na op → VERDE 1128 checks, refazer=200, memória plana. O
-  DETECTOR: tick >1s / main >3s → dump c33-last-freeze.txt + a porta
-  «Anexar componente Script». Gate R-079. **AGUARDA o dump do C33.**
+  (RELATORIO-1.2.4.4.md)**: o stress ×200 PROVOU: o redo do apagar
+  criava um TIC ZUMBI "" por ciclo; fix `snapIsTombstone` → VERDE
+  1128 checks. O DETECTOR: tick >1s → dump c33-last-freeze.txt. Gate
+  R-079. **AGUARDA o dump do C33.**
 
 - **1.2.4.3 (vc 166) — A VIGIA DO «COLAR» + A AUDITORIA DO INSPECTOR
   (RELATORIO-1.2.4.3.md)**: MEDIÇÃO (tag GoniPerf) + o gate R-078 (a
-  auditoria como contrato — 84 campos) + a secção Material (5 slots) +
-  o guard do WorldEnvironment + o Inspector compacto.
+  auditoria como contrato) + a secção Material + o Inspector compacto.
 
 - **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO + a 1.2.4.1
-  (RELATORIO-1.2.4.2.md)**: a 1.2.4.1 (a lista) diagnosticou certo e
-  curou ERRADO (weight inerte — lição R-077: fix de layout sem ecrã
-  real não conta); a cura REAL: o host do AddComponentDialog (Dialog +
-  Surface fillMaxHeight + lista weight) + o gate R-077 + a vigia
-  GoniDialog. **AGUARDA SCREENSHOT DO C33**.
+  (RELATORIO-1.2.4.2.md)**: a 1.2.4.1 curou ERRADO (weight inerte —
+  lição R-077); a cura REAL: o host do AddComponentDialog + o gate
+  R-077. **AGUARDA SCREENSHOT DO C33**.
 
 - **1.2.4 INTEGRAÇÃO (vc 163) — FECHADA (docs/RELATORIO-1.2.4.md)**:
   f4 → terreno → rendering → docs F0, o CI inteiro VERDE entre merges;
@@ -61,10 +65,9 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
 - **ANIM-IMPORT F4 (vc 162) — A UI COMPOSE DE ANIMAÇÃO COMPLETA
   (RELATORIO-ANIM-IMPORT-F4.md)**: 7 ações novas na bridge (playback
-  DADOS; mistura RUNTIME; transições SERIALIZADAS; recusos que NOMEIAM)
-  · faixas de JOINT com prefill · a MÁQUINA DE ESTADOS + a viewport
-  MISTURA o peso · a UI completa. Pins ×4 + c33_virtual 1113/1113. **NÃO
-  VERIFICADO em ecrã real**.
+  DADOS; mistura RUNTIME; transições SERIALIZADAS) · faixas de JOINT
+  com prefill · a MÁQUINA DE ESTADOS · a UI completa. **NÃO VERIFICADO
+  em ecrã real**.
 
 - **ANIM-IMPORT F3 (vc 161) — ANIMAÇÃO SEPARADA + RETARGETING (RELATORIO-
   ANIM-IMPORT-F3.md)**: o .glb SEM malhas deixa de ser recusado (o

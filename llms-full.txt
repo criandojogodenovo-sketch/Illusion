@@ -485,6 +485,42 @@ v#novo:TIC=spawn("box", 0, 0, -5)
 novo.pos.y=1
 ```
 
+### hit
+- **Sintaxe**: `hit(alvo?)`
+- **Descrição**: True se o TIC dono do script teve um contacto sólido NOVO (a leitura consome; o filtro opcional é o NOME do outro TIC).
+- **Equivalência**: on_collision_enter()
+- **Exemplo**:
+```
+allmoments { when(hit("moeda")) { destroy("moeda") } }
+```
+
+### entered
+- **Sintaxe**: `entered(alvo?)`
+- **Descrição**: True se o TIC dono ENTROU num trigger novo (a leitura consome; o filtro opcional é o nome do TIC do trigger).
+- **Equivalência**: area_entered()
+- **Exemplo**:
+```
+allmoments { when(entered("porta")) { playSound("audio/x.gi") } }
+```
+
+### exited
+- **Sintaxe**: `exited(alvo?)`
+- **Descrição**: True se o TIC dono SAIU de um trigger (a leitura consome).
+- **Equivalência**: area_exited()
+- **Exemplo**:
+```
+allmoments { when(exited("zona")) { stopSound() } }
+```
+
+### raycast
+- **Sintaxe**: `raycast(x, y, z, dx, dy, dz, dist?, máscara?)`
+- **Descrição**: O NOME do TIC sólido mais próximo ao longo do raio ("" = nada ao alcance); dist default 20; máscara de camadas Int 0..255.
+- **Equivalência**: ray_cast()/intersect_ray()
+- **Exemplo**:
+```
+v++alvo=raycast(px, py, pz, 0, 0, 1, 10)
+```
+
 ## Linkers
 
 ### linker

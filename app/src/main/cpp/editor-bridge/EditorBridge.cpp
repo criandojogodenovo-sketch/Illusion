@@ -52,6 +52,7 @@
 #include "components/AudioPlayer.h"
 #include "components/BodyComp.h"
 #include "components/CameraComp.h"
+#include "components/Collider.h"     // 1.2.6 (ADR-001): os colisores do TIC
 #include "components/Control.h"
 #include "components/Environment.h"
 #include "components/InputMap.h"       // 1.1.0: o attach e a leitura honesta
@@ -391,6 +392,12 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
         propNum(p, "lod", "dist. LOD", mr->lodDistance, true, 0.0, 1000.0, 0.5);
         propBool(p, "instancing", "instancing", mr->instancing, true);
         propBool(p, "streaming", "streaming", mr->streaming, true);
+        // 1.2.6 (FASE A · A.6) — os FACTORES DE MATERIAL POR TIC (-1 =
+        // mantém o do .gmesh; o gate `matfOn` liga o bloco inteiro)
+        propNum(p, "metal", "metálico", mr->metalFactor, true, -1.0, 1.0, 0.05);
+        propNum(p, "rough", "rugosidade", mr->roughFactor, true, -1.0, 1.0, 0.05);
+        propNum(p, "emissive", "emissivo", mr->emissFactor[0], true, 0.0, 1.0, 0.05);
+        propBool(p, "matfOn", "factores ligados", mr->matFactorsOn, true);
         put(o, "props", std::move(p));
     }
     if (const Light* stored = cs.lights().find(t.handle)) {
@@ -437,6 +444,40 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
         propNum(p, "velx", "vel x", b->velocity.x, false, -100.0, 100.0, 0.1);
         propNum(p, "vely", "vel y", b->velocity.y, false, -100.0, 100.0, 0.1);
         propBool(p, "grounded", "no chão", b->grounded, false);
+        // 1.2.6 (A.2): a restituição 0..1 (0 = assenta, o de sempre)
+        propNum(p, "rest", "restituição", b->restitution, true, 0.0, 1.0, 0.05);
+        put(o, "props", std::move(p));
+    }
+    if (const ColliderComp* col = cs.colliders().find(t.handle)) {
+        compHead(list, "Collider", "Colisores");
+        Json& o = *compBody(list);
+        Json p = jarr();
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%d",
+                     static_cast<int>(col->shapes.size()));
+        prop(p, "nshapes", "formas", buf);
+        // 1.2.6 (A.1): a edição é da 1.ª forma (as extra são da cena por
+        // código/serializer — o gizmo por forma é fase futura, ADR-001)
+        if (!col->shapes.empty()) {
+            const ColliderComp::Shape& s = col->shapes.front();
+            prop(p, "form", "forma", ColliderComp::formName(s.form), true, "s");
+            propNum(p, "cx", "centro x", s.center.x, true, -10.0, 10.0, 0.1);
+            propNum(p, "cy", "centro y", s.center.y, true, -10.0, 10.0, 0.1);
+            propNum(p, "cz", "centro z", s.center.z, true, -10.0, 10.0, 0.1);
+            if (s.form == ColliderComp::Form::Box ||
+                s.form == ColliderComp::Form::OBB) {
+                propNum(p, "he", "meia-extensão", s.halfExtents.x, true,
+                        0.05, 20.0, 0.1);
+            } else if (s.form == ColliderComp::Form::Sphere) {
+                propNum(p, "r", "raio", s.radius, true, 0.05, 20.0, 0.1);
+            } else {
+                propNum(p, "r", "raio", s.radius, true, 0.05, 20.0, 0.1);
+                propNum(p, "hh", "meia-altura", s.halfHeight, true, 0.05,
+                        20.0, 0.1);
+            }
+            propBool(p, "trigger", "trigger", s.trigger, true);
+            propNum(p, "mask", "camadas", s.mask, true, 0.0, 255.0, 1.0);
+        }
         put(o, "props", std::move(p));
     }
     if (const AnimationPlayer* a = cs.animators().find(t.handle)) {
@@ -628,6 +669,10 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
         propNum(p, "size", "tamanho", tc->size, true, 0.2, 4.0, 0.1);
         propNum(p, "sens", "sensibilidade", tc->sens, true, 0.1, 4.0, 0.1);
         propNum(p, "dead", "zona morta", tc->dead, true, 0.0, 0.5, 0.05);
+        // 1.2.6 (B.8): o 2.º botão (acao2) — -1 = o default derivado
+        propNum(p, "btn2x", "acao2 pos x", tc->btn2RelX, true, -1.0, 1.0, 0.01);
+        propNum(p, "btn2y", "acao2 pos y", tc->btn2RelY, true, -1.0, 1.0, 0.01);
+        propNum(p, "btn2size", "acao2 tamanho", tc->btn2Size, true, 0.2, 4.0, 0.1);
         put(o, "props", std::move(p));
     }
     if (const SkeletonComp* sk = cs.skeletons().find(t.handle)) {
@@ -1110,6 +1155,14 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
         else if (prop == "texMetalRough") mr->texMetalRough = sv;
         else if (prop == "texEmissive")   mr->texEmissive = sv;
         else if (prop == "texOcclusion")  mr->texOcclusion = sv;
+        // 1.2.6 (A.6): os factores de material POR TIC (o gate matfOn liga o
+        // bloco; -1 = mantém o do .gmesh)
+        else if (prop == "metal")  mr->metalFactor = v;
+        else if (prop == "rough")  mr->roughFactor = v;
+        else if (prop == "emissive") {
+            mr->emissFactor[0] = mr->emissFactor[1] = mr->emissFactor[2] = v;
+        }
+        else if (prop == "matfOn") mr->matFactorsOn = b;
         else return false;
         return true;
     }
@@ -1149,7 +1202,41 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
             else if (sv == "obb")     bc->shape = phys::OBB{};
             else if (sv == "capsule") bc->shape = phys::Capsule{};
             else return false;
+        } else if (prop == "rest") {
+            // 1.2.6 (A.2): a restituição 0..1 (0 = assenta, o de sempre)
+            bc->restitution = v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
         } else return false;
+        return true;
+    }
+    if (comp == "Collider") {
+        // 1.2.6 (A.1): a edição é da 1.ª forma do TIC (as extra são da cena
+        // — o gizmo por forma é fase futura, ADR-001)
+        ColliderComp* col = cs.colliders().find(h);
+        if (!col) return false;
+        if (col->shapes.empty()) {
+            return false;
+        }
+        ColliderComp::Shape& s = col->shapes.front();
+        if (prop == "form" && isStr) {
+            if      (sv == "caixa")   s.form = ColliderComp::Form::Box;
+            else if (sv == "esfera")  s.form = ColliderComp::Form::Sphere;
+            else if (sv == "capsula") s.form = ColliderComp::Form::Capsule;
+            else if (sv == "obb")     s.form = ColliderComp::Form::OBB;
+            else return false;
+        }
+        else if (prop == "cx") s.center.x = v;
+        else if (prop == "cy") s.center.y = v;
+        else if (prop == "cz") s.center.z = v;
+        else if (prop == "he") {
+            s.halfExtents = Vec3{v, v, v};   // cúbico (o OBB fino é no .goni)
+        }
+        else if (prop == "r")  s.radius = v < 0.05f ? 0.05f : v;
+        else if (prop == "hh") s.halfHeight = v < 0.0f ? 0.0f : v;
+        else if (prop == "trigger") s.trigger = b;
+        else if (prop == "mask") {
+            s.mask = v < 0.0 ? 0 : (v > 255.0 ? 255 : static_cast<u8>(v));
+        }
+        else return false;
         return true;
     }
     if (comp == "TerrenoComp") {
@@ -1332,6 +1419,10 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
         else if (prop == "size") tc->size = v;
         else if (prop == "sens") tc->sens = v;
         else if (prop == "dead") tc->dead = v;
+        // 1.2.6 (B.8): o 2.º botão (acao2) — -1 = o default derivado
+        else if (prop == "btn2x") tc->btn2RelX = v < -1.0 ? -1.0 : v;
+        else if (prop == "btn2y") tc->btn2RelY = v < -1.0 ? -1.0 : v;
+        else if (prop == "btn2size") tc->btn2Size = v < 0.2 ? 0.2 : v;
         else return false;
         return true;
     }

@@ -3725,6 +3725,25 @@ void drawTouchControlsAt(UiContext& ui, const TouchControls& tc, f32 ox,
         ui.label(bx2 + (bw - tw) * 0.5f, by2 + bh * 0.5f + thh * 0.30f,
                  "JUMP", held ? theme::PANEL : theme::TEXT);
     }
+
+    // 1.2.6 (ADR-004 P1): o 2.º BOTÃO (acao2) — o MESMO desenho do jump
+    // (premido = invertido), cor própria editável, à ESQUERDA do jump
+    const bool held2 = tc.button2Held();
+    const f32 b2x = ox + l.btn2X * k;
+    const f32 b2y = oy + l.btn2Y * k;
+    const f32 b2w = l.btn2W * k, b2h = l.btn2H * k;
+    const f32 btn2Col[4] = {tc.btn2R, tc.btn2G, tc.btn2B, 1.0f};
+    if (held2) {
+        ui.panel(b2x, b2y, b2w, b2h, theme::TEXT);
+    }
+    ui.frame(b2x, b2y, b2w, b2h, 2.0f * k,
+             held2 ? theme::PANEL : btn2Col);
+    if (ui.hasFont()) {
+        const f32 tw2 = ui.fontWidth("ACAO2");
+        const f32 th2 = ui.fontHeight();
+        ui.label(b2x + (b2w - tw2) * 0.5f, b2y + b2h * 0.5f + th2 * 0.30f,
+                 "ACAO2", held2 ? theme::PANEL : theme::TEXT);
+    }
 }
 
 void drawTouchControls(UiContext& ui, const TouchControls& tc, f32 sw, f32 sh) {

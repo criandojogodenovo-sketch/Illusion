@@ -4,6 +4,7 @@
 #include "TestFramework.h"
 #include <cstdio>
 #include "components/BodyComp.h"
+#include "components/Collider.h"   // 1.2.6 (ADR-001): os colisores
 #include "components/InputMap.h"
 #include "components/MeshRenderer.h"
 #include "components/TouchControls.h"
@@ -541,4 +542,257 @@ TEST(touchcontrols_serializer_presenca) {
     EXPECT(t != nullptr);
     EXPECT(t->getComponent<TouchControls>() != nullptr);
     EXPECT(t->getComponent<InputMap>() != nullptr);
+}
+
+// ===========================================================================
+// 1.2.6 (ADR-001 FASE A) — COLISORES · RESTITUIÇÃO · TRIGGERS · EVENTOS
+// ===========================================================================
+
+// um TIC SÓ com Collider (sem BodyComp) é um alvo estático que BLOQUEIA e
+// gera o evento hit() no mover
+TEST(collider_estatico_bloca_e_gera_hit) {
+    Scene s;
+    Handle parede = s.create("parede");
+    Transform3D* ptr = s.get(parede)->addComponent<Transform3D>();
+    ptr->pos = Vec3{0.0f, 0.0f, -5.0f};
+    ptr->updateWorld();
+    ColliderComp* col = s.get(parede)->addComponent<ColliderComp>();
+    col->shapes.clear();
+    ColliderComp::Shape box;   // os defaults: caixa 1×1×1 no (0,0,0)
+    box.halfExtents = Vec3{3.0f, 3.0f, 0.5f};
+    col->shapes.push_back(box);
+
+    const Handle bola = makeBody(s, "bola", BodyType::Rigid, Vec3{0, 2, 0},
+                                 phys::Sphere{Vec3{0, 0, 0}, 0.5f});
+    BodyComp* rb = s.get(bola)->getComponent<BodyComp>();
+    rb->velocity = Vec3{0.0f, 0.0f, -8.0f};   // voa para a parede
+
+    phys::PhysicsSystem ps;
+    ps.enabled = true;
+    for (int i = 0; i < 40; ++i) {
+        ps.tick(s, 1.0f / 60.0f);
+    }
+    const BodyComp* bc = bodyOf(s, bola);
+    EXPECT(bc->hitPending);                 // o evento hit() pendente
+    EXPECT(bc->lastHitName == "parede");     // com o NOME do TIC tocado
+    // a bola NÃO atravessou a parede (frente em z=-4.5 + raio 0.5)
+    const f32 z = s.get(bola)->getComponent<Transform3D>()->pos.z;
+    EXPECT(z > -4.2f);
+    EXPECT(s.count() == 2u);                // o Collider NÃO criou TICs
+}
+
+// o Collider do TIC com BodyComp MANDA na forma do corpo (o 1.º sólido)
+TEST(collider_substitui_a_forma_do_corpo) {
+    Scene s;
+    Handle parede = makeBody(s, "parede", BodyType::Static, Vec3{0, 0, -5},
+                             phys::AABB{Vec3{-3, -3, -0.5f}, Vec3{3, 3, 0.5f}});
+    (void)parede;
+    const Handle bola = makeBody(s, "bola", BodyType::Rigid, Vec3{0, 2, 0},
+                                 phys::Sphere{Vec3{0, 0, 0}, 0.1f});   // pequena
+    // o Collider GRANDE manda (a esfera 0.1 do BodyComp é substituída)
+    ColliderComp* col = s.get(bola)->addComponent<ColliderComp>();
+    col->shapes.clear();
+    ColliderComp::Shape esf;
+    esf.form = ColliderComp::Form::Sphere;
+    esf.radius = 1.0f;
+    col->shapes.push_back(esf);
+    BodyComp* rb = s.get(bola)->getComponent<BodyComp>();
+    rb->velocity = Vec3{0.0f, 0.0f, -8.0f};
+
+    phys::PhysicsSystem ps;
+    ps.enabled = true;
+    for (int i = 0; i < 40; ++i) {
+        ps.tick(s, 1.0f / 60.0f);
+    }
+    // com raio 1: para em z=-4.5+1=-3.5 (a forma pequena pararia em -4.4)
+    const f32 z = s.get(bola)->getComponent<Transform3D>()->pos.z;
+    EXPECT(z > -4.0f && z < -3.0f);
+}
+
+// restituição 0.8: quica (vy positiva) e ASSENTA (anti-jitter < 1)
+TEST(restituicao_bola_quica_e_assenta) {
+    Scene s;
+    const Handle chao = makeBody(s, "chao", BodyType::Static, Vec3{0, 0, 0},
+                                 phys::AABB{Vec3{-5, -1, -5}, Vec3{5, 0, 5}});
+    (void)chao;
+    const Handle bola = makeBody(s, "bola", BodyType::Rigid, Vec3{0, 5, 0},
+                                 phys::Sphere{Vec3{0, 0, 0}, 0.5f});
+    BodyComp* rb = s.get(bola)->getComponent<BodyComp>();
+    rb->restitution = 0.8f;
+
+    phys::PhysicsSystem ps;
+    ps.enabled = true;
+    bool bounced = false;
+    for (int i = 0; i < 600; ++i) {
+        ps.tick(s, 1.0f / 60.0f);
+        if (s.get(bola)->getComponent<BodyComp>()->velocity.y > 1.0f) {
+            bounced = true;
+        }
+    }
+    EXPECT(bounced);   // houve quique REAL (vy refletida acima do limiar)
+    const BodyComp* bc = bodyOf(s, bola);
+    EXPECT(bc->grounded);                      // assentou no fim
+    EXPECT(bc->velocity.y < 1.0f);             // abaixo do limiar (parou)
+}
+
+// restituição 0 (default): NUNCA quica — o comportamento de sempre
+TEST(restituicao_zero_nunca_quica) {
+    Scene s;
+    const Handle chao = makeBody(s, "chao", BodyType::Static, Vec3{0, 0, 0},
+                                 phys::AABB{Vec3{-5, -1, -5}, Vec3{5, 0, 5}});
+    (void)chao;
+    const Handle bola = makeBody(s, "bola", BodyType::Rigid, Vec3{0, 5, 0},
+                                 phys::Sphere{Vec3{0, 0, 0}, 0.5f});
+    phys::PhysicsSystem ps;
+    ps.enabled = true;
+    bool bounced = false;
+    for (int i = 0; i < 120; ++i) {
+        ps.tick(s, 1.0f / 60.0f);
+        if (s.get(bola)->getComponent<BodyComp>()->velocity.y > 0.5f) {
+            bounced = true;
+        }
+    }
+    EXPECT(!bounced);   // cai, toca, assenta — sem quique
+    EXPECT(bodyOf(s, bola)->grounded);
+}
+
+// trigger: overlap SEM resposta física (atravessa) + enter/exit por diferença
+TEST(trigger_deixa_passar_e_gera_enter_exit) {
+    Scene s;
+    Handle zona = s.create("zona");
+    Transform3D* ztr = s.get(zona)->addComponent<Transform3D>();
+    ztr->pos = Vec3{0.0f, 0.5f, 0.0f};
+    ztr->updateWorld();
+    ColliderComp* zc = s.get(zona)->addComponent<ColliderComp>();
+    zc->shapes.clear();
+    ColliderComp::Shape trg;
+    trg.halfExtents = Vec3{2.0f, 2.0f, 2.0f};
+    trg.trigger = true;   // TRIGGER: sem resposta física
+    zc->shapes.push_back(trg);
+
+    const Handle bola = makeBody(s, "bola", BodyType::Rigid, Vec3{0, 1, 6},
+                                 phys::Sphere{Vec3{0, 0, 0}, 0.3f});
+    BodyComp* rb = s.get(bola)->getComponent<BodyComp>();
+    rb->velocity = Vec3{0.0f, 0.0f, -6.0f};
+
+    phys::PhysicsSystem ps;
+    ps.enabled = true;
+    ps.gravity = 0.0f;   // flutua: o damping do chão não mata o percurso
+    // entra (z: 6 → ~1.7 — DENTRO da zona ±2 com raio 0.3: a sobreposição
+    // começa em z < 2.3; 43 ticks × 0.1 = 4.3 de percurso)
+    for (int i = 0; i < 43; ++i) {
+        ps.tick(s, 1.0f / 60.0f);
+    }
+    const BodyComp* bc = bodyOf(s, bola);
+    EXPECT(bc->enterPending);               // o ENTER registou
+    EXPECT(bc->lastEnterName == "zona");
+    EXPECT(!bc->exitPending);
+    EXPECT(!bc->hitPending);               // trigger não gera hit sólido
+    // sai (z: 1.7 → ~-5.3 — passou ATRAVÉS, sem bloqueio do trigger)
+    for (int i = 0; i < 70; ++i) {
+        ps.tick(s, 1.0f / 60.0f);
+    }
+    bc = bodyOf(s, bola);
+    EXPECT(bc->exitPending);                // o EXIT registou
+    EXPECT(bc->lastExitName == "zona");
+    const f32 z = s.get(bola)->getComponent<Transform3D>()->pos.z;
+    EXPECT(z < -2.5f);                      // atravessou a zona inteira
+}
+
+// o round-trip dos NOVOS campos: Collider (não-default) + rest + matf + btn2
+TEST(fase_a_serializer_roundtrip_dos_novos_campos) {
+    Scene a;
+    const Handle h = a.create("alvo");
+    Transform3D* tr = a.get(h)->addComponent<Transform3D>();
+    tr->pos = Vec3{1.0f, 2.0f, 3.0f};
+    tr->updateWorld();
+    BodyComp* b = a.get(h)->addComponent<BodyComp>();
+    b->type = BodyType::Rigid;
+    b->restitution = 0.5f;
+    ColliderComp* c = a.get(h)->addComponent<ColliderComp>();
+    c->shapes.clear();
+    ColliderComp::Shape s1;
+    s1.form = ColliderComp::Form::Sphere;
+    s1.center = Vec3{0.5f, 0, 0};
+    s1.radius = 1.25f;
+    c->shapes.push_back(s1);
+    ColliderComp::Shape s2;
+    s2.form = ColliderComp::Form::Box;
+    s2.halfExtents = Vec3{2.0f, 0.5f, 0.5f};
+    s2.trigger = true;
+    s2.mask = 0x0F;
+    c->shapes.push_back(s2);
+    MeshRenderer* mr = a.get(h)->addComponent<MeshRenderer>();
+    mr->matFactorsOn = true;
+    mr->metalFactor = 0.8f;
+    mr->roughFactor = 0.3f;
+    mr->emissFactor[0] = 0.1f;
+    TouchControls* tc = a.get(h)->addComponent<TouchControls>();
+    tc->btn2RelX = 0.5f;
+    tc->btn2Size = 1.5f;
+
+    const char* p1 = "/tmp/goni_test_faseA_1.goni";
+    EXPECT(SceneSerializer::save(a, p1));
+    Scene l1;
+    EXPECT(SceneSerializer::load(l1, p1, SceneSerializer::LoadCtx{}));
+    const char* p2 = "/tmp/goni_test_faseA_2.goni";
+    EXPECT(SceneSerializer::save(l1, p2));
+    // o CONTRATO: dump == dump(load(dump)) — o idempotente das 3 gerações
+    FILE* f1 = std::fopen(p1, "rb");
+    FILE* f2 = std::fopen(p2, "rb");
+    EXPECT(f1 != nullptr && f2 != nullptr);
+    if (f1 && f2) {
+        std::string t1, t2, buf(4096, '\0');
+        size_t n = 0;
+        while ((n = std::fread(&buf[0], 1, buf.size(), f1)) > 0) t1.append(buf, 0, n);
+        while ((n = std::fread(&buf[0], 1, buf.size(), f2)) > 0) t2.append(buf, 0, n);
+        EXPECT(t1 == t2);
+    }
+    if (f1) std::fclose(f1);
+    if (f2) std::fclose(f2);
+    // e os campos voltaram IGUAIS
+    Tic* t = l1.get(l1.find("alvo"));
+    EXPECT(t != nullptr);
+    const BodyComp* lb = t->getComponent<BodyComp>();
+    EXPECT(lb != nullptr && nearEqF(lb->restitution, 0.5f));
+    const ColliderComp* lc = t->getComponent<ColliderComp>();
+    EXPECT(lc != nullptr && lc->shapes.size() == 2);
+    if (lc && lc->shapes.size() == 2) {
+        EXPECT(lc->shapes[0].form == ColliderComp::Form::Sphere);
+        EXPECT(nearEqF(lc->shapes[0].radius, 1.25f));
+        EXPECT(lc->shapes[1].trigger);
+        EXPECT(lc->shapes[1].mask == 0x0F);
+    }
+    const MeshRenderer* lm = t->getComponent<MeshRenderer>();
+    EXPECT(lm != nullptr && lm->matFactorsOn &&
+           nearEqF(lm->metalFactor, 0.8f) &&
+           nearEqF(lm->roughFactor, 0.3f));
+    const TouchControls* lt = t->getComponent<TouchControls>();
+    EXPECT(lt != nullptr && nearEqF(lt->btn2RelX, 0.5f) &&
+           nearEqF(lt->btn2Size, 1.5f));
+}
+
+// byte-compat: SEM os novos campos, o .goni NÃO os menciona
+TEST(fase_a_serializer_defaults_ficam_fora_do_ficheiro) {
+    Scene a;
+    const Handle h = a.create("simples");
+    a.get(h)->addComponent<Transform3D>();
+    BodyComp* b = a.get(h)->addComponent<BodyComp>();
+    b->type = BodyType::Rigid;   // rest=0, sem Collider, matf OFF, btn2 default
+    a.get(h)->addComponent<MeshRenderer>();
+    a.get(h)->addComponent<TouchControls>();
+    const char* path = "/tmp/goni_test_faseA_def.goni";
+    EXPECT(SceneSerializer::save(a, path));
+    FILE* f = std::fopen(path, "rb");
+    EXPECT(f != nullptr);
+    if (f) {
+        std::string txt, buf(4096, '\0');
+        size_t n = 0;
+        while ((n = std::fread(&buf[0], 1, buf.size(), f)) > 0) txt.append(buf, 0, n);
+        std::fclose(f);
+        EXPECT(txt.find("rest") == std::string::npos);
+        EXPECT(txt.find("cols") == std::string::npos);
+        EXPECT(txt.find("matf") == std::string::npos);
+        EXPECT(txt.find("btn2") == std::string::npos);
+    }
 }

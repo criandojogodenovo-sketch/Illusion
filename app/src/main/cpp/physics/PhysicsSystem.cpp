@@ -2,6 +2,7 @@
 // primitivo, repel). Construída sobre as primitivas puras de physics/Shapes.
 #include "physics/PhysicsSystem.h"
 #include "components/BodyComp.h"
+#include "components/Collider.h"   // 1.2.6 (ADR-001): os colisores do TIC
 #include "components/TouchControls.h"
 #include "physics/InputSource.h"
 #include "components/InputMap.h"
@@ -33,14 +34,20 @@ f32 maxComp(const Vec3& v) {
     return m > v.z ? m : v.z;
 }
 
+}   // namespace (as funções-membro PÚBLICAS vivem no vv::phys — não aqui)
+
 // Deriva a forma de MUNDO a partir do BodyComp (local) + Transform3D.
-WorldBody deriveWorld(const BodyComp& bc, const Transform3D& tr, Handle owner) {
+// 1.2.6: PÚBLICA (PhysicsSystem::deriveBody) — o raycast da V.ONI deriva
+// IGUAL à física (uma fonte de verdade).
+WorldBody PhysicsSystem::deriveBody(const BodyComp& bc, const Transform3D& tr,
+                                   Handle owner) {
     WorldBody w;
     w.owner = owner;
     w.type = bc.type;
     w.ticPos = tr.pos;
     w.velocity = bc.velocity;
     w.grounded = bc.grounded;
+    w.restitution = bc.restitution;   // 1.2.6 (P2): o reflexo do corpo
 
     const Quat& q = tr.rot;
     const Vec3& s = tr.scale;
@@ -78,6 +85,8 @@ WorldBody deriveWorld(const BodyComp& bc, const Transform3D& tr, Handle owner) {
 
 // MTD capsule↔capsule com eixos ARBITRÁRIOS (Shapes assume Y; aqui o mundo
 // pode ter cápsulas rodadas — usa segSegClosest diretamente).
+namespace {
+
 Contact capCapMTD(const WorldBody& a, const WorldBody& b) {
     Contact out;
     Vec3 p1, p2;
@@ -111,6 +120,113 @@ Contact sphCapMTD(const WorldBody& s, const WorldBody& c) {
     out.depth = rr - dist;
     out.normal = dist > 1e-9f ? d * (1.0f / dist) : Vec3{0, 1, 0};
     return out;
+}
+
+}   // namespace (a shapeBody é-membro — volta ao vv::phys)
+
+// 1.2.6 (ADR-001 P1): o Collider (local) → WorldBody — a MESMA matemática do
+// deriveBody, forma a forma (Box = AABB alinhado ao mundo, como o legado;
+// OBB leva a rotação do shape composta com a do TIC). PÚBLICA
+// (PhysicsSystem::shapeBody) para o raycast da V.ONI.
+WorldBody PhysicsSystem::shapeBody(const ColliderComp::Shape& s,
+                                    const Transform3D& tr, Handle owner,
+                                    BodyType type, f32 restitution) {
+    WorldBody w;
+    w.owner = owner;
+    w.type = type;
+    w.ticPos = tr.pos;
+    w.restitution = restitution;
+    const Quat& q = tr.rot;
+    const Vec3& sc = tr.scale;
+    switch (s.form) {
+        case ColliderComp::Form::Sphere: {
+            w.kind = 0;
+            w.center = tr.pos + q.rotate(s.center);
+            w.r = s.radius * (maxComp(sc) > kMinDim ? maxComp(sc) : kMinDim);
+            break;
+        }
+        case ColliderComp::Form::Capsule: {
+            w.kind = 2;
+            w.center = tr.pos + q.rotate(s.center);
+            const f32 sxz = sc.x > sc.z ? sc.x : sc.z;
+            w.r = s.radius * (sxz > kMinDim ? sxz : kMinDim);
+            w.hh = s.halfHeight * (sc.y > kMinDim ? sc.y : kMinDim);
+            const Vec3 axis = q.rotate(Vec3{0.0f, 1.0f, 0.0f});
+            w.segA = w.center - axis * w.hh;
+            w.segB = w.center + axis * w.hh;
+            break;
+        }
+        case ColliderComp::Form::OBB: {
+            w.kind = 1;
+            w.center = tr.pos + q.rotate(s.center);
+            w.he = Vec3{s.halfExtents.x * (sc.x > kMinDim ? sc.x : kMinDim),
+                        s.halfExtents.y * (sc.y > kMinDim ? sc.y : kMinDim),
+                        s.halfExtents.z * (sc.z > kMinDim ? sc.z : kMinDim)};
+            w.rot = q * s.rot;
+            break;
+        }
+        case ColliderComp::Form::Box:
+        default: {
+            w.kind = 1;
+            w.center = tr.pos + Vec3{s.center.x * sc.x, s.center.y * sc.y,
+                                      s.center.z * sc.z};
+            w.he = Vec3{s.halfExtents.x * (sc.x > kMinDim ? sc.x : kMinDim),
+                        s.halfExtents.y * (sc.y > kMinDim ? sc.y : kMinDim),
+                        s.halfExtents.z * (sc.z > kMinDim ? sc.z : kMinDim)};
+            w.rot = Quat::identity();
+            break;
+        }
+    }
+    return w;
+}
+
+namespace {
+
+// 1.2.6 (ADR-001 P3): OVERLAP exato (bool) entre WorldBodies — as
+// primitivas puras de Shapes (closest-point); SEM resposta física (é o
+// teste dos TRIGGERS e do raycast futuro). O mover CAIXA (raro) testa por
+// ponto (a.r==0) — os movers normais são esfera/cápsula.
+bool overlapBodies(const WorldBody& a, const WorldBody& b) {
+    const Vec3 aA = a.kind == 0 ? a.center : a.segA;
+    const Vec3 aB = a.kind == 0 ? a.center : a.segB;
+    if (a.kind == 1) {   // mover caixa: o CENTRO dentro do alvo (aprox.)
+        if (b.kind == 1) {
+            return pointObbSDF(phys::OBB{b.center, b.he, b.rot}, a.center) <=
+                   0.0f;
+        }
+        const Vec3 cp = closestPointOnSegment(b.kind == 0 ? b.center : b.segA,
+                                              b.kind == 0 ? b.center : b.segB,
+                                              a.center);
+        return length(cp - a.center) <= b.r;
+    }
+    if (b.kind == 1) {   // alvo caixa: segmento↔caixa, dist ≤ raio
+        Vec3 ps, pb;
+        segBoxClosest(phys::Segment{aA, aB}, b.center, b.he, b.rot, ps, pb);
+        return length(ps - pb) <= a.r;
+    }
+    if (b.kind == 0) {   // alvo esfera
+        const Vec3 cp = closestPointOnSegment(aA, aB, b.center);
+        return length(cp - b.center) <= a.r + b.r;
+    }
+    // alvo cápsula
+    Vec3 p1, p2;
+    segSegClosest(phys::Segment{aA, aB}, phys::Segment{b.segA, b.segB}, p1, p2);
+    return length(p1 - p2) <= a.r + b.r;
+}
+
+// 1.2.6 (P3): os owners tocados → o evento hit() do MOVER (o nome do último
+// tocado no tick — o contacto final do slide é o relevante).
+void recordHits(Scene& scene, const std::vector<Handle>& touched,
+                BodyComp* bc) {
+    if (!bc || touched.empty()) {
+        return;
+    }
+    for (const Handle h : touched) {
+        if (Tic* t = scene.get(h)) {
+            bc->lastHitName = t->name;
+            bc->hitPending = true;
+        }
+    }
 }
 
 } // namespace
@@ -170,11 +286,13 @@ SweepResult PhysicsSystem::sweepVariant(const WorldBody& a, const Vec3& delta,
 
 void PhysicsSystem::moveBody(WorldBody& a, const Vec3& delta,
                              std::vector<WorldBody>& all, bool hitStatics,
-                             bool hitCharacters, bool hitRigids) {
+                             bool hitCharacters, bool hitRigids,
+                             std::vector<Handle>* touched) {
     Vec3 remaining = delta;
     a.grounded = false;
     for (u32 iter = 0; iter < kSlideIters; ++iter) {
         SweepResult best;
+        Handle bestOwner{};
         for (const WorldBody& ob : all) {
             if (ob.owner == a.owner) {
                 continue;
@@ -188,6 +306,7 @@ void PhysicsSystem::moveBody(WorldBody& a, const Vec3& delta,
             const SweepResult r = sweepVariant(a, remaining, ob);
             if (r.hit && (!best.hit || r.toi < best.toi)) {
                 best = r;
+                bestOwner = ob.owner;
             }
         }
         if (!best.hit) {
@@ -195,6 +314,19 @@ void PhysicsSystem::moveBody(WorldBody& a, const Vec3& delta,
             return;
         }
         contacts_++;
+        if (touched) {   // 1.2.6 (P3): o evento hit() da V.ONI
+            touched->push_back(bestOwner);
+        }
+        // 1.2.6 (P2): RESTITUIÇÃO — reflete a componente normal da
+        // VELOCIDADE (o delta do tick continua em slide). Só acima do
+        // limiar (anti-jitter: abaixo dele o corpo assenta como sempre).
+        if (a.restitution > 0.0f) {
+            const f32 into0 = -(dot(a.velocity, best.normal));
+            if (into0 > BodyComp::kRestitutionMinSpeed) {
+                a.velocity = a.velocity +
+                             best.normal * ((1.0f + a.restitution) * into0);
+            }
+        }
         if (best.toi > 0.0f) {
             translate(a, remaining * best.toi);
             remaining = remaining * (1.0f - best.toi);
@@ -281,12 +413,20 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
     };
 
     // 1. coleta corpos ativos com transform
+    // 1.2.6 (ADR-001 P1/P3): o COLLIDER do TIC manda na forma — "o BodyComp
+    // passa a usar os colisores do TIC": o 1.º SÓLIDO é a forma do corpo; os
+    // SÓLIDOS EXTRA viram alvos estáticos (o skip por owner do moveBody
+    // protege o self); os TRIGGERS nunca entram na resposta física — só na
+    // pass de overlap (abaixo). SEM Collider: o caminho de sempre, byte a
+    // byte (a migração é o default).
     std::vector<WorldBody> bodies;
-    std::vector<BodyComp*> comps;
+    std::vector<BodyComp*> comps;      // nullptr = alvo só-Collider (sem BC)
     std::vector<Transform3D*> transforms;
-    bodies.reserve(store.bodies().size());
-    comps.reserve(store.bodies().size());
-    transforms.reserve(store.bodies().size());
+    std::vector<WorldBody> triggers;   // os shapes trigger (P3)
+    std::vector<std::string> trigNames;
+    bodies.reserve(store.bodies().size() + store.colliders().size());
+    comps.reserve(store.bodies().size() + store.colliders().size());
+    transforms.reserve(store.bodies().size() + store.colliders().size());
     auto& bstore = store.bodies();
     for (u32 i = 0; i < bstore.size(); ++i) {
         const Handle oh = bstore.owner(i);
@@ -295,9 +435,67 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
         if (!t || !t->active || !tr) {
             continue;
         }
-        bodies.push_back(deriveWorld(bstore.at(i), *tr, oh));
-        comps.push_back(&bstore.at(i));
+        BodyComp& bc = bstore.at(i);
+        const ColliderComp* col = store.colliders().find(oh);
+        if (col && col->firstSolid()) {
+            // o corpo USA os colisores (a forma de sempre é substituída)
+            const ColliderComp::Shape* first = col->firstSolid();
+            bool firstDone = false;
+            for (const ColliderComp::Shape& sh : col->shapes) {
+                if (sh.trigger) {
+                    triggers.push_back(shapeBody(
+                        sh, *tr, oh, BodyType::Static, 0.0f));
+                    trigNames.push_back(t->name);
+                    continue;
+                }
+                const BodyType bt =
+                    (!firstDone && &sh == first)
+                        ? bc.type
+                        : BodyType::Static;   // extras = alvos
+                bodies.push_back(shapeBody(sh, *tr, oh, bt,
+                                                &sh == first ? bc.restitution
+                                                             : 0.0f));
+                if (&sh == first) {
+                    bodies.back().velocity = bc.velocity;
+                    bodies.back().grounded = bc.grounded;
+                    comps.push_back(&bc);
+                    transforms.push_back(tr);
+                    firstDone = true;
+                } else {
+                    comps.push_back(nullptr);
+                    transforms.push_back(nullptr);
+                }
+            }
+            continue;
+        }
+        bodies.push_back(deriveBody(bc, *tr, oh));
+        comps.push_back(&bc);
         transforms.push_back(tr);
+    }
+    // TICs SÓ com Collider (sem BodyComp): alvos estáticos + triggers
+    auto& cstore = store.colliders();
+    for (u32 i = 0; i < cstore.size(); ++i) {
+        const Handle oh = cstore.owner(i);
+        if (store.bodies().find(oh)) {
+            continue;   // já tratado no ciclo de cima
+        }
+        Tic* t = scene.get(oh);
+        Transform3D* tr = store.transforms().find(oh);
+        if (!t || !t->active || !tr) {
+            continue;
+        }
+        for (const ColliderComp::Shape& sh : cstore.at(i).shapes) {
+            if (sh.trigger) {
+                triggers.push_back(shapeBody(sh, *tr, oh,
+                                                  BodyType::Static, 0.0f));
+                trigNames.push_back(t->name);
+            } else {
+                bodies.push_back(shapeBody(sh, *tr, oh,
+                                                BodyType::Static, 0.0f));
+                comps.push_back(nullptr);
+                transforms.push_back(nullptr);
+            }
+        }
     }
 
     // write-back: pos + dirty + world imediato + estado runtime
@@ -318,7 +516,9 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
 
     // 2. RIGID: gravidade + sweep/slide contra Static (colisão primitiva;
     //    SEM stacking/resting — PLACEHOLDER documentado)
-    for (WorldBody& w : bodies) {
+    std::vector<Handle> touched;   // 1.2.6 (P3): os toques do mover (hit())
+    for (size_t bi = 0; bi < bodies.size(); ++bi) {
+        WorldBody& w = bodies[bi];
         if (w.type != BodyType::Rigid) {
             continue;
         }
@@ -326,7 +526,9 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
         if (w.velocity.y < -kMaxFallSpeed) {
             w.velocity.y = -kMaxFallSpeed;
         }
-        moveBody(w, w.velocity * dt, bodies, true, false, false);
+        touched.clear();
+        moveBody(w, w.velocity * dt, bodies, true, false, false, &touched);
+        recordHits(scene, touched, comps[bi]);
         if (w.grounded) {
             if (w.velocity.y < 0.0f) {
                 w.velocity.y = 0.0f;   // assente: sem acumular gravidade
@@ -341,7 +543,8 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
 
     // 3. CHARACTER: input → velocidade; gravidade; sweep+slide vs
     //    Static+Character (Rigid entra como obstáculo no passo 8 da F4-C)
-    for (WorldBody& w : bodies) {
+    for (size_t bi = 0; bi < bodies.size(); ++bi) {
+        WorldBody& w = bodies[bi];
         if (w.type != BodyType::Character) {
             continue;
         }
@@ -373,7 +576,9 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
         // Rigid entra como OBSTÁCULO (o player não atravessa a bola) — sem
         // transferência de momento: o empurrão na F4 é feito editando a
         // velocity do Rigid no Inspector (colisão primitiva, sem solver)
-        moveBody(w, w.velocity * dt, bodies, true, true, true);
+        touched.clear();
+        moveBody(w, w.velocity * dt, bodies, true, true, true, &touched);
+        recordHits(scene, touched, comps[bi]);
         terrainRest(w);   // fase/terreno T4: o chão do heightfield
         if (w.grounded && w.velocity.y < 0.0f) {
             w.velocity.y = 0.0f;
@@ -390,7 +595,30 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
             if (bodies[j].type != BodyType::Character) {
                 continue;
             }
-            const Contact ct = capCapMTD(bodies[i], bodies[j]);
+            // 1.2.6: kind-aware — os colliders podem fazer Characters
+            // ESFERA (capCapMTD assume segmentos; a esfera entra pela
+            // sphCapMTD/depenetração direta)
+            Contact ct;
+            if (bodies[i].kind == 0 && bodies[j].kind == 0) {
+                const Vec3 d = bodies[i].center - bodies[j].center;
+                const f32 dist = length(d);
+                const f32 rr = bodies[i].r + bodies[j].r;
+                if (dist <= rr) {
+                    ct.hit = true;
+                    ct.depth = rr - dist;
+                    ct.normal = dist > 1e-9f ? d * (1.0f / dist)
+                                              : Vec3{0, 1, 0};
+                }
+            } else if (bodies[i].kind == 0) {
+                ct = sphCapMTD(bodies[i], bodies[j]);
+            } else if (bodies[j].kind == 0) {
+                ct = sphCapMTD(bodies[j], bodies[i]);
+                if (ct.hit) {
+                    ct.normal = ct.normal * -1.0f;   // normal i←j
+                }
+            } else {
+                ct = capCapMTD(bodies[i], bodies[j]);
+            }
             if (!ct.hit || ct.depth <= 0.0f) {
                 continue;
             }
@@ -402,6 +630,55 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
             terrainRest(bodies[j]);
             writeBack(bodies[i]);
             writeBack(bodies[j]);
+        }
+    }
+
+    // 5. 1.2.6 (ADR-001 P3) — os TRIGGERS: overlap SEM resposta física.
+    // Enter/exit por DIFERENÇA de conjunto (o tick anterior vive no
+    // trigOverlaps do BodyComp do mover); o evento regista-se no MOVER
+    // (lastEnterName/enterPending · lastExitName/exitPending).
+    if (!triggers.empty()) {
+        for (size_t bi = 0; bi < bodies.size(); ++bi) {
+            if (bodies[bi].type == BodyType::Static || !comps[bi]) {
+                continue;   // só os MOVERS recebem eventos
+            }
+            BodyComp* bc = comps[bi];
+            std::vector<Handle> now;
+            for (size_t ti = 0; ti < triggers.size(); ++ti) {
+                if (!overlapBodies(bodies[bi], triggers[ti])) {
+                    continue;
+                }
+                now.push_back(triggers[ti].owner);
+                bool was = false;
+                for (const Handle h : bc->trigOverlaps) {
+                    if (h == triggers[ti].owner) {
+                        was = true;
+                        break;
+                    }
+                }
+                if (!was) {   // ENTRA (o 1.º tick dentro)
+                    bc->lastEnterName = trigNames[ti];
+                    bc->enterPending = true;
+                }
+            }
+            for (const Handle h : bc->trigOverlaps) {
+                bool still = false;
+                for (const Handle n : now) {
+                    if (n == h) {
+                        still = true;
+                        break;
+                    }
+                }
+                if (!still) {   // SAI (estava, já não está)
+                    for (size_t ti = 0; ti < triggers.size(); ++ti) {
+                        if (triggers[ti].owner == h) {
+                            bc->lastExitName = trigNames[ti];
+                            bc->exitPending = true;
+                        }
+                    }
+                }
+            }
+            bc->trigOverlaps = std::move(now);
         }
     }
 }

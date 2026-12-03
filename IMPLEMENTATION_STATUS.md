@@ -1,13 +1,41 @@
 # IMPLEMENTATION_STATUS.md — o estado da implementação (evidências reais)
 
-> 1.2.5 (vc 168) · 2026-12-03 · regra da casa: **nada de apresentar
+> 1.2.6 (vc 169) · 2026-12-03 · regra da casa: **nada de apresentar
 > planeado como feito** — cada linha abaixo tem evidência (teste corrido,
 > comando, ficheiro:linha). A verdade é o código; este ficheiro é o índice
 > das evidências da campanha corrente. O estado POR SISTEMA vive no
 > STATE.md; a arquitetura e as próximas fases vivem nos ADRs (docs/adr/);
-> o detalhe desta campanha no docs/RELATORIO-1.2.5.md.
+> o detalhe desta campanha no docs/RELATORIO-1.2.6.md.
 
-## A campanha 1.2.5 — ADRs + V.ONI FASE 1 (FECHADA no código)
+## A campanha 1.2.6 — A FASE A/B (FECHADA no código; aguarda CONTINUAR)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| **A.1** Componente `Collider` (formas box/esfera/cápsula/OBB + trigger + mask; vários por TIC; BodyComp usa os colisores; byte-compat; round-trip) | **FEITO** | `app/src/main/cpp/components/Collider.h` (novo) · `physics/PhysicsSystem.cpp` (a coleção: o 1.º sólido é a forma do corpo; extras = alvos; TICs só-Collider = estáticos) · `core/SceneSerializer.cpp` ("cols", só não-defaults) · `core/ComponentStore.{h,cpp}` (registry id 19 NO FIM) · pins `collider_*` + `fase_a_serializer_*` |
+| **A.1 (gizmo)** edição por gizmo na viewport | **ADIADO** (motivo no RELATORIO §2: superfície nova de interação; o Inspector cobre) | — |
+| **A.2** Restituição 0..1 (default 0; anti-jitter) | **FEITO** | `BodyComp.restitution` + `kRestitutionMinSpeed` · o reflexo em `moveBody` · pins `restituicao_*` (a bola quica E assenta) |
+| **A.3** Triggers + eventos `hit()/entered()/exited()` à V.ONI | **FEITO** | a pass de overlap em `PhysicsSystem::tick` (enter/exit por diferença) · `voni/Voni.h` (`collisionEvent`, APPEND-ONLY) · `VoniVm.cpp` (evalFuncao) · `VoniRegistry.cpp` (3 entradas NO FIM) · pins `trigger_*`, `hit_*`, `entered_*`, `motor_hit_*` |
+| **A.4** `raycast(x..dz, dist?, mask?)` à V.ONI | **FEITO** | `voni/Voni.h` (`raycast` virtual) · `VoniEngineHost.cpp` (deriva IGUAL à física: `PhysicsSystem::deriveBody/shapeBody`) · pins `raycast_*`, `motor_raycast_*` |
+| **A.5** campo `mesh` editável (picker/valida/cache/persiste) | **JÁ EXISTIA — verificado + pins** | o seletor de meshes existe (`ui/EditorUi.cpp:3415` `MeshButton` → `st.assetMenu=1`); a troca determinística é o `applyAssetPick` (`platform/main.cpp`, os logs "mesh: troca …"); persiste no `meshPath`; o round-trip é o pin `fase_a_serializer_roundtrip` |
+| **A.6** Factores de material por TIC (→ DrawProps, sem shader novo) | **FEITO** | `MeshRenderer` (`metalFactor/roughFactor/emissFactor/matFactorsOn`) · `render/BlockMesh.cpp` (`applyMatf` nos 4 sítios) · `platform/main.cpp` (o array por TIC + o batch EXCLUI TICs com factores) · bridge `metal/rough/emissive/marfOn` + R-078 · serializer "matf" · pin do round-trip |
+| **A.7** ADR do vento (campo + perfis) | **FEITO (só desenho)** | `docs/adr/ADR-011-vento-perfis.md` (o capim só depois — a regra do dono) |
+| **B.8** 2.º botão «acao2» (slots/ownsSlot/editável/serializa não-default) | **FEITO** | `components/TouchControls.{h,cpp}` (btn2* + `action("acao2")`) · `ui/EditorUi.cpp` (o desenho «ACAO2») · bridge `btn2x/btn2y/btn2size` + R-078 · serializer "btn2*" · props RTTI `acao`/`acao2` (`VoniEngineHost::propGet`) · pins `segundo_botao_*` |
+| **B.8 (c33_virtual)** teste de 3 toques no harness de replay | **ADIADO** (motivo no RELATORIO §2: 11k linhas sem feed de toques; sem cmake local — escrever às cegas arrisca o CI; o cenário está aferrado no test_joystick a nível host) | — |
+| **B.9** InputText na UI de jogo | **ADIADO** (motivo no RELATORIO §2: IME + modelo de foco + teclado nos 800×360 dp — não «baixo risco») | — |
+| Referência pública regenerada (R-013) | **FEITO** | `voni_refgen` → `VONI_referencia.md` + `llms-full.txt` (+72 linhas, `git diff --stat`) |
+| Pins novos | **FEITOS** | 17 (a lista verbatim no RELATORIO-1.2.6.md §3) + a contagem do registry 19→20 |
+
+### A validação (o que CORREU nesta sandbox — g++ 14.2, Linux, 2 cores)
+
+| Verificação | Resultado |
+|---|---|
+| `test_core` COMPLETO sem `GONI_SKIP` (build limpa, 247 fontes) | **1414 OK + a falha AMBIENTAL R-039 (ENOSPC, pré-existente)** — a run `full_final` (ver abaixo; a 1.ª run `full_run_126` deu 1414 OK + R-039 + 2 pins da CONTAGEM do registry (19→20 com o Collider — bumpados, a 2.ª run confirma) |
+| Grupos isolados: `collider_` · `restituicao` · `trigger_` · `hit_` · `entered_` · `raycast_` · `motor_hit` · `motor_raycast` · `segundo_botao` · `fase_a_serializer` · `registry_registo` | **0 falhas em todos** (após a caça documentada no RELATORIO §4) |
+| Gates locais (docs_lint · dialog_lists · inspector_props (tabela ALARGADA) · ui_vocab · theme_hex · hierarchy · gizmo_camera · gmesh_docs · jni_parity · check_main) | ver a linha do relatório final (corridos antes do commit) |
+| `STATE.md` 299 linhas (<300 ✓) · `CODEMAP.md` 400 (≤400 ✓) | confirmados com `wc -l` |
+| **NÃO corrido aqui** | build Gradle/Kotlin (sem Android SDK; o CI cobre) · alvo `c33_virtual` (exige cmake; o CI cobre) · o C33 físico — **zero desempenho afirmado sem medição** |
+
+## A campanha 1.2.5 — ADRs + V.ONI FASE 1 (FECHADA; release v1.2.5-C33 publicada)
 
 | Item | Estado | Evidência |
 |---|---|---|

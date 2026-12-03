@@ -470,3 +470,48 @@ TEST(joystick_plus_menu_dez_itens_e_addiciona) {
     EXPECT(st.selJoystick);
     EXPECT(st.selElement == -1);
 }
+
+// ---------------------------------------------------------------------------
+// 1.2.6 (ADR-004 P1) — o 2.º BOTÃO («acao2»): a MESMA máquina de slots
+// (ownsSlot/câmara), layout próprio (default à esquerda do jump), a
+// ação exposta ao InputSource e à V.ONI (Search.tic.acao2)
+// ---------------------------------------------------------------------------
+
+TEST(segundo_botao_tres_toques_simultaneos) {
+    TouchControls tc;
+    const TouchControls::Layout l = tc.layoutFor(1600.0f, 720.0f);
+    // joystick + JUMP + ACAO2 — os TRÊS toques vivos ao mesmo tempo
+    EXPECT(tc.touchBegin(0, l.joyCX, l.joyCY, 1600.0f, 720.0f));
+    EXPECT(tc.touchBegin(1, l.btnX + 10.0f, l.btnY + 10.0f, 1600.0f, 720.0f));
+    EXPECT(tc.touchBegin(2, l.btn2X + 10.0f, l.btn2Y + 10.0f, 1600.0f,
+                         720.0f));
+    EXPECT(tc.ownsSlot(0) && tc.ownsSlot(1) && tc.ownsSlot(2));
+    EXPECT(tc.action("jump"));    // o 1.º botão premido
+    EXPECT(tc.action("acao2"));   // e o 2.º TAMBÉM (sem roubo de slot)
+    EXPECT(std::fabs(tc.axis().x) < 1e-6f);   // o joystick no centro
+    tc.touchEnd(2);
+    EXPECT(!tc.action("acao2"));  // soltou o 2.º
+    EXPECT(tc.action("jump"));    // o 1.º CONTINUA (slots independentes)
+    tc.touchEnd(1);
+    EXPECT(!tc.action("jump"));
+}
+
+TEST(segundo_botao_layout_default_e_campos_proprios) {
+    TouchControls tc;
+    const TouchControls::Layout l = tc.layoutFor(1600.0f, 720.0f);
+    // default: à ESQUERDA do jump, alinhado, com o mesmo passo do jump
+    EXPECT(l.btn2W > 0.0f && l.btn2H > 0.0f);
+    EXPECT(l.btn2X + l.btn2W < l.btnX);   // não sobrepõe o jump
+    EXPECT(std::fabs(l.btn2Y - l.btnY) < 1e-3f);
+    // os CAMPOS mandam (frações da área útil + escala)
+    tc.btn2RelX = 0.5f;
+    tc.btn2RelY = 0.5f;
+    tc.btn2Size = 2.0f;
+    const TouchControls::Layout l2 = tc.layoutFor(1600.0f, 720.0f);
+    EXPECT(std::fabs(l2.btn2X - 800.0f) < 1e-3f);
+    EXPECT(std::fabs(l2.btn2Y - 360.0f) < 1e-3f);
+    EXPECT(std::fabs(l2.btn2W - 220.0f) < 1e-3f);
+    // e o toque no NOVO sítio funciona
+    EXPECT(tc.touchBegin(3, 801.0f, 361.0f, 1600.0f, 720.0f));
+    EXPECT(tc.action("acao2"));
+}

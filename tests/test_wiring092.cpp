@@ -17,6 +17,8 @@
 #include "FakeStorage.h"         // (o storage em memória da casa)
 #include "components/ScriptComp.h"
 #include "components/Transform3D.h"
+#include "components/BodyComp.h"     // 1.2.6: os eventos/raycast do motor
+#include "physics/PhysicsSystem.h"   // 1.2.6: a física real do motor
 #include "voni/Voni.h"
 
 #include <cmath>
@@ -1277,4 +1279,62 @@ TEST(play_snapshot_repoe_o_active_do_soft_destroy) {
     EXPECT(t2 != nullptr);
     EXPECT(t2->active);                  // o TIC VOLTA (o Play é sandbox)
     EXPECT(!t2->visible);                 // …com o visible DE EDITOR dele
+}
+
+// ---------------------------------------------------------------------------
+// 1.2.6 (ADR-001 P2/P3/P4): a FÍSICA REAL a alimentar os eventos hit() e o
+// raycast() do script — a integração motor completa (PhysicsSystem +
+// VoniSystem + EngineHost sobre a Scene real)
+// ---------------------------------------------------------------------------
+TEST(motor_hit_da_fisica_ao_script) {
+    VmEnv e;
+    phys::PhysicsSystem ps;
+    ps.enabled = true;
+    const Handle chao = e.scene.create("chao");
+    Transform3D* ctr = e.scene.get(chao)->addComponent<Transform3D>();
+    ctr->pos = Vec3{0.0f, 0.0f, 0.0f};
+    ctr->updateWorld();
+    BodyComp* cb = e.scene.get(chao)->addComponent<BodyComp>();
+    cb->type = BodyType::Static;
+    cb->shape = phys::AABB{Vec3{-5.0f, -1.0f, -5.0f}, Vec3{5.0f, 0.0f, 5.0f}};
+    // o TIC do VmEnv («ator») ganha o corpo RIGID que cai no chão
+    BodyComp* ab = e.scene.get(e.tic)->addComponent<BodyComp>();
+    ab->type = BodyType::Rigid;
+    ab->shape = phys::Sphere{Vec3{0.0f, 0.0f, 0.0f}, 0.5f};
+    e.scene.get(e.tic)->getComponent<Transform3D>()->pos = Vec3{0, 3, 0};
+    e.script()->source =
+        "v++@+n=0\n"
+        "central main { allmoments { when(hit()) { n+=1 } } }";
+    e.voni.playEnabled = true;
+    for (int i = 0; i < 90; ++i) {   // cai ~3 u e toca o chão
+        ps.tick(e.scene, 1.0f / 60.0f);
+        e.voni.tick(e.scene, 1.0f / 60.0f);
+    }
+    auto ex = e.voni.exported(e.scene, e.tic);
+    EXPECT(ex.size() == 1);
+    if (ex.size() == 1) {
+        EXPECT(ex[0].value.i >= 1);   // o hit() do script VIU a queda
+    }
+}
+
+TEST(motor_raycast_do_script_acha_a_parede) {
+    VmEnv e;
+    const Handle parede = e.scene.create("parede");
+    Transform3D* ptr = e.scene.get(parede)->addComponent<Transform3D>();
+    ptr->pos = Vec3{0.0f, 0.0f, -4.0f};
+    ptr->updateWorld();
+    BodyComp* pb = e.scene.get(parede)->addComponent<BodyComp>();
+    pb->type = BodyType::Static;
+    pb->shape = phys::AABB{Vec3{-2.0f, -2.0f, -0.5f}, Vec3{2.0f, 2.0f, 0.5f}};
+    e.script()->source =
+        "v++@+alvo=\"nada\"\n"
+        "central main { on moment { alvo=raycast(0, 1, 0, 0, 0, -1, 10) } "
+        "allmoments { } }";
+    e.voni.playEnabled = true;
+    e.voni.tick(e.scene, 1.0f / 60.0f);
+    auto ex = e.voni.exported(e.scene, e.tic);
+    EXPECT(ex.size() == 1 && ex[0].value.t == voni::Type::Txt);
+    if (ex.size() == 1) {
+        EXPECT(ex[0].value.s == "parede");   // o raio achou a parede
+    }
 }

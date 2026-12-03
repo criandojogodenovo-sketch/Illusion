@@ -85,6 +85,20 @@ public:
     // os .goni da 0.11-T ficam byte a byte).
     bool streaming = true;
 
+    // 1.2.6 (FASE A · ADR-001 A.6) — os FACTORES DE MATERIAL POR TIC: o
+    // override sobre o material do mesh, aplicado ao DrawProps de CADA
+    // draw. -1 = SEM override (o material do .gmesh manda — byte a byte);
+    // 0..1 = aplica. O emissivo viaja no matFactorsOn (senão o (0,0,0) —
+    // um legítimo "desligar o glow" — seria indistinguível do OFF).
+    // Serializado "matf" SÓ quando matFactorsOn (os .goni ficam iguais).
+    // NOTA honesta: o FS de hoje amostra o EMISSIVE (setProps/upload); o
+    // metallic/roughness VIAJA no DrawProps (o lit PBR completo por blocos
+    // é fase futura — "sem shader novo" é a regra desta campanha).
+    f32 metalFactor = -1.0f;
+    f32 roughFactor = -1.0f;
+    f32 emissFactor[3] = {0.0f, 0.0f, 0.0f};
+    bool matFactorsOn = false;
+
     // 0.11-W (3.75b) — IMPOSTORES: a distância (em unidades) a partir da
     // qual ESTE TIC desenha o PNG alfa da silhueta (o billboard em
     // impostors/<stem>.png, gerado sob demanda com o pico de RAM de UM

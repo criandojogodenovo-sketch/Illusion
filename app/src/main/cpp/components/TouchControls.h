@@ -26,6 +26,7 @@ public:
     struct Layout {
         f32 joyCX, joyCY, joyR;      // centro + raio do joystick
         f32 btnX, btnY, btnW, btnH;  // rect do botão jump
+        f32 btn2X, btn2Y, btn2W, btn2H;   // 1.2.6: o 2.º botão (acao2)
     };
 
     // ---- campos EDITÁVEIS (0.7.3; serializados quando não-default) --------
@@ -39,6 +40,15 @@ public:
     // (byte-compat: o campo só viaja no .goni quando != 0)
     f32 dead = 0.0f;
     f32 colR = 0.1804f, colG = 0.1804f, colB = 0.1804f;   // mono LINE
+
+    // 1.2.6 (ADR-004 P1) — O 2.º BOTÃO DE AÇÃO («acao2»): a MESMA máquina
+    // de slots do jump (ownsSlot/câmara); pos em frações da área útil
+    // (−1 = o default derivado: à ESQUERDA do jump), tamanho em escala e
+    // cor próprios. Gravado no .goni SÓ quando != default (byte-compat).
+    f32 btn2RelX = -1.0f;
+    f32 btn2RelY = -1.0f;
+    f32 btn2Size = 1.0f;
+    f32 btn2R = 0.1804f, btn2G = 0.4078f, btn2B = 0.1804f;   // verde LINE
 
     // layout DERIVADO dos campos (o default reproduz o fixo da 0.6.x)
     Layout layoutFor(f32 aw, f32 ah) const;
@@ -56,7 +66,7 @@ public:
     // eixo do joystick em [-1,1]² (x = direita, y = CIMA do ecrã); 0 sem
     // toque; MULTIPLICADO pela sensibilidade (clamp no círculo unitário)
     Vec2 axis() const override;
-    // "jump" = botão premido; outros nomes → false
+    // "jump" = botão premido; "acao2" = o 2.º botão; outros nomes → false
     bool action(const char* name) const override;
 
     // ---- estado para o desenho (ui/) ----------------------------------------
@@ -64,9 +74,12 @@ public:
     f32  knobX() const { return joyX_; }   // pos do dedo (px ecrã)
     f32  knobY() const { return joyY_; }
     bool buttonHeld() const { return btnHeld_; }
+    bool button2Held() const { return btn2Held_; }   // 1.2.6: o «acao2»
     // o slot está reclamado por um controlo (câmara não pode usar o dedo)
     bool ownsSlot(u32 slot) const {
-        return joySlot_ == static_cast<i32>(slot) || btnSlot_ == static_cast<i32>(slot);
+        return joySlot_ == static_cast<i32>(slot) ||
+               btnSlot_ == static_cast<i32>(slot) ||
+               btn2Slot_ == static_cast<i32>(slot);
     }
     f32  baseX() const { return baseX_; }  // centro do joystick no layout
     f32  baseY() const { return baseY_; }
@@ -80,6 +93,8 @@ private:
     f32  joyY_ = 0.0f;
     i32  btnSlot_ = -1;
     bool btnHeld_ = false;
+    i32  btn2Slot_ = -1;    // 1.2.6: o 2.º botão
+    bool btn2Held_ = false;
 };
 
 } // namespace vv

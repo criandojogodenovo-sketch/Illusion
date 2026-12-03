@@ -546,6 +546,72 @@ struct Vm {
             const f64 dz = az - bz;
             return Value::ofNum(std::sqrt(dx * dx + dy * dy + dz * dz));
         }
+        // ---- 1.2.6 (ADR-001 P3): os EVENTOS DE COLISÃO do TIC dono do ------
+        // script — hit() = contacto sólido; entered()/exited() = trigger.
+        // O filtro opcional é o NOME do outro TIC (Txt ou TIC). A leitura
+        // CONSOME (1×): o 1.º hit() vê true, o 2.º já não.
+        if (name == "hit" || name == "entered" || name == "exited") {
+            std::string alvo;
+            if (!args.empty()) {
+                if (args[0].t == Type::Txt) {
+                    alvo = args[0].s;
+                } else if (args[0].t == Type::Tic) {
+                    alvo = args[0].tic;
+                } else {
+                    fail(line, name + ": o filtro é o NOME de um TIC — " +
+                                   name + "(\"moeda\") (veio " +
+                                   typeName(args[0].t) + ")");
+                }
+            }
+            const u8 kind = name == "hit" ? 0 : (name == "entered" ? 1 : 2);
+            bool out = false;
+            std::string herr;
+            if (!host.collisionEvent(kind, alvo, out, herr)) {
+                fail(line, herr.empty() ? (name + "(): indisponível neste "
+                                              "hospedeiro")
+                                        : herr);
+            }
+            return Value::ofBool(out);
+        }
+        // ---- 1.2.6 (ADR-001 P3): raycast(px,py,pz, dx,dy,dz, dist?, mask?)
+        // → o NOME do TIC SÓLIDO mais próximo da vista ("" = nada ao alcance)
+        if (name == "raycast") {
+            const f64 px = numArg(0);
+            const f64 py = numArg(1);
+            const f64 pz = numArg(2);
+            const f64 dx = numArg(3);
+            const f64 dy = numArg(4);
+            const f64 dz = numArg(5);
+            f64 dist = 20.0;
+            if (args.size() > 6) {
+                dist = numArg(6);
+                if (dist <= 0.0) {
+                    fail(line, "raycast: a distância tem de ser > 0 (veio " +
+                                   valueText(args[6]) + ")");
+                }
+            }
+            i64 mask = 255;
+            if (args.size() > 7) {
+                if (args[7].t != Type::Int) {
+                    fail(line, "raycast: a máscara de camadas é um Int "
+                                   "0..255 (veio " + typeName(args[7].t) +
+                                   ")");
+                }
+                mask = args[7].i;
+                if (mask < 0 || mask > 255) {
+                    fail(line, "raycast: a máscara é 0..255 (veio " +
+                                   valueText(args[7]) + ")");
+                }
+            }
+            std::string herr;
+            const std::string nome =
+                host.raycast((f32)px, (f32)py, (f32)pz, (f32)dx, (f32)dy,
+                             (f32)dz, (f32)dist, (u8)mask, herr);
+            if (!herr.empty()) {
+                fail(line, herr);
+            }
+            return Value::ofTxt(nome);
+        }
         fail(line, name + ": a entrada existe no registo mas não tem "
                         "runtime (erro interno)");
     }

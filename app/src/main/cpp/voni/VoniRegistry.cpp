@@ -507,6 +507,38 @@ static const Entry kEntries[] = {
       "allmoments { stopSound() }",
       "audio.stop()",
       "", 0, CompKind::Nenhum, 0, 0 },
+
+    // ---- 1.2.6 (ADR-001 P2/P3): restituição → eventos/triggers/raycast ----
+    // FUNÇÕES (devolvem VALOR; NO FIM da tabela mantém a bijeção do
+    // prefixMatch do R-013 — nenhum nome existente é prefixo destes).
+    { "hit", Kind::Funcao,
+      "hit(alvo?)",
+      "True se o TIC dono do script teve um contacto sólido NOVO (a "
+      "leitura consome; o filtro opcional é o NOME do outro TIC).",
+      "allmoments { when(hit(\"moeda\")) { destroy(\"moeda\") } }",
+      "on_collision_enter()",
+      "", 0, CompKind::Nenhum, 0, 1 },
+    { "entered", Kind::Funcao,
+      "entered(alvo?)",
+      "True se o TIC dono ENTROU num trigger novo (a leitura consome; o "
+      "filtro opcional é o nome do TIC do trigger).",
+      "allmoments { when(entered(\"porta\")) { "
+      "playSound(\"audio/x.gi\") } }",
+      "area_entered()",
+      "", 0, CompKind::Nenhum, 0, 1 },
+    { "exited", Kind::Funcao,
+      "exited(alvo?)",
+      "True se o TIC dono SAIU de um trigger (a leitura consome).",
+      "allmoments { when(exited(\"zona\")) { stopSound() } }",
+      "area_exited()",
+      "", 0, CompKind::Nenhum, 0, 1 },
+    { "raycast", Kind::Funcao,
+      "raycast(x, y, z, dx, dy, dz, dist?, máscara?)",
+      "O NOME do TIC sólido mais próximo ao longo do raio (\"\" = nada ao "
+      "alcance); dist default 20; máscara de camadas Int 0..255.",
+      "v++alvo=raycast(px, py, pz, 0, 0, 1, 10)",
+      "ray_cast()/intersect_ray()",
+      "", 0, CompKind::Nenhum, 6, 8 },
 };
 
 // ---------------------------------------------------------------------------

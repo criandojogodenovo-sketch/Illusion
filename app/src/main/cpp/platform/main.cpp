@@ -7422,7 +7422,10 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
             // (3.75a): o streaming OFF também sai do batch — desenha
             // individualmente pelo caminho de sempre (o lazy inline com o
             // freeze de sempre — o fallback é o MESMO do instancing OFF).
-            if (mr.instancing && mr.streaming && !mr.blocks->skinned()) {
+            // 1.2.6 (A.6): os FACTORES POR TIC também saem — a fusão é por
+            // assinatura de material e o override é do TIC.
+            if (mr.instancing && mr.streaming && !mr.blocks->skinned() &&
+                !mr.matFactorsOn) {
                 const u32 n = mr.blocks->collectVisible(
                     model, vp, &camEye, mr.lodDistance, picks);
                 if (n > 0) {
@@ -7475,10 +7478,22 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
                 continue;
             }
             BlockMesh::Stats bs;
+            // 1.2.6 (A.6): o override POR TIC dos factores de material
+            // ([metal, rough, emissive rgb]; -1 = mantém o do .gmesh)
+            const f32* matf = nullptr;
+            f32 matfBuf[5];
+            if (mr.matFactorsOn) {
+                matfBuf[0] = mr.metalFactor;
+                matfBuf[1] = mr.roughFactor;
+                matfBuf[2] = mr.emissFactor[0];
+                matfBuf[3] = mr.emissFactor[1];
+                matfBuf[4] = mr.emissFactor[2];
+                matf = matfBuf;
+            }
             const DrawStats sb =
                 mr.blocks->draw(g_renderer, model, vp, mr.texture, mr.tint,
                                 nBones > 0 ? bones : nullptr, nBones, bs,
-                                &camEye, mr.lodDistance);
+                                &camEye, mr.lodDistance, matf);
             g_blockFrame.any = true;
             g_blockFrame.total += bs.totalBlocks;
             g_blockFrame.visible += bs.visible;

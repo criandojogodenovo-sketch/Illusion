@@ -18,6 +18,7 @@
 #include "core/ComponentRegistry.h"
 #include "core/ComponentStorage.h"
 #include "components/BodyComp.h"
+#include "components/Collider.h"   // 1.2.6 (ADR-001): os colisores do TIC
 #include "components/InputMap.h"
 #include "components/Light.h"
 #include "components/TouchControls.h"
@@ -105,6 +106,7 @@ public:
     ComponentStorage<MeshRenderer>& meshRenderers()   { return meshRenderers_; }
     ComponentStorage<InputMap>&     inputMaps()       { return inputMaps_; }
     ComponentStorage<BodyComp>&     bodies()          { return bodies_; }
+    ComponentStorage<ColliderComp>& colliders()       { return colliders_; }   // 1.2.6
     ComponentStorage<TouchControls>& touchControls()  { return touchControls_; }
     ComponentStorage<UiCanvas>&     uiCanvases()      { return uiCanvases_; }
     ComponentStorage<CameraComp>&   cameras()         { return cameras_; }   // 0.7.7
@@ -124,6 +126,7 @@ public:
     const ComponentStorage<MeshRenderer>& meshRenderers() const   { return meshRenderers_; }
     const ComponentStorage<InputMap>&     inputMaps() const       { return inputMaps_; }
     const ComponentStorage<BodyComp>&     bodies() const          { return bodies_; }
+    const ComponentStorage<ColliderComp>& colliders() const       { return colliders_; }   // 1.2.6
     const ComponentStorage<TouchControls>& touchControls() const  { return touchControls_; }
     const ComponentStorage<UiCanvas>&     uiCanvases() const      { return uiCanvases_; }
     const ComponentStorage<CameraComp>&   cameras() const         { return cameras_; }   // 0.7.7
@@ -153,6 +156,7 @@ private:
     ComponentStorage<MeshRenderer>  meshRenderers_;
     ComponentStorage<InputMap>      inputMaps_;
     ComponentStorage<BodyComp>      bodies_;
+    ComponentStorage<ColliderComp>   colliders_;   // 1.2.6 (ADR-001): colisores
     ComponentStorage<TouchControls> touchControls_;
     ComponentStorage<UiCanvas>      uiCanvases_;   // 0.7.0: UI criável
     ComponentStorage<CameraComp>     cameras_;     // 0.7.7: câmara de cena
@@ -203,6 +207,15 @@ inline ComponentStorage<BodyComp>& ComponentStore::storageOf<BodyComp>() {
 template <>
 inline const ComponentStorage<BodyComp>& ComponentStore::storageOf<BodyComp>() const {
     return bodies_;
+}
+// 1.2.6 (ADR-001): os colisores do TIC
+template <>
+inline ComponentStorage<ColliderComp>& ComponentStore::storageOf<ColliderComp>() {
+    return colliders_;
+}
+template <>
+inline const ComponentStorage<ColliderComp>& ComponentStore::storageOf<ColliderComp>() const {
+    return colliders_;
 }
 template <>
 inline ComponentStorage<TouchControls>& ComponentStore::storageOf<TouchControls>() {

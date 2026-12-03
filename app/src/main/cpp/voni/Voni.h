@@ -246,6 +246,37 @@ public:
         (void)err;
         return true;
     }
+
+    // ---- 1.2.6 (ADR-001 P3) — NO FIM (append-only, a lição ABI) ----------
+    // hit()/entered()/exited(): os EVENTOS DE COLISÃO do TIC dono do script.
+    // kind: 0 = contacto sólido (hit), 1 = entrada em trigger (entered),
+    // 2 = saída de trigger (exited). `alvo` vazio = qualquer; o filtro é o
+    // NOME do outro TIC. A leitura CONSOME (o evento é 1×). `out` = houve
+    // evento novo que casa. Default "indisponível" (o padrão do stopAnim).
+    virtual bool collisionEvent(u8 kind, const std::string& alvo, bool& out,
+                                std::string& err) {
+        (void)kind;
+        (void)alvo;
+        (void)out;
+        err = "hit(): eventos de colisão indisponíveis neste hospedeiro";
+        return false;
+    }
+    // raycast(px,py,pz, dx,dy,dz, dist, mask) — o NOME do TIC SÓLIDO mais
+    // próximo ao longo do raio ("" = nada ao alcance); `err` não-vazio =
+    // erro legível. O Host deriva as formas do mundo (bodies + colliders).
+    virtual std::string raycast(f32 ox, f32 oy, f32 oz, f32 dx, f32 dy,
+                                f32 dz, f32 dist, u8 mask, std::string& err) {
+        (void)ox;
+        (void)oy;
+        (void)oz;
+        (void)dx;
+        (void)dy;
+        (void)dz;
+        (void)dist;
+        (void)mask;
+        err = "raycast(): indisponível neste hospedeiro";
+        return "";
+    }
 };
 
 // ---------------------------------------------------------------------------

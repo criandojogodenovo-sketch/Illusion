@@ -89,6 +89,34 @@ struct FakeHost : Host {
         ++stopSoundCalls;
         return true;
     }
+    // 1.2.6 (ADR-001 P3/P4): os eventos de colisão + o raycast — o FAKE com
+    // a MESMA semântica do EngineHost (pending + consumo + filtro)
+    struct Ev {
+        bool pending = false;
+        std::string name;
+    };
+    Ev evHit, evEnter, evExit;
+    std::string rayResult;   // o que o raycast devolve ("" = nada)
+    bool collisionEvent(u8 kind, const std::string& alvo, bool& out,
+                        std::string& err) override {
+        (void)err;
+        out = false;
+        Ev* ev = kind == 0 ? &evHit : (kind == 1 ? &evEnter : &evExit);
+        if (!ev->pending) {
+            return true;
+        }
+        if (!alvo.empty() && ev->name != alvo) {
+            return true;   // pendente de outro — não consome
+        }
+        ev->pending = false;   // CONSOME
+        out = true;
+        return true;
+    }
+    std::string raycast(f32, f32, f32, f32, f32, f32, f32, u8,
+                        std::string& err) override {
+        (void)err;
+        return rayResult;
+    }
 
     bool getProp(const std::string& n, const std::vector<std::string>& chain,
                  Value& out, std::string& err) override {
@@ -3498,4 +3526,140 @@ TEST(stop_sound_com_argumentos_erro_que_ensina) {
         "central main { on moment { stopSound(1) } allmoments { } }");
     EXPECT(!r.ok);
     EXPECT(r.err.message.find("stopSound") != std::string::npos);
+}
+
+// ---------------------------------------------------------------------------
+// 1.2.6 (ADR-001 P3/P4): hit()/entered()/exited() + raycast() — os EVENTOS
+// DE COLISÃO como FUNÇÕES (o padrão direto com host, como o destroy/ som)
+// ---------------------------------------------------------------------------
+
+TEST(hit_evento_chega_e_consome_1x) {
+    FakeHost h;
+    h.evHit.pending = true;
+    h.evHit.name = "moeda";
+    Error err;
+    // a LINGUAGEM: o condicional é o `when(...)` (spec §6 — NÃO existe if);
+    // v++@+ (com @+) é a variável EXPORTADA (a que o teste afere)
+    Script s = Script::compile(
+        "v++@+n=0\nv++@+m=0\n"
+        "central main { allmoments { when(hit()) { n+=1 } "
+        "when(hit()) { m+=1 } } }",
+        err);
+    EXPECT(err.ok);
+    EXPECT(s.runStart(h, err));
+    EXPECT(s.runFrame(h, 1.0 / 60.0, err));   // 1.º frame: o 1.º when consome
+    auto ex = s.exported();
+    EXPECT(ex.size() == 2);
+    if (ex.size() == 2) {
+        EXPECT(ex[0].value.i == 1);   // o 1.º when viu
+        EXPECT(ex[1].value.i == 0);   // o 2.º NÃO (o 1.º consumiu)
+    }
+    h.evHit.pending = true;           // um evento NOVO
+    EXPECT(s.runFrame(h, 1.0 / 60.0, err));
+    ex = s.exported();
+    if (ex.size() == 2) {
+        EXPECT(ex[0].value.i == 1);   // o 1.º when é 1× (o portão fired)
+        EXPECT(ex[1].value.i == 1);   // o 2.º viu o NOVO evento
+    }
+}
+
+TEST(hit_filtro_nome_o_posto_nao_consome) {
+    FakeHost h;
+    h.evHit.pending = true;
+    h.evHit.name = "moeda";
+    Error err;
+    Script s = Script::compile(
+        "v++@+a=0\nv++@+b=0\n"
+        "central main { allmoments { when(hit(\"porta\")) { a+=1 } "
+        "when(hit(\"moeda\")) { b+=1 } } }",
+        err);
+    EXPECT(err.ok);
+    EXPECT(s.runStart(h, err));
+    EXPECT(s.runFrame(h, 1.0 / 60.0, err));
+    auto ex = s.exported();
+    // o filtro ERRADO não vê (a=0) nem CONSUME; o certo vê (b=1)
+    EXPECT(ex.size() == 2);
+    if (ex.size() == 2) {
+        EXPECT(ex[0].value.i == 0);
+        EXPECT(ex[1].value.i == 1);
+    }
+    h.evHit.pending = true;   // agora chega o da PORTA
+    h.evHit.name = "porta";
+    EXPECT(s.runFrame(h, 1.0 / 60.0, err));
+    ex = s.exported();
+    if (ex.size() == 2) {
+        EXPECT(ex[0].value.i == 1);   // o when da porta viu o dela
+    }
+}
+
+TEST(entered_exited_as_outras_duas_faces) {
+    FakeHost h;
+    h.evEnter.pending = true;
+    h.evEnter.name = "zona";
+    h.evExit.pending = true;
+    h.evExit.name = "porta";
+    Error err;
+    Script s = Script::compile(
+        "v++@+e=0\nv++@+x=0\n"
+        "central main { allmoments { when(entered()) { e+=1 } "
+        "when(exited(\"porta\")) { x+=1 } } }",
+        err);
+    EXPECT(err.ok);
+    EXPECT(s.runStart(h, err));
+    EXPECT(s.runFrame(h, 1.0 / 60.0, err));
+    auto ex = s.exported();
+    EXPECT(ex.size() == 2);
+    if (ex.size() == 2) {
+        EXPECT(ex[0].value.i == 1);
+        EXPECT(ex[1].value.i == 1);
+    }
+}
+
+TEST(raycast_funcao_devolve_o_nome) {
+    FakeHost h;
+    h.rayResult = "alvo";
+    Error err;
+    Script s = Script::compile(
+        "v++@+nome=\"nada\"\n"
+        "central main { on moment { nome=raycast(0, 1, 0, 0, 0, -1, 10) } "
+        "allmoments { } }",
+        err);
+    EXPECT(err.ok);
+    EXPECT(s.runStart(h, err));
+    auto ex = s.exported();
+    EXPECT(ex.size() == 1 && ex[0].value.t == Type::Txt);
+    if (ex.size() == 1) {
+        EXPECT(ex[0].value.s == "alvo");
+    }
+}
+
+TEST(raycast_erros_que_ensinam) {
+    // NOTA: `raycast(...)` nu é um COMANDO (a lista fechada) — a EXPRESSÃO
+    // vive numa atribuição (v++@+x=raycast(...)); os erros ensinam a forma
+    FakeHost h;
+    Error err;
+    Script s = Script::compile(
+        "v++@+x=\"\"\n"
+        "central main { on moment { x=raycast(0, 1, 0, 0, 0) } "
+        "allmoments { } }",
+        err);
+    EXPECT(err.ok);
+    EXPECT(!s.runStart(h, err));
+    EXPECT(err.message.find("raycast") != std::string::npos);
+    s = Script::compile(
+        "v++@+x=\"\"\n"
+        "central main { on moment { x=raycast(0, 1, 0, 0, 0, 1, 0) } "
+        "allmoments { } }",
+        err);
+    EXPECT(err.ok);
+    EXPECT(!s.runStart(h, err));
+    EXPECT(err.message.find("distância") != std::string::npos);
+    s = Script::compile(
+        "v++@+x=\"\"\n"
+        "central main { on moment { x=raycast(0, 1, 0, 0, 0, 1, 10, \"x\") } "
+        "allmoments { } }",
+        err);
+    EXPECT(err.ok);
+    EXPECT(!s.runStart(h, err));
+    EXPECT(err.message.find("máscara") != std::string::npos);
 }

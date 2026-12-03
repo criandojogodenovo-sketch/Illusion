@@ -26,6 +26,7 @@
 //   • scale do TIC aplica-se à forma: OBB componente a componente, sphere
 //     pelo maior eixo, capsule r=max(sx,sz) e hh=sy (não-uniforme aproximado).
 #include "components/BodyComp.h"
+#include "components/Collider.h"   // 1.2.6 (ADR-001): os colisores do TIC
 #include "core/Handle.h"
 #include "core/Tick.h"
 #include "core/Types.h"
@@ -57,6 +58,7 @@ struct WorldBody {
     Vec3  segA, segB;    // segmento do mundo (capsule)
     Vec3  velocity{0.0f, 0.0f, 0.0f};
     bool  grounded = false;
+    f32   restitution = 0.0f;   // 1.2.6 (ADR-001 P2): 0 = assenta (de sempre)
 };
 
 class PhysicsSystem : public System {
@@ -80,11 +82,24 @@ public:
     // métricas do último tick (testes/diagnóstico)
     u32 contactsLastTick() const { return contacts_; }
 
+    // ---- 1.2.6 (ADR-001): a derivação de formas, PÚBLICA -------------------
+    // (o raycast da V.ONI e futuros consumidores derivam IGUAL à física —
+    // UMA fonte de verdade para local→mundo; GL-free, puras).
+    static WorldBody deriveBody(const BodyComp& bc, const Transform3D& tr,
+                                Handle owner);
+    static WorldBody shapeBody(const ColliderComp::Shape& s,
+                               const Transform3D& tr, Handle owner,
+                               BodyType type, f32 restitution);
+
 private:
     u32 contacts_ = 0;
 
+    // 1.2.6 (ADR-001 P3): `touched` (opcional) recebe os owners dos corpos
+    // tocados pelo movimento (os eventos hit() da V.ONI — o nome do alvo é
+    // resolvido no tick, que tem a Scene).
     void moveBody(WorldBody& a, const Vec3& delta, std::vector<WorldBody>& all,
-                  bool hitStatics, bool hitCharacters, bool hitRigids);
+                  bool hitStatics, bool hitCharacters, bool hitRigids,
+                  std::vector<Handle>* touched = nullptr);
     SweepResult sweepVariant(const WorldBody& a, const Vec3& delta,
                              const WorldBody& b) const;
     static void translate(WorldBody& b, const Vec3& v);

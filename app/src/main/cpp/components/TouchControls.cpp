@@ -28,6 +28,10 @@ TouchControls::Layout TouchControls::layout(f32 sw, f32 sh) {
     l.btnH  = 110.0f;
     l.btnX  = sw - 150.0f - l.btnW * 0.5f;
     l.btnY  = cy - l.btnH * 0.5f;
+    l.btn2W = l.btnW;
+    l.btn2H = l.btnH;
+    l.btn2X = l.btnX - l.btn2W - 30.0f;   // à esquerda do jump (30px de ar)
+    l.btn2Y = l.btnY;
     return l;
 }
 
@@ -42,6 +46,13 @@ TouchControls::Layout TouchControls::layoutFor(f32 aw, f32 ah) const {
     l.btnH  = 110.0f;
     l.btnX  = aw - 150.0f - l.btnW * 0.5f;
     l.btnY  = l.joyCY - l.btnH * 0.5f;   // alinhado ao joystick
+    // 1.2.6: o 2.º botão — default à esquerda do jump; os campos mandam
+    l.btn2W = 110.0f * (btn2Size > 0.05f ? btn2Size : 0.05f);
+    l.btn2H = 110.0f * (btn2Size > 0.05f ? btn2Size : 0.05f);
+    l.btn2X = btn2RelX >= 0.0f ? btn2RelX * aw
+                               : l.btnX - l.btn2W - 30.0f;
+    l.btn2Y = btn2RelY >= 0.0f ? btn2RelY * ah
+                               : l.joyCY - l.btn2H * 0.5f;
     return l;
 }
 
@@ -69,6 +80,15 @@ bool TouchControls::touchBegin(u32 slot, f32 x, f32 y, f32 sw, f32 sh) {
         btnHeld_ = true;
         return true;
     }
+    // 1.2.6: o 2.º botão (acao2) — a MESMA máquina (tolerância 1.2×)
+    const f32 m2x = l.btn2W * 0.1f;
+    const f32 m2y = l.btn2H * 0.1f;
+    if (!btn2Held_ && x >= l.btn2X - m2x && x < l.btn2X + l.btn2W + m2x &&
+        y >= l.btn2Y - m2y && y < l.btn2Y + l.btn2H + m2y) {
+        btn2Slot_ = static_cast<i32>(slot);
+        btn2Held_ = true;
+        return true;
+    }
     return false;   // toque livre → pode ir para a câmara
 }
 
@@ -88,6 +108,10 @@ void TouchControls::touchEnd(u32 slot) {
     if (btnSlot_ >= 0 && static_cast<i32>(slot) == btnSlot_) {
         btnSlot_ = -1;
         btnHeld_ = false;
+    }
+    if (btn2Slot_ >= 0 && static_cast<i32>(slot) == btn2Slot_) {   // 1.2.6
+        btn2Slot_ = -1;
+        btn2Held_ = false;
     }
 }
 
@@ -117,7 +141,16 @@ Vec2 TouchControls::axis() const {
 }
 
 bool TouchControls::action(const char* name) const {
-    return name && std::strcmp(name, "jump") == 0 && btnHeld_;
+    if (!name) {
+        return false;
+    }
+    if (std::strcmp(name, "jump") == 0) {
+        return btnHeld_;
+    }
+    if (std::strcmp(name, "acao2") == 0) {   // 1.2.6: o 2.º botão
+        return btn2Held_;
+    }
+    return false;
 }
 
 } // namespace vv

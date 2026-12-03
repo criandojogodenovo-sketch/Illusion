@@ -221,12 +221,14 @@ public:
     // como no draw de sempre; `st` soma drawn/loaded/lodDrawn do grupo.
     DrawStats drawInstancedGroup(Renderer& r, u32 entryIdx, const Mat4* mats,
                                  u32 count, const Mat4& vp, const Texture* tex,
-                                 const f32* tint, Stats& st);
+                                 const f32* tint, Stats& st,
+                                 const f32* matf = nullptr);   // 1.2.6
     // os blends de UM TIC instanciado (não se fundem): a ordem longe→perto
     // de sempre (blendDrawOrder) sobre os picks colhidos; 1 draw por bloco.
     DrawStats drawBlendPicks(Renderer& r, const u32* entries, const Mat4* model,
                              const f32* zNdc, u32 count, const Mat4& vp,
-                             const Texture* tex, const f32* tint, Stats& st);
+                             const Texture* tex, const f32* tint, Stats& st,
+                             const f32* matf = nullptr);   // 1.2.6
     // a contabilidade VIVA (resident/ram/vram/evicted) SEM desenhar — o HUD
     // soma UMA vez por mesh tocado no frame (os bytes são do mesh, não do
     // TIC — somar por TIC duplicava na cena dos 6 clones)
@@ -298,10 +300,14 @@ public:
     // desenha a ENTRADA LOD (a cauda GLOD) em vez do normal; sem LOD no
     // ficheiro, sem camPos, ou lodDistance ≤ 0 o comportamento é byte a
     // byte o de sempre (os chamadores antigos intocados).
+    // 1.2.6 (FASE A · ADR-001 A.6): `matf` (OPCIONAL) = o override POR TIC
+    // dos factores de material — [metal, rough, emissive r,g,b]; nullptr =
+    // o material do .gmesh manda (byte a byte o de sempre).
     DrawStats draw(Renderer& r, const Mat4& model, const Mat4& vp,
                    const Texture* tex, const f32* tint,
                    const Mat4* bones, u32 boneCount, Stats& st,
-                   const Vec3* camPos = nullptr, f32 lodDistance = 0.0f);
+                   const Vec3* camPos = nullptr, f32 lodDistance = 0.0f,
+                   const f32* matf = nullptr);
 
     // orçamentos (defaults = as constantes da casa; os pins apertam-nos)
     void setBudgets(u64 ramBudgetBytes, u64 vramBudgetBytes);
