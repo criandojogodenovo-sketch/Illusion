@@ -1,6 +1,9 @@
 # RELATORIO-1.2.5.md — OS 10 ADRs + A V.ONI FASE 1 (destroy + som)
 
-> Campanha 1.2.5 (vc 168) · 2026-12-03 · branch `integracao-1.2.4`
+> Campanha 1.2.5 · 2026-12-03 · branch `integracao-1.2.4`
+> **Identidade da build: versionCode 168 · versionName '1.2.5'**
+> (app/build.gradle — o gate R-015 afere o par: artifact == build ==
+> este relatório.)
 > O pedido do dono: ADRs para a arquitetura global + implementar a FASE 1
 > **na mesma execução** (os ADRs não são o produto final). Fase fechada:
 > aguarda CONTINUAR do dono para a fase seguinte (STATE.md §3).
