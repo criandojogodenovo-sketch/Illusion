@@ -4,6 +4,7 @@
 #include "components/BodyComp.h"
 #include "components/Collider.h"   // 1.2.6 (ADR-001): os colisores do TIC
 #include "components/TouchControls.h"
+#include "components/WindTIC.h"    // 1.2.8 (ADR-011): o vento como campo
 #include "physics/InputSource.h"
 #include "components/InputMap.h"
 #include "components/Transform3D.h"
@@ -356,6 +357,80 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
     contacts_ = 0;
     ComponentStore& store = scene.components();
 
+    // 1.2.8 (ADR-011) — O VENTO COMO CAMPO: o 1.º WindTIC ATIVO da cena
+    // manda (o MESMO critério das partículas — um vento só) e o RELÓGIO
+    // do campo avança 1×dt por tick (o windForce da V.ONI lê o MESMO
+    // relógio). SEM WindTIC: as forças abaixo pulam TODAS — o caminho de
+    // sempre byte a byte (o if do perfil é o guarda do custo: nenhum
+    // perfil, zero trabalho).
+    windTime += dt;
+    const WindTIC* windTic = nullptr;
+    {
+        auto& ws = store.winds();
+        for (u32 i = 0; i < ws.size(); ++i) {
+            const Tic* t = scene.get(ws.owner(i));
+            if (t && t->active && ws.at(i).active) {
+                windTic = &ws.at(i);
+                break;
+            }
+        }
+    }
+    // o arrasto do Rigid: converge à velocidade do VENTO (a leitura
+    // ESTÁVEL do «força = windAt × área × arrasto / massa» do ADR: com
+    // v→vento a força morre — o corpo NUNCA ultrapassa o vento; sem o
+    // termo −v o vento constante acelerava o corpo PARA SEMPRE)
+    auto windDragRigid = [&](WorldBody& w, const BodyComp& bc) {
+        const WindProfileData& p =
+            kWindProfiles[static_cast<u8>(bc.windProfile)];
+        f32 area = p.area;
+        if (bc.windProfile == WindProfile::Bola) {
+            area = 3.1415927f * w.r * w.r;   // π·r² (a frente REAL da bola)
+        }
+        const f32 k = p.drag * area / p.massS;   // 1/s
+        if (k <= 0.0f) {
+            return;
+        }
+        const Vec3 wind = windAt(*windTic, w.center, windTime);
+        f32 f = k * dt;
+        if (f > 1.0f) {
+            f = 1.0f;   // a defesa do passo (a convergência nunca salta)
+        }
+        w.velocity.x += (wind.x - w.velocity.x) * f;
+        w.velocity.y += (wind.y - w.velocity.y) * f;
+        w.velocity.z += (wind.z - w.velocity.z) * f;
+    };
+    // o BALANÇO (folha/árvore): a mola amortecida para o repouso — o
+    // corpo/cluster INTEIRO abana (a honesta do ADR). O vento lê-se NO
+    // REPOUSO (a âncora estável — nunca no pos em curso, a lição do
+    // grab-lock 0.7.9) e a frequência CLAMPA ao passo (a defesa de
+    // sempre do ADR: a mola de freq alta treme no passo fixo)
+    auto windSway = [&](Transform3D& tr, BodyComp& bc) {
+        if (!bc.swayInit) {
+            bc.swayRest = tr.pos;
+            bc.swayInit = true;
+        }
+        const WindProfileData& p =
+            kWindProfiles[static_cast<u8>(bc.windProfile)];
+        const Vec3 wind = windAt(*windTic, bc.swayRest, windTime);
+        const Vec3 f = wind * (p.drag * p.area / p.massS) * p.swayA;
+        f32 omega = 6.2831853f * p.swayF;
+        if (omega * dt > 0.45f) {
+            omega = 0.45f / dt;
+        }
+        const f32 k = omega * omega;
+        const f32 c = 2.0f * p.swayD * omega;
+        // semi-implícito (a velocidade primeiro — o Euler nu treme)
+        bc.swayVel.x += (f.x - k * bc.swayOff.x - c * bc.swayVel.x) * dt;
+        bc.swayVel.y += (f.y - k * bc.swayOff.y - c * bc.swayVel.y) * dt;
+        bc.swayVel.z += (f.z - k * bc.swayOff.z - c * bc.swayVel.z) * dt;
+        bc.swayOff.x += bc.swayVel.x * dt;
+        bc.swayOff.y += bc.swayVel.y * dt;
+        bc.swayOff.z += bc.swayVel.z * dt;
+        tr.pos = bc.swayRest + bc.swayOff;
+        tr.worldDirty = true;
+        tr.updateWorld();
+    };
+
     // fase/terreno T4 — OS TERRENOS ATIVOS da cena (o heightfield de
     // repouso: um corpo por BAIXO da superfície no (x,z) dele sobe até ela
     // e fica grounded — a resolução VERTICAL; o sweep LATERAL contra a
@@ -526,6 +601,12 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
         if (w.velocity.y < -kMaxFallSpeed) {
             w.velocity.y = -kMaxFallSpeed;
         }
+        // 1.2.8 (ADR-011): o VENTO sobre o Rigid com perfil (a folha é
+        // leve e voa; a bola deriva pouco — π·r²; nenhum = byte a byte)
+        if (windTic && comps[bi] &&
+            comps[bi]->windProfile != WindProfile::Nenhum) {
+            windDragRigid(w, *comps[bi]);
+        }
         touched.clear();
         moveBody(w, w.velocity * dt, bodies, true, false, false, &touched);
         recordHits(scene, touched, comps[bi]);
@@ -584,6 +665,26 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
             w.velocity.y = 0.0f;
         }
         writeBack(w);
+    }
+
+    // 3.5. 1.2.8 (ADR-011) — O BALANÇO: o Static com perfil folha/árvore
+    // ABANA (a mola para o repouso; o pos do TIC segue o desvio — o
+    // colisor acompanha o corpo inteiro). Character fica FORA (o input
+    // manda — o vento ler-se-ia como empurrão fantasma nos comandos);
+    // Rigid já levou a deriva em 2. Sem WindTIC: nada (byte a byte).
+    if (windTic) {
+        for (size_t bi = 0; bi < bodies.size(); ++bi) {
+            if (bodies[bi].type != BodyType::Static || !comps[bi] ||
+                !transforms[bi]) {
+                continue;
+            }
+            BodyComp& bc = *comps[bi];
+            if (bc.windProfile != WindProfile::Folha &&
+                bc.windProfile != WindProfile::Arvore) {
+                continue;
+            }
+            windSway(*transforms[bi], bc);
+        }
     }
 
     // 4. REPEL Character↔Character (mutuo, posicional, metade para cada)

@@ -52,7 +52,9 @@ TABLE = {
         'orthoSize': 'orthoSize', 'showFrustum': 'frustum',
     }),
     'BodyComp': ('BodyComp', {'type': 'body', 'shape': 'shape',
-                               'rest': 'rest'}),
+                               'rest': 'rest',
+                               # 1.2.8 (ADR-011): o perfil de vento
+                               'windp': 'windp'}),
     # 1.2.6 (ADR-001): os colisores — a edição é da 1.ª forma (cx/cy/cz → o
     # "center" do serializer; he/r/hh → as chaves da forma; trigger/mask)
     'Collider': ('ColliderComp', {

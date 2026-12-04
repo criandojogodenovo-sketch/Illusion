@@ -36,6 +36,7 @@
 //      O mecanismo é provado por pin com dt sintético; os números do
 //      Mali GE8320 entram na VERIFICAÇÃO NO DISPOSITIVO.
 #include "core/Types.h"
+#include "components/WindTIC.h"   // 1.2.8 (ADR-011): a FONTE ÚNICA windAt
 #include <cmath>
 #include <cstring>
 
@@ -121,6 +122,25 @@ inline void particlePos(const f32 origin[3], const f32 vel[3],
         out[i] = origin[i] + vel[i] * lt + 0.5f * grav[i] * lt * lt
                              + wind[i] * lt;
     }
+}
+
+// 1.2.8 (ADR-011) — A POSIÇÃO COM O CAMPO DE VENTO (o VS replica): o p
+// base de sempre (origem + vel·lt + 0.5·grav·lt²) e DEPOIS o desvio
+// windAt(p, t)·lt — a aproximação de Euler do campo (o termo wind·lt da
+// F2 é o caso EXATO do campo constante). A FONTE ÚNICA do campo é o
+// windAt de components/WindTIC.h (o GLSL abaixo copia-o linha a linha);
+// sem rajada e sem ruído: windAt == dir×strength e a conta é a de sempre
+// byte a byte (com o vento a zero: o p base INTATO — a F1 intacta).
+inline void particlePosField(const f32 origin[3], const f32 vel[3],
+                             const f32 grav[3], const WindTIC& w, f32 lt,
+                             f32 t, f32 out[3]) {
+    const Vec3 base{origin[0] + vel[0] * lt + 0.5f * grav[0] * lt * lt,
+                    origin[1] + vel[1] * lt + 0.5f * grav[1] * lt * lt,
+                    origin[2] + vel[2] * lt + 0.5f * grav[2] * lt * lt};
+    const Vec3 wind = windAt(w, base, t);
+    out[0] = base.x + wind.x * lt;
+    out[1] = base.y + wind.y * lt;
+    out[2] = base.z + wind.z * lt;
 }
 
 // o PROGRESSO da vida [0,1) — interpola tamanho/cor e arma o fade out
@@ -265,7 +285,16 @@ inline constexpr const char* kVertexSrc =
     "uniform vec3 uPos;\n"        // a origem do emissor (o TIC no mundo)
     "uniform vec3 uVel;\n"
     "uniform vec3 uGrav;\n"
-    "uniform vec3 uWind;\n"       // 0.12-Y-F2: o vento global (o WindTIC)
+    // 1.2.8 (ADR-011) — O CAMPO: a direção NORMALIZADA + a força base +
+    // a rajada (máx u/s, frequência Hz) + o ruído (escala u, velocidade
+    // u/s). O uWind (0.12-Y-F2) MORREU como uniform: o VS calcula o
+    // campo do VÉRTICE (o windFieldGL abaixo é a réplica LINHA A LINHA
+    // do windAt da CPU — sem rajada/ruído é dir×strength, a MESMA conta
+    // de sempre; sem WindTIC: tudo zero → (0,0,0) — a F1 byte a byte)
+    "uniform vec3 uWindDir;\n"
+    "uniform float uWindStrength;\n"
+    "uniform vec2 uWindGust;\n"
+    "uniform vec2 uWindNoise;\n"
     "uniform float uSpawnScale;\n"  // 0.12-Z2 F3: o volume do clima (o raio)
     "uniform float uMinWorldPerDepth;\n"  // 0.12-Z2 F3: o piso em píxeis
     "uniform float uTime;\n"
@@ -274,13 +303,80 @@ inline constexpr const char* kVertexSrc =
     "uniform float uEndSize;\n"
     "out vec2 vUv;\n"
     "out float vProgress;\n"
+    // 1.2.8 (ADR-011) — O CAMPO DE VENTO no GLSL: a réplica LINHA A LINHA
+    // do windAt da CPU (components/WindTIC.h) — o hash lowbias32 (uint em
+    // highp no VS), os 8 cantos, as 2 oitavas, a rajada com fase por
+    // lugar e o domínio do ruído que VIAJA com o vento. A MESMA ordem das
+    // multiplicações em ambas as pontas (o pin aferra as expressões sem
+    // comentários — o padrão R-062; a paridade EXATA CPU/GPU é do raster/
+    // C33 — o sin do driver é o dele, a fórmula é a mesma)
+    "float windHashGL(uint x) {\n"
+    "    x ^= (x >> 16);\n"
+    "    x *= 0x7feb352du;\n"
+    "    x ^= (x >> 15);\n"
+    "    x *= 0x846ca68bu;\n"
+    "    x ^= (x >> 16);\n"
+    "    return float(x & 0xffffu) / 65535.0;\n"
+    "}\n"
+    "float windCornerGL(ivec3 c) {\n"
+    "    return windHashGL((uint(c.x) * 374761393u) +\n"
+    "                      (uint(c.y) * 668265263u) +\n"
+    "                      (uint(c.z) * 1274126177u));\n"
+    "}\n"
+    "float windNoise1GL(vec3 p) {\n"
+    "    vec3 f = floor(p);\n"
+    "    vec3 t = p - f;\n"
+    "    ivec3 c = ivec3(f);\n"
+    "    float c000 = windCornerGL(c);\n"
+    "    float c100 = windCornerGL(c + ivec3(1, 0, 0));\n"
+    "    float c010 = windCornerGL(c + ivec3(0, 1, 0));\n"
+    "    float c110 = windCornerGL(c + ivec3(1, 1, 0));\n"
+    "    float c001 = windCornerGL(c + ivec3(0, 0, 1));\n"
+    "    float c101 = windCornerGL(c + ivec3(1, 0, 1));\n"
+    "    float c011 = windCornerGL(c + ivec3(0, 1, 1));\n"
+    "    float c111 = windCornerGL(c + ivec3(1, 1, 1));\n"
+    "    float c00 = c000 + (c100 - c000) * t.x;\n"
+    "    float c10 = c010 + (c110 - c010) * t.x;\n"
+    "    float c01 = c001 + (c101 - c001) * t.x;\n"
+    "    float c11 = c011 + (c111 - c011) * t.x;\n"
+    "    float c0 = c00 + (c10 - c00) * t.y;\n"
+    "    float c1 = c01 + (c11 - c01) * t.y;\n"
+    "    return c0 + (c1 - c0) * t.z;\n"
+    "}\n"
+    "float windNoise2GL(vec3 p) {\n"
+    "    return (windNoise1GL(p) +\n"
+    "            0.5 * windNoise1GL(p * 2.03 + vec3(19.19, 7.7, 3.1)))\n"
+    "           * (1.0 / 1.5);\n"
+    "}\n"
+    "vec3 windFieldGL(vec3 pos, float t) {\n"
+    "    float mag = uWindStrength;\n"
+    "    if (uWindGust.x > 0.0) {\n"
+    "        float fase = 6.2831853 *\n"
+    "                     windCornerGL(ivec3(floor(pos * 0.5)));\n"
+    "        mag += uWindGust.x *\n"
+    "               (0.5 + 0.5 * sin(6.2831853 * uWindGust.y * t + fase));\n"
+    "    }\n"
+    "    if (uWindNoise.x > 0.0 && uWindNoise.y > 0.0 &&\n"
+    "        uWindStrength > 0.0) {\n"
+    "        float drift = t * uWindNoise.y;\n"
+    "        vec3 pn = (pos - uWindDir * drift) * (1.0 / uWindNoise.x);\n"
+    "        float n = windNoise2GL(pn);\n"
+    "        mag += (n - 0.5) * 2.0 * uWindStrength;\n"
+    "    }\n"
+    "    if (mag < 0.0) {\n"
+    "        mag = 0.0;\n"
+    "    }\n"
+    "    return uWindDir * mag;\n"
+    "}\n"
     "void main() {\n"
     "    float seed = aOriginSeed.w;\n"
     "    float localTime = mod(uTime + (seed * 100.0), uLifetime);\n"
     "    vec3 p = uPos + (aOriginSeed.xyz * uSpawnScale)\n"
     "              + (uVel * localTime)\n"
-    "              + (0.5 * uGrav * localTime * localTime)\n"
-    "              + (uWind * localTime);\n"
+    "              + (0.5 * uGrav * localTime * localTime);\n"
+    // 1.2.8 (ADR-011): o desvio é o CAMPO no vértice (a aproximação de
+    // Euler — o uWind·lt de sempre é o caso exato do campo constante)
+    "    p += windFieldGL(p, uTime) * localTime;\n"
     "    float lifeProgress = localTime / uLifetime;\n"
     "    float sz = uStartSize + (uEndSize - uStartSize) * lifeProgress;\n"
     "    vec4 center = uVP * vec4(p, 1.0);\n"

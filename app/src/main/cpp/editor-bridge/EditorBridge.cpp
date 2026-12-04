@@ -446,6 +446,11 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
         propBool(p, "grounded", "no chão", b->grounded, false);
         // 1.2.6 (A.2): a restituição 0..1 (0 = assenta, o de sempre)
         propNum(p, "rest", "restituição", b->restitution, true, 0.0, 1.0, 0.05);
+        // 1.2.8 (ADR-011): o PERFIL DE VENTO (nenhum = o de sempre; folha/
+        // árvore abanam, bola deriva — os parâmetros vivem na TABELA
+        // kWindProfiles, aferrada por pins)
+        prop(p, "windp", "perfil vento",
+             windProfileName(b->windProfile), true, "s");
         put(o, "props", std::move(p));
     }
     if (const ColliderComp* col = cs.colliders().find(t.handle)) {
@@ -1205,6 +1210,13 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
         } else if (prop == "rest") {
             // 1.2.6 (A.2): a restituição 0..1 (0 = assenta, o de sempre)
             bc->restitution = v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
+        } else if (prop == "windp" && isStr) {
+            // 1.2.8 (ADR-011): o perfil de vento (o nome canónico)
+            if      (sv == "folha")  bc->windProfile = WindProfile::Folha;
+            else if (sv == "arvore") bc->windProfile = WindProfile::Arvore;
+            else if (sv == "corda")  bc->windProfile = WindProfile::Corda;
+            else if (sv == "bola")   bc->windProfile = WindProfile::Bola;
+            else                     bc->windProfile = WindProfile::Nenhum;
         } else return false;
         return true;
     }

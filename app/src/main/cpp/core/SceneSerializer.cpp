@@ -535,6 +535,12 @@ void appendComponentJson(Json& arr, const BodyComp* b) {
     if (b->restitution != 0.0f) {
         c.addMember("rest", Json::makeNumber(b->restitution));
     }
+    // 1.2.8 (ADR-011): o PERFIL DE VENTO só quando != Nenhum (o default =
+    // o vento NUNCA afeta — o .goni antigo fica byte a byte)
+    if (b->windProfile != WindProfile::Nenhum) {
+        c.addMember("windp", Json::makeNumber(
+                             static_cast<f64>(static_cast<u8>(b->windProfile))));
+    }
     arr.addItem(std::move(c));
 }
 
@@ -670,6 +676,15 @@ void fillBodyComp(BodyComp* b, const Json& comp) {
         j && j->type == Json::Type::Number) {
         const f32 r = static_cast<f32>(j->number);
         b->restitution = r < 0.0f ? 0.0f : (r > 1.0f ? 1.0f : r);
+    }
+    // 1.2.8 (ADR-011): o perfil de vento (ausente = Nenhum = o de sempre;
+    // valores fora da tabela caem no Nenhum — a defesa do loader)
+    if (const Json* j = comp.find("windp");
+        j && j->type == Json::Type::Number) {
+        const int wp = static_cast<int>(j->number);
+        b->windProfile = (wp >= 1 && wp <= 4)
+                             ? static_cast<WindProfile>(wp)
+                             : WindProfile::Nenhum;
     }
     const Json* js = comp.find("shape");
     const char* shape = (js && js->type == Json::Type::String) ? js->string.c_str() : "";
@@ -2055,6 +2070,20 @@ void appendComponentJson(Json& arr, const WindTIC* w) {
     if (w->windStrength != WindTIC::kStrengthDefault) {
         c.addMember("strength", Json::makeNumber(w->windStrength));
     }
+    // 1.2.8 (ADR-011) — o CAMPO: rajada/ruído gravam SÓ quando != 0 (o
+    // default = o vento global de sempre; o .goni antigo fica byte a byte)
+    if (w->gustStrength != 0.0f) {
+        c.addMember("gust", Json::makeNumber(w->gustStrength));
+    }
+    if (w->gustFreq != 0.0f) {
+        c.addMember("gfreq", Json::makeNumber(w->gustFreq));
+    }
+    if (w->noiseScale != 0.0f) {
+        c.addMember("nscale", Json::makeNumber(w->noiseScale));
+    }
+    if (w->noiseSpeed != 0.0f) {
+        c.addMember("nspeed", Json::makeNumber(w->noiseSpeed));
+    }
     // 1.2.4.3 — o ACTIVE grava (a auditoria do dono: o campo editável que
     // não gravava era silêncio sujo; o default true fica omitido como a casa)
     if (!w->active) {
@@ -2073,6 +2102,23 @@ void fillWindTIC(WindTIC* w, const Json& comp) {
     if (const Json* j = comp.find("strength");
         j && j->type == Json::Type::Number) {
         w->windStrength = static_cast<f32>(j->number);
+    }
+    // 1.2.8 (ADR-011) — o CAMPO lê de volta (ausente = 0 = o de sempre)
+    if (const Json* j = comp.find("gust");
+        j && j->type == Json::Type::Number) {
+        w->gustStrength = static_cast<f32>(j->number);
+    }
+    if (const Json* j = comp.find("gfreq");
+        j && j->type == Json::Type::Number) {
+        w->gustFreq = static_cast<f32>(j->number);
+    }
+    if (const Json* j = comp.find("nscale");
+        j && j->type == Json::Type::Number) {
+        w->noiseScale = static_cast<f32>(j->number);
+    }
+    if (const Json* j = comp.find("nspeed");
+        j && j->type == Json::Type::Number) {
+        w->noiseSpeed = static_cast<f32>(j->number);
     }
     // 1.2.4.3 — o ACTIVE lê de volta (ausente = o default true da casa)
     if (const Json* j = comp.find("active");

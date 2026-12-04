@@ -39,8 +39,15 @@ public:
         f32  lifetime = 2.0f;
         f32  vel[3]   = {0, 3, 0};
         f32  grav[3]  = {0, -4, 0};
-        f32  wind[3]  = {0, 0, 0};    // 0.12-Y-F2: o vento global (o 1.º
-                                      // WindTIC ativo; zero = a F1 byte a byte)
+        // 1.2.8 (ADR-011) — O CAMPO DE VENTO (o 1.º WindTIC ativo; o VS
+        // calcula o windAt do VÉRTICE com a MESMA fórmula da CPU):
+        // dir NORMALIZADA + força base + rajada (máx, Hz) + ruído
+        // (escala, velocidade). Tudo ZERO (sem WindTIC) → o campo GLSL
+        // devolve (0,0,0) — a F1 byte a byte.
+        f32  windDir[3] = {0, 0, 0};
+        f32  windStrength = 0.0f;
+        f32  windGust[2] = {0, 0};
+        f32  windNoise[2] = {0, 0};
         f32  startSize = 0.25f;
         f32  endSize   = 0.05f;
         f32  startCol[4] = {1, 0.72f, 0.25f, 1};
@@ -74,8 +81,13 @@ private:
     i32 locPos_ = -1;
     i32 locVel_ = -1;
     i32 locGrav_ = -1;
-    i32 locWind_ = -1;   // 0.12-Y-F2: uWind (3f — o uTime continua o
-                         // ÚLTIMO 1f do draw: o contrato do pin intacto)
+    i32 locWindDir_ = -1;   // 1.2.8 (ADR-011): uWindDir (o ÚLTIMO 3f do
+                             // draw — o posto do uWind da F2; o uTime
+                             // continua o ÚLTIMO 1f: o contrato do pin)
+    i32 locWindStrength_ = -1;   // 1.2.8: uWindStrength (1f, antes do
+                                 // uSpawnScale — o uTime segue ÚLTIMO)
+    i32 locWindGust_ = -1;        // 1.2.8: uWindGust (2f)
+    i32 locWindNoise_ = -1;       // 1.2.8: uWindNoise (2f)
     i32 locSpawnScale_ = -1;   // 0.12-Z2 F3: o volume (1f, antes do uTime)
     i32 locMinW_ = -1;         // 0.12-Z2 F3: o piso em píxeis (1f, idem)
     i32 locLifetime_ = -1;     // 0.12-Z2 F3: O ACHADO P0 — o uLifetime

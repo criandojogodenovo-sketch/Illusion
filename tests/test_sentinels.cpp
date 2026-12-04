@@ -8895,11 +8895,15 @@ TEST(regress_weather) {
         EXPECT(readFileText(
             REPO_ROOT "/app/src/main/cpp/render/ParticleShader.h", src));
         const std::string code = test::stripCppComments(src);
-        EXPECT_MSG(code.find("uniform vec3 uWind;") != std::string::npos,
-                   "R-064: o uniform uWind saiu do VS");
-        EXPECT_MSG(code.find("(uWind * localTime)") != std::string::npos,
-                   "R-064: o TERMO DO VENTO saiu da posição do VS (a "
-                   "fórmula do prompt — M-Yg1)");
+        // 1.2.8 (ADR-011 — o contrato de fonte mudou): o uWind morreu como
+        // uniform; o VS calcula o CAMPO do vértice (windFieldGL — a
+        // réplica linha a linha do windAt da CPU; os pins da 1.2.8 aferram
+        // a paridade)
+        EXPECT_MSG(code.find("uniform vec3 uWindDir;") != std::string::npos,
+                   "R-064: o uniform uWindDir saiu do VS");
+        EXPECT_MSG(code.find("p += windFieldGL(p, uTime) * localTime;") !=
+                       std::string::npos,
+                   "R-064: o termo do CAMPO saiu da posição do VS");
         // a sobrecarga pura replica o VS (a fonte única do vento)
         const f32 p0[3] = {0.0f, 0.0f, 0.0f};
         const f32 vel[3] = {0.0f, 0.0f, 0.0f};
@@ -8918,10 +8922,11 @@ TEST(regress_weather) {
         ParticleRenderer::Params pp;
         pp.maxParticles = 50;
         pp.time = 4.5f;
-        pp.wind[1] = 3.0f;
+        pp.windDir[1] = 3.0f;   // 1.2.8: o campo (o uWindDir é o ÚLTIMO 3f)
         pr.draw(pp);
         EXPECT_MSG(nearEqF(glstub::stats.lastUniform3f[1], 3.0f, 1e-6f),
-                   "R-064: o uWind não chega ao shader (M-Yg1 no render)");
+                   "R-064: o campo de vento não chega ao shader "
+                   "(M-Yg1 no render)");
         EXPECT_MSG(nearEqF(glstub::stats.lastUniform1f, 4.5f, 1e-6f),
                    "R-064: o uTime deixou de ser o ÚLTIMO 1f (%.2f)",
                    (double)glstub::stats.lastUniform1f);

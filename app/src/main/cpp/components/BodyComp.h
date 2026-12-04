@@ -28,6 +28,57 @@ enum class BodyType : u8 {
     Rigid     = 2,
 };
 
+// 1.2.8 (ADR-011) — OS PERFIS DE VENTO: como cada corpo REAGE ao campo
+// (windAt). O default é `Nenhum` — o vento NUNCA afeta a física (byte a
+// byte, o .goni antigo não muda). Os PARÂMETROS de cada perfil são DADOS
+// (a tabela kWindProfiles — aferrável por pins; o Inspector escolhe o
+// perfil, os parâmetros vivem aqui):
+//   • área   — a área efetiva exposta (u²); a bola deriva de π·r² (a sua
+//     frente REAL, calculada no tick — o valor da tabela não conta)
+//   • drag   — o arrasto (a taxa de convergência à velocidade do vento)
+//   • massS  — a escala de massa (a folha ×0.1 — leve, voa; a bola ×1)
+//   • swayF  — a frequência da mola do balanço (Hz; 0 = sem mola)
+//   • swayD  — o amortecimento da mola (ζ)
+//   • swayA  — a escala da força no balanço (o corpo/cluster INTEIRO
+//     abana — a honesta do ADR: NÃO é cada folha)
+enum class WindProfile : u8 {
+    Nenhum = 0,   // o default: o vento NUNCA afeta
+    Folha  = 1,   // balanço leve — tudo exposto, massa ×0.1
+    Arvore = 2,   // tronco rígido, a copa abana — suave
+    Corda  = 3,   // o contrato da corda (a RopeComp — por SEGMENTO)
+    Bola   = 4,   // deriva pouco — π·r², arrasto baixo
+};
+
+struct WindProfileData {
+    f32 area;    // u² (a área efetiva; Bola ignora — π·r² no tick)
+    f32 drag;    // a taxa de arrasto
+    f32 massS;   // a escala de massa
+    f32 swayF;   // Hz da mola (0 = sem mola)
+    f32 swayD;   // ζ do amortecimento
+    f32 swayA;   // a escala da força do balanço
+};
+
+// a TABELA (os índices são os WindProfile — uma linha por perfil; o swayD
+// é o ζ da mola: <1 = subamortecido, o corpo ABANA e assenta)
+inline constexpr WindProfileData kWindProfiles[5] = {
+    /* Nenhum */ {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f},
+    /* Folha  */ {1.0f, 3.0f, 0.1f, 2.2f, 0.5f, 0.16f},
+    /* Arvore */ {0.6f, 1.0f, 1.0f, 0.8f, 0.7f, 0.06f},
+    /* Corda  */ {0.02f, 2.0f, 0.2f, 0.0f, 0.0f, 0.0f},
+    /* Bola   */ {0.0f, 0.15f, 1.0f, 0.0f, 0.0f, 0.0f},
+};
+
+// o nome canónico (o Inspector/serializer escolhem por nome)
+inline const char* windProfileName(WindProfile p) {
+    switch (p) {
+        case WindProfile::Folha:  return "folha";
+        case WindProfile::Arvore: return "arvore";
+        case WindProfile::Corda:  return "corda";
+        case WindProfile::Bola:   return "bola";
+        default:                  return "nenhum";
+    }
+}
+
 // Forma do corpo: parâmetros LOCAIS de uma das quatro formas (vv::phys).
 using BodyShape = std::variant<phys::Sphere, phys::AABB, phys::OBB, phys::Capsule>;
 
@@ -37,6 +88,18 @@ public:
     BodyShape shape = phys::Capsule{};
     Vec3 velocity{0.0f, 0.0f, 0.0f};
     bool grounded = false;
+
+    // 1.2.8 (ADR-011) — o PERFIL DE VENTO (default Nenhum = o de sempre,
+    // byte a byte; serializado "windp" SÓ quando != Nenhum)
+    WindProfile windProfile = WindProfile::Nenhum;
+
+    // 1.2.8 (ADR-011) — o estado do BALANÇO (folha/árvore; RUNTIME, NÃO
+    // serializado — o mesmo contrato de velocity/grounded: corpo novo
+    // nasce em repouso). O repouso captura-se no 1.º tick com perfil.
+    Vec3 swayRest{0.0f, 0.0f, 0.0f};
+    Vec3 swayOff{0.0f, 0.0f, 0.0f};
+    Vec3 swayVel{0.0f, 0.0f, 0.0f};
+    bool swayInit = false;
 
     // 1.2.6 (ADR-001 P2) — RESTITUIÇÃO 0..1 (0 = o comportamento de SEMPRE,
     // byte a byte: assenta no contacto; serializado "rest" SÓ quando != 0).

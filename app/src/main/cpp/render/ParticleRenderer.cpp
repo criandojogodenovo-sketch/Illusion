@@ -81,7 +81,13 @@ bool ParticleRenderer::init() {
     locPos_ = glGetUniformLocation(prog_, "uPos");
     locVel_ = glGetUniformLocation(prog_, "uVel");
     locGrav_ = glGetUniformLocation(prog_, "uGrav");
-    locWind_ = glGetUniformLocation(prog_, "uWind");   // 0.12-Y-F2
+    // 1.2.8 (ADR-011) — O CAMPO DE VENTO (o uWind da F2 morreu como
+    // uniform: o VS calcula o windAt do vértice; os 4 uniforms do campo
+    // sobem ANTES do uSpawnScale — o uTime continua o ÚLTIMO 1f)
+    locWindDir_ = glGetUniformLocation(prog_, "uWindDir");
+    locWindStrength_ = glGetUniformLocation(prog_, "uWindStrength");
+    locWindGust_ = glGetUniformLocation(prog_, "uWindGust");
+    locWindNoise_ = glGetUniformLocation(prog_, "uWindNoise");
     locSpawnScale_ = glGetUniformLocation(prog_, "uSpawnScale");   // F3-Z2
     locMinW_ = glGetUniformLocation(prog_, "uMinWorldPerDepth");   // F3-Z2
     locLifetime_ = glGetUniformLocation(prog_, "uLifetime");   // F3-Z2 P0
@@ -141,7 +147,10 @@ void ParticleRenderer::destroy() {
     if (prog_) { glDeleteProgram(prog_); prog_ = 0;
                  gldbg::onDestroyed(gldbg::Kind::Program, 1); }
     locVP_ = locRight_ = locUp_ = locPos_ = locVel_ = locGrav_ = -1;
-    locWind_ = -1;   // 0.12-Y-F2
+    locWindDir_ = -1;      // 1.2.8 (ADR-011): o campo (o uWind morreu)
+    locWindStrength_ = -1; // 1.2.8
+    locWindGust_ = -1;     // 1.2.8
+    locWindNoise_ = -1;    // 1.2.8
     locSpawnScale_ = -1;   // 0.12-Z2 F3
     locMinW_ = -1;         // 0.12-Z2 F3
     locLifetime_ = -1;     // 0.12-Z2 F3 P0
@@ -233,10 +242,21 @@ DrawStats ParticleRenderer::draw(const Params& p) const {
     if (locGrav_ >= 0) {
         glUniform3f(locGrav_, p.grav[0], p.grav[1], p.grav[2]);
     }
-    // o VENTO GLOBAL (0.12-Y-F2 — o desvio acumulado uWind·t no VS; o
-    // zero = o caminho de sempre da F1 byte a byte)
-    if (locWind_ >= 0) {
-        glUniform3f(locWind_, p.wind[0], p.wind[1], p.wind[2]);
+    // 1.2.8 (ADR-011) — O CAMPO DE VENTO inteiro sobe ao shader (o VS
+    // calcula o windAt do VÉRTICE — a MESMA fórmula da CPU; tudo zero =
+    // o campo devolve (0,0,0) — a F1 byte a byte). O uWindDir é o
+    // ÚLTIMO 3f e os 1f novos morrem ANTES do uTime (o contrato intacto)
+    if (locWindDir_ >= 0) {
+        glUniform3f(locWindDir_, p.windDir[0], p.windDir[1], p.windDir[2]);
+    }
+    if (locWindStrength_ >= 0) {
+        glUniform1f(locWindStrength_, p.windStrength);
+    }
+    if (locWindGust_ >= 0) {
+        glUniform2f(locWindGust_, p.windGust[0], p.windGust[1]);
+    }
+    if (locWindNoise_ >= 0) {
+        glUniform2f(locWindNoise_, p.windNoise[0], p.windNoise[1]);
     }
     // 0.12-Z2 F3 — o volume do clima + o piso em píxeis (1f, ANTES do
     // uTime: o contrato da casa — o uTime continua o ÚLTIMO 1f do draw)

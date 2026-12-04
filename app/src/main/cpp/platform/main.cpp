@@ -7794,18 +7794,21 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
     // opacos; depth test ON, depth write OFF). O uTime é o g_fxTime (o
     // relógio do frame real: a pausa congela — a mesma honra do céu) e a
     // base da câmara é a MESMA extração do céu (sky::viewBasis).
-    // ---- 0.12-Y-F2: o VENTO GLOBAL — o 1.º WindTIC ATIVO da cena manda
-    // (wind = direção × força → uWind; SEM WindTIC: (0,0,0) — a F1 byte
-    // a byte). O FLASH da trovoada já foi lido no bloco do Environment
-    // (o céu desenha ANTES das partículas — a ordem do frame).
-    f32 windNow[3] = {0.0f, 0.0f, 0.0f};
+    // ---- 1.2.8 (ADR-011): O VENTO COMO CAMPO — o 1.º WindTIC ATIVO da
+    // cena manda (dir/força/rajada/ruído viajam nos Params e o VS calcula
+    // o windAt do VÉRTICE com a MESMA fórmula da CPU — o fx::windField é
+    // a réplica linha a linha). SEM WindTIC: tudo zero → o campo GLSL
+    // devolve (0,0,0) — a F1 byte a byte. O FLASH da trovoada já foi lido
+    // no bloco do Environment (o céu desenha ANTES das partículas — a
+    // ordem do frame).
+    const WindTIC* windTicNow = nullptr;   // null = o silêncio da F1
     {
         const auto& wnds = comps.winds();
         for (u32 i = 0; i < wnds.size(); ++i) {
             const Tic* wt = g_scene.get(wnds.owner(i));
             if (wt && wt->active && wnds.at(i).active) {
-                windVector(wnds.at(i), windNow);   // a FONTE ÚNICA (o pin
-                                                   // aferra a mesma conta)
+                windTicNow = &wnds.at(i);   // a FONTE ÚNICA do campo (o
+                                            // pin aferra o caminho)
                 break;
             }
         }
@@ -7895,9 +7898,23 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
                 pp.pos[2] = tr->world.m[14];
             }
             pp.time = g_fxTime;
-            pp.wind[0] = windNow[0];   // 0.12-Y-F2: o vento GLOBAL (o
-            pp.wind[1] = windNow[1];   // 1.º WindTIC ativo; (0,0,0) sem
-            pp.wind[2] = windNow[2];   // nenhum — a F1 byte a byte)
+            // 1.2.8 (ADR-011): o CAMPO inteiro viaja nos Params — o VS
+            // calcula o windAt do vértice (a MESMA fórmula da CPU; sem
+            // WindTIC: tudo zero — a F1 byte a byte)
+            pp.windDir[0] = windTicNow ? windTicNow->windDirection[0]
+                                       : 0.0f;
+            pp.windDir[1] = windTicNow ? windTicNow->windDirection[1]
+                                       : 0.0f;
+            pp.windDir[2] = windTicNow ? windTicNow->windDirection[2]
+                                       : 0.0f;
+            pp.windStrength = windTicNow ? windTicNow->windStrength : 0.0f;
+            pp.windGust[0] =
+                windTicNow ? windTicNow->gustStrength : 0.0f;
+            pp.windGust[1] = windTicNow ? windTicNow->gustFreq : 0.0f;
+            pp.windNoise[0] =
+                windTicNow ? windTicNow->noiseScale : 0.0f;
+            pp.windNoise[1] =
+                windTicNow ? windTicNow->noiseSpeed : 0.0f;
             const ParticleEmitter& pe = pes.at(i);
             pp.lifetime = pe.lifetime;
             pp.vel[0] = pe.velocity[0];
