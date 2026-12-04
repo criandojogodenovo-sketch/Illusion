@@ -516,6 +516,10 @@ set(GONI_CORE_SRCS
         ${CORE_DIR}/components/SkeletonComp.cpp
         ${CORE_DIR}/ui/UiRuntime.cpp
         ${CORE_DIR}/ui/UiEditor.cpp
+        # 1.2.7 (ADR-005 P1/P2): o input dos widgets de jogo em Play (o
+        # c33_virtual inclui o main.cpp — o PlayWidgets faz parte da lista
+        # PARTILHADA, como o UiRuntime; o link falhava sem ele)
+        ${CORE_DIR}/ui/PlayWidgets.cpp
         ${CORE_DIR}/ui/SceneFx.cpp
         ${CORE_DIR}/ui/Gizmo.cpp
         ${CORE_DIR}/ui/Toolbar.cpp
