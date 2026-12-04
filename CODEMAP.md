@@ -1,7 +1,7 @@
 # CODEMAP.md — onde vive o quê
 
 Atualizado: 2026-12-04 · vc: 171
-> 1.2.8 (ADR-011 · o vento): o CAMPO vive em app/src/main/cpp/components/WindTIC.h (windAt puro + a réplica GLSL windFieldGL em render/ParticleShader.h — o VS das partículas calcula o campo do vértice; o uWind morreu) · os PERFIS na tabela kWindProfiles de components/BodyComp.h (o Inspector escolhe; o arrasto do Rigid e o balanço do Static no PhysicsSystem.cpp; o PlaySnapshot mata o balanço) · a CORDA em components/RopeComp.h + o tick verlet (restrições ×24 + «bate») no PhysicsSystem.cpp + o render POR LINHA em render/RopeRender.cpp (GL_LINES com depth; a camada «ropes») · o windForce() à V.ONI (o relógio é g_physics.windTime — um vento só) · pins em tests/test_vento128.cpp.
+> 1.2.8 (ADR-011 · o vento): o CAMPO vive em app/src/main/cpp/components/WindTIC.h (windAt puro + a réplica GLSL windFieldGL em app/src/main/cpp/render/ParticleShader.h — o VS das partículas calcula o campo do vértice; o uWind morreu) · os PERFIS na tabela kWindProfiles de app/src/main/cpp/components/BodyComp.h (o Inspector escolhe; o arrasto do Rigid e o balanço do Static no PhysicsSystem.cpp; o PlaySnapshot mata o balanço) · a CORDA em app/src/main/cpp/components/RopeComp.h + o tick verlet (restrições ×24 + «bate») no PhysicsSystem.cpp + o render POR LINHA em app/src/main/cpp/render/RopeRender.cpp (GL_LINES com depth; a camada «ropes») · o windForce() à V.ONI (o relógio é g_physics.windTime — um vento só) · pins em tests/test_vento128.cpp.
 
 > ANIM-IMPORT F4: A UI COMPOSE DE ANIMAÇÃO — 7 ações novas na
 > app/src/main/cpp/editor-bridge/AnimationBridge.cpp (playback/mistura/
