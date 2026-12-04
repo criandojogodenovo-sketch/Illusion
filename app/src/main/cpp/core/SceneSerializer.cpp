@@ -2,6 +2,8 @@
 #include "components/BodyComp.h"
 #include "components/Collider.h"   // 1.2.6 (ADR-001): os colisores do TIC
 #include "components/RopeComp.h"    // 1.2.8 (ADR-011): a corda do TIC
+#include "components/WaterComp.h"     // 1.2.9 (ADR-006): a água do TIC
+#include "components/VegetationComp.h" // 1.2.9 (ADR-006): a vegetação do TIC
 #include "components/InputMap.h"
 #include "components/MeshRenderer.h"
 #include "components/TouchControls.h"
@@ -567,6 +569,61 @@ void appendComponentJson(Json& arr, const RopeComp* rc) {
     }
     if (rc->radius != RopeComp::kRadDefault) {
         c.addMember("r", Json::makeNumber(rc->radius));
+    }
+    arr.addItem(std::move(c));
+}
+
+// 1.2.9 (ADR-006) — A ÁGUA: os campos gravam SÓ o não-default (o
+// round-trip dump = dump(load(dump)) é o contrato; um TIC de água com
+// os valores de fábrica grava "type" só — o .goni antigo fica byte a
+// byte porque o componente NEM EXISTIA lá)
+void appendComponentJson(Json& arr, const WaterComp* wc) {
+    if (!wc) {
+        return;
+    }
+    Json c = Json::makeObject();
+    c.addMember("type", Json::makeString("AguaComp"));
+    if (wc->waveHeight != WaterComp::kWaveDefault) {
+        c.addMember("wave", Json::makeNumber(wc->waveHeight));
+    }
+    if (wc->alpha != WaterComp::kAlphaDefault) {
+        c.addMember("alpha", Json::makeNumber(wc->alpha));
+    }
+    if (wc->color[0] != WaterComp::kColorDefault[0] ||
+        wc->color[1] != WaterComp::kColorDefault[1] ||
+        wc->color[2] != WaterComp::kColorDefault[2]) {
+        c.addMember("cor", vec3ToJson(Vec3{wc->color[0], wc->color[1],
+                                           wc->color[2]}));
+    }
+    if (!wc->active) {
+        c.addMember("active", Json::makeNumber(0.0));
+    }
+    arr.addItem(std::move(c));
+}
+
+// 1.2.9 (ADR-006) — A VEGETAÇÃO: idem (o tipo por NOME canónico — o
+// vocabulário sem acentos do .goni; o RUNTIME do plantio NUNCA viaja:
+// o plantio é PURO e re-nasce por frame)
+void appendComponentJson(Json& arr, const VegetationComp* vc) {
+    if (!vc) {
+        return;
+    }
+    Json c = Json::makeObject();
+    c.addMember("type", Json::makeString("VegetationComp"));
+    if (vc->kind != VegKind::Capim) {
+        c.addMember("tipo", Json::makeString(vegKindName(vc->kind)));
+    }
+    if (vc->radius != VegetationComp::kRadiusDefault) {
+        c.addMember("raio", Json::makeNumber(vc->radius));
+    }
+    if (vc->density != VegetationComp::kDensityDefault) {
+        c.addMember("dens", Json::makeNumber(vc->density));
+    }
+    if (vc->seed != VegetationComp::kSeedDefault) {
+        c.addMember("seed", Json::makeNumber(static_cast<f64>(vc->seed)));
+    }
+    if (!vc->active) {
+        c.addMember("active", Json::makeNumber(0.0));
     }
     arr.addItem(std::move(c));
 }
@@ -2170,6 +2227,59 @@ void fillRopeComp(RopeComp* rc, const Json& comp) {
     rc->resetRuntime();
 }
 
+// 1.2.9 (ADR-006) — A ÁGUA no load: os campos ausentes ficam nos
+// DEFAULTS (a defesa do loader: valores fora do intervalo caem na
+// clampFields do componente — a MESMA defesa do Inspector)
+void fillWaterComp(WaterComp* wc, const Json& comp) {
+    if (const Json* j = comp.find("wave");
+        j && j->type == Json::Type::Number) {
+        wc->waveHeight = static_cast<f32>(j->number);
+    }
+    if (const Json* j = comp.find("alpha");
+        j && j->type == Json::Type::Number) {
+        wc->alpha = static_cast<f32>(j->number);
+    }
+    if (const Json* j = comp.find("cor");
+        j && j->type == Json::Type::Array && j->items.size() >= 3) {
+        for (int i = 0; i < 3; ++i) {
+            if (j->items[i].type == Json::Type::Number) {
+                wc->color[i] = static_cast<f32>(j->items[i].number);
+            }
+        }
+    }
+    if (const Json* j = comp.find("active");
+        j && j->type == Json::Type::Number) {
+        wc->active = j->number != 0.0;
+    }
+    wc->clampFields();
+}
+
+// 1.2.9 (ADR-006) — A VEGETAÇÃO no load: o tipo por NOME canónico (o
+// desconhecido cai no default — a política forward-compat da casa)
+void fillVegetationComp(VegetationComp* vc, const Json& comp) {
+    if (const Json* j = comp.find("tipo");
+        j && j->type == Json::Type::String) {
+        vc->kind = vegKindFromName(j->string.c_str());
+    }
+    if (const Json* j = comp.find("raio");
+        j && j->type == Json::Type::Number) {
+        vc->radius = static_cast<f32>(j->number);
+    }
+    if (const Json* j = comp.find("dens");
+        j && j->type == Json::Type::Number) {
+        vc->density = static_cast<f32>(j->number);
+    }
+    if (const Json* j = comp.find("seed");
+        j && j->type == Json::Type::Number) {
+        vc->seed = static_cast<i32>(j->number);
+    }
+    if (const Json* j = comp.find("active");
+        j && j->type == Json::Type::Number) {
+        vc->active = j->number != 0.0;
+    }
+    vc->clampFields();
+}
+
 // ---- 0.12-Y-F2 — AmbientEnvironment: SÓ weatherType + intensity + o
 // ALVO da W-1 viajam (o thunderFlash/thunderTimer são RUNTIME — a cena
 // carrega SEM raio pendente; os defaults ficam FORA do dump)
@@ -2356,6 +2466,8 @@ std::string dump(const Scene& scene) {
         appendComponentJson(comps, cs.bodies().find(t.handle));
         appendComponentJson(comps, cs.colliders().find(t.handle));   // 1.2.6 (ADR-001)
         appendComponentJson(comps, cs.ropes().find(t.handle));   // 1.2.8 (ADR-011)
+        appendComponentJson(comps, cs.waters().find(t.handle));   // 1.2.9 (ADR-006)
+        appendComponentJson(comps, cs.vegetations().find(t.handle));   // 1.2.9 (ADR-006)
         appendComponentJson(comps, cs.touchControls().find(t.handle));
         appendComponentJson(comps, cs.uiCanvases().find(t.handle));   // 0.7.0
         appendComponentJson(comps, cs.cameras().find(t.handle));       // 0.7.7
@@ -2546,6 +2658,10 @@ bool loadText(Scene& scene, const std::string& text, const LoadCtx& ctx) {
                 fillColliderComp(store.get<ColliderComp>(h), jc);
             } else if (jt2->string == "RopeComp") {   // 1.2.8 (ADR-011)
                 fillRopeComp(store.get<RopeComp>(h), jc);
+            } else if (jt2->string == "AguaComp") {   // 1.2.9 (ADR-006)
+                fillWaterComp(store.get<WaterComp>(h), jc);
+            } else if (jt2->string == "VegetationComp") {   // 1.2.9 (ADR-006)
+                fillVegetationComp(store.get<VegetationComp>(h), jc);
             } else if (jt2->string == "UiCanvas") {
                 fillUiCanvas(store.get<UiCanvas>(h), jc);   // 0.7.0 (compat)
             } else if (jt2->string == "Control") {

@@ -1,13 +1,40 @@
 # IMPLEMENTATION_STATUS.md — o estado da implementação (evidências reais)
 
-> 1.2.8 (vc 171) · 2026-12-04 · regra da casa: **nada de apresentar
+> 1.2.9 (vc 172) · 2026-12-05 · regra da casa: **nada de apresentar
 > planeado como feito** — cada linha abaixo tem evidência (teste corrido,
 > comando, ficheiro:linha). A verdade é o código; este ficheiro é o índice
 > das evidências da campanha corrente. O estado POR SISTEMA vive no
 > STATE.md; a arquitetura e as próximas fases vivem nos ADRs (docs/adr/);
-> o detalhe desta campanha no docs/RELATORIO-1.2.8.md.
+> o detalhe desta campanha no docs/RELATORIO-1.2.9.md.
 
-## A campanha 1.2.8 — O VENTO E OS PERFIS (FECHADA no código; aguarda CONTINUAR — a FASE 2 do dono é água+vegetação)
+## A campanha 1.2.9 — A ÁGUA SIMPLES E A VEGETAÇÃO (FECHADA no código; aguarda CONTINUAR do dono)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| O TIC Água (AguaComp id 21 NO FIM; a pegada |escala| XZ; cor/alpha/onda/ativa no Inspector; só não-default no .goni; o round-trip byte a byte) | **FEITO** | `components/WaterComp.h` (NOVO: o componente + clampFields + as puras `agua::waveHeightAt/surfaceAt` com as constantes λ/ω ÚNICAS) · `core/SceneSerializer.cpp` ("wave"/"alpha"/"cor"/"active") · `core/ComponentStore.{h,cpp}` · `editor-bridge/EditorBridge.cpp` (R-078) · pins `agua_o_serializer_grava_so_nao_default`, `agua_veg_o_registo_e_os_ids`, `agua_veg_o_clamp_e_a_defesa` |
+| AS ONDAS no VS (padrão uWind×t — a fase VIAJA na direção do vento; a MESMA fórmula da CPU — física e visual NUNCA divergem; o Fresnel de 2 TERMOS céu+sol do SkyRenderer SEM render target; o alpha por distância; a LIÇÃO P0 highp int) | **FEITO** | `render/WaterShader.h` (NOVO: o GLSL réplica linha a linha + o Schlick F0=0.02 + os 2 termos) · `render/WaterRender.{h,cpp}` (NOVO: a grelha BLEND 8..64 no passe da geometria, DEPOIS dos blends, longe→perto; camada GL «agua») · `platform/main.cpp` (o passe no drawTics; a grade do céu içada ao escopo; o windTicNow no topo da geometria) · pins `agua_a_formula_e_pura_e_deterministica`, `agua_a_onda_viaja_na_direcao_do_vento`, `agua_o_teto_da_amplitude`, `agua_o_glsl_replica_a_formula`, `agua_o_render_da_agua` |
+| A FLUTUAÇÃO do Rigid (a MESMA fórmula no tick; empuxo ∝ submersão + damping V + arrasto H — constantes ESTIMATIVAS a calibrar no C33; o relógio windTime — um só; fora da pegada = byte a byte) | **FEITO** | `physics/PhysicsSystem.cpp` (o passo 2 do Rigid: WaterArea + aguaFlutua lendo `agua::surfaceAt`) · pin `agua_a_flutuacao_e_a_mesma_formula` (a BANDA prova o corpo SEGUIR a onda; a M-Ab colada no RELATORIO §3) |
+| A VEGETAÇÃO (VegetationComp id 22 NO FIM; capim/arbusto/árvore; o plantio DETERMINÍSTICO por semente com teto 512/TIC; a altura do terreno ATIVO; o render INSTANCIADO 1 draw/TIC; o vento do PERFIL folha/árvore no VS; o desenho procedural com discard no passe opaco) | **FEITO** | `components/VegetationComp.h` (NOVO: veg::vegCount/vegWindProfile/vegSize/vegPlant — as puras) · `render/VegetationShader.h` + `render/VegetationRender.{h,cpp}` (NOVOS: o billboard vertical + a réplica windFieldGL + o MASK; a camada GL «vegetacao») · `platform/main.cpp` (o plantio por frame no drawTics) · pins `veg_o_plantio_e_deterministico`, `veg_o_teto_de_contagem_por_area`, `veg_os_perfis_por_tipo`, `veg_o_serializer_so_nao_default`, `veg_o_render_instanciado`, `veg_o_glsl_replica_o_campo` |
+| A `aguaAltura(x?, z?)` à V.ONI (a superfície da MESMA fórmula; o relógio da física; sem água: 0 — o silêncio; o virtual NO FIM + a referência REGENERADA) | **FEITO** | `voni/Voni.h` (o virtual NO FIM) · `voni/VoniEngineHost.{h,cpp}` (a leitura do 1.º TIC de água ativo + o windClock_) · `voni/VoniRegistry.cpp` (a entrada NO FIM) + `voni/VoniVm.cpp` (o despacho 0..2) · `VONI_referencia.md` == `llms-full.txt` REGENERADOS (721 linhas — +9) · pins `aguaaltura_*` (2) |
+| Os PRESETS «Água»/«Vegetação» no «+» (kinds 18/19 NO FIM; o menu 3D 18 itens; o kPresetMeta + o kCompMeta da bridge) | **FEITO** | `core/Presets.{h,cpp}` (Count 20; a mancha 8×8 do preset Água) · `ui/EditorUi.cpp` (names[18] + kItems 18) · `platform/main.cpp` (as choices 17/18) · `editor-bridge/EditorBridge.cpp` (o kPresetMeta com os rótulos ACENTUADOS «Água»/«Vegetação» — a lição do crash da 1.2.8 aplicada) · pins `agua_veg_os_presets_do_menu` + os recalibrados (menu 18, registry 23, camadas 12, Count 20, R-060) |
+| O PINCEL de vegetação no terreno | **ADIADO** (motivo no RELATORIO §2: a máquina TerrainSculpt é campanha própria — risco M; a plantação por Inspector entrega o ciclo) | registado no ADR-006 + BACKLOG |
+| Os níveis NORMAL/REALISTA da água | **PROPOSTA** (o pedido: «só proposta no ADR») | `docs/adr/ADR-006-ambiente-agua-vegetacao.md` (o desenho com dependências + a obrigação de MEDIÇÃO no C33) |
+| A LIGAÇÃO à qualidade | **PONTO DOCUMENTADO** (a auditoria §5: NÃO há controlo global — a SettingsPage diz «em breve»; o texPerfil é de TEXTURAS) | `docs/adr/ADR-006-…md` (as ÚNICAS portas: `veg::vegCount` e `WaterRender::segmentsOf` — um interruptor global liga ali) |
+| O CUSTO (o bench no hospedeiro + os DrawStats) | **MEDIDO no CPU** (o GPU é do C33 — a lista §7) | `scripts/bench_agua_veg_host.cpp` (NOVO: waveHeightAt **12.4 ns**; vegPlant(503) **3.8 µs/frame**; o tick **+1.84 µs** com 40 a flutuar) · os DrawStats dos pins (a água default 384 índices/1 draw · o teto 64×64 = 24.576 · a vegetação 2048 vértices/1 draw) |
+| Pins novos | **FEITOS** | 18 (a lista verbatim no RELATORIO-1.2.9.md §3) + as MUTAÇÕES M-Aa/Ab/Ac/Va/Vb VERMELHAS coladas (§3) |
+
+### A validação (o que CORREU nesta sandbox — g++ 14.2, Linux, 2 cores)
+
+| Verificação | Resultado |
+|---|---|
+| `test_core` COMPLETO **SEM GONI_SKIP** (build limpa — headers mudaram: `rm -rf tests/build-obj`) | **1464 testes: 1463 OK · 1 falha AMBIENTAL** (`sentinela_r039_…`: a fonte de 1754 MB → ENOSPC — a MESMA da baseline 1.2.5..1.2.8, pré-existente); **a flake do `regress_streaming_paralelo`** (a CONHECIDA da baseline) manifestou em 3 corridas completas no fim da fila (crash sinal 11 sob a carga do sandbox) e correu VERDE isolada ×3 — a evidência final é a suite inteira sem ela + ela isolada; o CI é o árbitro |
+| O replay do dispositivo virtual | **c33_virtual: 1128 checks, 0 falhas — HARNESS VERDE** (corrido localmente: `python3 scripts/build_c33.py` + `./tests/build-obj-c33/c33_virtual`) |
+| Gates locais: docs_lint (179) · docs_lint_state · inspector_props (**R-078: 114 campos**) · ui_vocab · glyph_source · hierarchy · theme_hex · dialog_lists · gmesh_docs · projects_ui · overlay ×2 · reload_concurrency · gizmo_camera (D20) · check_main.sh · jni_parity (12) · release_identity (**1.2.9/172 VERDE**) | **TODOS VERDES** (corridos a 2026-12-05) |
+| **O LINK da .so do APK** | **AFERIDO LOCALMENTE** — a sonda `link_parity.sh`: as **136** fontes da lista do goni_vv ligam com `-Wl,--no-undefined` — **LINK OK** (os renderers novos entraram — a regra dos DOIS CMakeLists aplicada: `git grep WaterRender.cpp` → 2 listas) |
+| `STATE.md` 297 (<300 ✓) · `CODEMAP.md` 399 (<400 ✓) | confirmados com `wc -l` ANTES do commit |
+| **NÃO corrido aqui** | glslangValidator (não instalado na sandbox — o CI cobre) · empacotamento Gradle/Kotlin (o CI cobre) · o C33 físico — **zero desempenho GPU afirmado sem medição** (o CPU medido é do hospedeiro; o §4.1 do RELATORIO separa os números) |
+
+## A campanha 1.2.8 — O VENTO E OS PERFIS (FECHADA; release v1.2.8-C33 publicada)
 
 | Item | Estado | Evidência |
 |---|---|---|

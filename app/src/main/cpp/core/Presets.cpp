@@ -10,6 +10,8 @@
 #include "components/MeshRenderer.h"
 #include "components/TerrainComp.h"
 #include "components/RopeComp.h"    // 1.2.8 (ADR-011)   // fase/terreno T1
+#include "components/WaterComp.h"     // 1.2.9 (ADR-006)
+#include "components/VegetationComp.h" // 1.2.9 (ADR-006)
 #include "components/Transform3D.h"
 #include "core/Scene.h"
 #include "platform/EngineLog.h"   // 0.12-W-1: o warn do alvo ausente
@@ -47,6 +49,8 @@ const char* presetName(PresetKind kind) {
         case PresetKind::PointLight:       return "PointLight";
         case PresetKind::SpotLight:        return "SpotLight";
         case PresetKind::Rope:             return "Corda";   // 1.2.8
+        case PresetKind::Agua:             return "Agua";    // 1.2.9 (ADR-006)
+        case PresetKind::Vegetacao:        return "Vegetacao";  // 1.2.9
         default:                          return "Tic";
     }
 }
@@ -211,6 +215,26 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
         tr->pos = Vec3{0.0f, 2.0f, 0.0f};   // o prego ao alto (a corda pende)
         tr->updateWorld();
         tic->addComponent<RopeComp>();
+        return h;
+    }
+
+    // 1.2.9 (ADR-006) — TIC "Agua": só Transform + AguaComp (a superfície
+    // HORIZONTAL na origem do TIC com a pegada |escala| XZ — a «box
+    // achatada» da auditoria; SEM mesh, SEM física de corpo — a flutuação
+    // dos Rigid chega pelo PhysicsSystem com a MESMA fórmula de onda)
+    if (kind == PresetKind::Agua) {
+        tr->scale = Vec3{4.0f, 1.0f, 4.0f};   // a mancha de 8×8 u de fábrica
+        tr->updateWorld();
+        tic->addComponent<WaterComp>();
+        return h;
+    }
+
+    // 1.2.9 (ADR-006) — TIC "Vegetacao": só Transform + VegetationComp
+    // (o plantio determinístico no disco do raio em volta da ORIGEM do
+    // TIC — capim de fábrica; SEM mesh, SEM física — o vento do VS)
+    if (kind == PresetKind::Vegetacao) {
+        tr->updateWorld();
+        tic->addComponent<VegetationComp>();
         return h;
     }
 

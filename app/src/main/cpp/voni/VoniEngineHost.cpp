@@ -15,6 +15,7 @@
 #include "components/TouchControls.h"   // 1.2.6: acao/acao2 (o 2.º botão)
 #include "components/Transform3D.h"
 #include "components/WindTIC.h"   // 1.2.8 (ADR-011): o campo
+#include "components/WaterComp.h"   // 1.2.9 (ADR-006): a água
 #include "math/Math.h"
 #include "physics/PhysicsSystem.h"    // 1.2.6: deriveBody/shapeBody (raio)
 #include "physics/Shapes.h"           // 1.2.6: closest-point do raycast
@@ -549,6 +550,67 @@ f32 EngineHost::windForce(f32 x, f32 y, f32 z, bool hasPoint,
     const f32 t = windClock_ ? (*windClock_)() : 0.0f;
     const vv::Vec3 v = vv::windAt(*w, pos, t);
     return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+}
+
+f32 EngineHost::aguaAltura(f32 x, f32 z, bool hasPoint,
+                           std::string& err) {
+    // 1.2.9 (ADR-006): a FONTE ÚNICA da água — o 1.º WaterComp ATIVO com
+    // Transform (o MESMO critério da física e do drawTics) + a MESMA
+    // waveHeightAt do VS (física e visual nunca divergem) + o RELÓGIO da
+    // física (o hook do main: g_physics.windTime). A direção do vento é
+    // a do 1.º WindTIC ativo (a onda VIAJA nela — o padrão uWind×t).
+    // Sem água na cena: 0 (o silêncio — NÃO é erro).
+    const auto& was = scene_.components().waters();
+    const vv::WaterComp* wc = nullptr;
+    const vv::Transform3D* wtr = nullptr;
+    for (u32 i = 0; i < was.size(); ++i) {
+        const vv::Tic* t = scene_.get(was.owner(i));
+        if (!t || !t->active || !t->visible || !was.at(i).active) {
+            continue;
+        }
+        const vv::Transform3D* tr =
+            scene_.components().transforms().find(was.owner(i));
+        if (!tr) {
+            continue;
+        }
+        wc = &was.at(i);
+        wtr = tr;
+        break;
+    }
+    if (!wc || !wtr) {
+        return 0.0f;
+    }
+    vv::Vec2 pos{x, z};
+    if (!hasPoint) {
+        // sem argumentos: a posição do TIC DONO do script (o prego dele)
+        vv::Tic* t = hostTic();
+        if (!t) {
+            err = "aguaAltura(): o TIC dono não existe";
+            return 0.0f;
+        }
+        const vv::Transform3D* tr =
+            scene_.components().transforms().find(t->handle);
+        if (!tr) {
+            err = "aguaAltura(): o TIC dono não tem Transform";
+            return 0.0f;
+        }
+        pos = vv::Vec2{tr->world.m[12], tr->world.m[14]};
+    }
+    const f32 t = windClock_ ? (*windClock_)() : 0.0f;
+    // o vento do MESMO relógio (a direção de viagem da onda)
+    f32 windDir[3] = {1.0f, 0.0f, 0.0f};
+    const auto& ws = scene_.components().winds();
+    for (u32 i = 0; i < ws.size(); ++i) {
+        const vv::Tic* wt = scene_.get(ws.owner(i));
+        if (wt && wt->active && ws.at(i).active) {
+            windDir[0] = ws.at(i).windDirection[0];
+            windDir[1] = ws.at(i).windDirection[1];
+            windDir[2] = ws.at(i).windDirection[2];
+            break;
+        }
+    }
+    return vv::agua::surfaceAt(*wc, wtr->world.m[13], pos.x, pos.y, t,
+                               windDir);
 }
 
 bool EngineHost::transitionTo(const std::string& fromName,

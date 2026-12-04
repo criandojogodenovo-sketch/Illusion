@@ -631,6 +631,24 @@ struct Vm {
             }
             return Value::ofNum(f);
         }
+        if (name == "aguaAltura") {
+            // 1.2.9 (ADR-006): 0 argumentos = a posição do TIC dono; 2
+            // números = o ponto (a contagem é do registo: 0..2)
+            f64 x = 0.0, z = 0.0;
+            bool hasPoint = false;
+            if (args.size() == 2) {
+                x = numArg(0);
+                z = numArg(1);
+                hasPoint = true;
+            }
+            std::string werr;
+            const f64 a =
+                host.aguaAltura((f32)x, (f32)z, hasPoint, werr);
+            if (!werr.empty()) {
+                fail(line, werr);
+            }
+            return Value::ofNum(a);
+        }
         fail(line, name + ": a entrada existe no registo mas não tem "
                         "runtime (erro interno)");
     }

@@ -8,6 +8,48 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.9] — a água simples e a vegetação: a onda, a flutuação e o plantio
+
+**Identidade da build: versionCode 172 · versionName '1.2.9'** (o gate
+R-015 afere o par). O **TIC Água** (ADR-006, o nível SIMPLES): o
+`AguaComp` (registry id 21) com a pegada |escala| XZ do TIC — a «box
+achatada» da auditoria — e as **2 ondas seno** no vertex shader no
+padrão **uWind×t** (a fase VIAJA na direção do vento; as constantes
+λ 3.0/1.7 u e ω 1.6/2.7 rad/s vivem UMA vez em
+`components/WaterComp.h` — a FONTE ÚNICA `agua::waveHeightAt` que o VS
+replica LINHA A LINHA: **física e visual NUNCA divergem**). O
+**Fresnel de 2 TERMOS** (o Schlick F0=0.02; o TERMO DO CÉU lendo o
+gradiente horizonte/zénite do raio refletido e o TERMO DO SOL o
+especular — tudo do SkyRenderer, SEM render target extra — a decisão
+do ADR) + o **alpha por distância** (a «profundidade falsa» honesta) +
+a **cor/transparência/altura de onda no Inspector** (defaults
+byte-compat: só não-default grava no .goni). A **FLUTUAÇÃO** do Rigid
+no tick da física (o empuxo ∝ submersão + damping vertical + arrasto
+horizontal — constantes ESTIMATIVAS a calibrar no C33, como manda a
+auditoria) lendo a MESMA fórmula com o MESMO relógio (`windTime` — um
+vento só, uma água só; fora da pegada = byte a byte). A **VEGETAÇÃO**:
+o `VegetationComp` (id 22) com capim/arbusto/árvore — o **plantio
+DETERMINÍSTICO por semente** (distribuição UNIFORME no disco do raio;
+a altura vem do terreno ATIVO) com o **TETO de 512 plantas/TIC**, o
+render **INSTANCIADO** (1 `glDrawArraysInstanced` por TIC — o molde
+das partículas) de quads **billboard** com o **VENTO do CAMPO no VS
+escalado pelo PERFIL** (capim/arbusto→folha; árvore→árvore — a tabela
+`kWindProfiles` da 1.2.8; a raiz FICA plantada) e o desenho PROCEDURAL
+por tipo no FS com discard (o MASK no passe opaco — sem asset novo).
+A plantação por **Inspector** (tipo/raio/densidade/semente); o PINCEL
+no terreno **ADIADO** (a máquina Sculpt é campanha própria — ADR-006).
+O **aguaAltura(x?, z?)** à V.ONI (a superfície da MESMA fórmula; sem
+água: 0 — o silêncio; o virtual NO FIM da interface + a referência
+REGENERADA). Os presets «Água»/«Vegetação» no «+» (kinds 18/19 NO
+FIM; o menu 3D passa a 18 itens). O custo MEDIDO no hospedeiro
+(waveHeightAt 12.4 ns; vegPlant 3.8 µs/frame a 503; o tick +1.84 µs
+com 40 a flutuar) + os DrawStats por draw (a água default 384
+índices/1 draw; a vegetação 2048 vértices/1 draw) — o FPS do C33 é a
+lista §7 do RELATORIO-1.2.9.md. **18 pins + M-Aa/Ab/Ac/Va/Vb** + os
+recalibrados (menu 18, registry 23, camadas 12, Count 20, R-060);
+suite completa sem GONI_SKIP: **1464 OK** + a ambiental de sempre
+(R-039); c33_virtual 1128/0; R-078 a 114 campos.
+
 ## [ILLUSION-1.2.8] — o vento e os perfis: o campo windAt, os perfis de física e a corda
 
 **Identidade da build: versionCode 171 · versionName '1.2.8'** (o gate

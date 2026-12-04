@@ -210,6 +210,12 @@ add_library(goni_vv SHARED
         render/ParticleRenderer.cpp#   UM draw call instanciado por emissor)
         render/RopeRender.h    # 1.2.8 (ADR-011): a corda por LINHA (o verlet
         render/RopeRender.cpp  #  é do PhysicsSystem; 1 draw GL_LINES por corda)
+        render/WaterShader.h   # 1.2.9 (ADR-006): os shaders da água (a réplica
+        render/WaterRender.h  #  da onda + o Fresnel de 2 termos céu/sol)
+        render/WaterRender.cpp # 1 draw GL_TRIANGLES BLEND por TIC de água
+        render/VegetationShader.h # 1.2.9 (ADR-006): os shaders da vegetação
+        render/VegetationRender.h # (o billboard + o vento do perfil)
+        render/VegetationRender.cpp # 1 draw instanciado por TIC de vegetação
         render/Camera.h
         render/Camera.cpp
         render/DrawStats.h

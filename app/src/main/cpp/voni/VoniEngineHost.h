@@ -98,6 +98,8 @@ public:
                         f32 dist, u8 mask, std::string& err) override; // 1.2.6
     f32 windForce(f32 x, f32 y, f32 z, bool hasPoint,
                   std::string& err) override;   // 1.2.8 (ADR-011)
+    f32 aguaAltura(f32 x, f32 z, bool hasPoint,
+                  std::string& err) override;   // 1.2.9 (ADR-006)
     bool transitionTo(const std::string& fromName, const std::string& toName,
                       std::string& err) override;
     std::string currentSceneName() override;

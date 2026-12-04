@@ -54,6 +54,8 @@
 #include "components/CameraComp.h"
 #include "components/Collider.h"     // 1.2.6 (ADR-001): os colisores do TIC
 #include "components/RopeComp.h"    // 1.2.8 (ADR-011): a corda do TIC
+#include "components/WaterComp.h"     // 1.2.9 (ADR-006): a água do TIC
+#include "components/VegetationComp.h" // 1.2.9 (ADR-006): a vegetação do TIC
 #include "components/Control.h"
 #include "components/Environment.h"
 #include "components/InputMap.h"       // 1.1.0: o attach e a leitura honesta
@@ -352,6 +354,33 @@ void lightKindProp(Json& arr, Light::Kind kind) {
     put(arr.items.back(), "choices", std::move(choices));
 }
 
+// 1.2.9 (ADR-006) — o TIPO de vegetação (o MESMO molde do Light: a
+// escolha pelo id canónico SEM acento — o vocabulário do .goni)
+struct VegKindChoice {
+    VegKind kind;
+    const char* id;
+    const char* label;
+};
+constexpr VegKindChoice kVegKinds[] = {
+    {VegKind::Capim, "capim", "Capim"},
+    {VegKind::Arbusto, "arbusto", "Arbusto"},
+    {VegKind::Arvore, "arvore", "Árvore"},
+};
+
+void vegKindProp(Json& arr, VegKind kind) {
+    const char* selected = kVegKinds[0].id;
+    Json choices = jarr();
+    for (const auto& k : kVegKinds) {
+        if (k.kind == kind) selected = k.id;
+        Json entry = jobj();
+        put(entry, "id", jstr(k.id));
+        put(entry, "label", jstr(k.label));
+        choices.items.push_back(std::move(entry));
+    }
+    prop(arr, "tipo", "Tipo", selected, true, "e");
+    put(arr.items.back(), "choices", std::move(choices));
+}
+
 // o cabeçalho de UM componente no inspector (name = a chave do registo —
 // o "name" É o contrato de attach/detach/setComponentProp)
 void compHead(Json& list, const char* name, const char* label) {
@@ -494,6 +523,37 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
                 2.0, 24.0, 1.0);
         propNum(p, "len", "comprimento", rc->length, true, 0.1, 20.0, 0.1);
         propNum(p, "r", "raio", rc->radius, true, 0.01, 0.5, 0.01);
+        put(o, "props", std::move(p));
+    }
+    // 1.2.9 (ADR-006) — A ÁGUA: cor/transparência/altura de onda no
+    // Inspector (o pedido do dono: «cor, transparência e altura de onda
+    // editáveis no Inspector»; a PEGADA é a escala do Transform — o
+    // contrato do nível SIMPLES)
+    if (const WaterComp* wc = cs.waters().find(t.handle)) {
+        compHead(list, "AguaComp", "Água");
+        Json& o = *compBody(list);
+        Json p = jarr();
+        propVec(p, "cor", "cor", wc->color, 3, true, 0.0, 1.0, 0.05, true);
+        propNum(p, "alpha", "transparência", wc->alpha, true, 0.05, 1.0,
+                0.05);
+        propNum(p, "wave", "altura de onda", wc->waveHeight, true, 0.0,
+                1.0, 0.01);
+        propBool(p, "active", "ativa", wc->active, true);
+        put(o, "props", std::move(p));
+    }
+    // 1.2.9 (ADR-006) — A VEGETAÇÃO: tipo/raio/densidade/semente (a
+    // plantação por Inspector do pedido do dono)
+    if (const VegetationComp* vc = cs.vegetations().find(t.handle)) {
+        compHead(list, "VegetationComp", "Vegetação");
+        Json& o = *compBody(list);
+        Json p = jarr();
+        vegKindProp(p, vc->kind);
+        propNum(p, "raio", "raio", vc->radius, true, 0.5, 20.0, 0.5);
+        propNum(p, "densidade", "densidade", vc->density, true, 0.1,
+                20.0, 0.5);
+        propNum(p, "semente", "semente", static_cast<f64>(vc->seed), true,
+                1.0, 9999.0, 1.0);
+        propBool(p, "active", "ativa", vc->active, true);
         put(o, "props", std::move(p));
     }
     if (const AnimationPlayer* a = cs.animators().find(t.handle)) {
@@ -832,6 +892,12 @@ static const CompMeta kCompMeta[] = {
     {"TerrenoComp", "Terreno",
      "o chão esculpível da cena — heightmap em chunks com LOD",
      "cena", true, nullptr, nullptr},
+    {"AguaComp", "Água",
+     "a água do nível simples — superfície ondulante com Fresnel e flutuação",
+     "ambiente", true, nullptr, nullptr},
+    {"VegetationComp", "Vegetação",
+     "capim/arbusto/árvore plantados por semente — o vento abana pelo perfil",
+     "ambiente", true, nullptr, nullptr},
 };
 const CompMeta* compMetaOf(const char* name) {
     for (const CompMeta& m : kCompMeta) {
@@ -860,6 +926,9 @@ const char* presetIconOf(PresetKind kind) {
         case PresetKind::DirectionalLight:
         case PresetKind::PointLight:
         case PresetKind::SpotLight:        return "light";   // c33-rendering-mobile
+        case PresetKind::Rope:             return "body";    // 1.2.8 (ADR-011)
+        case PresetKind::Agua:             return "world";   // 1.2.9 (ADR-006)
+        case PresetKind::Vegetacao:        return "world";   // 1.2.9 (ADR-006)
         case PresetKind::Count:           break;
     }
     return "tic";
@@ -917,6 +986,13 @@ Json catalogJson(const Scene& scene) {
         {"Corda", "a corda verlet pendurada na origem do TIC (o prego) — "
          "o vento empurra, os colisores batem (1.2.8 · ADR-011)",
          "física"},
+        {"Água", "a água do nível simples — a superfície ondulante na "
+         "pegada do TIC com céu/sol no Fresnel; os corpos flutuam "
+         "(1.2.9 · ADR-006)",
+         "ambiente"},
+        {"Vegetação", "capim, arbusto ou árvore plantados por semente "
+         "no disco do TIC — o vento abana pelo perfil (1.2.9 · ADR-006)",
+         "ambiente"},
     };
     Json presets = jarr();
     for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
@@ -1286,6 +1362,54 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
             rc->clampFields();
         }
         else return false;
+        return true;
+    }
+    // 1.2.9 (ADR-006) — A ÁGUA: a edição aplica a clampFields (a defesa
+    // vive nos DOIS lados — o contrato do R-078)
+    if (comp == "AguaComp") {
+        const bool isArr = value.type == Json::Type::Array;
+        WaterComp* wc = cs.waters().find(h);
+        if (!wc) return false;
+        if (prop == "wave") {
+            wc->waveHeight = static_cast<f32>(v);
+        }
+        else if (prop == "alpha") {
+            wc->alpha = static_cast<f32>(v);
+        }
+        else if (prop == "cor" && isArr && value.items.size() >= 3) {
+            for (int i = 0; i < 3; ++i)
+                if (value.items[i].type == Json::Type::Number)
+                    wc->color[i] = static_cast<f32>(value.items[i].number);
+        }
+        else if (prop == "active") {
+            wc->active = b;
+        }
+        else return false;
+        wc->clampFields();
+        return true;
+    }
+    // 1.2.9 (ADR-006) — A VEGETAÇÃO: o plantio é PURO — a edição muda o
+    // campo e o draw re-planta NO PRÓXIMO FRAME (sem estado pendurado)
+    if (comp == "VegetationComp") {
+        VegetationComp* vc = cs.vegetations().find(h);
+        if (!vc) return false;
+        if (prop == "tipo" && isStr) {
+            vc->kind = vegKindFromName(sv.c_str());
+        }
+        else if (prop == "raio") {
+            vc->radius = static_cast<f32>(v);
+        }
+        else if (prop == "densidade") {
+            vc->density = static_cast<f32>(v);
+        }
+        else if (prop == "semente") {
+            vc->seed = static_cast<i32>(v);
+        }
+        else if (prop == "active") {
+            vc->active = b;
+        }
+        else return false;
+        vc->clampFields();
         return true;
     }
     if (comp == "TerrenoComp") {

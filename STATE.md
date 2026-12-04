@@ -1,10 +1,10 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-04 · vc: 171 · 1.2.8 — O VENTO E OS PERFIS (ADR-011 ·
-RELATORIO-1.2.8.md): o WindTIC como **CAMPO** (o windAt com rajada e
-ruído que viaja; a MESMA fórmula no VS das partículas) + os **perfis de
-física** (folha/árvore/bola) + a **corda verlet** (render por linha) + o
-**windForce()** à V.ONI. 21 pins.
+Atualizado: 2026-12-05 · vc: 172 · 1.2.9 — A ÁGUA SIMPLES E A
+VEGETAÇÃO (ADR-006 · RELATORIO-1.2.9.md): o TIC Água (2 ondas com a
+FONTE ÚNICA waveHeightAt em CPU — física e visual nunca divergem) + a
+FLUTUAÇÃO do Rigid + o TIC Vegetação (plantio por semente com teto
+512, o vento dos perfis) + o aguaAltura() à V.ONI. 18 pins.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -13,6 +13,19 @@ física** (folha/árvore/bola) + a **corda verlet** (render por linha) + o
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
+
+- **1.2.9 (vc 172) — A ÁGUA SIMPLES E A VEGETAÇÃO (ADR-006 · RELATORIO-1.2.9.md)**:
+  o **TIC Água** (AguaComp id 21: a pegada |escala| XZ do TIC, 2 ondas
+  seno no VS com a FONTE ÚNICA `agua::waveHeightAt` da CPU — o pin aferra
+  a réplica linha a linha; Fresnel de 2 TERMOS lendo o céu+sol do
+  SkyRenderer SEM render target; alpha por distância; cor/transparência/
+  onda no Inspector; BLEND dentro do passe) + a **flutuação** do Rigid
+  (empuxo ∝ submersão — a MESMA fórmula, o MESMO relógio windTime; fora
+  da pegada = byte a byte) + o **TIC Vegetação** (VegetationComp id 22:
+  capim/arbusto/árvore plantados por semente, teto 512/TIC, quads
+  billboard INSTANCIADOS com o vento do PERFIL folha/árvore no VS) + o
+  **aguaAltura()** à V.ONI. O PINCEL de vegetação ADIADO; os níveis
+  NORMAL/REALISTA ficam PROPOSTA no ADR. 18 pins + M-Aa/Ab/Ac/Va/Vb.
 
 - **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011 · RELATORIO-1.2.8.md)**:
   o **windAt** (rajada com fase por lugar + ruído 2 oitavas cujo domínio
@@ -46,8 +59,8 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   MEDIÇÃO (tag GoniPerf) + o gate R-078 + a secção Material.
 
 - **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO + a 1.2.4.1**: a
-  1.2.4.1 curou ERRADO (lição R-077); a cura REAL: o host do
-  AddComponentDialog + o gate R-077. **AGUARDA SCREENSHOT DO C33**.
+  cura REAL do R-077 (o host do AddComponentDialog + o gate). **AGUARDA
+  SCREENSHOT DO C33**.
 
 - **1.2.4 INTEGRAÇÃO (vc 163) — FECHADA (docs/RELATORIO-1.2.4.md)**:
   f4 → terreno → rendering → docs F0, o CI inteiro VERDE entre merges;
@@ -73,23 +86,18 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   em ecrã real**.
 
 - **ANIM-IMPORT F3 (vc 161) — ANIMAÇÃO SEPARADA + RETARGETING (RELATORIO-
-  ANIM-IMPORT-F3.md)**: o .glb SEM malhas deixa de ser recusado (o
-  gltfWriteGanim escreve o .gm) + o attachGAnim RETARGETA POR NOME e
-  AVISA os joints sem correspondência. Pins ×5. **NÃO VERIFICADO em
-  ecrã real**.
+  ANIM-IMPORT-F3.md)**: o .glb sem malhas entra (o .gm) + o attachGAnim
+  retargeta por nome com aviso. Pins ×5. **NÃO VERIFICADO em ecrã real**.
 
-- **A CURA DO CACHE STALE (0.11-T-FIX PERNA 3 — RELATORIO-0.11-T-FIX-
-  PERNA3-CACHE.md)**: o cache do `rangeIsFileBacked` sobrevivia ao munmap
-  (o wild-write no REGISTO MORTO que o TSAN não via). A CURA: a GERAÇÃO
-  (um unmap QUALQUER mata todos os caches) + o madvise confinado. Pin
-  red→green. As manifestações ≤4-workers MORRERAM; o residual ≥7 workers
-  segue ABERTO (pré-existente na base).
+- **A CURA DO CACHE STALE (0.11-T-FIX PERNA 3)**: o cache do
+  `rangeIsFileBacked` sobrevivia ao munmap; a CURA é a GERAÇÃO (um unmap
+  QUALQUER mata os caches) + o madvise confinado. As manifestações
+  ≤4-workers MORRERAM; o residual ≥7 segue ABERTO (pré-existente).
 
 - **ANIM-IMPORT F2 (vc 160) — FBX 7.x BINÁRIO E ASCII
-  (RELATORIO-ANIM-IMPORT-F2.md · docs/FBX_formato.md)**: o .fbx IMPORTA
-  pelo subconjunto REAL (binário 7.1-7.7 + ASCII + zlib PURO); malha/
-  material/PELE/CLIPS no MESMO downstream do glTF; avisos honestos.
-  Pins ×9 + wiring085 ('m'). **NÃO VERIFICADO em ecrã real**.
+  (RELATORIO-ANIM-IMPORT-F2.md)**: o subconjunto REAL (binário 7.1-7.7 +
+  ASCII + zlib puro) no MESMO downstream do glTF. Pins ×9. **NÃO
+  VERIFICADO em ecrã real**.
 
 - **1.2.3 (vc 160) — A CI VERDE NA PONTA DE SCRIPT + AS 10 CORREÇÕES
   AUDITADAS (RELATORIO-1.2.3.md)**: a REPARAÇÃO CI (a32ed11) por rebase
@@ -99,20 +107,14 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   **NÃO VERIFICADO em ecrã real** (o C33 físico é do dono).
 
 - **REPARAÇÃO CI — a herança vermelha do merge 1.2.2 (vc 159; o detalhe
-  no RELATORIO-ANIM-IMPORT-F1.md §6 e no RELATORIO-1.2.3.md §2, com os
-  veredictos teste-vs-código)**: o CANCEL CEGO dos toques injectados
-  (e9f8219) matava os hooks de TESTE do InputState (o menu ⋯ morto → o
-  export sem PNG → o SEGFAULT da FASE 18) — CURA: a limpeza SÓ na
-  transição da rota da bridge (o c33_virtual 1113/0). Camadas GL ao 9
-  (a viewport-fbo é produto 1.2.2), sentinela do glViewport no padrão
-  novo, gate R-005 com o launchHubIo e o guarda do probePx18. A corrida
-  §4.1 segue FORA (a caça vive no passo TSAN).
+  nos RELATORIOS ANIM-IMPORT-F1 §6 e 1.2.3 §2)**: o CANCEL CEGO dos
+  toques injectados matava os hooks de TESTE do InputState — CURA: a
+  limpeza SÓ na transição da rota da bridge (c33_virtual 1113/0). A
+  corrida §4.1 segue FORA (a caça vive no passo TSAN).
 
-- **ANIM-IMPORT F1 (vc 159) — GLB/glTF COMPLETO
-  (RELATORIO-ANIM-IMPORT-F1.md)**: o BACKLOG 0.10-A FECHA — a PELE nos
-  BLOCOS do streaming (>65535 entra), o REMAP dos JOINTS_0, o .gm ATADO
-  no import EXPANDIDO e os AVISOS honestos. Pins ×5. **NÃO VERIFICADO
-  em ecrã real**.
+- **ANIM-IMPORT F1 (vc 159) — GLB/glTF COMPLETO**: a PELE nos BLOCOS do
+  streaming, o REMAP dos JOINTS_0, o .gm atado no import. Pins ×5. **NÃO
+  VERIFICADO em ecrã real**.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
   (RELATORIO-1.2.1.md)**: o tema NÃO-flutuante translúcido +
@@ -144,21 +146,15 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   o tom de chão (R-071), o P0 do uLifetime (R-073), os 9 bugs + a
   CAIXA NEGRA, as GOLDEN IMAGES (R-074).
 
-- **Campanha 0.12-Y-F2 (O CLIMA E O VENTO) — FECHADA no código (vc 124;
-  RELATORIO-0.12-Y-F2-WEATHER.md)**: o clima NÃO renderiza — CONFIGURA
-  o ParticleEmitter do MESMO TIC. O WindTIC · o AmbientEnvironment (na
-  criação E no Inspector) · o VS com `+ (uWind * localTime)` · o FS do
-  céu com uThunderFlash · os presets Wind/Rain/Snow/Storm · o .goni
-  transporta. pins ×5 + R-064 + M-Yg1/M-Yg2 ao vivo.
+- **Campanha 0.12-Y-F2 (O CLIMA E O VENTO) — FECHADA (vc 124)**: o clima
+  NÃO renderiza — CONFIGURA o ParticleEmitter do MESMO TIC (WindTIC ·
+  AmbientEnvironment · os presets Wind/Rain/Snow/Storm · o uThunderFlash
+  no céu). pins ×5 + R-064.
 
-- **Campanha 0.12-V (OS 3 BUGS DO VIEWPORT 3D) — FECHADA no código
-  (vc 123; o CI VERDE)** (a cláusula calma: SÓ viewport/gizmo/render
-  do editor + testes; a história no RELATORIO-0.12-V-VIEWPORT.md):
-  (1) o TELEPORTE do arrasto (o feedback escrevia world = TRS LOCAL);
-  (2) o GIZMO ancorado no tr->pos local-as-world; (3) o TAMANHO
-  variável (sem tan(fov/2)). A FONTE ÚNICA TransformSystem::composeWorld
-  + worldToLocalPos + gizmoAnchor + a fórmula do dono dist·tan(fov/2)·k
-  (k 0.16; o toque ≥48px). pins ×4 + R-063 + M-V1/V2/V3 VERMELHAS.
+- **Campanha 0.12-V (OS 3 BUGS DO VIEWPORT 3D) — FECHADA (vc 123)**: o
+  TELEPORTE do arrasto · o GIZMO ancorado no local-as-world · o TAMANHO
+  variável — a FONTE ÚNICA composeWorld + a fórmula dist·tan(fov/2)·k.
+  pins ×4 + R-063 + M-V1/V2/V3.
 
 - **FASE UI A..J + 0.12-Y A..E/C-FIX/F1/F2 — FECHADAS (vc 106..124)**
   (RELATORIO-FASE-UI.md + RELATORIO-0.12-Y-*.md — os tokens, as barras,
@@ -210,8 +206,10 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
    C33 (§1) entra no §3 do fecho.
 2. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR do dono** —
    a ordem recomendada: o gizmo dos colisores (ADIADO da 1.2.6, ADR-001)
-   + input P2 (remapeamento, ADR-004). A FASE 2 do dono (água+vegetação,
-   ADR-006) vem DEPOIS da 1.2.8 (o ADR-011 fechou-se nela).
+   + input P2 (remapeamento, ADR-004). A 1.2.9 fechou a FASE 2 do dono
+   (água SIMPLES + vegetação, ADR-006); os níveis NORMAL/REALISTA da
+   água estão PROPOSTOS no ADR-006 e o PINCEL de vegetação está no
+   BACKLOG.
 3. **3 métricas qualitativas da CTX** fecham no relatório da campanha
    SEGUINTE.
 

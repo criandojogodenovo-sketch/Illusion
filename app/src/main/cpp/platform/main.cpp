@@ -115,7 +115,11 @@ static const char* hostDir();
 #include "render/SkyRenderer.h"   // 0.12-Y (3.Y-D): o céu procedural
 #include "render/ParticleRenderer.h"  // 0.12-Y-F1: as partículas GPU
 #include "render/RopeRender.h"       // 1.2.8 (ADR-011): a corda por linha
+#include "render/WaterRender.h"      // 1.2.9 (ADR-006): a água (nível SIMPLES)
+#include "render/VegetationRender.h" // 1.2.9 (ADR-006): a vegetação instanciada
 #include "components/RopeComp.h"     // 1.2.8 (ADR-011): o RopeComp do TIC
+#include "components/WaterComp.h"    // 1.2.9 (ADR-006): o AguaComp do TIC
+#include "components/VegetationComp.h" // 1.2.9 (ADR-006): o VegetationComp do TIC
 #include "render/ParticleShader.h"   // 0.12-Y-F1: as puras fx:: (o M-Yf1)
 #include "render/ThumbPng.h"    // 0.9.0: miniatura do projeto (thumb.png)
 #include "render/TerrainMesh.h"  // fase/terreno T1: a malha pura do chunk
@@ -188,6 +192,11 @@ ParticleRenderer g_particles;
 // 1.2.8 (ADR-011) — A CORDA POR LINHA: um RopeRender para a cena (o MESMO
 // programa para todas as cordas; o buffer dinâmico reutiliza-se por draw)
 RopeRender g_ropes;
+
+// 1.2.9 (ADR-006) — A ÁGUA E A VEGETAÇÃO: os renderers da FASE 2 (a água
+// desenha no passe BLEND da geometria; a vegetação no OPAQUE com discard)
+WaterRender g_water;
+VegetationRender g_veg;
 
 f32              g_fxTime = 0.0f;
 
@@ -1390,6 +1399,20 @@ static bool layerInvalidateRopes(void*) {   // 1.2.8 (ADR-011)
 static bool layerRecreateRopes(void*) {
     return g_ropes.init();
 }
+static bool layerInvalidateWater(void*) {   // 1.2.9 (ADR-006)
+    g_water.destroy();
+    return true;
+}
+static bool layerRecreateWater(void*) {
+    return g_water.init();
+}
+static bool layerInvalidateVeg(void*) {   // 1.2.9 (ADR-006)
+    g_veg.destroy();
+    return true;
+}
+static bool layerRecreateVeg(void*) {
+    return g_veg.init();
+}
 GLResourceManager g_glResources;   // o registo corre UMA vez no arranque
 ViewportFbo g_viewportFbo;
 int g_viewportRenderMode = 100;
@@ -1426,6 +1449,10 @@ void glResourcesRegister() {
                                 layerRecreateParticles);
     g_glResources.registerLayer("ropes", nullptr, layerInvalidateRopes,
                                 layerRecreateRopes);   // 1.2.8 (ADR-011)
+    g_glResources.registerLayer("agua", nullptr, layerInvalidateWater,
+                                layerRecreateWater);   // 1.2.9 (ADR-006)
+    g_glResources.registerLayer("vegetacao", nullptr, layerInvalidateVeg,
+                                layerRecreateVeg);   // 1.2.9 (ADR-006)
     g_glResources.registerLayer("renderer", nullptr,
                                 layerInvalidateRenderer,
                                 layerRecreateRenderer);
@@ -7188,6 +7215,13 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
     // uniforms do lit AQUI (1× por frame — os draws só consomem). SEM
     // Environment: os defaults de sempre (density 0 = morta, ambient 1 =
     // o lit byte a byte).
+    // 1.2.9 (ADR-006): a grade/sol do céu ficam no ESCOPO do drawTics —
+    // o PASSE DA ÁGUA (lá para baixo, nos blends) lê a MESMA grade para
+    // o Fresnel de 2 termos (céu+sol do SkyRenderer — a decisão do ADR)
+    sky::SkyGrade gradeNow{};
+    f32 sunDirNow[3] = {0.4545f, 0.7435f, 0.2891f};
+    bool skyCyc = false;
+    bool skyDraw = false;
     {
         const Environment* env = nullptr;
         const auto& envs = comps.environments();
@@ -7209,10 +7243,7 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
         // cobertura 0.3; as cores da identidade Y-E). O skyCyc (o SYNC do
         // lit com o sol do ciclo) continua SÓ com o WE procedural — sem WE
         // o lit fica byte a byte (a decisão W-1 é do CÉU, não da luz).
-        sky::SkyGrade gradeNow{};
-        f32 sunDirNow[3] = {0.4545f, 0.7435f, 0.2891f};
-        bool skyCyc = false;
-        bool skyDraw = false;
+        // 1.2.9: as declarações subiram ao ESCOPO do drawTics (a água lê)
         if (env != nullptr &&
             env->skyType == Environment::kSkyTypeProcedural) {
             skyCyc = true;
@@ -7332,6 +7363,22 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
         }
         gldbg::passBoundary("grelha", gridIn, gldbg::capture());
         gldbg::checkErrors("grelha");
+    }
+    // 1.2.9 (ADR-006) — O VENTO DO FRAME: o 1.º WindTIC ATIVO (o MESMO
+    // critério da física e do windForce — um vento só). A leitura SUBIU ao
+    // topo da geometria: a VEGETAÇÃO (o passe opaco) e a ÁGUA (o passe
+    // BLEND) leem-no antes dos seus draws (antes vivia só nas partículas)
+    const WindTIC* windTicNow = nullptr;   // null = o silêncio da F1
+    {
+        const auto& wnds = comps.winds();
+        for (u32 i = 0; i < wnds.size(); ++i) {
+            const Tic* wt = g_scene.get(wnds.owner(i));
+            if (wt && wt->active && wnds.at(i).active) {
+                windTicNow = &wnds.at(i);   // a FONTE ÚNICA do campo (o
+                                            // pin aferra o caminho)
+                break;
+            }
+        }
     }
     const auto& mrs = comps.meshRenderers();
     f32 skinPlanes[6][4];
@@ -7770,6 +7817,96 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
         }
     }
     g_blockFrame.pending += pendingAll;
+
+    // ---- 1.2.9 (ADR-006) — O PASSE DA VEGETAÇÃO (opaco com MASK: o FS
+    // descarta (discard) e o depth write fica ON — o caminho barato do
+    // GE8320, SEM ordenação de transparência; DEPOIS dos opacos, ANTES
+    // dos blends). O PLANTIO corre AQUI por TIC (o vegPlant PURO da
+    // semente — determinístico, re-nasce por frame: a escultura do
+    // terreno acompanha SEM estado pendurado); a altura vem do 1.º
+    // terreno ATIVO (terrainWorldHeight — o MESMO dos corpos) ou da
+    // origem Y do TIC. O vento é o CAMPO do frame (windTicNow) com o
+    // PERFIL do tipo («folha» p/ capim+arbusto, «árvore» p/ árvore — a
+    // tabela kWindProfiles) e o RELÓGIO é o da FÍSICA (um vento só).
+    if (g_veg.ok() && showGeom && comps.vegetations().size() > 0) {
+        const auto& vegs = comps.vegetations();
+        // os terrenos ativos p/ o plantio (o MESMO recolhimento da física)
+        struct Terreno { const TerrainComp* tc; const Transform3D* tr; };
+        std::vector<Terreno> terrenos;
+        {
+            const auto& ts = comps.terrains();
+            for (u32 i = 0; i < ts.size(); ++i) {
+                const Tic* tt = g_scene.get(ts.owner(i));
+                const TerrainComp* tc = &ts.at(i);
+                const Transform3D* tr = comps.transforms().find(ts.owner(i));
+                if (tt && tt->active && tt->visible && tc->active && tr) {
+                    terrenos.push_back({tc, tr});
+                }
+            }
+        }
+        static veg::VegInstance sPlantadas[veg::kMaxInstances];
+        for (u32 i = 0; i < vegs.size(); ++i) {
+            const Tic* vt = g_scene.get(vegs.owner(i));
+            const VegetationComp& vc = vegs.at(i);
+            const Transform3D* tr = comps.transforms().find(vegs.owner(i));
+            if (!vt || !vt->active || !vt->visible || !vc.active || !tr) {
+                continue;
+            }
+            const u32 n = veg::vegCount(vc.density, vc.radius);
+            if (n == 0) {
+                continue;
+            }
+            const f32 oy = tr->world.m[13];   // a origem Y (sem terreno)
+            struct Cb { std::vector<Terreno>* ts; f32 oy; };
+            Cb cb{&terrenos, oy};
+            auto heightAt = [](f32 x, f32 z, void* c) -> f32 {
+                const Cb* d = static_cast<const Cb*>(c);
+                for (const Terreno& t : *d->ts) {
+                    const f32 h = terrain::terrainWorldHeight(*t.tc, *t.tr,
+                                                              x, z);
+                    if (h > -1e29f) {
+                        return h;
+                    }
+                }
+                return d->oy;
+            };
+            veg::vegPlant(vc, tr->world.m[12], tr->world.m[14], oy,
+                          heightAt, &cb, sPlantadas, n);
+            VegetationRender::Params vp2;
+            vp2.vp = vp.m;
+            vp2.eye[0] = camEye.x;
+            vp2.eye[1] = camEye.y;
+            vp2.eye[2] = camEye.z;
+            vp2.plants = sPlantadas;
+            vp2.count = n;
+            vp2.kind = vc.kind;
+            // a dimensão do tipo × a ESCALA do TIC (o y escala a altura)
+            f32 sw = 0.5f;
+            f32 sh = 0.35f;
+            veg::vegSize(vc.kind, sw, sh);
+            const f32 sy = tr->scale.y >= 0.0f ? tr->scale.y : -tr->scale.y;
+            const f32 sxz = (tr->scale.x >= 0.0f ? tr->scale.x
+                                                 : -tr->scale.x);
+            vp2.sizeW = sw * (sxz > 1e-4f ? sxz : 1.0f);
+            vp2.sizeH = sh * (sy > 1e-4f ? sy : 1.0f);
+            vp2.swayA =
+                kWindProfiles[static_cast<u8>(veg::vegWindProfile(vc.kind))]
+                    .swayA;
+            vp2.windDir[0] = windTicNow ? windTicNow->windDirection[0]
+                                        : 0.0f;
+            vp2.windDir[1] = windTicNow ? windTicNow->windDirection[1]
+                                        : 0.0f;
+            vp2.windDir[2] = windTicNow ? windTicNow->windDirection[2]
+                                        : 0.0f;
+            vp2.windStrength = windTicNow ? windTicNow->windStrength : 0.0f;
+            vp2.windGust[0] = windTicNow ? windTicNow->gustStrength : 0.0f;
+            vp2.windGust[1] = windTicNow ? windTicNow->gustFreq : 0.0f;
+            vp2.windNoise[0] = windTicNow ? windTicNow->noiseScale : 0.0f;
+            vp2.windNoise[1] = windTicNow ? windTicNow->noiseSpeed : 0.0f;
+            vp2.time = g_physics.windTime;
+            st = st + g_veg.draw(vp2);
+        }
+    }
     // os blends colhidos (a ordem longe→perto DENTRO de cada TIC; a
     // submissão corre DEPOIS de todos os opacos — a única ordem em que a
     // mistura clássica é correta para o frame inteiro). 0.11-W (3.75a): a
@@ -7809,29 +7946,86 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
         st = st + ds;
     }
 
+    // ---- 1.2.9 (ADR-006) — O PASSE DA ÁGUA (transparente — DENTRO do
+    // passe da geometria, DEPOIS dos blends, SEM render target extra: a
+    // decisão do ADR — o nível SIMPLES). A água lê a GRADE DO CÉU/SOL do
+    // frame (gradeNow/sunDirNow — o Fresnel de 2 termos do FS) e o VENTO
+    // do windTicNow (a direção de viagem das ondas — o padrão uWind×t). O
+    // RELÓGIO é o da FÍSICA (g_physics.windTime — o MESMO da flutuação:
+    // física e visual NUNCA divergem; fora do Play fica congelado, o
+    // contrato declarado do windForce). Múltiplos TICs ordenam LONGE→PERTO
+    // (a NORMA do passe — sem exceções à regra da casa).
+    if (g_water.ok() && showGeom && comps.waters().size() > 0) {
+        struct AguaPick { const WaterComp* wc; const Transform3D* tr; f32 z; };
+        std::vector<AguaPick> aguasDraw;
+        const auto& wats = comps.waters();
+        for (u32 i = 0; i < wats.size(); ++i) {
+            const Tic* wt2 = g_scene.get(wats.owner(i));
+            const WaterComp* wc = &wats.at(i);
+            const Transform3D* tr = comps.transforms().find(wats.owner(i));
+            if (!wt2 || !wt2->active || !wt2->visible || !wc->active ||
+                !tr) {
+                continue;
+            }
+            // o z de NDC do centro (a ordem longe→perto — o MESMO critério
+            // dos blends da casa)
+            const Mat4 mvp = Mat4::mul(vp, tr->world);
+            const f32 zNdc = mvp.m[3] * 0.0f + mvp.m[7] * 0.0f +
+                             mvp.m[11] * wc->waveHeight +
+                             mvp.m[15];   // w do clip do centro (0, wave, 0)
+            aguasDraw.push_back({wc, tr, zNdc});
+        }
+        std::stable_sort(aguasDraw.begin(), aguasDraw.end(),
+                         [](const AguaPick& a, const AguaPick& b) {
+                             return a.z < b.z;   // longe (z pequeno) primeiro
+                         });
+        for (const AguaPick& ap : aguasDraw) {
+            WaterRender::Params wp2;
+            wp2.vp = vp.m;
+            wp2.origin[0] = ap.tr->world.m[12];
+            wp2.origin[1] = ap.tr->world.m[13];
+            wp2.origin[2] = ap.tr->world.m[14];
+            wp2.half[0] = ap.tr->scale.x >= 0.0f ? ap.tr->scale.x
+                                                 : -ap.tr->scale.x;
+            wp2.half[1] = ap.tr->scale.z >= 0.0f ? ap.tr->scale.z
+                                                 : -ap.tr->scale.z;
+            wp2.waveHeight = ap.wc->waveHeight;
+            wp2.color[0] = ap.wc->color[0];
+            wp2.color[1] = ap.wc->color[1];
+            wp2.color[2] = ap.wc->color[2];
+            wp2.alpha = ap.wc->alpha;
+            wp2.windDir[0] = windTicNow ? windTicNow->windDirection[0]
+                                        : 1.0f;
+            wp2.windDir[1] = windTicNow ? windTicNow->windDirection[1]
+                                        : 0.0f;
+            wp2.windDir[2] = windTicNow ? windTicNow->windDirection[2]
+                                        : 0.0f;
+            wp2.time = g_physics.windTime;
+            wp2.eye[0] = camEye.x;
+            wp2.eye[1] = camEye.y;
+            wp2.eye[2] = camEye.z;
+            for (int c = 0; c < 3; ++c) {
+                wp2.horizon[c] = gradeNow.hor[c];
+                wp2.zenith[c] = gradeNow.zen[c];
+                wp2.sunCol[c] = gradeNow.sun[c];
+            }
+            wp2.sunDir[0] = sunDirNow[0];
+            wp2.sunDir[1] = sunDirNow[1];
+            wp2.sunDir[2] = sunDirNow[2];
+            st = st + g_water.draw(wp2);
+        }
+    }
+
     // ---- 0.12-Y-F1: o PASSE das PARTÍCULAS (transparentes — DEPOIS dos
     // opacos; depth test ON, depth write OFF). O uTime é o g_fxTime (o
     // relógio do frame real: a pausa congela — a mesma honra do céu) e a
     // base da câmara é a MESMA extração do céu (sky::viewBasis).
-    // ---- 1.2.8 (ADR-011): O VENTO COMO CAMPO — o 1.º WindTIC ATIVO da
-    // cena manda (dir/força/rajada/ruído viajam nos Params e o VS calcula
-    // o windAt do VÉRTICE com a MESMA fórmula da CPU — o fx::windField é
-    // a réplica linha a linha). SEM WindTIC: tudo zero → o campo GLSL
-    // devolve (0,0,0) — a F1 byte a byte. O FLASH da trovoada já foi lido
-    // no bloco do Environment (o céu desenha ANTES das partículas — a
-    // ordem do frame).
-    const WindTIC* windTicNow = nullptr;   // null = o silêncio da F1
-    {
-        const auto& wnds = comps.winds();
-        for (u32 i = 0; i < wnds.size(); ++i) {
-            const Tic* wt = g_scene.get(wnds.owner(i));
-            if (wt && wt->active && wnds.at(i).active) {
-                windTicNow = &wnds.at(i);   // a FONTE ÚNICA do campo (o
-                                            // pin aferra o caminho)
-                break;
-            }
-        }
-    }
+    // ---- 1.2.8 (ADR-011): O VENTO COMO CAMPO — o windTicNow já foi lido
+    // no TOPO da geometria (a leitura SUBIU na 1.2.9: a vegetação e a
+    // água também o leem; o campo viaja nos Params das partículas e o VS
+    // calcula o windAt do VÉRTICE com a MESMA fórmula da CPU). O FLASH da
+    // trovoada já foi lido no bloco do Environment (o céu desenha ANTES
+    // das partículas — a ordem do frame).
     // 1.2.8 (ADR-011) — AS CORDAS: o render POR LINHA no fim do passe da
     // geometria (as linhas TESTAM depth e vivem NO MUNDO — os TICs
     // tapam-nas como a qualquer corpo; o âmbar da casa, SEM cor nova
@@ -10243,6 +10437,26 @@ void frame() {
                     editor::selectTic(g_editor, hnew);
                     showToast("Corda criada (o prego é a origem do TIC)");
                     LOGI("editor: TIC Corda criado (Transform+RopeComp)");
+                }
+            } else if (choice == 17) {
+                // 1.2.9 (ADR-006) — TIC "Agua": Transform + AguaComp (a
+                // superfície horizontal na origem do TIC com a pegada
+                // |escala| XZ; as ondas no VS, a flutuação no tick)
+                const Handle hnew = createTicUndoable(PresetKind::Agua);
+                if (hnew.valid()) {
+                    editor::selectTic(g_editor, hnew);
+                    showToast("Água criada (8×8 u — edita no Inspector)");
+                    LOGI("editor: TIC Agua criado (Transform+AguaComp)");
+                }
+            } else if (choice == 18) {
+                // 1.2.9 (ADR-006) — TIC "Vegetacao": Transform +
+                // VegetationComp (o plantio determinístico no disco do
+                // raio em volta da origem; o vento do VS pelo perfil)
+                const Handle hnew = createTicUndoable(PresetKind::Vegetacao);
+                if (hnew.valid()) {
+                    editor::selectTic(g_editor, hnew);
+                    showToast("Vegetação criada (capim — edita no Inspector)");
+                    LOGI("editor: TIC Vegetacao criado (Transform+VegetationComp)");
                 }
             } else {
                 const PresetKind kind = static_cast<PresetKind>(choice - 1);

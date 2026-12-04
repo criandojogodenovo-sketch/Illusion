@@ -66,7 +66,14 @@ enum class PresetKind : u32 {
     Rope             = 17,  // 1.2.8 (ADR-011): Transform+RopeComp — a corda
                            // verlet pendurada na origem do TIC (o prego);
                            // o vento e o «bate» no PhysicsSystem
-    Count            = 18,
+    Agua             = 18,  // 1.2.9 (ADR-006): Transform+AguaComp — a água
+                           // do nível SIMPLES (a pegada do TIC: translação
+                           // + |escala| XZ; as ondas no VS com a MESMA
+                           // fórmula da física; a flutuação no tick)
+    Vegetacao        = 19,  // 1.2.9 (ADR-006): Transform+VegetationComp —
+                           // capim/arbusto/árvore plantados por semente no
+                           // disco do TIC (o vento abana pelo perfil)
+    Count            = 20,
 };
 
 // Nome canônico do preset (usado no menu "+" e como nome base do TIC).

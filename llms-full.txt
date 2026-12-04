@@ -530,6 +530,15 @@ v++alvo=raycast(px, py, pz, 0, 0, 1, 10)
 allmoments { when(windForce() > 5.0) { } }
 ```
 
+### aguaAltura
+- **Sintaxe**: `aguaAltura(x?, z?)`
+- **Descrição**: A ALTURA DA SUPERFÍCIE da água (a origem Y do TIC da água + a onda da MESMA fórmula do render) no ponto; SEM argumentos = na posição do TIC dono do script. Sem água na cena: 0.
+- **Equivalência**: water_height()/get_water()
+- **Exemplo**:
+```
+allmoments { when(aguaAltura() > 0.5) { } }
+```
+
 ## Linkers
 
 ### linker

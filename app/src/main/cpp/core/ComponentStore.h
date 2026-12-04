@@ -20,6 +20,8 @@
 #include "components/BodyComp.h"
 #include "components/Collider.h"   // 1.2.6 (ADR-001): os colisores do TIC
 #include "components/RopeComp.h"    // 1.2.8 (ADR-011): a corda do TIC
+#include "components/WaterComp.h"     // 1.2.9 (ADR-006): a água do TIC
+#include "components/VegetationComp.h" // 1.2.9 (ADR-006): a vegetação do TIC
 #include "components/InputMap.h"
 #include "components/Light.h"
 #include "components/TouchControls.h"
@@ -124,6 +126,8 @@ public:
     ComponentStorage<TerrainComp>&  terrains()        { return terrains_; }    // fase/terreno T1
     ComponentStorage<Light>&        lights()          { return lights_; }      // c33-rendering-mobile
     ComponentStorage<RopeComp>&     ropes()          { return ropes_; }       // 1.2.8
+    ComponentStorage<WaterComp>&    waters()         { return waters_; }      // 1.2.9
+    ComponentStorage<VegetationComp>& vegetations()  { return vegetations_; } // 1.2.9
     const ComponentStorage<Transform3D>&  transforms() const      { return transforms_; }
     const ComponentStorage<MeshRenderer>& meshRenderers() const   { return meshRenderers_; }
     const ComponentStorage<InputMap>&     inputMaps() const       { return inputMaps_; }
@@ -145,6 +149,8 @@ public:
     const ComponentStorage<TerrainComp>& terrains() const        { return terrains_; }    // fase/terreno T1
     const ComponentStorage<Light>&       lights() const           { return lights_; }     // c33-rendering-mobile
     const ComponentStorage<RopeComp>&    ropes() const           { return ropes_; }      // 1.2.8
+    const ComponentStorage<WaterComp>&    waters() const          { return waters_; }     // 1.2.9
+    const ComponentStorage<VegetationComp>& vegetations() const    { return vegetations_; } // 1.2.9
 
     const ComponentRegistry& registry() const { return registry_; }
 
@@ -176,6 +182,8 @@ private:
     ComponentStorage<TerrainComp>  terrains_;    // fase/terreno T1: heightmap
     ComponentStorage<Light>         lights_;     // c33-rendering-mobile
     ComponentStorage<RopeComp>      ropes_;      // 1.2.8 (ADR-011): cordas
+    ComponentStorage<WaterComp>    waters_;     // 1.2.9 (ADR-006): a água
+    ComponentStorage<VegetationComp> vegetations_;  // 1.2.9 (ADR-006): a vegetação
     ComponentRegistry               registry_;
 };
 
@@ -229,6 +237,24 @@ inline ComponentStorage<RopeComp>& ComponentStore::storageOf<RopeComp>() {
 template <>
 inline const ComponentStorage<RopeComp>& ComponentStore::storageOf<RopeComp>() const {
     return ropes_;
+}
+// 1.2.9 (ADR-006): a água do TIC
+template <>
+inline ComponentStorage<WaterComp>& ComponentStore::storageOf<WaterComp>() {
+    return waters_;
+}
+template <>
+inline const ComponentStorage<WaterComp>& ComponentStore::storageOf<WaterComp>() const {
+    return waters_;
+}
+// 1.2.9 (ADR-006): a vegetação do TIC
+template <>
+inline ComponentStorage<VegetationComp>& ComponentStore::storageOf<VegetationComp>() {
+    return vegetations_;
+}
+template <>
+inline const ComponentStorage<VegetationComp>& ComponentStore::storageOf<VegetationComp>() const {
+    return vegetations_;
 }
 template <>
 inline ComponentStorage<TouchControls>& ComponentStore::storageOf<TouchControls>() {

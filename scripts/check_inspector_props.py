@@ -58,6 +58,16 @@ TABLE = {
     # 1.2.8 (ADR-011): a corda — elos/comprimento/raio (as chaves do
     # serializer segs/len/r; a edição re-nasce a corda no próximo tick)
     'RopeComp': ('RopeComp', {'segs': 'segs', 'len': 'len', 'r': 'r'}),
+    # 1.2.9 (ADR-006): a água — cor/transparência/altura de onda (as
+    # chaves do serializer wave/alpha/cor; a pegada é a escala do TIC)
+    'AguaComp': ('WaterComp', {'cor': 'cor', 'alpha': 'alpha',
+                               'wave': 'wave', 'active': 'active'}),
+    # 1.2.9 (ADR-006): a vegetação — tipo/raio/densidade/semente (as
+    # chaves do serializer tipo/raio/dens/seed; o plantio re-nasce por frame)
+    'VegetationComp': ('VegetationComp', {'tipo': 'tipo', 'raio': 'raio',
+                                          'densidade': 'dens',
+                                          'semente': 'seed',
+                                          'active': 'active'}),
     # 1.2.6 (ADR-001): os colisores — a edição é da 1.ª forma (cx/cy/cz → o
     # "center" do serializer; he/r/hh → as chaves da forma; trigger/mask)
     'Collider': ('ColliderComp', {
@@ -171,8 +181,12 @@ def main():
                     not re.search(r'(?:propNum|propBool|propVec|prop)\(\s*p,\s*"%s"'
                                   % re.escape(prop_id), block):
                 # o Light.kind nasce pelo helper das ESCOLHAS (lightKindProp)
-                if not (comp == 'Light' and prop_id == 'kind' and
-                        'lightKindProp(p,' in block):
+                # 1.2.9: o VegetationComp.tipo idem (vegKindProp — as
+                # ESCOLHAS nascem pelo helper do molde do Light)
+                if not ((comp == 'Light' and prop_id == 'kind' and
+                         'lightKindProp(p,' in block) or
+                        (comp == 'VegetationComp' and prop_id == 'tipo' and
+                         'vegKindProp(p,' in block)):
                     violations.append(
                         f'{comp}.{prop_id}: SEM publicação editável (prop '
                         f'"{prop_id}" no bloco de {comp})')

@@ -1,54 +1,53 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-04 · vc: 171
+Atualizado: 2026-12-05 · vc: 172
+> 1.2.9 (ADR-006 · a FASE 2 do dono): A ÁGUA vive em
+> app/src/main/cpp/components/WaterComp.h (o componente + a FONTE ÚNICA
+> agua::waveHeightAt/surfaceAt — a física E o VS leem a MESMA fórmula) +
+> o render em app/src/main/cpp/render/WaterRender.cpp com o GLSL da
+> réplica em app/src/main/cpp/render/WaterShader.h (o Fresnel de 2 termos
+> lendo o céu+sol do SkyRenderer; o relógio é o g_physics.windTime) + a
+> FLUTUAÇÃO no PhysicsSystem.cpp · A VEGETAÇÃO em
+> app/src/main/cpp/components/VegetationComp.h (o plantio puro
+> veg::vegPlant por semente, teto 512) + o render instanciado em
+> app/src/main/cpp/render/VegetationRender.cpp com o GLSL em
+> app/src/main/cpp/render/VegetationShader.h + o aguaAltura() à V.ONI ·
+> pins em tests/test_agua_veg129.cpp.
 > 1.2.8 (ADR-011 · o vento): o CAMPO vive em app/src/main/cpp/components/WindTIC.h (windAt puro + a réplica GLSL windFieldGL em app/src/main/cpp/render/ParticleShader.h — o VS das partículas calcula o campo do vértice; o uWind morreu) · os PERFIS na tabela kWindProfiles de app/src/main/cpp/components/BodyComp.h (o Inspector escolhe; o arrasto do Rigid e o balanço do Static no PhysicsSystem.cpp; o PlaySnapshot mata o balanço) · a CORDA em app/src/main/cpp/components/RopeComp.h + o tick verlet (restrições ×24 + «bate») no PhysicsSystem.cpp + o render POR LINHA em app/src/main/cpp/render/RopeRender.cpp (GL_LINES com depth; a camada «ropes») · o windForce() à V.ONI (o relógio é g_physics.windTime — um vento só) · pins em tests/test_vento128.cpp.
 
-> ANIM-IMPORT F4: A UI COMPOSE DE ANIMAÇÃO — 7 ações novas na
-> app/src/main/cpp/editor-bridge/AnimationBridge.cpp (playback/mistura/
-> transições + as chaves jpos/jrot/jescala por nome) · a MÁQUINA DE
-> ESTADOS (AnimTransition + transitionFrom + o fim-do-once no advance)
-> na app/src/main/cpp/components/AnimationPlayer.cpp · as transições
-> serializadas na app/src/main/cpp/core/SceneSerializer.cpp · a UI na
-> app/src/main/java/vv/goni/editor/AnimationWorkspace.kt + o modelo na
-> AnimationWire.kt (AnimationJoint/AnimationBlend/AnimationTransition).
+> ANIM-IMPORT F4: A UI COMPOSE DE ANIMAÇÃO — 7 ações na
+> app/src/main/cpp/editor-bridge/AnimationBridge.cpp · a MÁQUINA DE
+> ESTADOS em app/src/main/cpp/components/AnimationPlayer.cpp · as
+> transições serializadas no app/src/main/cpp/core/SceneSerializer.cpp ·
+> a UI em app/src/main/java/vv/goni/editor/AnimationWorkspace.kt.
 
-> ANIM-IMPORT F2: o FBX 7.x — FbxImporter.cpp (binário+ASCII →
-> GltfModel) + FbxInflate.cpp (o zlib/DEFLATE puro); docs/FBX_formato.md.
+> ANIM-IMPORT F2: o FBX 7.x — FbxImporter.cpp + FbxInflate.cpp; docs/FBX_formato.md.
 
-> ANIM-IMPORT F1 · REPARAÇÃO CI: a limpeza dos slots injectados na transição da rota (main.cpp:7843-7866) · camadas GL 9 · launchHubIo.
+> ANIM-IMPORT F1 · REPARAÇÃO CI: a limpeza dos slots injectados na transição da rota (main.cpp) · camadas GL 9 · launchHubIo.
 
-> ANIM-IMPORT F1: a PELE no CONVERSOR STREAMING (GmeshV3Stream.cpp ·
-> kAttrBones/kAttrWeights, o layout do writeGMesh) · o REMAP dos JOINTS_0
-> · o .gm no EXPANDIDO · os AVISOS honestos (Stats).
+> ANIM-IMPORT F1: a PELE no CONVERSOR STREAMING (GmeshV3Stream.cpp) · o REMAP dos JOINTS_0 · o .gm no EXPANDIDO.
 
-> 1.2.1: A REPARAÇÃO DO OVERLAY NO C33 REAL — o OverlayDiagnostics.kt
-> (a cadeia de medida no logcat), o tema NÃO-flutuante da janela
-> (OverlayHost.kt), o MODELO DE MEDIDA EditorMeasure e o hub em DUAS
-> COLUNAS; o gate overlay_layout_check.py aferra o contrato no CI.
+> 1.2.1: A REPARAÇÃO DO OVERLAY NO C33 REAL — o OverlayDiagnostics.kt,
+> o tema NÃO-flutuante (OverlayHost.kt), o MODELO DE MEDIDA
+> EditorMeasure e o hub em DUAS COLUNAS; o gate overlay_layout_check.py.
 
-> 1.2.0 (STAGE 1.2): o MODELO DE MEDIDA AUTORITÁTIVO do espaço de
-> trabalho — a UI Compose publica o rect do viewport pela bridge
-> (`viewportRect`, protocolo 2 ADITIVO com eco) e o main.cpp recorta o
-> pass 3D/aspect/gizmo/orbit/pick por ELE; o olho animado do hub
-> (vv/goni/hub/ + scripts/illusion_eye_hub_gen.py) e o
-> ícone ILS (scripts/ils_icon_gen.py) entram no mapa.
+> 1.2.0 (STAGE 1.2): o MODELO DE MEDIDA AUTORITÁTIVO — a UI Compose
+> publica o rect do viewport pela bridge (`viewportRect`, protocolo 2
+> ADITIVO com eco) e o main.cpp recorta o 3D por ELE; o olho do hub e o
+> ícone ILS (scripts/illusion_eye_hub_gen.py + ils_icon_gen.py).
 
-> 0.12-W-1: a FONTE ÚNICA WE→params
-> (app/src/main/cpp/render/SkyRenderer.h) + a LUA/estrelas + `precision
-> highp int;` no FS (o ACHADO GPU) + o clima por NOME (o
-> AmbientEnvironment.h targetEmitter) + a grelha na janela GL EXATA.
+> 0.12-W-1: a FONTE ÚNICA WE→params (app/src/main/cpp/render/SkyRenderer.h)
+> + a LUA/estrelas + `precision highp int;` no FS (o ACHADO GPU) + o clima
+> por NOME (AmbientEnvironment.h targetEmitter).
 > 0.12-V: a composição parent∘local tem FONTE ÚNICA no
-> app/src/main/cpp/core/TransformSystem.h (composeWorld +
-> worldToLocalPos); a geometria do gizmo (a fórmula dist·tan(fov/2)·k
-> do app/src/main/cpp/ui/Gizmo.h) vive no gizmoAnchor do main; pins:
-> test_012v_viewport.
+> app/src/main/cpp/core/TransformSystem.h; a fórmula do gizmo
+> dist·tan(fov/2)·k no app/src/main/cpp/ui/Gizmo.h. pins: test_012v_viewport.
 > 0.12-E (E-1): o SDF (D-1), o vidro (D-2) e o fogo (D-3) estão
-> DORMENTES — ZERO chamadores (app/src/main/cpp/ui/Sdf.h,
-> app/src/main/cpp/render/SdfBatch.h, app/src/main/cpp/ui/Glass.h,
-> app/src/main/cpp/ui/Fire.h). VIVEM o desenho SIMPLES 2D (Y-1), os
-> EFEITOS 2.5D da E-3 (app/src/main/cpp/ui/Noise2D.h) e o LOGO de D-4
+> DORMENTES — ZERO chamadores (app/src/main/cpp/ui/Sdf.h + o
+> app/src/main/cpp/ui/Glass.h + o app/src/main/cpp/ui/Fire.h + o
+> app/src/main/cpp/render/SdfBatch.h). VIVEM o desenho 2D (Y-1), os
+> EFEITOS 2.5D (app/src/main/cpp/ui/Noise2D.h) e o LOGO
 > (app/src/main/cpp/ui/Brand.h/.cpp).
->
 > Convenção de paths: TODOS os caminhos deste ficheiro são relativos à
 > RAIZ do repo (exemplo: o registo da linguagem vive em
 > app/src/main/cpp/voni/VoniRegistry.cpp) — nunca relativo à pasta cpp/,
@@ -163,7 +162,8 @@ Atualizado: 2026-12-04 · vc: 171
   **Environment** (o WorldEnvironment: o céu é o clear, o HDRI pela MÉDIA
   CPU, o piso 0.25; **0.12-Y**), **ParticleEmitter** (0.12-Y-F1: as
   partículas GPU — a física no VS), **WindTIC** (0.12-Y-F2: o vento
-  GLOBAL — windVector é a fonte pura) + **AmbientEnvironment**
+  GLOBAL — windVector é a fonte pura) + **WaterComp**/**VegetationComp**
+  (1.2.9 · ADR-006: a água e o plantio puro) + **AmbientEnvironment**
   (0.12-Y-F2: o clima — applyWeatherPreset configura o PE do MESMO TIC;
   updateStorm gere o flash; o runtime NUNCA serializa), ScriptComp,
   AnimationPlayer, UI*, Input*. **0.12-B (a árvore de UI)**:

@@ -8369,13 +8369,15 @@ TEST(regress_pbr_worldenv) {
                        static_cast<u32>(PresetKind::WeatherController) == 12 &&
                        static_cast<u32>(PresetKind::Terreno) == 13 &&
                        static_cast<u32>(PresetKind::Rope) == 17 &&
-                       static_cast<u32>(PresetKind::Count) == 18,
+                       static_cast<u32>(PresetKind::Count) == 20,
                    "R-060: os presets antigos têm IDs fixos (a Corda da "
                    "1.2.8 é o 17 NO FIM — os IDs 0..16 intactos); o Terreno da "
                    "fase/terreno T1 (13) e as três luzes da c33-rendering-"
                    "mobile (14..16) entram no fim — a INTEGRAÇÃO 1.2.4 "
                    "renumerou as luzes (nenhuma das duas branches chegou a "
-                   "um APK publicado e os IDs 0..12 ficam byte a byte)");
+                   "um APK publicado e os IDs 0..12 ficam byte a byte); "
+                   "a 1.2.9 (ADR-006) acrescentou a Água (18) e a "
+                   "Vegetação (19) NO FIM — os IDs 0..17 intactos");
         Scene s;
         const Handle hp =
             createTicFromPreset(s, PresetKind::WorldEnvironment, nullptr,

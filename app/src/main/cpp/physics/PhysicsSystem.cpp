@@ -5,6 +5,7 @@
 #include "components/Collider.h"   // 1.2.6 (ADR-001): os colisores do TIC
 #include "components/TouchControls.h"
 #include "components/WindTIC.h"    // 1.2.8 (ADR-011): o vento como campo
+#include "components/WaterComp.h"   // 1.2.9 (ADR-006): a flutuação
 #include "physics/InputSource.h"
 #include "components/InputMap.h"
 #include "components/Transform3D.h"
@@ -487,6 +488,98 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
         }
     };
 
+    // 1.2.9 (ADR-006) — AS ÁGUAS ATIVAS da cena (a FLUTUAÇÃO do Rigid):
+    // a pegada é a do render (a translação + |escala| XZ do TIC — a água
+    // é SEMPRE horizontal, o nível SIMPLES) e a superfície é a MESMA
+    // waveHeightAt do VS (a física e o visual NUNCA divergem — a auditoria
+    // §4). O relógio é o windTime DESTE tick (o mesmo das ondas do VS).
+    struct WaterArea {
+        const WaterComp* wc;
+        f32 originY;
+        f32 halfX;
+        f32 halfZ;
+        f32 ox;
+        f32 oz;
+    };
+    std::vector<WaterArea> aguas;
+    {
+        auto& wsx = store.waters();
+        for (u32 i = 0; i < wsx.size(); ++i) {
+            const Handle oh = wsx.owner(i);
+            Tic* t = scene.get(oh);
+            const WaterComp& wc = wsx.at(i);
+            const Transform3D* tr = store.transforms().find(oh);
+            if (!t || !t->active || !t->visible || !wc.active || !tr) {
+                continue;
+            }
+            f32 hx = tr->scale.x >= 0.0f ? tr->scale.x : -tr->scale.x;
+            f32 hz = tr->scale.z >= 0.0f ? tr->scale.z : -tr->scale.z;
+            aguas.push_back({&wc, tr->pos.y, hx, hz, tr->pos.x, tr->pos.z});
+        }
+    }
+    // A FLUTUAÇÃO (a auditoria §4.3: empuxo proporcional à submersão +
+    // damping vertical + uma fração de arrasto horizontal — as
+    // CONSTANTES são estimativas a calibrar no C33 com o bench, como
+    // manda a auditoria; nada de números inventados como medição):
+    //   kEmpuxo  2.5 — a submersão total empurra 2.5×g para cima (o
+    //                   equilíbrio do corpo médio fica a 40% mergulhado)
+    //   kDampV   3.0/s — o amortecimento vertical dentro de água
+    //   kDragH   1.5/s — o arrasto horizontal dentro de água
+    constexpr f32 kEmpuxo = 2.5f;
+    constexpr f32 kAguaDampV = 3.0f;
+    constexpr f32 kAguaDragH = 1.5f;
+    // a direção do vento do tick (a MESMA do campo — as ondas viajam nela)
+    const f32 windDirNow[3] = {
+        windTic ? windTic->windDirection[0] : 1.0f,
+        windTic ? windTic->windDirection[1] : 0.0f,
+        windTic ? windTic->windDirection[2] : 0.0f,
+    };
+    auto aguaFlutua = [&](WorldBody& w) {
+        for (const WaterArea& wa : aguas) {
+            // DENTRO da pegada XZ? (a MESMA leitura do render)
+            if (w.center.x < wa.ox - wa.halfX || w.center.x > wa.ox + wa.halfX ||
+                w.center.z < wa.oz - wa.halfZ || w.center.z > wa.oz + wa.halfZ) {
+                continue;
+            }
+            const f32 surf = agua::surfaceAt(*wa.wc, wa.originY, w.center.x,
+                                             w.center.z, windTime, windDirNow);
+            // a SUBMERSÃO: (superfície − centro) / a ALTURA do corpo — 0
+            // fora de água, 1 totalmente mergulhado (o clamp honesto)
+            f32 bodyH = w.r * 2.0f;
+            if (w.kind == 2 && w.hh > 0.0f) {
+                bodyH = w.hh * 2.0f + w.r * 2.0f;
+            } else if (w.kind == 1) {
+                bodyH = w.he.y * 2.0f;
+            }
+            if (bodyH < kMinDim) {
+                bodyH = kMinDim;
+            }
+            f32 sub = (surf - w.center.y) / bodyH;
+            if (sub <= 0.0f) {
+                continue;   // à tona ou fora — nada (byte a byte)
+            }
+            if (sub > 1.0f) {
+                sub = 1.0f;
+            }
+            // o EMPUXO (para cima, proporcional à submersão)
+            w.velocity.y += gravity * kEmpuxo * sub * dt;
+            // o DAMPING vertical (a água engole a queda)
+            f32 k = kAguaDampV * sub * dt;
+            if (k > 1.0f) {
+                k = 1.0f;
+            }
+            w.velocity.y -= w.velocity.y * k;
+            // o ARRASTO horizontal (uma fração — a água trava o nado)
+            f32 kh = kAguaDragH * sub * dt;
+            if (kh > 1.0f) {
+                kh = 1.0f;
+            }
+            w.velocity.x -= w.velocity.x * kh;
+            w.velocity.z -= w.velocity.z * kh;
+            w.grounded = false;   // na água não há chão
+        }
+    };
+
     // 1. coleta corpos ativos com transform
     // 1.2.6 (ADR-001 P1/P3): o COLLIDER do TIC manda na forma — "o BodyComp
     // passa a usar os colisores do TIC": o 1.º SÓLIDO é a forma do corpo; os
@@ -606,6 +699,12 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
         if (windTic && comps[bi] &&
             comps[bi]->windProfile != WindProfile::Nenhum) {
             windDragRigid(w, *comps[bi]);
+        }
+        // 1.2.9 (ADR-006): A FLUTUAÇÃO — o Rigid dentro da água leva o
+        // empuxo da MESMA onda do VS (sem água na cena: o vetor VAZIO
+        // salta o loop — byte a byte; o custo é o guarda de sempre)
+        if (aguas.size() > 0) {
+            aguaFlutua(w);
         }
         touched.clear();
         moveBody(w, w.velocity * dt, bodies, true, false, false, &touched);

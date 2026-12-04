@@ -549,6 +549,16 @@ static const Entry kEntries[] = {
       "allmoments { when(windForce() > 5.0) { } }",
       "wind_strength()/get_wind()",
       "", 0, CompKind::Nenhum, 0, 3 },
+    // 1.2.9 (ADR-006): a ÁGUA — NO FIM da tabela (a bijeção do R-013
+    // segue intacta: nenhum nome existente é prefixo de aguaAltura)
+    { "aguaAltura", Kind::Funcao,
+      "aguaAltura(x?, z?)",
+      "A ALTURA DA SUPERFÍCIE da água (a origem Y do TIC da água + a "
+      "onda da MESMA fórmula do render) no ponto; SEM argumentos = na "
+      "posição do TIC dono do script. Sem água na cena: 0.",
+      "allmoments { when(aguaAltura() > 0.5) { } }",
+      "water_height()/get_water()",
+      "", 0, CompKind::Nenhum, 0, 2 },
 };
 
 // ---------------------------------------------------------------------------

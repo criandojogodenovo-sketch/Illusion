@@ -89,6 +89,12 @@ ComponentStore::ComponentStore(Scene* owner) : scene_(owner) {
     registry_.add("RopeComp", [](ComponentStore& s, Handle h) {   // 1.2.8 (ADR-011) — NO FIM (ids intactos: o Collider é o 19)
         return resolveTic(s.scene_, h) && s.add<RopeComp>(h) != nullptr;
     });
+    registry_.add("AguaComp", [](ComponentStore& s, Handle h) {   // 1.2.9 (ADR-006) — NO FIM (a corda é o 20)
+        return resolveTic(s.scene_, h) && s.add<WaterComp>(h) != nullptr;
+    });
+    registry_.add("VegetationComp", [](ComponentStore& s, Handle h) {   // 1.2.9 (ADR-006) — NO FIM (a água é o 21)
+        return resolveTic(s.scene_, h) && s.add<VegetationComp>(h) != nullptr;
+    });
 }
 
 void ComponentStore::removeAll(Handle h) {
@@ -113,6 +119,8 @@ void ComponentStore::removeAll(Handle h) {
     lights_.remove(h);      // c33-rendering-mobile
     colliders_.remove(h);   // 1.2.6 (ADR-001): os colisores do TIC
     ropes_.remove(h);       // 1.2.8 (ADR-011): a corda do TIC
+    waters_.remove(h);     // 1.2.9 (ADR-006): a água do TIC
+    vegetations_.remove(h);   // 1.2.9 (ADR-006): a vegetação do TIC
 }
 
 bool ComponentStore::hasAny(Handle h) const {
@@ -132,7 +140,10 @@ bool ComponentStore::hasAny(Handle h) const {
            winds_.find(h) != nullptr ||   // 0.12-Y-F2
            ambients().find(h) != nullptr ||   // 0.12-Y-F2
            terrains_.find(h) != nullptr ||   // fase/terreno T1
-           lights_.find(h) != nullptr;       // c33-rendering-mobile
+           lights_.find(h) != nullptr ||      // c33-rendering-mobile
+           ropes_.find(h) != nullptr ||       // 1.2.8 (ADR-011): a corda
+           waters_.find(h) != nullptr ||      // 1.2.9 (ADR-006): a água
+           vegetations_.find(h) != nullptr;   // 1.2.9 (ADR-006): a vegetação
 }
 
 } // namespace vv

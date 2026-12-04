@@ -292,6 +292,21 @@ public:
         err = "windForce(): indisponível neste hospedeiro";
         return 0.0f;
     }
+
+    // 1.2.9 (ADR-006) — aguaAltura(x?, z?) — a ALTURA DA SUPERFÍCIE da
+    // água (a origem Y do TIC da água + a onda da MESMA fórmula do VS) no
+    // ponto; hasPoint=false = a posição do TIC dono do script. Sem água
+    // na cena: 0 (o silêncio — NÃO é erro, o MESMO contrato do windForce).
+    // O relógio é o da FÍSICA (a onda que o corpo afundado sente é a que
+    // o script lê — física e visual nunca divergem).
+    virtual f32 aguaAltura(f32 x, f32 z, bool hasPoint,
+                          std::string& err) {
+        (void)x;
+        (void)z;
+        (void)hasPoint;
+        err = "aguaAltura(): indisponível neste hospedeiro";
+        return 0.0f;
+    }
 };
 
 // ---------------------------------------------------------------------------
