@@ -3902,10 +3902,13 @@ int drawPlusMenu(UiContext& ui, const InputState& in, f32 sw, f32 sh, EditorStat
     // 0.12-Y-F1: o 9.º é o TIC "ParticleEmitter" (as partículas GPU)
     // 0.12-Y-F2: o 10.º..13.º são Wind / Rain / Snow / Storm (o clima)
     // 0.12-W-1: o 14.º é o WeatherController (o CONTROLADOR de DOIS TICs —
-    // o emissor "RainEmitter" vive NOUTRO TIC, ligado pelo nome)
+    //   o emissor "RainEmitter" vive NOUTRO TIC, ligado pelo nome)
     // fase/terreno T1: o 15.º é o Terreno (o chão esculpível — heightmap
-    // em chunks com LOD; a escultura chega na T2)
-    const int kItems = uiMode ? 10 : 15;   // 0.7.7: Camera; 0.8.0: Mesh; 0.8.11: Audio; 0.12-Y: WorldEnvironment; 0.12-Y-F1: Partículas; 0.12-Y-F2: Wind/Rain/Snow/Storm; 0.12-W-1: WeatherController; fase/terreno T1: Terreno
+    //   em chunks com LOD; a escultura chega na T2)
+    // 1.2.7 (ADR-005 P1/P2): no modo UI o 11.º é o InputText (o campo de
+    //   escrita com teclado in-app em Play) e o 12.º é o ScrollVert (o
+    //   viewport de conteúdo longo com drag)
+    const int kItems = uiMode ? 12 : 15;   // 0.7.7: Camera; 0.8.0: Mesh; 0.8.11: Audio; 0.12-Y: WorldEnvironment; 0.12-Y-F1: Partículas; 0.12-Y-F2: Wind/Rain/Snow/Storm; 0.12-W-1: WeatherController; fase/terreno T1: Terreno; 1.2.7: InputText/ScrollVert
     // PASSO 1 (0.9.6.14): as linhas do menu são alvos de 40dp (a LEI DE
     // OURO — eram 56 num passo de 64; nada ≥48 no editor)
     const f32 rowH = 40.0f;
@@ -3947,9 +3950,12 @@ int drawPlusMenu(UiContext& ui, const InputState& in, f32 sw, f32 sh, EditorStat
                              "Wind", "Rain", "Snow", "Storm",
                              "WeatherController", "Terreno"};
     // 0.7.4: + VBox/HBox (containers de layout — filhos automáticos)
-    const char* elems[10] = {"Panel", "Label", "Button", "Image",
+    // 1.2.7 (ADR-005 P1/P2): + InputText (o campo de escrita — teclado
+    // in-app em Play, escrita AO VIVO pelo hook onInput) e ScrollVert (o
+    // viewport de conteúdo longo — filhos em coluna + drag do scroll)
+    const char* elems[12] = {"Panel", "Label", "Button", "Image",
                              "Menu", "Card", "Article", "Joystick",
-                             "VBox", "HBox"};
+                             "VBox", "HBox", "InputText", "ScrollVert"};
     const char* const* labels = uiMode ? elems : names;
     for (int i = 0; i < kItems; ++i) {
         if (ui.button(static_cast<u64>(20 + i), x + kPad,

@@ -412,7 +412,7 @@ TEST(compostos_menu_card_article_desenham_e_serializam) {
 
 // ---- 6. o "+" do modo UI tem 10 itens (com Joystick + VBox/HBox) --------------------
 
-TEST(joystick_plus_menu_dez_itens_e_addiciona) {
+TEST(joystick_plus_menu_doze_itens_e_addiciona) {
     FontAtlas font;
     const char* fontPath = FONT_FIXTURE;
     if (!font.loadFromPaths(&fontPath, 1, 28.0f)) {
@@ -452,11 +452,11 @@ TEST(joystick_plus_menu_dez_itens_e_addiciona) {
     };
 
     st.plusMenu = true;
-    // geometria do menu (10 itens): centrado, itens de 64px
-    const f32 h10 = kHeaderH + 10.0f * 48.0f + kPad;
+    // geometria do menu (12 itens — 1.2.7: + InputText/ScrollVert): centrado
+    const f32 h12 = kHeaderH + 12.0f * 48.0f + kPad;
     const f32 mx = (kSW - kMenuW) * 0.5f;
-    const f32 my = (kSH - h10) * 0.5f;
-    // item 8 (Joystick): id 27, oitava linha
+    const f32 my = (kSH - h12) * 0.5f;
+    // item 8 (Joystick): id 27, oitava linha (os novos ficam NO FIM)
     in.injectDown(0, mx + kMenuW * 0.5f, my + kHeaderH + 7.0f * 48.0f + 20.0f);
     frame();
     in.injectUp(0);

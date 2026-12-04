@@ -1,6 +1,6 @@
 # ADR-005 — UI de jogo e áudio
 
-- **Estado:** ACEITE · árvore de UI + runtime IMPLEMENTADOS E FUNCIONAIS · ÁudioWorkspace+misturador IMPLEMENTADOS · áudio por script IMPLEMENTADO NA 1.2.5 · rotação de ecrã AUSENTE (lock global) · widgets ricos PARCIAIS
+- **Estado:** ACEITE · árvore de UI + runtime IMPLEMENTADOS E FUNCIONAIS · ÁudioWorkspace+misturador IMPLEMENTADOS · áudio por script IMPLEMENTADO NA 1.2.5 · InputText IMPLEMENTADO NA 1.2.7 (P1 · RELATORIO-1.2.7.md) · ScrollVert IMPLEMENTADO NA 1.2.7 (P2 · idem) · rotação de ecrã AUSENTE (lock global)
 - **Data:** 2026-12-03 · **Fontes:** auditoria bloco 7 (confirmada no código)
 
 ## Contexto
@@ -34,8 +34,13 @@ GLOBALLY no manifest (`app/src/main/AndroidManifest.xml:63-65,80-82` —
 1. **Áudio por script: FEITO na 1.2.5** (ver ADR-003) — os clipes importados
    na aba Áudio são tocáveis por script; as vozes morrem com a run.
 2. Widgets novos como KINDS do `Control` (o padrão Joystick): P1 `InputText`
-   (teclado in-app — o editor de script já tem `ime::setOrientation`, ver
-   `main.cpp openScriptEditor`), P2 `ScrollVert` (conteúdo longo). Cada um =
+   — **FEITO na 1.2.7** (o teclado in-app é o `drawTextInput` purpose 19 do
+   editor — o MESMO `keyboardLayout`; a escrita é AO VIVO pelo hook `onInput`
+   do Control, que pode FILTRAR/RECUSAR; a prop `texto` lê/escreve pela
+   V.ONI; o pre-claim do diálogo não rouba o dedo do joystick) —
+   P2 `ScrollVert` — **FEITO na 1.2.7** (filhos com offset −`scroll`, o h é o
+   viewport FIXO; o drag é a máquina ScrollMath com o TAP re-despachado; o
+   hit-test clipa ao viewport; `scroll` só viaja quando != 0). Cada um foi
    1 kind + draw/hit-test no `UiRuntime` + payload serializado.
 3. Rotação de ecrã: FORA do roadmap imediato; se o dono a pedir, o caminho é
    `activity.requestedOrientation` ao abrir/fechar a janela (a activity tem

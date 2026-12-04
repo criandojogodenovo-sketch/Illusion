@@ -9,6 +9,7 @@
 #include "components/AnimationPlayer.h"
 #include "components/BodyComp.h"       // 1.2.6: os eventos de colisão (hit)
 #include "components/Collider.h"       // 1.2.6: o raycast contra os colisores
+#include "components/Control.h"         // 1.2.7: o texto do InputText (prop)
 #include "components/MeshRenderer.h"   // 0.9.5: cor (tint) p/ o colorpars
 #include "components/ScriptComp.h"
 #include "components/TouchControls.h"   // 1.2.6: acao/acao2 (o 2.º botão)
@@ -32,6 +33,7 @@ using vv::AnimationPlayer;
 using vv::MeshRenderer;
 using vv::BodyComp;       // 1.2.6: os eventos de colisão (hit)
 using vv::TouchControls;   // 1.2.6: acao/acao2 (o 2.º botão)
+using vv::Control;         // 1.2.7: o texto do InputText (prop texto)
 using vv::i32;
 using vv::phys::closestPointOnSegment;   // 1.2.6: o raycast
 using vv::length;                        // idem (o helper do math/Math.h)
@@ -139,6 +141,18 @@ bool EngineHost::propGet(Tic& tic, const std::string& prop, Value& out,
         out = Value::ofBool(tc->action(prop == "acao" ? "jump" : "acao2"));
         return true;
     }
+    // 1.2.7 (ADR-005 P1): o TEXTO do Control — o VALOR do InputText (o
+    // campo de escrita; o hook onInput pode filtrar por tecla no Play) e o
+    // texto de sempre de Label/Button/Menu/... (é O texto do elemento)
+    if (prop == "texto") {
+        Control* ctl = tic.getComponent<Control>();
+        if (!ctl) {
+            err = "TIC '" + tic.name + "' não tem Control (texto)";
+            return false;
+        }
+        out = Value::ofTxt(ctl->elem.text);
+        return true;
+    }
     // 0.9.5 · LINKERS & TYKERS: cor do material (Vec3 0..1) — o colorpars
     // escreve aqui (o 'cor' do tyker tinge o TIC de origem)
     if (prop == "cor") {
@@ -152,7 +166,7 @@ bool EngineHost::propGet(Tic& tic, const std::string& prop, Value& out,
     }
     err = "propriedade '" + prop +
           "' não existe (propriedades: pos rot escala cor name visible "
-          "active)";
+          "active acao acao2 texto)";
     return false;
 }
 
@@ -220,6 +234,29 @@ bool EngineHost::propSet(Tic& tic, const std::string& prop, const Value& v,
         mr->tint[0] = v.v3[0];
         mr->tint[1] = v.v3[1];
         mr->tint[2] = v.v3[2];
+        return true;
+    }
+    // 1.2.7 (ADR-005 P1): a escrita do VALOR do InputText — só o CAMPO
+    // (os Label/Button não se escrevem daqui) e PELO hook onInput do
+    // Control (o hook pode FILTRAR/RECUSAR — o mesmo caminho do teclado)
+    if (prop == "texto") {
+        Control* ctl = tic.getComponent<Control>();
+        if (!ctl) {
+            err = "TIC '" + tic.name + "' não tem Control (texto)";
+            return false;
+        }
+        if (ctl->kind() != Control::Kind::InputText) {
+            err = "TIC '" + tic.name + "' não é um InputText (texto)";
+            return false;
+        }
+        if (v.t != Type::Txt) {
+            err = "'texto' é Txt (veio " + typeName(v.t) + ")";
+            return false;
+        }
+        if (!ctl->writeInputText(v.s.c_str())) {
+            err = "texto RECUSADO pelo onInput do InputText '" + tic.name + "'";
+            return false;
+        }
         return true;
     }
     err = "propriedade '" + prop + "' não existe ou é só de leitura";

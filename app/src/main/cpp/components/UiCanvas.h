@@ -44,6 +44,10 @@ struct UiElement {
         // 0.7.4 — CONTAINERS de layout (filhos automáticos, aninháveis):
         VBox = 7,     // coluna: filhos empilhados verticalmente
         HBox = 8,     // linha: filhos lado a lado horizontalmente
+        // 1.2.7 (ADR-005 P1/P2) — os widgets de JOGO (kinds NO FIM — os ids
+        // 0..8 intactos; builds antigas ignoram-nos — forward-compat):
+        InputText  = 9,   // campo de escrita (teclado in-app em Play)
+        ScrollVert = 10,  // viewport de conteúdo longo (filhos + drag)
     };
 
     // âncoras (0.7.0) — como o elemento se comporta quando a resolução muda
@@ -95,6 +99,11 @@ struct UiElement {
     f32 spacing = 0.0f;   // 0.7.4: Menu = vão entre itens; VBox/HBox = vão
                           // entre filhos (px)
     f32 pad = 8.0f;       // 0.7.4: VBox/HBox = resguardo interno (px)
+    // 1.2.7 (ADR-005 P2): ScrollVert — a posição de scroll do conteúdo
+    // (0..maxOffset, clampada no drag; o Play escreve, o .goni transporta
+    // SÓ quando != 0 — a política não-default de sempre; o mesmo
+    // precedente do elem.visible mutado pelas ações 0.7.0 em Play)
+    f32 scroll = 0.0f;
     f32 color[4] = {0.1176f, 0.1176f, 0.1176f, 1.0f};   // RGBA (default = PANEL do tema mono)
 
     // 0.8.6 — tipografia por elemento e ROTAÇÃO
@@ -120,6 +129,8 @@ inline const char* uiElementKindName(UiElement::Kind k) {
         case UiElement::Kind::Article: return "article";
         case UiElement::Kind::VBox:    return "vbox";
         case UiElement::Kind::HBox:    return "hbox";
+        case UiElement::Kind::InputText:  return "inputtext";
+        case UiElement::Kind::ScrollVert: return "scrollv";
     }
     return "?";
 }
@@ -147,6 +158,13 @@ inline UiElement::Transition uiElementTransition(const UiElement& e) {
 // container? (VBox/HBox — dispõe filhos automaticamente)
 inline bool uiElementIsContainer(UiElement::Kind k) {
     return k == UiElement::Kind::VBox || k == UiElement::Kind::HBox;
+}
+
+// 1.2.7 (ADR-005 P2): pai de LAYOUT? (VBox/HBox + o ScrollVert — o resolver
+// dispõe os filhos DENTRO dele; a diferença: o eixo de conteúdo do ScrollVert
+// NÃO é auto-ajustado — o h é o VIEWPORT e o offset −scroll revela o resto)
+inline bool uiElementIsLayoutParent(UiElement::Kind k) {
+    return uiElementIsContainer(k) || k == UiElement::Kind::ScrollVert;
 }
 
 // nome do alinhamento transversal (serializer + Inspector)

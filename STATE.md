@@ -1,11 +1,9 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-03 · vc: 169 · 1.2.6 — A FASE A/B (fix glyph: os rótulos «ação2»; o gate R-008 com a isenção do identificador acao2 — o precedente do Audio). O componente
-Collider (formas/trigger/máscara, vários por TIC) + a restituição (0..1
-com limiar anti-jitter) + os EVENTOS hit()/entered()/exited() e o
-raycast() à V.ONI + os factores de material por TIC (DrawProps) + o 2.º
-botão «acao2» (3 toques simultâneos) + o ADR-011 (o vento como campo).
-A 1.2.4.4 AGUARDA o dump/log do C33.
+Atualizado: 2026-12-04 · vc: 170 · 1.2.7 — OS WIDGETS DE JOGO (ADR-005
+P1/P2 · RELATORIO-1.2.7.md): o **InputText** (o teclado in-app em Play, a
+escrita AO VIVO pelo hook onInput + a prop `texto` à V.ONI) + o
+**ScrollVert** (o conteúdo 3× com drag/tap e o hit clipado). 9 pins.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -15,14 +13,20 @@ A 1.2.4.4 AGUARDA o dump/log do C33.
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
-- **1.2.6 (vc 169) — A FASE A/B (ADR-001/004 · RELATORIO-1.2.6.md)**:
-  o componente **Collider** (caixa/esfera/cápsula/OBB + trigger +
-  máscara; vários por TIC; byte-compat) + a **restituição** 0..1
-  (anti-jitter) + os **triggers** (enter/exit por diferença) + os
-  eventos **hit()/entered()/exited()** e o **raycast()** à V.ONI (o
-  registo no FIM, R-013 regenerada) + os **factores de material por
-  TIC** (→ DrawProps) + o **2.º botão «acao2»** (3 toques; as props
-  RTTI acao/acao2) + o **ADR-011** (o vento como campo). 17 pins.
+- **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005 P1/P2 ·
+  RELATORIO-1.2.7.md)**: o kind **InputText** (teclado in-app purpose 19 +
+  inputTextSync AO VIVO + hook onInput + prop `texto`) e o kind
+  **ScrollVert** (filhos com offset −scroll + ScrollMath + TAP
+  re-despachado + o thumb). O dedo do teclado NUNCA rouba o joystick
+  (pre-claim). 9 pins; o defeito pré-existente da migração (o kind_ perdido
+  no re-save) REGISTADO no BACKLOG.
+
+- **1.2.6 (vc 169) — A FASE A/B (ADR-001/004 · RELATORIO-1.2.6.md)**: o
+  componente **Collider** (formas/trigger/máscara; vários por TIC;
+  byte-compat) + a **restituição** + os **triggers** (enter/exit) + os
+  eventos **hit()/entered()/exited()** e o **raycast()** à V.ONI + os
+  **factores de material** (→ DrawProps) + o **2.º botão «acao2»** + o
+  **ADR-011** (o vento como campo). 17 pins.
 
 - **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1 (docs/adr/ ·
   RELATORIO-1.2.5.md)**: a auditoria dos 12 blocos vira 10 ADRs; a
@@ -202,17 +206,13 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
 ## §3 O que está PENDENTE (por ordem)
 
-1. **A INTEGRAÇÃO 1.2.4 (vc 163) — EM CURSO**: f4 e terreno entraram;
-   faltam: rendering (o gatilho do workflow revertido no merge), os
-   docs F0, a limpeza tests/build-c33/*.o (git rm --cached +
-   .gitignore) e o FECHO (RELATORIO-1.2.4.md + pré-lançamento).
-2. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
+1. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
    RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md; o pin
    C33 (§1) entra no §3 do fecho.
-3. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR do dono** —
-   a ordem recomendada: ADR-001 P1 (parâmetros dos colisores) + P2
-   (restituição/onHit); depois input P1 (2.º botão) + widgets UI.
-4. **3 métricas qualitativas da CTX** fecham no relatório da campanha
+2. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR do dono** —
+   a ordem recomendada: o gizmo dos colisores (ADIADO da 1.2.6, ADR-001)
+   + input P2 (remapeamento, ADR-004) + ADR-011 (o vento como campo).
+3. **3 métricas qualitativas da CTX** fecham no relatório da campanha
    SEGUINTE.
 
 ## §4 Decisões fechadas (NÃO REABRIR)

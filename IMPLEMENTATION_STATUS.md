@@ -1,13 +1,37 @@
 # IMPLEMENTATION_STATUS.md — o estado da implementação (evidências reais)
 
-> 1.2.6 (vc 169) · 2026-12-03 · regra da casa: **nada de apresentar
+> 1.2.7 (vc 170) · 2026-12-04 · regra da casa: **nada de apresentar
 > planeado como feito** — cada linha abaixo tem evidência (teste corrido,
 > comando, ficheiro:linha). A verdade é o código; este ficheiro é o índice
 > das evidências da campanha corrente. O estado POR SISTEMA vive no
 > STATE.md; a arquitetura e as próximas fases vivem nos ADRs (docs/adr/);
-> o detalhe desta campanha no docs/RELATORIO-1.2.6.md.
+> o detalhe desta campanha no docs/RELATORIO-1.2.7.md.
 
-## A campanha 1.2.6 — A FASE A/B (FECHADA no código; aguarda CONTINUAR)
+## A campanha 1.2.7 — OS WIDGETS DE JOGO (FECHADA no código; aguarda CONTINUAR)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| **P1** kind `InputText` (árvore; espelho `setKind` EXPLÍCITO — os ids 0..9 intactos) | **FEITO** | `components/Control.h` (Kind 10 + `onInput`/`writeInputText` + controlKindName "inputtext") · `components/UiCanvas.h` (Kind 9 NO FIM) · `core/SceneSerializer.cpp` (kind + o vocabulário partilhado) · pins `inputtext_o_toque_foca_*` |
+| **P1** foco + teclado in-app em Play (escrita AO VIVO; o hook FILTRA/RECUSA) | **FEITO** | `ui/PlayWidgets.{h,cpp}` (NOVO: inputTextAt/inputTextSync/drawInputFocus/playKbClaimedSlots) · `platform/main.cpp` (purpose 19 + openPlayInputText/closePlayInputText + o bloco de draw no Play; `check_main.sh` VERDE) · pins `inputtext_o_hook_recusa_e_filtra`, `inputtext_o_draw_do_campo_e_o_caret_do_foco` |
+| **P1** o teclado NÃO rouba o dedo do joystick (critério do ADR-005) | **FEITO (host)** | `playKbClaimedSlots` (o pre-claim por press-edge DENTRO do diálogo — `feedTouchControls(..., preClaimed)`) · pin `inputtext_o_teclado_nao_rouba_o_dedo_do_joystick`; o caminho no device é do dono (a lista §7 do relatório) |
+| **P1** prop `texto` à V.ONI (leitura qualquer Control; escrita InputText PELO hook) | **FEITO** | `voni/VoniEngineHost.cpp` (propGet/propSet — o precedente `acao`/`acao2`; sem registo: a referência R-013 é de FUNÇÕES) · pin `inputtext_a_prop_texto_le_e_escreve_pelo_hook` |
+| **P2** kind `ScrollVert` (filhos com offset −scroll; o h é o viewport FIXO) | **FEITO** | `components/UiCanvas.h` (`scroll` + `uiElementIsLayoutParent`) · `ui/UiRuntime.cpp` (placeAt como o VBox com −scroll; o hit-test CLIPA os filhos ao viewport; o thumb `scroll::indicator`) · pin `scroll_o_conteudo_3x_e_o_ultimo_acessivel` |
+| **P2** drag natural + clamp + o TAP re-despachado (ScrollMath; o flick no mesmo frame) | **FEITO** | `ui/PlayWidgets.cpp` (`feedScrollDrag` — o dragTo FINAL antes do veredicto: apanhado pelo pin) · pin `scroll_o_drag_clampa_e_o_tap_redespacha` |
+| **P2** serialização (`scroll` só quando != 0; kinds; byte-compat) | **FEITO** | `core/SceneSerializer.cpp` (append "scroll" não-default + fillUiElementJson + fillUiCanvas inputtext/scrollv) · pins `scroll_serializer_*`, `widgets_compat_*` |
+| O editor cria/edita os dois (plus 12 itens; texto/spacing/pad/align; «colocar em») | **FEITO** | `ui/EditorUi.cpp` (elems[12]) · `ui/UiEditor.cpp` (uiPlusChoiceKind 11/12 + o mapeamento EXPLÍCITO do uiAddTreeElement + predicates + isLayoutParent no picker) · os 2 pins de geometria do menu RECALIBRADOS (test_joystick/test_uieditor — a CONTRACT CHANGE documentada) |
+| Pins novos | **FEITOS** | 9 (a lista verbatim no RELATORIO-1.2.7.md §3) |
+
+### A validação (o que CORREU nesta sandbox — g++ 14.2, Linux, 2 cores)
+
+| Verificação | Resultado |
+|---|---|
+| `test_core` COMPLETO (`GONI_SKIP=regress_streaming_paralelo`, build limpa, 249 fontes) | **1424 OK · 1 falha AMBIENTAL** (`sentinela_r039_…`: fonte de 1754 MB → errno 28/ENOSPC — a mesma da baseline 1.2.5/1.2.6, pré-existente) |
+| `regress_streaming_paralelo` (a corrida latente CONHECIDA — §0/§7 do STATE.md) | **crashou nesta sandbox na run sem skip** (SIGSEGV na corrida do corte paralelo; 2ª vez que manifesta aqui — a 1.2.6 idem; §8 do RELATORIO-1.2.6); **o diff NÃO toca streaming/SAF** (a lista de ficheiros no §7) — o CI é o árbitro |
+| Gates locais: docs_lint · inspector_props (R-078: 101 campos VERDE) · ui_vocab · glyph_source · hierarchy · scope_check (a lista de ficheiros) | **TODOS VERDES** (corridos a 2026-12-04) · `check_main.sh` VERDE (main.cpp + StorageBridge + OboeBackend com stubs) |
+| `STATE.md` 299 (<300 ✓) · `CODEMAP.md` 399 (<400 ✓) | confirmados com `wc -l` |
+| **NÃO corrido aqui** | build Gradle/Kotlin (sem Android SDK; o CI cobre) · alvo `c33_virtual` (exige cmake; o CI cobre) · o C33 físico — **zero desempenho afirmado sem medição** |
+
+## A campanha 1.2.6 — A FASE A/B (FECHADA; release v1.2.6-C33 publicada)
 
 | Item | Estado | Evidência |
 |---|---|---|
@@ -66,11 +90,11 @@
   render, 2.º botão, widgets, água, splines, NPC, veículos, diálogos,
   pack-player…) — **aguardam CONTINUAR do dono** (STATE.md §3).
 
-## As próximas fases (a ordem recomendada — 2 de cada vez)
+## As próximas fases (a ordem recomendada — só com CONTINUAR do dono)
 
-Fase A: ADR-001 P1 (parâmetros dos colisores no Inspector) + P2
-(restituição + onHit para a V.ONI). Fase B: ADR-004 P1 (2.º botão de
-ação) + ADR-005 P1 (InputText). Fase C: água SIMPLES + vegetação de
-capim (ADR-006). Fase D: NPC por waypoints + diálogos (ADR-008). Fase E:
-carro + pack-player com splash «Powered by Illusion» (ADR-008/010).
-Cada fase: pins + goldens + CI verde + relatório + PARAR.
+Fase A: o gizmo de edição dos colisores na viewport (ADIADO da 1.2.6,
+ADR-001 §2) + input P2 (remapeamento por projeto — ADR-004). Fase B:
+ADR-011 (o vento como campo `windAt` + os perfis). Fase C: água SIMPLES +
+vegetação de capim (ADR-006). Fase D: NPC por waypoints + diálogos
+(ADR-008). Fase E: carro + pack-player com splash «Powered by Illusion»
+(ADR-008/010). Cada fase: pins + goldens + CI verde + relatório + PARAR.

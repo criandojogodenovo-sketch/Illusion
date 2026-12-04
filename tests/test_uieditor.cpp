@@ -970,9 +970,11 @@ TEST(uieditor_plus_modo_ui_cria_elementos_no_canvas) {
               36.0f + hh.plus.h * 0.5f);
     }
     EXPECT(e.st.plusMenu);
-    // 0.7.4: 10 itens (Panel/Label/Button/Image/Menu/Card/Article/Joystick/
-    // VBox/HBox) — PASSO 1: linhas de 40 num passo de 48
-    const f32 h = kHeaderH + 10.0f * 48.0f + kPad;
+    // 0.7.4: os itens do "+" (Panel/Label/Button/Image/Menu/Card/Article/
+    // Joystick/VBox/HBox) — PASSO 1: linhas de 40 num passo de 48.
+    // 1.2.7 (ADR-005 P1/P2): + InputText e ScrollVert = 12 itens (a
+    // geometria da linha andou com o menu mais alto — o tap recalculado)
+    const f32 h = kHeaderH + 12.0f * 48.0f + kPad;
     const f32 y = (kSH - h) * 0.5f + kHeaderH + 2.0f * 48.0f + 20.0f;   // Button
     e.tap(800.0f, y);
     EXPECT(!e.st.plusMenu);

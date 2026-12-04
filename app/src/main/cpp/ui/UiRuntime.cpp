@@ -235,7 +235,7 @@ void placeAt(Resolver& r, i32 i, const UiRect& rect, bool parentShown,
     L.parentIdx = parentIdx;
     L.laid = parentIdx >= 0;
     L.shown = shown;
-    if (!uiElementIsContainer(e.kind)) {
+    if (!uiElementIsLayoutParent(e.kind)) {
         return;
     }
     r.placing[static_cast<size_t>(i)] = 1;   // 0.8.9: marca o CAMINHO atual
@@ -243,8 +243,13 @@ void placeAt(Resolver& r, i32 i, const UiRect& rect, bool parentShown,
     // dispõe os filhos dentro do rect (ordem do array = ordem do layout)
     // 0.8.4: só elementos dentro do cap do chamador (os vetores têm count)
     const f32 sp = e.spacing;
-    if (e.kind == UiElement::Kind::VBox) {
-        f32 y = rect.y + e.pad;
+    // 1.2.7 (ADR-005 P2): o ScrollVert dispõe como o VBox (coluna) MAS o
+    // arranque desloca por −scroll (o viewport é FIXO — o h NÃO é auto) e
+    // os filhos que caem FORA do rect ficam ao clip do draw (drawCanvas
+    // recorta os filhos ao rect do pai) e ao clip do hit-test
+    const bool scrollParent = e.kind == UiElement::Kind::ScrollVert;
+    if (e.kind == UiElement::Kind::VBox || scrollParent) {
+        f32 y = rect.y + e.pad - (scrollParent ? e.scroll : 0.0f);
         for (u32 j = 0; j < r.count; ++j) {
             const UiElement& ch = r.c->elements[j];
             if (!isChildOf(ch, r, i) || !ch.visible) {
@@ -317,8 +322,9 @@ void resolveCanvasLayout(const UiCanvas& c, f32 sw, f32 sh,
         const UiElement& e = c.elements[i];
         if (!e.parent.empty()) {
             const i32 pi = c.findElement(e.parent);
+            // 1.2.7: o ScrollVert também dispõe filhos (uiElementIsLayoutParent)
             if (pi >= 0 &&
-                uiElementIsContainer(c.elements[static_cast<size_t>(pi)].kind)) {
+                uiElementIsLayoutParent(c.elements[static_cast<size_t>(pi)].kind)) {
                 continue;   // filho legítimo — disposto pelo placeAt do pai
             }
         }
@@ -375,7 +381,8 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
     // 0.8.6 — ROTAÇÃO do elemento (não-containers): TODOS os quads emitidos
     // abaixo (fundo/textura/texto) giram à volta do centro do rect. O clip
     // dos filhos/scroll continua axis-aligned (documentado).
-    const bool rotated = e.rot != 0.0f && !uiElementIsContainer(e.kind);
+    // 1.2.7: o ScrollVert também é pai de LAYOUT (filhos axis-aligned)
+    const bool rotated = e.rot != 0.0f && !uiElementIsLayoutParent(e.kind);
     const ScopedQuadXform xform(uictx, r.x + r.w * 0.5f, r.y + r.h * 0.5f,
                                 rotated ? e.rot : 0.0f);
 
@@ -587,6 +594,33 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
                 uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
             }
             break;
+
+        case UiElement::Kind::InputText: {
+            // 1.2.7 (ADR-005 P1) — o CAMPO: fundo + moldura + o texto (o
+            // VALOR vive em e.text — vazio desenha o campo vazio; o caret e
+            // o anel de FOCO são do drawInputFocus do Play, que conhece o
+            // TIC focado — aqui o draw é puro do elemento)
+            uictx.panel(r.x, r.y, r.w, r.h, e.color);
+            uictx.frame(r.x, r.y, r.w, r.h, 2.0f * k, line);
+            if (!e.text.empty()) {
+                const TextMetrics tmE = fMetrics();
+                const f32 baseline =
+                    r.y + (r.h - tmE.block()) * 0.5f + tmE.ascent;
+                fText(r.x + 10.0f * k, baseline, e.text.c_str(),
+                      r.w - 20.0f * k);
+            }
+            break;
+        }
+
+        case UiElement::Kind::ScrollVert:
+            // 1.2.7 (ADR-005 P2) — o VIEWPORT: fundo opcional como os
+            // containers; os FILHOS desenham CLIPADOS ao rect (drawCanvas) e
+            // o THUMB vive no drawCanvas (precisa do contentH do resolver)
+            if (e.color[3] > 0.001f) {
+                uictx.panel(r.x, r.y, r.w, r.h, e.color);
+                uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
+            }
+            break;
     }
 
     if (sel) {
@@ -624,6 +658,29 @@ u32 drawCanvas(UiContext& uictx, const UiCanvas& c, f32 sw, f32 sh,
                 ++drawn;   // só os DESENHADOS contam (invisíveis não)
             }
         }
+        // 1.2.7 (ADR-005 P2) — o THUMB do ScrollVert: o indicador discreto
+        // da casa (scroll::indicator — 3px à direita, altura proporcional
+        // ao rácio visível). O contentH sai do RESOLVER (o fundo do último
+        // filho + pad − o topo do viewport + scroll — os rects dos filhos
+        // JÁ vêm deslocados por −scroll, por isso o +e.scroll repõe o total)
+        if (e.kind == UiElement::Kind::ScrollVert) {
+            f32 bottom = L[i].rect.y;
+            for (size_t j = 0; j < c.elements.size(); ++j) {
+                if (L[j].parentIdx == static_cast<i32>(i) && L[j].shown &&
+                    L[j].rect.y + L[j].rect.h > bottom) {
+                    bottom = L[j].rect.y + L[j].rect.h;
+                }
+            }
+            const f32 contentH = bottom - L[i].rect.y + e.scroll + e.pad;
+            if (scroll::maxOffset(contentH, L[i].rect.h) > 0.0f) {
+                f32 bx, by, bw, bh;
+                scroll::indicator(L[i].rect, contentH, e.scroll,
+                                  bx, by, bw, bh);
+                const f32 line[4] = {theme::LINE[0], theme::LINE[1],
+                                     theme::LINE[2], 1.0f};
+                uictx.panel(bx, by, bw, bh, line);
+            }
+        }
     }
     return drawn;
 }
@@ -657,7 +714,26 @@ CanvasHit hitTestCanvas(const Scene& scene, f32 x, f32 y, f32 sw, f32 sh,
             if (!uiRotatedRectHit(r, e.rot, x, y)) {
                 continue;
             }
+            // 1.2.7 (ADR-005 P2): filho de VIEWPORT só acerta DENTRO do
+            // viewport — o clip do draw também é do hit (um botão rolado
+            // PARA FORA não é clicável através da borda do scroll)
+            if (L[i].parentIdx >= 0 &&
+                c->elements[static_cast<size_t>(L[i].parentIdx)].kind ==
+                    UiElement::Kind::ScrollVert) {
+                const UiRect& vp =
+                    L[static_cast<size_t>(L[i].parentIdx)].rect;
+                if (!inRect(vp, x, y)) {
+                    continue;
+                }
+            }
             if (e.kind == UiElement::Kind::Button) {
+                hit.valid = true;
+                hit.tic = t.handle;
+                hit.element = static_cast<i32>(i);
+                hit.menuItem = -1;
+            } else if (e.kind == UiElement::Kind::InputText) {
+                // 1.2.7 (ADR-005 P1): o campo foca com o toque (o Play abre
+                // o teclado in-app; o hit é o MESMO contrato do Button)
                 hit.valid = true;
                 hit.tic = t.handle;
                 hit.element = static_cast<i32>(i);
@@ -834,12 +910,14 @@ bool collectUiTree(const Scene& scene, f32 sw, f32 sh, const safe::Insets& ins,
         if (t->parent != rootSlot && t->parent >= 0 &&
             static_cast<size_t>(t->parent) < indexOfSlot.size() &&
             indexOfSlot[static_cast<size_t>(t->parent)] >= 0) {
-            // o pai é OUTRO elemento da árvore: só containers dispõem
+            // o pai é OUTRO elemento da árvore: só PAIS DE LAYOUT dispõem
+            // (VBox/HBox da 0.7.4 + o ScrollVert da 1.2.7 — ADR-005 P2)
             const Tic* pt = bySlot[static_cast<size_t>(t->parent)];
             const Control* pc =
                 pt ? scene.components().controls().find(pt->handle) : nullptr;
             if (pc && (pc->elem.kind == UiElement::Kind::VBox ||
-                       pc->elem.kind == UiElement::Kind::HBox)) {
+                       pc->elem.kind == UiElement::Kind::HBox ||
+                       pc->elem.kind == UiElement::Kind::ScrollVert)) {
                 m.parent = pt->name;
             }
         }
@@ -908,7 +986,23 @@ CanvasHit hitTestUiTree(const Scene& scene, f32 x, f32 y, f32 sw, f32 sh,
         if (!uiRotatedRectHit(r, e.rot, x, y)) {
             continue;
         }
+        // 1.2.7 (ADR-005 P2): filho de viewport só acerta DENTRO dele (o
+        // MESMO clip do hitTestCanvas — paridade canvas/árvore)
+        if (L[i].parentIdx >= 0 &&
+            v.canvas.elements[static_cast<size_t>(L[i].parentIdx)].kind ==
+                UiElement::Kind::ScrollVert) {
+            const UiRect& vp = L[static_cast<size_t>(L[i].parentIdx)].rect;
+            if (!inRect(vp, x, y)) {
+                continue;
+            }
+        }
         if (e.kind == UiElement::Kind::Button) {
+            hit.valid = true;
+            hit.tic = v.tics[i];
+            hit.element = static_cast<i32>(i);
+            hit.menuItem = -1;
+        } else if (e.kind == UiElement::Kind::InputText) {
+            // 1.2.7 (ADR-005 P1): o campo da ÁRVORE foca com o toque
             hit.valid = true;
             hit.tic = v.tics[i];
             hit.element = static_cast<i32>(i);

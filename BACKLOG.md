@@ -93,6 +93,20 @@
 
 ## Dívidas registadas durante a campanha (fora do scope do grupo em curso)
 
+- **1.2.7 (o defeito ENCONTRADO da migração canvas→árvore, pré-existente
+  da 0.12-B)**: o `migrateUiCanvasToTree` (core/SceneSerializer.cpp)
+  copia o payload (`ctl->elem = e`) mas NUNCA chama `setKind` — o
+  `Control::kind_` fica Panel em TODOS os elementos migrados (o
+  `elem.kind` fica certo; o draw/hit da árvore usam o espelho do elem e
+  FUNCIONAM) mas o RE-SAVE escreve `controlKindName(kind_)` = "panel"
+  para TODOS (um .goni 0.7.x com canvas convertido perde Button/VBox/…
+  no 2.º save — o `test_uilayout` «roundtrip containers» só afere o
+  estado PÓS-migração, nunca o 2.º round-trip textual, e não apanhou).
+  Os kinds 1.2.7 NÃO são afetados (canvases legados nunca os contêm). A
+  cura: 1 linha (`ctl->setKind(...)` mapeado do elem.kind — a partir do
+  9 o mapeamento é EXPLÍCITO) + o pin do 2.º dump. Reportado à dono na
+  paragem da 1.2.7 — decisão dela (a cláusula calma: não curado fora do
+  scope da campanha).
 - (nenhuma no Grupo B — os dois bugs apanhados ao vivo ERAM do scope: os
   botões novos do Diagnóstico no walk do tap e o falso positivo do clip;
   o 1 ERRO do editor [label que sangra 3px] e os avisos de toque < 48dp

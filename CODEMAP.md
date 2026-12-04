@@ -143,22 +143,21 @@ Atualizado: 2026-12-03 · vc: 169
   (ensureUiRoot/uiAddTreeElement/uiAddTreeJoystick + uniqueNewTicName —
   a variante criação; o uniqueTicName do duplicate sempre sufixa), o
   MODO ÁRVORE do viewport (espelho + sincronização de volta no fim do
-  drawUiViewport) e o Inspector de CONTROLO (0.12-B B-2: as 3 secções
-  colapsáveis Transform/Aparência/Comportamento em
-  uiInspectorPlanControl; os campos da base — margens/pivô/rotação/
-  esticar/opacidade; os campos por tipo — texto/letra p/ Label e Button,
-  raio/zona morta/sens p/ Joystick; os botões de RESET por campo, o
-  EditorState::inspUiCollapsed guarda o colapso; SEM "remover
-  joystick" — o apagar é do TIC).
+  drawUiViewport) e o Inspector de CONTROLO (B-2: 3 secções colapsáveis
+  em uiInspectorPlanControl; os campos da base + os por tipo — texto p/
+  Label/Button, raio/zona morta p/ Joystick; o RESET por campo; o
+  inspUiCollapsed guarda o colapso; SEM "remover joystick" — o apagar é
+  do TIC).
   **0.12-B B-4 (as ações de cena)**: app/src/main/cpp/ui/EditorUi.h tem as FONTES PURAS
-  (sceneRenamePath — o caminho do renomear com o filtro do addScene;
-  sceneUniqueName — «main.001» Godot-style, a variante DUPLICAR;
-  sceneDeleteAction — a decisão do 2-tap; sceneActionPick/kScenesAct*
-  — os picks de ação) + o estado (EditorState::sceneDelArm — a linha
-  com o apagar armado; textScene — o alvo do propósito 8); o
-  drawScenesMenu desenha as 3 ZONAS de ação de 40 dp por linha
-  (lápis/duplicar/lixeira) e despacha pelo tap re-despachado do scroll
-  — o apagar só sai CONFIRMADO pelo 2.º toque.
+  (sceneRenamePath/sceneUniqueName «main.001»/sceneDeleteAction do 2-tap/
+  sceneActionPick) + o estado (sceneDelArm/textScene) + o drawScenesMenu
+  (3 zonas de 40dp por linha; o apagar só sai CONFIRMADO pelo 2.º toque).
+  **1.2.7 (os widgets de jogo)**: app/src/main/cpp/ui/PlayWidgets.{h,cpp}
+  tem o INPUT deles em Play: inputTextAt/inputTextSync (o foco + a
+  escrita AO VIVO pelo hook onInput do Control), drawInputFocus (o anel +
+  caret), playKbClaimedSlots (o pre-claim do teclado que NÃO rouba o
+  joystick) e scrollAt/feedScrollDrag (o drag ScrollMath + o TAP
+  re-despachado do ScrollVert).
 - **app/src/main/cpp/components/** — os componentes do TIC: MeshRenderer
   (+ `impostorDistance`), CameraComp, Body3D, RigidBody3D, AudioPlayer,
   **Environment** (o WorldEnvironment: o céu é o clear, o HDRI pela MÉDIA
@@ -170,12 +169,11 @@ Atualizado: 2026-12-03 · vc: 169
   AnimationPlayer, UI*, Input*. **0.12-B (a árvore de UI)**:
   app/src/main/cpp/components/Control.h (a BASE 2D dos elementos de UI —
   pos2D/tamanho/âncoras 9+esticar/margens/pivô/rotação/visível/opacidade;
-  o payload por tipo é o UiElement por valor no campo `elem`; os 10 kinds
-  incluem Joystick; o kind tem a FONTE no Control e o elem.kind fica
-  espelhado) + app/src/main/cpp/components/UIRoot.h (o marcador da
-  raiz). O app/src/main/cpp/components/UiCanvas.h é DEPRECATED — só lê
-  (a compat: migrateUiCanvasToTree no SceneSerializer converte para a
-  árvore no load).
+  o payload por tipo é o UiElement por valor no campo `elem`; 12 kinds
+  (Joystick + InputText/ScrollVert da 1.2.7 — o espelho do setKind é
+  EXPLÍCITO a partir do 10) + app/src/main/cpp/components/UIRoot.h (o
+  marcador da raiz). O UiCanvas.h é DEPRECATED — só lê (a compat: o
+  migrateUiCanvasToTree do SceneSerializer converte p/ a árvore no load).
 - **app/src/main/cpp/platform/** — Android: main.cpp (a despachante —
   ANativeActivity, o ciclo por frame, drawTics), EngineLog, JNI glue,
   FileApi **0.12-C C-4**: o listDirEntries OCULTA as pastas ponto
@@ -292,7 +290,9 @@ Atualizado: 2026-12-03 · vc: 169
 
 ### Adicionar um ELEMENTO DE UI novo (0.12-B)
 1. app/src/main/cpp/components/Control.h — o KIND novo no enum (o
-   vocabulário em controlKindName/controlKindFromName; o .goni partilha).
+   vocabulário em controlKindName/controlKindFromName; o .goni partilha;
+   a partir do 10 o Control::Kind DIVERGE do UiElement::Kind — o setKind
+   mapeia EXPLÍCITO, nunca por cast).
 2. app/src/main/cpp/components/UiCanvas.cpp — o tamanho/cor/texto
    default em defaultSize/defaultColor/elementDefaultText (a FONTE ÚNICA
    da criação).
@@ -302,8 +302,8 @@ Atualizado: 2026-12-03 · vc: 169
 4. app/src/main/cpp/ui/Icons.h + hierIconFor
    (app/src/main/cpp/ui/EditorUi.cpp) — o ícone por tipo.
 5. O Inspector: uiInspectorPlanControl (app/src/main/cpp/ui/UiEditor.cpp)
-   — as linhas do tipo novo nas secções certas.
-6. Pins em tests/test_012b_uitree.cpp (o round-trip + o draw).
+   — as linhas do tipo novo nas secções certas; o INPUT de Play em
+   ui/PlayWidgets.cpp (o molde da 1.2.7); pins em tests/test_widgets127.cpp.
 
 ### Adicionar um CAMPO no .goni
 1. app/src/main/cpp/components/<Component>.h — campo com default

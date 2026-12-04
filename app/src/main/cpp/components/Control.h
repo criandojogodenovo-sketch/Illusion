@@ -63,6 +63,10 @@ public:
         VBox     = 7,
         HBox     = 8,
         Joystick = 9,   // 0.12-B: o widget de input (runtime = TouchControls)
+        // 1.2.7 (ADR-005 P1/P2) — os widgets de jogo, NO FIM (os ids
+        // 0..9 intactos; o registry do ComponentStore não muda):
+        InputText  = 10,   // campo de escrita (teclado in-app em Play)
+        ScrollVert = 11,   // viewport de conteúdo longo (filhos + drag)
     };
 
     // ---- a base 2D (o que TODOS os elementos partilham) ---------------------
@@ -80,18 +84,48 @@ public:
     // continuam a ler elem direto); no Joystick o elem.kind fica Panel — o
     // joystick NUNCA passa no drawElement (o draw dele é drawTouchControlsAt
     // via TouchControls do mesmo TIC; a vista da árvore salta-o).
+    // 1.2.7: InputText/ScrollVert ESPELHAM também — os valores DIVERGEM do
+    // Control (UiElement::Kind::InputText=9, ScrollVert=10 — os ids do
+    // UiElement ficaram livres do 9 porque o joystick nunca o usa) — o
+    // mapeamento é EXPLÍCITO no setKind (um cast silencioso trocava-os).
     Kind  kind_ = Kind::Panel;
     bool isContainer() const {
         return kind_ == Kind::VBox || kind_ == Kind::HBox;
     }
     // joystick? (o Control espelha o TouchControls do mesmo TIC)
     bool isJoystick() const { return kind_ == Kind::Joystick; }
+    // 1.2.7 (ADR-005 P2): pai de LAYOUT? (containers + o scroll — o
+    // "colocar em" e o espelho da árvore aceitam-no como pai)
+    bool isLayoutParent() const {
+        return isContainer() || kind_ == Kind::ScrollVert;
+    }
+
+    // ---- 1.2.7 (ADR-005 P1): o HOOK de escrita do InputText ----------------
+    // Disparado a CADA mudança do texto (tecla a tecla em Play; o valor
+    // chega num buffer EDITÁVEL — o hook pode FILTRAR in-place) — devolve
+    // false p/ RECUSAR (o campo fica com o último texto aceite e o buffer
+    // do teclado resincroniza por ELE). nullptr = aceita tudo.
+    // RUNTIME (não serializa — um jogo partilhado nunca corre código).
+    bool (*onInput)(char* text, u32 cap, void* user) = nullptr;
+    void* onInputUser = nullptr;
+    // escreve o texto novo PASSANDO pelo hook (a fonte única de escrita —
+    // o teclado in-app e a prop `texto` da V.ONI); devolve o ACEITE
+    // (false = recusado pelo hook — o texto fica o anterior)
+    bool writeInputText(const char* s);
 
     Kind kind() const { return kind_; }
     void setKind(Kind k) {
         kind_ = k;
         if (k != Kind::Joystick) {
-            elem.kind = static_cast<UiElement::Kind>(k);   // espelho p/ o draw
+            // 0..8: cast direto (os valores COINCIDEM — o cast de sempre);
+            // 1.2.7: InputText/ScrollVert divergem — o mapeamento EXPLÍCITO
+            if (k == Kind::InputText) {
+                elem.kind = UiElement::Kind::InputText;
+            } else if (k == Kind::ScrollVert) {
+                elem.kind = UiElement::Kind::ScrollVert;
+            } else {
+                elem.kind = static_cast<UiElement::Kind>(k);   // espelho p/ o draw
+            }
         }
     }
 
@@ -111,16 +145,50 @@ public:
     }
 };
 
+// 1.2.7 (ADR-005 P1): a escrita ÚNICA do InputText — o hook onInput pode
+// FILTRAR o texto in-place (o buffer chega com cap bytes) ou RECUSAR
+// (false → o campo fica com o texto anterior); nullptr = aceita tudo.
+inline bool Control::writeInputText(const char* s) {
+    if (!s) {
+        return false;
+    }
+    char buf[128];
+    const u32 cap = static_cast<u32>(sizeof(buf));
+    u32 n = 0;
+    while (s[n] != '\0' && n < cap - 1) {
+        buf[n] = s[n];
+        ++n;
+    }
+    buf[n] = '\0';
+    if (onInput && !onInput(buf, cap, onInputUser)) {
+        return false;   // recusado — o texto fica o anterior
+    }
+    elem.text = buf;
+    return true;
+}
+
 // nome canônico do kind (o MESMO vocabulário do uiElementKindName + joystick)
 inline const char* controlKindName(Control::Kind k) {
     if (k == Control::Kind::Joystick) {
         return "joystick";
+    }
+    if (k == Control::Kind::InputText) {
+        return "inputtext";
+    }
+    if (k == Control::Kind::ScrollVert) {
+        return "scrollv";
     }
     return uiElementKindName(static_cast<UiElement::Kind>(k));
 }
 inline Control::Kind controlKindFromName(const std::string& n) {
     if (n == "joystick") {
         return Control::Kind::Joystick;
+    }
+    if (n == "inputtext") {
+        return Control::Kind::InputText;
+    }
+    if (n == "scrollv") {
+        return Control::Kind::ScrollVert;
     }
     // os nomes do UiElement (0.7.0..0.7.4) na ordem do enum
     if (n == "panel")   return Control::Kind::Panel;

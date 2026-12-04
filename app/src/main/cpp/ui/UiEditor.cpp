@@ -450,7 +450,7 @@ void drawUiViewport(UiContext& ui, Scene& scene, EditorState& st,
             ui.panel(h.x, h.y, h.w, h.h, theme::ACCENT);
             ui.frame(h.x, h.y, h.w, h.h, 1.0f, theme::BG);
         }
-        if (!uiElementIsContainer(se.kind)) {
+        if (!uiElementIsLayoutParent(se.kind)) {   // 1.2.7: + o ScrollVert
             const UiRect rh = ui::uiGizmoRotateHandleRect(selRs, 12.0f);
             // haste do handle ao topo-centro (visual de "ligado" ao elemento)
             ui.drawLine(selRs.x + selRs.w * 0.5f, selRs.y,
@@ -640,7 +640,7 @@ void drawUiViewport(UiContext& ui, Scene& scene, EditorState& st,
                 }
                 const UiElement& se =
                     canvas->elements[static_cast<size_t>(st.selElement)];
-                if (!gizmoHit && !uiElementIsContainer(se.kind)) {
+                if (!gizmoHit && !uiElementIsLayoutParent(se.kind)) {  // 1.2.7
                     const UiRect rh = ui::uiGizmoRotateHandleRect(selRs, 18.0f);
                     if (px >= rh.x && px < rh.x + rh.w && py >= rh.y &&
                         py < rh.y + rh.h) {
@@ -804,7 +804,8 @@ void drawUiViewport(UiContext& ui, Scene& scene, EditorState& st,
 bool uiElementHasText(UiElement::Kind k) {
     return k == UiElement::Kind::Label || k == UiElement::Kind::Button ||
            k == UiElement::Kind::Card || k == UiElement::Kind::Article ||
-           k == UiElement::Kind::Menu;
+           k == UiElement::Kind::Menu ||
+           k == UiElement::Kind::InputText;   // 1.2.7: o VALOR do campo
 }
 
 bool uiElementHasAction(UiElement::Kind k) {
@@ -818,11 +819,20 @@ bool uiElementHasTexture(UiElement::Kind k) {
 }
 
 // 0.7.4 — alinhamento transversal (Menu: texto; containers: filhos)
+// 1.2.7: o ScrollVert também dispõe filhos em coluna (o align do eixo X)
 bool uiElementHasAlign(UiElement::Kind k) {
-    return k == UiElement::Kind::Menu || uiElementIsContainer(k);
+    return k == UiElement::Kind::Menu || uiElementIsContainer(k) ||
+           k == UiElement::Kind::ScrollVert;
+}
+
+// 1.2.7 — o ScrollVert no Inspector do elemento: as MESMAS linhas dos
+// containers (espaço entre filhos + resguardo interno)
+inline bool uiElementHasPadding(UiElement::Kind k) {
+    return uiElementIsContainer(k) || k == UiElement::Kind::ScrollVert;
 }
 
 // 0.7.4 — mapa da escolha do "+" (modo UI) → Kind (−1 = joystick)
+// 1.2.7: + InputText (11) e ScrollVert (12) — ADR-005 P1/P2
 int uiPlusChoiceKind(int choice) {
     switch (choice) {
         case 1: case 2: case 3: case 4: case 5: case 6: case 7:
@@ -830,6 +840,8 @@ int uiPlusChoiceKind(int choice) {
         case 8:  return -1;                 // joystick (TouchControls)
         case 9:  return static_cast<int>(UiElement::Kind::VBox);
         case 10: return static_cast<int>(UiElement::Kind::HBox);
+        case 11: return static_cast<int>(UiElement::Kind::InputText);
+        case 12: return static_cast<int>(UiElement::Kind::ScrollVert);
         default: return 0;
     }
 }
@@ -859,11 +871,11 @@ u32 uiInspectorRowCount(const UiElement& e, const TextMetrics& m) {
     if (uiElementHasTexture(e.kind)) {
         ++n;     // 0.7.4: tex:
     }
-    if (e.kind == UiElement::Kind::Menu || uiElementIsContainer(e.kind)) {
-        ++n;     // 0.7.4: espaçamento
+    if (e.kind == UiElement::Kind::Menu || uiElementHasPadding(e.kind)) {
+        ++n;     // 0.7.4: espaçamento (+ 1.2.7: o scroll dispõe filhos)
     }
-    if (uiElementIsContainer(e.kind)) {
-        ++n;     // 0.7.4: padding
+    if (uiElementHasPadding(e.kind)) {
+        ++n;     // 0.7.4: padding (+ 1.2.7: o resguardo do scroll)
     }
     if (uiElementHasAlign(e.kind)) {
         ++n;     // 0.7.4: alinhamento
@@ -929,10 +941,10 @@ u32 uiInspectorPlan(const UiElement& e, const TextMetrics& m, UiInspRow* rows,
     if (uiElementHasTexture(e.kind)) {
         push(UiInspRow::Kind::TexBtn, btnH, kUiInspTex);   // 0.7.4
     }
-    if (e.kind == UiElement::Kind::Menu || uiElementIsContainer(e.kind)) {
+    if (e.kind == UiElement::Kind::Menu || uiElementHasPadding(e.kind)) {
         push(UiInspRow::Kind::Spacing, sldH, kUiInspSpacing);
     }
-    if (uiElementIsContainer(e.kind)) {
+    if (uiElementHasPadding(e.kind)) {
         push(UiInspRow::Kind::Pad, sldH, kUiInspPad);
     }
     if (uiElementHasAlign(e.kind)) {
@@ -1054,10 +1066,11 @@ u32 uiInspectorPlanControl(const UiElement& e, bool joystick,
                     push(UiInspRow::Kind::StyleBtn, btnH, kUiInspStyle);
                 }
             }
-            if (e.kind == UiElement::Kind::Menu || uiElementIsContainer(e.kind)) {
+            if (e.kind == UiElement::Kind::Menu ||
+                uiElementHasPadding(e.kind)) {
                 push(UiInspRow::Kind::Spacing, sldH, kUiInspSpacing, 0, true);
             }
-            if (uiElementIsContainer(e.kind)) {
+            if (uiElementHasPadding(e.kind)) {
                 push(UiInspRow::Kind::Pad, sldH, kUiInspPad, 0, true);
             }
             if (uiElementHasAlign(e.kind)) {
@@ -1202,7 +1215,7 @@ bool drawUiInspector(UiContext& ui, Scene& scene, EditorState& st,
                     return;
                 }
                 if (const Control* cc = c.getComponent<Control>()) {
-                    if (cc->isContainer()) {
+                    if (cc->isLayoutParent()) {   // 1.2.7: + o ScrollVert
                         containers.push_back(c.name);
                         containerHandles.push_back(c.handle);
                     }
@@ -1211,7 +1224,7 @@ bool drawUiInspector(UiContext& ui, Scene& scene, EditorState& st,
         });
     } else {
         for (const UiElement& o : canvas->elements) {
-            if (uiElementIsContainer(o.kind) && o.name != e.name) {
+            if (uiElementIsLayoutParent(o.kind) && o.name != e.name) {  // 1.2.7
                 containers.push_back(o.name);
             }
         }
@@ -1998,7 +2011,10 @@ bool uiAddElement(Scene& scene, EditorState& st, u32 kind, f32 sw, f32 sh) {
     }
     if (kind > 8) {
         return false;   // 0..3 = base (0.7.0); 4..6 = compostos (0.7.3);
-                        // 7..8 = containers VBox/HBox (0.7.4)
+                        // 7..8 = containers VBox/HBox (0.7.4) — o caminho
+                        // LEGADO do canvas fica nos kinds de sempre; os
+                        // widgets 1.2.7 (InputText/ScrollVert) nascem SÓ na
+                        // ÁRVORE (uiAddTreeElement — o caminho de produção)
     }
     const UiElement::Kind k = static_cast<UiElement::Kind>(kind);
     const i32 idx = canvas->addElement(k, sw, sh);
@@ -2010,7 +2026,8 @@ bool uiAddElement(Scene& scene, EditorState& st, u32 kind, f32 sw, f32 sh) {
         idx >= 0 && idx < static_cast<i32>(canvas->elements.size())) {
         const UiElement& sel = canvas->elements[static_cast<size_t>(st.selElement)];
         UiElement& fresh = canvas->elements[static_cast<size_t>(idx)];
-        if (!sel.parent.empty() || uiElementIsContainer(sel.kind)) {
+        if (!sel.parent.empty() ||
+            uiElementIsLayoutParent(sel.kind)) {   // 1.2.7: + o ScrollVert
             fresh.parent = sel.parent.empty() ? sel.name : sel.parent;
         }
     }
@@ -2111,12 +2128,14 @@ void seedPosFromSelection(const Scene& scene, const EditorState& st,
 
 } // namespace
 
-// cria o elemento-NA-ÁRVORE (kind 0..8 = Panel..HBox, o mapeamento de
-// uiPlusChoiceKind). Devolve false se a cena recusou (o chamador toast).
+// cria o elemento-NA-ÁRVORE (kind 0..8 = Panel..HBox + 9/10 = InputText/
+// ScrollVert — o mapeamento de uiPlusChoiceKind). Devolve false se a cena
+// recusou (o chamador toast).
 bool uiAddTreeElement(Scene& scene, EditorState& st, u32 kind, f32 sw,
                       f32 sh) {
-    if (kind > 8) {
-        return false;   // 0..3 base; 4..6 compostos; 7..8 containers
+    if (kind > 10) {
+        return false;   // 0..3 base; 4..6 compostos; 7..8 containers;
+                        // 9..10 = InputText/ScrollVert (1.2.7 — ADR-005)
     }
     const Handle root = ensureUiRoot(scene, st);
     const Tic* rt = scene.get(root);
@@ -2124,6 +2143,13 @@ bool uiAddTreeElement(Scene& scene, EditorState& st, u32 kind, f32 sw,
         return false;
     }
     const auto k = static_cast<UiElement::Kind>(kind);
+    // 1.2.7: o Control::Kind DIVERGE do UiElement::Kind a partir do 9 (o
+    // Joystick=9 do Control não existe no UiElement) — o mapeamento é
+    // EXPLÍCITO (o cast silencioso trocava InputText↔ScrollVert)
+    const Control::Kind ck = k == UiElement::Kind::InputText
+        ? Control::Kind::InputText
+        : k == UiElement::Kind::ScrollVert ? Control::Kind::ScrollVert
+                                           : static_cast<Control::Kind>(kind);
     const Handle h = scene.create(
         uniqueNewTicName(scene, uiElementKindName(k)),
         static_cast<i32>(root.index));
@@ -2135,7 +2161,7 @@ bool uiAddTreeElement(Scene& scene, EditorState& st, u32 kind, f32 sw,
     if (!ctl) {
         return false;
     }
-    ctl->setKind(static_cast<Control::Kind>(kind));   // espelha o elem.kind
+    ctl->setKind(ck);   // espelha o elem.kind (o mapeamento de sempre)
     ctl->elem.name = t->name;   // o nome TIC é a identidade
     // os MESMOS defaults de criação do addElement (tamanho/cor/texto —
     // a FONTE ÚNICA partilhada), centrado como sempre

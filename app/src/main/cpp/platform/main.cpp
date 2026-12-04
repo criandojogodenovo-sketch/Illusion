@@ -135,6 +135,7 @@ static const char* hostDir();
 #include "ui/UiEditor.h"   // 0.7.0: editor de UI dedicado (viewport 2D,
                             // teclado in-app, menu contextual, diálogos)
 #include "ui/UiRuntime.h"  // 0.7.0: runtime da UI criável (draw/hit/ações)
+#include "ui/PlayWidgets.h"   // 1.2.7: o input dos widgets de jogo (ADR-005 P1/P2)
 #include "ui/SceneFx.h"   // 0.7.1: transições de cena (fade/slide)
 
 using namespace vv;
@@ -1862,6 +1863,38 @@ struct PlayUiPress {
     i32  menuItem = -1;
 } g_playUi;
 
+// 1.2.7 (ADR-005 P1/P2): o estado dos widgets de JOGO em Play — o foco do
+// InputText (o teclado in-app é o drawTextInput purpose 19; a escrita é AO
+// VIVO pelo hook onInput do Control) e o drag dos ScrollVert (a máquina
+// pura do ScrollMath; o valor vive em elem.scroll)
+ui::ScrollDrag g_playScroll;
+Handle          g_playInputTic;    // o TIC do campo focado (invalid = nenhum)
+std::string     g_playInputLast;   // o último texto ACEITE (a resincronização)
+
+// foca um InputText + abre o teclado in-app (purpose 19 — o MESMO overlay
+// do editor; o buffer nasce com o texto ATUAL do campo)
+void openPlayInputText(Handle tic) {
+    Tic* t = g_scene.get(tic);
+    Control* ctl = t ? t->getComponent<Control>() : nullptr;
+    if (!ctl || ctl->kind() != Control::Kind::InputText) {
+        return;
+    }
+    g_playInputTic = tic;
+    g_playInputLast = ctl->elem.text;
+    editor::openTextInput(g_editor, 19, tic, -1, ctl->elem.text.c_str());
+    elog::info("ui: inputtext '%s' focado — teclado in-app aberto",
+               t->name.c_str());
+}
+
+// fecha o foco (OK/X/toque fora/Stop — o buffer já vive no Control)
+void closePlayInputText() {
+    if (g_editor.textInput && g_editor.textPurpose == 19) {
+        g_editor.textInput = false;
+    }
+    g_playInputTic = Handle::invalid();
+    g_playInputLast.clear();
+}
+
 // UiActionCtx do device: spawn liga ao createTicFromPreset (cubo/lit do
 // renderer); sceneExists consulta o manifesto do projeto; loadScene chega
 // na 0.7.1 (transições fade/slide) — sem callback a ação é HONESTA (toast
@@ -1929,10 +1962,16 @@ ui::UiActionCtx makeUiActionCtx() {
 
 // hit-test dos canvases em Play (press/release); devolve a máscara de slots
 // reclamados pelos botões da UI (o dedo não vai aos TouchControls)
-u32 feedCanvasPlay(f32 w, f32 h) {
-    u32 claimed = 0;
+// 1.2.7 (ADR-005 P1/P2): `preClaimed` = os slots já donos (o teclado in-app);
+// o drag dos ScrollVert reclama PRIMEIRO (o protocolo ScrollMath: o botão
+// filho re-dispara só no TAP) e o toque num InputText FOCa (teclado abre)
+u32 feedCanvasPlay(f32 w, f32 h, u32 preClaimed) {
+    u32 claimed = preClaimed;
+    claimed |= ui::feedScrollDrag(g_scene, g_input, g_playScroll, w, h,
+                                  g_ui.safeArea(), makeUiActionCtx(),
+                                  preClaimed);
     for (u32 s = 0; s < kMaxPointerSlots; ++s) {
-        if (!g_input.pressed(s)) {
+        if (!g_input.pressed(s) || (claimed & (1u << s))) {
             continue;
         }
         f32 x = 0.0f, y = 0.0f;
@@ -1947,6 +1986,15 @@ u32 feedCanvasPlay(f32 w, f32 h) {
                        : ui::CanvasHit{};
         const ui::CanvasHit& eff = hit.valid ? hit : hitTree;
         if (eff.valid) {
+            // 1.2.7 (ADR-005 P1): o toque num CAMPO foca-o e abre o teclado
+            // in-app (sem ação on-click — a escrita é o comportamento)
+            UiElement hitElem;
+            if (ui::uiElementFromHit(g_scene, eff, hitElem) &&
+                hitElem.kind == UiElement::Kind::InputText) {
+                openPlayInputText(eff.tic);
+                claimed |= 1u << s;
+                continue;
+            }
             g_playUi.armed = true;
             g_playUi.slot = s;
             g_playUi.tic = eff.tic;
@@ -6190,6 +6238,8 @@ void enterPlayMode() {
     g_editor.paused = false;   // FASE UI B: o play arranca A CORRER
     editor::closeAllOverlays(g_editor);
     g_playUi.armed = false;   // 0.7.0: nenhum on-click armado atravessa a transição
+    closePlayInputText();   // 1.2.7: nenhum foco atravessa a transição
+    g_playScroll = ui::ScrollDrag{};   // ...nem um drag de scroll a meio
     // 0.8.0 (F7): o preview da timeline MORRE na transição (restaura a pose
     // de editor ANTES do snapshot — o play de jogo captura a pose limpa)
     timeline::stopPreview(g_scene, g_timeline.previewTic, g_timeline);
@@ -6220,6 +6270,8 @@ void enterPlayMode() {
 void leavePlayMode() {
     g_editor.playMode = false;
     g_editor.paused = false;   // FASE UI B: sair do play descongela o mundo
+    closePlayInputText();   // 1.2.7: o foco/teclado morrem com o Play
+    g_playScroll = ui::ScrollDrag{};   // ...e o drag de scroll com ele
     audioLeavePlay();   // 0.8.11: o sandbox de áudio também morre
     g_animSystem.enabled = false;   // 0.8.0: animação só avança em Play
     g_voni.playEnabled = false;   // 0.9.2: runs de Play morrem (as do
@@ -6569,7 +6621,8 @@ void swapAndWatch() {
     }
 }
 
-u32 feedTouchControls(f32 w, f32 h, bool& outDrawn, TouchControls** outTc) {
+u32 feedTouchControls(f32 w, f32 h, bool& outDrawn, TouchControls** outTc,
+                      u32 preClaimed = 0) {
     u32 claimed = 0;
     outDrawn = false;
     *outTc = nullptr;
@@ -6590,6 +6643,12 @@ u32 feedTouchControls(f32 w, f32 h, bool& outDrawn, TouchControls** outTc) {
             outDrawn = true;
         }
         for (u32 s = 0; s < kMaxPointerSlots; ++s) {
+            // 1.2.7 (ADR-005 P1): os slots do TECLADO in-app NUNCA chegam
+            // aqui (o pre-claim do diálogo — é do PRESS EDGE: um dedo JÁ no
+            // joystick continua dele; o joystick segue livre FORA do diálogo)
+            if (preClaimed & (1u << s)) {
+                continue;
+            }
             // F4.2: w/h chegam como ÁREA ÚTIL; o toque vem em coords de ecrã
             // → converte para o espaço do layout dos controlos (mesma
             // transformação que drawTouchControls usa ao desenhar)
@@ -8314,14 +8373,22 @@ void frame() {
     TouchControls* tcDraw = nullptr;
     const f32 tcW = w - g_ui.safeLeft() - g_ui.safeRight();   // F4.2: área útil
     const f32 tcH = h - g_ui.safeTop() - g_ui.safeBottom();
-    u32 claimed = feedTouchControls(tcW, tcH, tcDrawn, &tcDraw);
+    // 1.2.7 (ADR-005 P1): o TECLADO in-app do InputText focado reclama os
+    // seus dedos ANTES de todos (o press que nasce DENTRO do diálogo é do
+    // teclado; o joystick segue LIVRE fora dele — o critério do ADR-005)
+    u32 kbClaimed = 0;
+    if (g_editor.playMode && g_editor.textInput &&
+        g_editor.textPurpose == 19 && g_playInputTic.valid()) {
+        kbClaimed = ui::playKbClaimedSlots(g_input, w, h, g_ui.safeArea());
+    }
+    u32 claimed = feedTouchControls(tcW, tcH, tcDrawn, &tcDraw, kbClaimed);
 
     // 0.7.0: UI criável em PLAY — hit-test por cima dos controlos (press
     // armado; o slot reclamado não vai à câmara); o DRAW acontece no bloco
     // do play (depois da play bar, antes dos TouchControls)
     u32 canvasClaimed = 0;
     if (g_editor.playMode) {
-        canvasClaimed = feedCanvasPlay(w, h);
+        canvasClaimed = feedCanvasPlay(w, h, kbClaimed);
     } else {
         g_playUi.armed = false;
     }
@@ -9254,6 +9321,31 @@ void frame() {
                     continue;
                 }
                 editor::drawTouchControls(g_ui, tcsAll.at(i), w, h);
+            }
+        }
+        // 1.2.7 (ADR-005 P1) — o InputText FOCADO: o anel + caret no campo
+        // (por cima da UI de jogo) e o TECLADO IN-APP por cima de TUDO (o
+        // MESMO drawTextInput do editor, purpose 19 — o jogo continua a
+        // correr por trás; escrever não pausa o mundo). A escrita é AO VIVO:
+        // o delta do buffer entra no Control PELO hook onInput a cada tecla
+        // (o hook pode RECUSAR — o buffer volta ao aceite; a tecla salta)
+        if (g_playInputTic.valid() && g_editor.textInput &&
+            g_editor.textPurpose == 19) {
+            ui::drawInputFocus(g_ui, g_scene, g_playInputTic, w, h,
+                               g_ui.safeArea(), nowSeconds());
+            const int ch = editor::drawTextInput(g_ui, g_input, w, h, g_editor,
+                                                 "ENTRADA DE TEXTO");
+            g_playInputLast = ui::inputTextSync(
+                g_scene, g_playInputTic, g_editor.textBuf, g_playInputLast);
+            if (std::strcmp(g_editor.textBuf, g_playInputLast.c_str()) != 0) {
+                // o hook editou/recusou — o buffer VOLTA ao aceite
+                std::snprintf(g_editor.textBuf, sizeof(g_editor.textBuf),
+                              "%.39s", g_playInputLast.c_str());
+                g_editor.textLen = static_cast<int>(
+                    std::strlen(g_editor.textBuf));
+            }
+            if (ch != 0 || !g_editor.textInput) {
+                closePlayInputText();   // OK/X/toque fora
             }
         }
         drawToast();

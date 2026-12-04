@@ -8,6 +8,30 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.7] — os widgets de jogo: InputText (teclado in-app, escrita ao vivo) e ScrollVert
+
+**Identidade da build: versionCode 170 · versionName '1.2.7'** (o gate
+R-015 afere o par). O **ADR-005 P1 — o `InputText`**: o kind `inputtext`
+na árvore de UI (os ids 0..9 intactos; o espelho `elem.kind` mapeado
+EXPLÍCITO no `setKind`); em Play o toque no campo **FOCa** e abre o
+**TECLADO IN-APP de sempre** (o `drawTextInput` purpose 19 — o MESMO
+`keyboardLayout` do editor, uma só fonte de geometria); a escrita é **AO
+VIVO** (`ui::inputTextSync` → `Control::writeInputText` → o hook
+**`onInput`** que pode FILTRAR o texto in-place ou RECUSAR a tecla — o
+buffer do teclado resincroniza pelo aceite); o **pre-claim do diálogo**
+NUNCA rouba o dedo do joystick (o critério do ADR-005); a V.ONI lê e
+escreve pela **prop `texto`** (a escrita passa pelo MESMO hook). O
+**ADR-005 P2 — o `ScrollVert`**: o kind `scrollv` (os filhos dispostos
+como o VBox com offset **−scroll**; o h é o VIEWPORT fixo — o conteúdo
+pode ser 3×); o drag é a **máquina ScrollMath de sempre** (clamp severo +
+o TAP < 12px RE-DESPACHADO à ação do botão filho — o protocolo «drag em
+qualquer sítio = scroll, tap num item = ação»; o flick rápido com
+press+move+release no MESMO frame não perde o arrasto — apanhado pelo
+pin); o hit-test **CLIPA os filhos ao viewport** (a paridade draw/hit);
+o thumb da casa à direita; o `.goni` transporta `scroll` só quando != 0.
+9 pins (`tests/test_widgets127.cpp`). O detalhe no
+`docs/RELATORIO-1.2.7.md`.
+
 ## [ILLUSION-1.2.6] — a FASE A/B: colisores próprios, restituição, eventos hit()/entered()/exited(), raycast(), factores de material e o 2.º botão
 
 **Identidade da build: versionCode 169 · versionName '1.2.6'** (o gate

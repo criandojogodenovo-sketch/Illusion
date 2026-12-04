@@ -132,6 +132,10 @@ add_executable(test_core
         # 0.7.4: paridade editor<->Play + texturas de fundo + Label sem
         # fundo + Menu configurável + containers VBox/HBox + serialização
         test_uilayout.cpp
+        # 1.2.7 (ADR-005 P1/P2): os widgets de jogo — o InputText (foco +
+        # teclado in-app + onInput + prop texto) e o ScrollVert (conteúdo
+        # 3× + drag/tap + hit clipado)
+        test_widgets127.cpp
         # 0.7.6: barra final de 5 grupos (layout dinâmico, segmented
         # exclusivos, G4 condicional, ícones dentro do rect, Theme central)
         test_toolbar.cpp
@@ -246,6 +250,9 @@ add_executable(test_core
         ${CORE_DIR}/components/SkeletonComp.cpp
         ${CORE_DIR}/ui/UiRuntime.cpp
         ${CORE_DIR}/ui/UiEditor.cpp
+        # 1.2.7 (ADR-005 P1/P2): o input dos widgets de jogo em Play
+        # (o foco/escrita do InputText + o drag do ScrollVert)
+        ${CORE_DIR}/ui/PlayWidgets.cpp
         # 0.7.1: transições de cena (fade/slide — puro + draw em batch)
         ${CORE_DIR}/ui/SceneFx.cpp
         # 0.6.9: gizmos (hit-test/drag/snapping GL-free + desenho em batch)

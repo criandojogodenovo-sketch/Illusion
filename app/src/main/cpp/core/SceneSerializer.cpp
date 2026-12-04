@@ -383,6 +383,13 @@ void appendUiElementJson(Json& je, const UiElement& e) {
     if (e.rot != 0.0f) {
         je.addMember("rot", Json::makeNumber(e.rot));
     }
+    // 1.2.7 (ADR-005 P2): a posição de scroll do ScrollVert — SÓ quando
+    // != 0 (o default; os .goni de sempre ficam byte a byte). O Play
+    // escreve-a no drag (o mesmo precedente do elem.visible das ações
+    // 0.7.0 — o .goni gravado em Play transporta o estado do jogo)
+    if (e.scroll != 0.0f) {
+        je.addMember("scroll", Json::makeNumber(e.scroll));
+    }
 }
 
 // 0.7.0 — UiCanvas: elementos de UI criável (kind/nome/texto/rect/cor/
@@ -995,6 +1002,11 @@ void fillUiElementJson(UiElement& e, const Json& je) {
     if (const Json* j = je.find("rot"); j && j->type == Json::Type::Number) {
         e.rot = static_cast<f32>(j->number);
     }
+    // 1.2.7 (ADR-005 P2): a posição de scroll do ScrollVert (ausente = 0)
+    if (const Json* j = je.find("scroll");
+        j && j->type == Json::Type::Number) {
+        e.scroll = static_cast<f32>(j->number);
+    }
 }
 
 // 0.7.0 — UiCanvas: reconstrói os elementos do .goni. Campos ausentes =
@@ -1023,6 +1035,10 @@ void fillUiCanvas(UiCanvas* canvas, const Json& comp) {
             else if (kind == "article")     e.kind = UiElement::Kind::Article;
             else if (kind == "vbox")        e.kind = UiElement::Kind::VBox;
             else if (kind == "hbox")        e.kind = UiElement::Kind::HBox;
+            // 1.2.7 (ADR-005 P1/P2): os widgets de jogo (na PRÁTICA só o
+            // Control da árvore os usa — o leitor partilhado é o MESMO)
+            else if (kind == "inputtext")   e.kind = UiElement::Kind::InputText;
+            else if (kind == "scrollv")     e.kind = UiElement::Kind::ScrollVert;
             else {
                 continue;   // kind desconhecido — ignora (forward-compat)
             }

@@ -24,6 +24,11 @@ void defaultSize(UiElement::Kind k, f32& w, f32& h) {
         // pelo resolver; o transversal é manual)
         case UiElement::Kind::VBox:    w = 280.0f; h = 200.0f; break;
         case UiElement::Kind::HBox:    w = 360.0f; h = 96.0f;  break;
+        // 1.2.7 (ADR-005 P1/P2) — os widgets de jogo: o campo de escrita (uma
+        // linha) e o VIEWPORT do scroll (o h MANUAL é a janela — o conteúdo
+        // pode ser 3×; o eixo de conteúdo NÃO é auto-ajustado aqui)
+        case UiElement::Kind::InputText:  w = 280.0f; h = 52.0f;  break;
+        case UiElement::Kind::ScrollVert: w = 300.0f; h = 220.0f; break;
     }
 }
 
@@ -40,6 +45,12 @@ void defaultColor(UiElement::Kind k, f32 out[4]) {
         case UiElement::Kind::Article:
         case UiElement::Kind::VBox:
         case UiElement::Kind::HBox:
+            out[0] = 0.1176f; out[1] = 0.1176f; out[2] = 0.1176f; out[3] = 1.0f;  // PANEL
+            break;
+        // 1.2.7: os widgets de jogo — o campo PANEL escuro (o frame/texto
+        // são do drawElement); o viewport do scroll como os containers
+        case UiElement::Kind::InputText:
+        case UiElement::Kind::ScrollVert:
             out[0] = 0.1176f; out[1] = 0.1176f; out[2] = 0.1176f; out[3] = 1.0f;  // PANEL
             break;
         case UiElement::Kind::Label:
