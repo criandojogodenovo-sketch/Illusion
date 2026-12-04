@@ -20,8 +20,7 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   re-despachado + o thumb). O dedo do teclado NUNCA rouba o joystick
   (pre-claim). 9 pins; o defeito pré-existente da migração (o kind_ perdido
   no re-save) REGISTADO no BACKLOG. O fix 68f075d: o PlayWidgets na lista
-  PARTILHADA do c33_virtual (a run 47253149553 apanhou o link — §6: o
-  STATE viaja com o fix de código, a lição do 8a491ae).
+  partilhada do c33_virtual (a lição do §6: o STATE viaja com o fix).
 
 - **1.2.6 (vc 169) — A FASE A/B (ADR-001/004 · RELATORIO-1.2.6.md)**: o
   componente **Collider** (formas/trigger/máscara; vários por TIC;
