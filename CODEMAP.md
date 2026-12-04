@@ -152,12 +152,12 @@ Atualizado: 2026-12-03 · vc: 169
   (sceneRenamePath/sceneUniqueName «main.001»/sceneDeleteAction do 2-tap/
   sceneActionPick) + o estado (sceneDelArm/textScene) + o drawScenesMenu
   (3 zonas de 40dp por linha; o apagar só sai CONFIRMADO pelo 2.º toque).
-  **1.2.7 (os widgets de jogo)**: app/src/main/cpp/ui/PlayWidgets.{h,cpp}
-  tem o INPUT deles em Play: inputTextAt/inputTextSync (o foco + a
-  escrita AO VIVO pelo hook onInput do Control), drawInputFocus (o anel +
-  caret), playKbClaimedSlots (o pre-claim do teclado que NÃO rouba o
-  joystick) e scrollAt/feedScrollDrag (o drag ScrollMath + o TAP
-  re-despachado do ScrollVert).
+  **1.2.7 (os widgets de jogo)**: app/src/main/cpp/ui/PlayWidgets.h +
+  app/src/main/cpp/ui/PlayWidgets.cpp têm o INPUT deles em Play:
+  inputTextAt/inputTextSync (o foco + a escrita AO VIVO pelo hook onInput
+  do Control), drawInputFocus (o anel + caret), playKbClaimedSlots (o
+  pre-claim que NÃO rouba o joystick) e scrollAt/feedScrollDrag (o drag
+  ScrollMath + o TAP re-despachado do ScrollVert).
 - **app/src/main/cpp/components/** — os componentes do TIC: MeshRenderer
   (+ `impostorDistance`), CameraComp, Body3D, RigidBody3D, AudioPlayer,
   **Environment** (o WorldEnvironment: o céu é o clear, o HDRI pela MÉDIA
@@ -302,8 +302,8 @@ Atualizado: 2026-12-03 · vc: 169
 4. app/src/main/cpp/ui/Icons.h + hierIconFor
    (app/src/main/cpp/ui/EditorUi.cpp) — o ícone por tipo.
 5. O Inspector: uiInspectorPlanControl (app/src/main/cpp/ui/UiEditor.cpp)
-   — as linhas do tipo novo nas secções certas; o INPUT de Play em
-   ui/PlayWidgets.cpp (o molde da 1.2.7); pins em tests/test_widgets127.cpp.
+   — as linhas do tipo novo; o INPUT de Play em PlayWidgets.cpp (o molde
+   da 1.2.7); pins em tests/test_widgets127.cpp.
 
 ### Adicionar um CAMPO no .goni
 1. app/src/main/cpp/components/<Component>.h — campo com default
