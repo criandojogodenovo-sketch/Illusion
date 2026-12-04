@@ -208,6 +208,8 @@ add_library(goni_vv SHARED
         render/ParticleShader.h  # 0.12-Y-F1: as puras fx:: + os shaders GLSL
         render/ParticleRenderer.h  # 0.12-Y-F1: as partículas GPU (o VS anima;
         render/ParticleRenderer.cpp#   UM draw call instanciado por emissor)
+        render/RopeRender.h    # 1.2.8 (ADR-011): a corda por LINHA (o verlet
+        render/RopeRender.cpp  #  é do PhysicsSystem; 1 draw GL_LINES por corda)
         render/Camera.h
         render/Camera.cpp
         render/DrawStats.h

@@ -86,6 +86,9 @@ ComponentStore::ComponentStore(Scene* owner) : scene_(owner) {
     registry_.add("Collider", [](ComponentStore& s, Handle h) {   // 1.2.6 (ADR-001) — SEMPRE NO FIM (ids intactos)
         return resolveTic(s.scene_, h) && s.add<ColliderComp>(h) != nullptr;
     });
+    registry_.add("RopeComp", [](ComponentStore& s, Handle h) {   // 1.2.8 (ADR-011) — NO FIM (ids intactos: o Collider é o 19)
+        return resolveTic(s.scene_, h) && s.add<RopeComp>(h) != nullptr;
+    });
 }
 
 void ComponentStore::removeAll(Handle h) {
@@ -109,6 +112,7 @@ void ComponentStore::removeAll(Handle h) {
     terrains_.remove(h);    // fase/terreno T1
     lights_.remove(h);      // c33-rendering-mobile
     colliders_.remove(h);   // 1.2.6 (ADR-001): os colisores do TIC
+    ropes_.remove(h);       // 1.2.8 (ADR-011): a corda do TIC
 }
 
 bool ComponentStore::hasAny(Handle h) const {

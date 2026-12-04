@@ -14,6 +14,7 @@
 #include "components/ScriptComp.h"
 #include "components/TouchControls.h"   // 1.2.6: acao/acao2 (o 2.º botão)
 #include "components/Transform3D.h"
+#include "components/WindTIC.h"   // 1.2.8 (ADR-011): o campo
 #include "math/Math.h"
 #include "physics/PhysicsSystem.h"    // 1.2.6: deriveBody/shapeBody (raio)
 #include "physics/Shapes.h"           // 1.2.6: closest-point do raycast
@@ -48,10 +49,11 @@ EngineHost::EngineHost(vv::Scene& scene, vv::Handle hostTic,
                        const vv::voni_engine::LookDeltaFn* lookDelta,
                        const vv::voni_engine::AudioPlayFn* audioPlay,
                        const vv::voni_engine::AudioStopFn* audioStop,
-                       std::vector<i32>* voices)
+                       std::vector<i32>* voices,
+                       const vv::voni_engine::WindClockFn* windClock)
     : scene_(scene), hostTic_(hostTic), transition_(transition),
       sceneName_(sceneName), lookDelta_(lookDelta), audioPlay_(audioPlay),
-      audioStop_(audioStop), voices_(voices) {}
+      audioStop_(audioStop), voices_(voices), windClock_(windClock) {}
 
 namespace {
 
@@ -508,6 +510,45 @@ bool EngineHost::spawnTic(const std::string& tipo, f32 x, f32 y, f32 z,
 // camdrag ignora (o script não morre — o padrão do stopAnim/spawnTic)
 bool EngineHost::lookDelta(f32& dx, f32& dy) {
     return lookDelta_ && *lookDelta_ ? (*lookDelta_)(dx, dy) : false;
+}
+
+f32 EngineHost::windForce(f32 x, f32 y, f32 z, bool hasPoint,
+                         std::string& err) {
+    // 1.2.8 (ADR-011): a FONTE ÚNICA do campo — o 1.º WindTIC ATIVO (o
+    // MESMO critério das partículas e da física) + o RELÓGIO da física
+    // (o hook do main: g_physics.windTime — um vento só). Sem vento na
+    // cena: 0 (o silêncio da F1 — NÃO é erro).
+    const auto& ws = scene_.components().winds();
+    const vv::WindTIC* w = nullptr;
+    for (u32 i = 0; i < ws.size(); ++i) {
+        const vv::Tic* t = scene_.get(ws.owner(i));
+        if (t && t->active && ws.at(i).active) {
+            w = &ws.at(i);
+            break;
+        }
+    }
+    if (!w) {
+        return 0.0f;
+    }
+    vv::Vec3 pos{x, y, z};
+    if (!hasPoint) {
+        // sem argumentos: a posição do TIC DONO do script (o prego dele)
+        vv::Tic* t = hostTic();
+        if (!t) {
+            err = "windForce(): o TIC dono não existe";
+            return 0.0f;
+        }
+        const vv::Transform3D* tr =
+            scene_.components().transforms().find(t->handle);
+        if (!tr) {
+            err = "windForce(): o TIC dono não tem Transform";
+            return 0.0f;
+        }
+        pos = vv::Vec3{tr->world.m[12], tr->world.m[13], tr->world.m[14]};
+    }
+    const f32 t = windClock_ ? (*windClock_)() : 0.0f;
+    const vv::Vec3 v = vv::windAt(*w, pos, t);
+    return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
 }
 
 bool EngineHost::transitionTo(const std::string& fromName,

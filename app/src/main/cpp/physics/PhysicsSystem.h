@@ -77,6 +77,12 @@ public:
     f32  rigidDamping = 6.0f;    // amortecimento horizontal do Rigid no chão
     bool enabled      = false;   // física avança só em modo Play
 
+    // 1.2.8 (ADR-011) — O RELÓGIO DO VENTO: o tempo acumulado do campo
+    // (avança 1×dt por tick; o windAt da física E o windForce da V.ONI
+    // leem o MESMO relógio — um vento só). Público de propósito: o host
+    // da V.ONI consulta-o pelo hook do main.
+    f32  windTime = 0.0f;
+
     void tick(Scene& scene, f32 dt) override;
 
     // métricas do último tick (testes/diagnóstico)

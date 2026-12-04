@@ -539,6 +539,16 @@ static const Entry kEntries[] = {
       "v++alvo=raycast(px, py, pz, 0, 0, 1, 10)",
       "ray_cast()/intersect_ray()",
       "", 0, CompKind::Nenhum, 6, 8 },
+    // 1.2.8 (ADR-011): o VENTO como campo — NO FIM da tabela (a bijeção do
+    // prefixMatch do R-013 segue intacta: nenhum nome existente é prefixo)
+    { "windForce", Kind::Funcao,
+      "windForce(x?, y?, z?)",
+      "A FORÇA do vento em u/s (o módulo do campo windAt) no ponto; SEM "
+      "argumentos = na posição do TIC dono do script. Sem WindTIC na "
+      "cena: 0.",
+      "allmoments { when(windForce() > 5.0) { } }",
+      "wind_strength()/get_wind()",
+      "", 0, CompKind::Nenhum, 0, 3 },
 };
 
 // ---------------------------------------------------------------------------

@@ -79,6 +79,11 @@ public:
     void setLookDeltaFn(std::function<bool(f32&, f32&)> fn) {
         lookDeltaFn_ = std::move(fn);
     }
+    // 1.2.8 (ADR-011): o RELÓGIO do vento (o windTime da física — o host
+    // lê-o no windForce; um vento só: o MESMO dos corpos e partículas)
+    void setWindClockFn(std::function<f32()> fn) {
+        windClockFn_ = std::move(fn);
+    }
     // 1.2.5 (ADR-003): o áudio por script — o main instala os reais (o
     // cache de clipes .gi + o AudioEngine vivem lá); sem hooks o som
     // responde "indisponível" (o padrão do transition). As vozes ficam
@@ -124,6 +129,7 @@ private:
         transitionHook_;
     std::function<std::string()> sceneNameFn_;
     std::function<bool(f32&, f32&)> lookDeltaFn_;   // 0.12-X (camdrag)
+    std::function<f32()> windClockFn_;   // 1.2.8 (ADR-011): o vento
     std::function<bool(const std::string&, bool, f32, i32&, std::string&)>
         audioPlayFn_;   // 1.2.5 (ADR-003): o som por script
     std::function<bool(i32)> audioStopFn_;   // 1.2.5: parar a voz da run

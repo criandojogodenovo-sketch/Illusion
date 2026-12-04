@@ -53,6 +53,7 @@
 #include "components/BodyComp.h"
 #include "components/CameraComp.h"
 #include "components/Collider.h"     // 1.2.6 (ADR-001): os colisores do TIC
+#include "components/RopeComp.h"    // 1.2.8 (ADR-011): a corda do TIC
 #include "components/Control.h"
 #include "components/Environment.h"
 #include "components/InputMap.h"       // 1.1.0: o attach e a leitura honesta
@@ -446,6 +447,11 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
         propBool(p, "grounded", "no chão", b->grounded, false);
         // 1.2.6 (A.2): a restituição 0..1 (0 = assenta, o de sempre)
         propNum(p, "rest", "restituição", b->restitution, true, 0.0, 1.0, 0.05);
+        // 1.2.8 (ADR-011): o PERFIL DE VENTO (nenhum = o de sempre; folha/
+        // árvore abanam, bola deriva — os parâmetros vivem na TABELA
+        // kWindProfiles, aferrada por pins)
+        prop(p, "windp", "perfil vento",
+             windProfileName(b->windProfile), true, "s");
         put(o, "props", std::move(p));
     }
     if (const ColliderComp* col = cs.colliders().find(t.handle)) {
@@ -478,6 +484,16 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
             propBool(p, "trigger", "trigger", s.trigger, true);
             propNum(p, "mask", "camadas", s.mask, true, 0.0, 255.0, 1.0);
         }
+        put(o, "props", std::move(p));
+    }
+    if (const RopeComp* rc = cs.ropes().find(t.handle)) {
+        compHead(list, "RopeComp", "Corda");
+        Json& o = *compBody(list);
+        Json p = jarr();
+        propNum(p, "segs", "elos", static_cast<f64>(rc->segments), true,
+                2.0, 24.0, 1.0);
+        propNum(p, "len", "comprimento", rc->length, true, 0.1, 20.0, 0.1);
+        propNum(p, "r", "raio", rc->radius, true, 0.01, 0.5, 0.01);
         put(o, "props", std::move(p));
     }
     if (const AnimationPlayer* a = cs.animators().find(t.handle)) {
@@ -859,7 +875,7 @@ Json catalogJson(const Scene& scene) {
     const bool worldEnvExists =
         scene.components().environments().size() > 0;
     Json cat = jobj();
-    // ---- os PRESETS (17 PresetKind REAIS + o Camera especial) ----------
+    // ---- os PRESETS (18 PresetKind REAIS + o Camera especial) ----------
     struct PMeta { const char* label; const char* desc; const char* cat; };
     static const PMeta kPresetMeta[static_cast<int>(PresetKind::Count)] = {
         {"Player", "corpo de personagem + input + malha (o jogador)",
@@ -898,6 +914,9 @@ Json catalogJson(const Scene& scene) {
          "iluminação"},
         {"Luz spot", "Ilumina um cone orientável com alcance limitado.",
          "iluminação"},
+        {"Corda", "a corda verlet pendurada na origem do TIC (o prego) — "
+         "o vento empurra, os colisores batem (1.2.8 · ADR-011)",
+         "física"},
     };
     Json presets = jarr();
     for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
@@ -1205,6 +1224,13 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
         } else if (prop == "rest") {
             // 1.2.6 (A.2): a restituição 0..1 (0 = assenta, o de sempre)
             bc->restitution = v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
+        } else if (prop == "windp" && isStr) {
+            // 1.2.8 (ADR-011): o perfil de vento (o nome canónico)
+            if      (sv == "folha")  bc->windProfile = WindProfile::Folha;
+            else if (sv == "arvore") bc->windProfile = WindProfile::Arvore;
+            else if (sv == "corda")  bc->windProfile = WindProfile::Corda;
+            else if (sv == "bola")   bc->windProfile = WindProfile::Bola;
+            else                     bc->windProfile = WindProfile::Nenhum;
         } else return false;
         return true;
     }
@@ -1235,6 +1261,29 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
         else if (prop == "trigger") s.trigger = b;
         else if (prop == "mask") {
             s.mask = v < 0.0 ? 0 : (v > 255.0 ? 255 : static_cast<u8>(v));
+        }
+        else return false;
+        return true;
+    }
+    if (comp == "RopeComp") {
+        // 1.2.8 (ADR-011): a corda — a edição re-nasce no próximo tick
+        // (o resetRuntime mata os pontos; o tick re-inicializa com o
+        // segments/length NOVOS — sem estado pendurado)
+        RopeComp* rc = cs.ropes().find(h);
+        if (!rc) return false;
+        if (prop == "segs") {
+            rc->segments = static_cast<i32>(v);
+            rc->clampFields();
+            rc->resetRuntime();
+        }
+        else if (prop == "len") {
+            rc->length = static_cast<f32>(v);
+            rc->clampFields();
+            rc->resetRuntime();
+        }
+        else if (prop == "r") {
+            rc->radius = static_cast<f32>(v);
+            rc->clampFields();
         }
         else return false;
         return true;

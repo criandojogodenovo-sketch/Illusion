@@ -8,7 +8,8 @@
 #include "components/InputMap.h"
 #include "components/Light.h"
 #include "components/MeshRenderer.h"
-#include "components/TerrainComp.h"   // fase/terreno T1
+#include "components/TerrainComp.h"
+#include "components/RopeComp.h"    // 1.2.8 (ADR-011)   // fase/terreno T1
 #include "components/Transform3D.h"
 #include "core/Scene.h"
 #include "platform/EngineLog.h"   // 0.12-W-1: o warn do alvo ausente
@@ -45,6 +46,7 @@ const char* presetName(PresetKind kind) {
         case PresetKind::DirectionalLight: return "DirectionalLight";
         case PresetKind::PointLight:       return "PointLight";
         case PresetKind::SpotLight:        return "SpotLight";
+        case PresetKind::Rope:             return "Corda";   // 1.2.8
         default:                          return "Tic";
     }
 }
@@ -199,6 +201,16 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
         if (TerrainComp* tc = tic->addComponent<TerrainComp>()) {
             tc->resize(tc->chunksX, tc->chunksZ);   // a grelha de fábrica
         }
+        return h;
+    }
+
+    // 1.2.8 (ADR-011) — TIC "Corda": só Transform + RopeComp (a cadeia
+    // verlet pendurada na ORIGEM do TIC — o prego; SEM mesh, SEM física
+    // de corpo — o vento e o «bate» chegam pelo PhysicsSystem)
+    if (kind == PresetKind::Rope) {
+        tr->pos = Vec3{0.0f, 2.0f, 0.0f};   // o prego ao alto (a corda pende)
+        tr->updateWorld();
+        tic->addComponent<RopeComp>();
         return h;
     }
 

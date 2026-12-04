@@ -63,7 +63,10 @@ enum class PresetKind : u32 {
                            // os kinds 0..12 ficam byte a byte)
     PointLight       = 15,
     SpotLight        = 16,
-    Count            = 17,
+    Rope             = 17,  // 1.2.8 (ADR-011): Transform+RopeComp — a corda
+                           // verlet pendurada na origem do TIC (o prego);
+                           // o vento e o «bate» no PhysicsSystem
+    Count            = 18,
 };
 
 // Nome canônico do preset (usado no menu "+" e como nome base do TIC).

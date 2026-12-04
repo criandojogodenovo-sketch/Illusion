@@ -612,6 +612,25 @@ struct Vm {
             }
             return Value::ofTxt(nome);
         }
+        if (name == "windForce") {
+            // 1.2.8 (ADR-011): 0 argumentos = a posição do TIC dono; 3
+            // números = o ponto (a contagem é do registo: 0..3)
+            f64 x = 0.0, y = 0.0, z = 0.0;
+            bool hasPoint = false;
+            if (args.size() == 3) {
+                x = numArg(0);
+                y = numArg(1);
+                z = numArg(2);
+                hasPoint = true;
+            }
+            std::string werr;
+            const f64 f =
+                host.windForce((f32)x, (f32)y, (f32)z, hasPoint, werr);
+            if (!werr.empty()) {
+                fail(line, werr);
+            }
+            return Value::ofNum(f);
+        }
         fail(line, name + ": a entrada existe no registo mas não tem "
                         "runtime (erro interno)");
     }

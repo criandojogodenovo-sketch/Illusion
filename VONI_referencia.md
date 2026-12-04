@@ -521,6 +521,15 @@ allmoments { when(exited("zona")) { stopSound() } }
 v++alvo=raycast(px, py, pz, 0, 0, 1, 10)
 ```
 
+### windForce
+- **Sintaxe**: `windForce(x?, y?, z?)`
+- **Descrição**: A FORÇA do vento em u/s (o módulo do campo windAt) no ponto; SEM argumentos = na posição do TIC dono do script. Sem WindTIC na cena: 0.
+- **Equivalência**: wind_strength()/get_wind()
+- **Exemplo**:
+```
+allmoments { when(windForce() > 5.0) { } }
+```
+
 ## Linkers
 
 ### linker

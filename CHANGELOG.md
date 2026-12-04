@@ -8,6 +8,31 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.8] — o vento e os perfis: o campo windAt, os perfis de física e a corda
+
+**Identidade da build: versionCode 171 · versionName '1.2.8'** (o gate
+R-015 afere o par). O **WindTIC vira CAMPO** (ADR-011): os campos
+`gustStrength`/`gustFreq`/`noiseScale`/`noiseSpeed` (defaults 0 = o
+vento global de sempre, **byte a byte**) e a FONTE ÚNICA
+**`windAt(w, pos, t)`** — a rajada com **fase por lugar** (a cena nunca
+oscila em uníssono) e o value-noise 3D de 2 oitavas cujo domínio
+**VIAJA com o vento** (os rajudos atravessam a cena); o módulo vive no
+trilho **[0, 2·strength]** (o ruído nunca inverte). **A MESMA fórmula no
+shader das partículas** (o `uWind` morre como uniform; o VS calcula o
+campo do vértice pela réplica linha a linha `windFieldGL` — o MESMO hash
+e a MESMA ordem das contas; sem WindTIC: a F1 intacta). Os **perfis de
+física** no BodyComp (a tabela `kWindProfiles`: **folha** abana ζ=0.5,
+**árvore** balança suave, **bola** deriva devagar com a área π·r² real;
+**nenhum** = o de sempre, byte a byte; `windp` serializa só não-default)
+com o arrasto do Rigid que converge à velocidade do vento e o balanço do
+Static na mola subamortecida (o PlaySnapshot mata o estado no fim do
+Play). A **CORDA verlet** (um TIC Transform+RopeComp é o PREGO; 2..24
+elos; restrições ×24; **bate** nos sólidos e no terreno; render **POR
+LINHA** GL_LINES com depth — o 16.º preset do «+»). O **`windForce()`**
+à V.ONI (o módulo no ponto ou no TIC dono; o relógio é o da física —
+**um vento só**); a referência regenerada. 21 pins + as mutações
+M-Va/Vb/Vc coladas. O detalhe no `docs/RELATORIO-1.2.8.md`.
+
 ## [ILLUSION-1.2.7] — os widgets de jogo: InputText (teclado in-app, escrita ao vivo) e ScrollVert
 
 **Identidade da build: versionCode 170 · versionName '1.2.7'** (o gate

@@ -48,6 +48,10 @@ using AudioPlayFn = std::function<bool(const std::string& clipPath,
                                        std::string& err)>;
 using AudioStopFn = std::function<bool(i32 voiceId)>;
 
+// 1.2.8 (ADR-011): o RELÓGIO do vento — o main instala o windTime da
+// FÍSICA (o MESMO que os corpos e as partículas leem: um vento só).
+using WindClockFn = std::function<f32()>;
+
 } // namespace voni_engine
 } // namespace vv
 
@@ -62,7 +66,9 @@ public:
                const vv::voni_engine::LookDeltaFn* lookDelta = nullptr,
                const vv::voni_engine::AudioPlayFn* audioPlay = nullptr,
                const vv::voni_engine::AudioStopFn* audioStop = nullptr,
-               std::vector<i32>* voices = nullptr);   // 1.2.5: as vozes DA run
+               std::vector<i32>* voices = nullptr,   // 1.2.5: as vozes DA run
+               const vv::voni_engine::WindClockFn* windClock =
+                   nullptr);   // 1.2.8 (ADR-011): o relógio do vento
 
     void log(const char* line) override;
     bool getProp(const std::string& ticName,
@@ -90,6 +96,8 @@ public:
                         std::string& err) override;                   // 1.2.6
     std::string raycast(f32 ox, f32 oy, f32 oz, f32 dx, f32 dy, f32 dz,
                         f32 dist, u8 mask, std::string& err) override; // 1.2.6
+    f32 windForce(f32 x, f32 y, f32 z, bool hasPoint,
+                  std::string& err) override;   // 1.2.8 (ADR-011)
     bool transitionTo(const std::string& fromName, const std::string& toName,
                       std::string& err) override;
     std::string currentSceneName() override;
@@ -118,6 +126,7 @@ private:
     const vv::voni_engine::TransitionHook* transition_;
     const vv::voni_engine::SceneNameFn* sceneName_;
     const vv::voni_engine::LookDeltaFn* lookDelta_;
+    const vv::voni_engine::WindClockFn* windClock_ = nullptr;   // 1.2.8
     const vv::voni_engine::AudioPlayFn* audioPlay_ = nullptr;   // 1.2.5
     const vv::voni_engine::AudioStopFn* audioStop_ = nullptr;    // 1.2.5
     std::vector<i32>* voices_ = nullptr;   // 1.2.5: as vozes desta run

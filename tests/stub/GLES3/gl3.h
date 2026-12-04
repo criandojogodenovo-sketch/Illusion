@@ -174,6 +174,7 @@ typedef intptr_t      GLintptr;      // 0.11-S: o offset do glBufferSubData
 #define GL_UNIFORM_BUFFER 0x8A11
 #define GL_FLOAT 0x1406
 #define GL_TRIANGLES 0x0004
+#define GL_LINES 0x0001   // 1.2.8 (ADR-011): a corda por linha
 #define GL_TRIANGLE_STRIP 0x0005
 #define GL_UNSIGNED_SHORT 0x1403
 
@@ -497,6 +498,9 @@ inline void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
     ++glstub::stats.drawArraysCalls;
     if (glstub::fb::enabled) glstub::fb::drawArrays(mode, first, count);
 }
+// 1.2.8 (ADR-011): a espessura da linha — o GLES só GARANTE 1 (o pedido
+// fica; o driver clampa) — o stub aceita e não guarda
+inline void glLineWidth(GLfloat) {}
 inline void glDrawElements(GLenum mode, GLsizei count, GLenum, const void*) {
     ++glstub::stats.drawElementsCalls;
     if (glstub::fb::enabled) glstub::fb::drawElements(mode, count);

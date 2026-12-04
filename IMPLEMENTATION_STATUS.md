@@ -1,36 +1,33 @@
 # IMPLEMENTATION_STATUS.md — o estado da implementação (evidências reais)
 
-> 1.2.7 (vc 170) · 2026-12-04 · regra da casa: **nada de apresentar
+> 1.2.8 (vc 171) · 2026-12-04 · regra da casa: **nada de apresentar
 > planeado como feito** — cada linha abaixo tem evidência (teste corrido,
 > comando, ficheiro:linha). A verdade é o código; este ficheiro é o índice
 > das evidências da campanha corrente. O estado POR SISTEMA vive no
 > STATE.md; a arquitetura e as próximas fases vivem nos ADRs (docs/adr/);
-> o detalhe desta campanha no docs/RELATORIO-1.2.7.md.
+> o detalhe desta campanha no docs/RELATORIO-1.2.8.md.
 
-## A campanha 1.2.7 — OS WIDGETS DE JOGO (FECHADA no código; aguarda CONTINUAR)
+## A campanha 1.2.8 — O VENTO E OS PERFIS (FECHADA no código; aguarda CONTINUAR — a FASE 2 do dono é água+vegetação)
 
 | Item | Estado | Evidência |
 |---|---|---|
-| **P1** kind `InputText` (árvore; espelho `setKind` EXPLÍCITO — os ids 0..9 intactos) | **FEITO** | `components/Control.h` (Kind 10 + `onInput`/`writeInputText` + controlKindName "inputtext") · `components/UiCanvas.h` (Kind 9 NO FIM) · `core/SceneSerializer.cpp` (kind + o vocabulário partilhado) · pins `inputtext_o_toque_foca_*` |
-| **P1** foco + teclado in-app em Play (escrita AO VIVO; o hook FILTRA/RECUSA) | **FEITO** | `ui/PlayWidgets.{h,cpp}` (NOVO: inputTextAt/inputTextSync/drawInputFocus/playKbClaimedSlots) · `platform/main.cpp` (purpose 19 + openPlayInputText/closePlayInputText + o bloco de draw no Play; `check_main.sh` VERDE) · pins `inputtext_o_hook_recusa_e_filtra`, `inputtext_o_draw_do_campo_e_o_caret_do_foco` |
-| **P1** o teclado NÃO rouba o dedo do joystick (critério do ADR-005) | **FEITO (host)** | `playKbClaimedSlots` (o pre-claim por press-edge DENTRO do diálogo — `feedTouchControls(..., preClaimed)`) · pin `inputtext_o_teclado_nao_rouba_o_dedo_do_joystick`; o caminho no device é do dono (a lista §7 do relatório) |
-| **P1** prop `texto` à V.ONI (leitura qualquer Control; escrita InputText PELO hook) | **FEITO** | `voni/VoniEngineHost.cpp` (propGet/propSet — o precedente `acao`/`acao2`; sem registo: a referência R-013 é de FUNÇÕES) · pin `inputtext_a_prop_texto_le_e_escreve_pelo_hook` |
-| **P2** kind `ScrollVert` (filhos com offset −scroll; o h é o viewport FIXO) | **FEITO** | `components/UiCanvas.h` (`scroll` + `uiElementIsLayoutParent`) · `ui/UiRuntime.cpp` (placeAt como o VBox com −scroll; o hit-test CLIPA os filhos ao viewport; o thumb `scroll::indicator`) · pin `scroll_o_conteudo_3x_e_o_ultimo_acessivel` |
-| **P2** drag natural + clamp + o TAP re-despachado (ScrollMath; o flick no mesmo frame) | **FEITO** | `ui/PlayWidgets.cpp` (`feedScrollDrag` — o dragTo FINAL antes do veredicto: apanhado pelo pin) · pin `scroll_o_drag_clampa_e_o_tap_redespacha` |
-| **P2** serialização (`scroll` só quando != 0; kinds; byte-compat) | **FEITO** | `core/SceneSerializer.cpp` (append "scroll" não-default + fillUiElementJson + fillUiCanvas inputtext/scrollv) · pins `scroll_serializer_*`, `widgets_compat_*` |
-| O editor cria/edita os dois (plus 12 itens; texto/spacing/pad/align; «colocar em») | **FEITO** | `ui/EditorUi.cpp` (elems[12]) · `ui/UiEditor.cpp` (uiPlusChoiceKind 11/12 + o mapeamento EXPLÍCITO do uiAddTreeElement + predicates + isLayoutParent no picker) · os 2 pins de geometria do menu RECALIBRADOS (test_joystick/test_uieditor — a CONTRACT CHANGE documentada) |
-| Pins novos | **FEITOS** | 9 (a lista verbatim no RELATORIO-1.2.7.md §3) |
+| O CAMPO: `windAt(w, pos, t)` (rajada com fase por lugar + value-noise 3D 2 oitavas cujo domínio VIAJA com o vento; módulo no trilho [0, 2·strength]; defaults 0 = **byte a byte**) | **FEITO** | `components/WindTIC.h` (os campos + windHash/windCorner/windNoise1/2/windGustPhase/windAt + os tetos no clampFields) · pins `vento_o_zero_e_o_global_de_sempre` (igualdade EXATA ×240 instantes), `vento_a_rajada_respeita_a_envolvente`, `vento_o_ruido_e_deterministico`, `vento_o_ruido_viaja_com_o_vento`, `vento_o_modulo_nunca_e_negativo` (o TRILHO ±strength), `vento_o_clamp_dos_tetos` |
+| A MESMA fórmula no shader das partículas | **FEITO** | `render/ParticleShader.h` (windHashGL…windFieldGL — a réplica linha a linha; `p += windFieldGL(p, uTime) * localTime`; o uWind MORREU como uniform) + `fx::particlePosField` (a pura contrato) · `render/ParticleRenderer.{h,cpp}` (uWindDir ÚLTIMO 3f + uWindStrength/uWindGust/uWindNoise) · `platform/main.cpp` (o feed do 1.º WindTIC ativo) · pin `vento_o_glsl_replica_a_formula` (o fonte sem comentários tem o MESMO hash/cantos/drift/clamp) |
+| Os PERFIS (a tabela kWindProfiles; o Inspector escolhe; o arrasto do Rigid converge ao vento; o balanço do Static na mola; Character FORA; o PlaySnapshot mata o balanço) | **FEITO** | `components/BodyComp.h` (o enum + a tabela + windProfile + o sway runtime) · `physics/PhysicsSystem.{h,cpp}` (windTime + windDragRigid + windSway; ω clamp 0.45/dt) · `core/PlaySnapshot.h` · `editor-bridge/EditorBridge.cpp` (a prop "windp" — R-078 105 campos) · pins `vento_o_nenhum_e_byte_a_byte` (== EXATO), `vento_a_folha_abana_e_assenta`, `vento_a_bola_deriva_e_a_folha_voa`, `vento_o_serializer_windp_so_nao_default` |
+| A CORDA (verlet + restrições ×24 + «bate» nos sólidos/terreno + render POR LINHA + Inspector + o 16.º preset «Corda») | **FEITO** | `components/RopeComp.h` (NOVO; registry id 20 NO FIM) · `physics/PhysicsSystem.cpp` (o tick: prego = a origem do TIC; push-out esfera/caixa-OBB/cápsula + terrainRest) · `render/RopeRender.{h,cpp}` (NOVO: 1 draw GL_LINES com depth; a camada «ropes») · `core/SceneSerializer.cpp` ("rope": segs/len/r só não-default) · `ui/EditorUi.cpp` + `core/Presets.{h,cpp}` (o kind 17 NO FIM) · pins `corda_*` (8: prego/restrições/vento/bate/serializer/render/registo) |
+| A V.ONI `windForce(x?, y?, z?)` (o módulo do campo; o relógio da FÍSICA — um vento só; Docs + referência REGENERADA) | **FEITO** | `voni/Voni.h` (o virtual NO FIM) · `voni/VoniEngineHost.{h,cpp}` (WindClockFn) · `core/VoniSystem.{h,cpp}` (setWindClockFn) · `platform/main.cpp` (← g_physics.windTime) · `voni/VoniRegistry.cpp` (a entrada NO FIM) + `voni/VoniVm.cpp` · `VONI_referencia.md` == `llms-full.txt` REGENERADOS (o alvo voni_refgen; 712 linhas) · pins `windforce_*` (2) |
+| Pins novos | **FEITOS** | 21 (a lista verbatim no RELATORIO-1.2.8.md §3) + as MUTAÇÕES M-Va/Vb/Vc VERMELHAS coladas (§3) |
 
 ### A validação (o que CORREU nesta sandbox — g++ 14.2, Linux, 2 cores)
 
 | Verificação | Resultado |
 |---|---|
-| `test_core` COMPLETO (`GONI_SKIP=regress_streaming_paralelo`, build limpa, 249 fontes) | **1424 OK · 1 falha AMBIENTAL** (`sentinela_r039_…`: fonte de 1754 MB → errno 28/ENOSPC — a mesma da baseline 1.2.5/1.2.6, pré-existente) |
-| `regress_streaming_paralelo` (a corrida latente CONHECIDA — §0/§7 do STATE.md) | **crashou nesta sandbox na run sem skip** (SIGSEGV na corrida do corte paralelo; 2ª vez que manifesta aqui — a 1.2.6 idem; §8 do RELATORIO-1.2.6); **o diff NÃO toca streaming/SAF** (a lista de ficheiros no §7) — o CI é o árbitro |
-| Gates locais: docs_lint · inspector_props (R-078: 101 campos VERDE) · ui_vocab · glyph_source · hierarchy · scope_check (a lista de ficheiros) | **TODOS VERDES** (corridos a 2026-12-04) · `check_main.sh` VERDE (main.cpp + StorageBridge + OboeBackend com stubs) |
-| **O LINK da .so do APK (a causa da run vermelha 47256287544)** | **AFERIDO LOCALMENTE** — a sonda `apk_link_probe.py` (scripts/ da sandbox): compila as 133 fontes da lista do `goni_vv` no hospedeiro e LIGA com `-Wl,--no-undefined` (a bandeira do job do APK) — **LINK OK**; a M-Wd (sem o PlayWidgets.o) rebenta nos 4 símbolos exatos do CI e prova que a sonda apanha a classe |
-| `STATE.md` 299 (<300 ✓) · `CODEMAP.md` 399 (<400 ✓) | confirmados com `wc -l` ANTES do commit |
-| **NÃO corrido aqui** | empacotamento Gradle/Kotlin (sem Android SDK; o CI cobre) · alvo `c33_virtual` (exige cmake; o CI cobre) · o C33 físico — **zero desempenho afirmado sem medição** |
+| `test_core` COMPLETO **SEM GONI_SKIP** (build limpa, 251 fontes) | **1446 OK · 1 falha AMBIENTAL** (`sentinela_r039_…`: a fonte de 1754 MB → errno 28/ENOSPC — a MESMA da baseline 1.2.5/1.2.6/1.2.7, pré-existente); **a flake do `regress_streaming_paralelo` NÃO manifestou desta vez** (a corrida sem skip completou — o fix_p1_streaming + o 500MB green OK; o CI é o árbitro) |
+| A CAÇA: o crash `basic_string: construction from null` no `bridge_fila…` | **MORTO** — a causa: o `kPresetMeta[PresetKind::Count]` da bridge é ARRAY POSICIONAL e o 18.º kind (Rope) deixou o slot NULL (o catalogJson lia `std::string(nullptr)`); a entrada «Corda» foi acrescentada e o 21.º pin `corda_o_registo_e_o_id_20` aferra o registry. Apanhado PELA suite completa (os pins do bloco não viam o catálogo) |
+| Gates locais: docs_lint (179 docs) · docs_lint_state · inspector_props (**R-078: 105 campos**) · ui_vocab · glyph_source · hierarchy · scope_check (o diff inteiro DENTRO do ci/scope.txt — zero caminhos novos) · check_main.sh · jni_parity · dialog_lists · gmesh_docs · release_identity (**1.2.8/171 VERDE**) · gizmo_camera (D20) · overlay ×2 · projects_ui | **TODOS VERDES** (corridos a 2026-12-04) |
+| **O LINK da .so do APK** | **AFERIDO LOCALMENTE** — a sonda `apk_link_probe.py` (scripts/ da sandbox): as **134** fontes da lista do goni_vv compilam e LIGAM com `-Wl,--no-undefined` — **LINK OK** (o RopeRender entrou na lista: a lição da run vermelha da 1.2.7 aplicada) |
+| `STATE.md` 299 (<300 ✓) · `CODEMAP.md` 399 (≤400 ✓) | confirmados com `wc -l` ANTES do commit |
+| **NÃO corrido aqui** | glslangValidator (não instalado na sandbox — o CI cobre) · empacotamento Gradle/Kotlin (o CI cobre) · alvo c33_virtual (exige cmake; o CI cobre) · o C33 físico — **zero desempenho afirmado sem medição** |
 
 ## A campanha 1.2.6 — A FASE A/B (FECHADA; release v1.2.6-C33 publicada)
 

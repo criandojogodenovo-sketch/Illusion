@@ -492,11 +492,16 @@ TEST(wind_uniform_passed) {
                 code += src[i];
             }
         }
-        EXPECT_MSG(countSub(code, "uniform vec3 uWind;") == 1,
-                   "wind_uniform_passed: o uniform uWind saiu do VS");
-        EXPECT_MSG(countSub(code, "(uWind * localTime)") == 1,
-                   "wind_uniform_passed: o TERMO DO VENTO saiu da posição "
-                   "do VS (a fórmula do prompt — M-Yg1)");
+        // 1.2.8 (ADR-011 — o contrato de fonte mudou): o uWind MORREU como
+        // uniform — o VS calcula o CAMPO do vértice (o windFieldGL é a
+        // réplica linha a linha do windAt da CPU; os pins da 1.2.8
+        // (test_vento128) aferram a paridade)
+        EXPECT_MSG(countSub(code, "uniform vec3 uWindDir;") == 1,
+                   "wind_uniform_passed: o uniform uWindDir saiu do VS");
+        EXPECT_MSG(
+            countSub(code, "p += windFieldGL(p, uTime) * localTime;") == 1,
+            "wind_uniform_passed: o TERMO DO CAMPO saiu da posição do VS "
+            "(a fórmula da 1.2.8 — o M-Yg1 do campo)");
         // a SOBRECARGA pura replica o VS (a fonte única da F2)
         const f32 p0[3] = {1.0f, 2.0f, 3.0f};
         const f32 vel[3] = {0.0f, 3.0f, 0.0f};
@@ -524,9 +529,9 @@ TEST(wind_uniform_passed) {
         ParticleRenderer::Params pp;
         pp.maxParticles = 100;
         pp.time = 2.5f;
-        pp.wind[0] = 0.5f;
-        pp.wind[1] = 0.25f;
-        pp.wind[2] = -0.75f;
+        pp.windDir[0] = 0.5f;    // 1.2.8: o campo (o uWindDir é o ÚLTIMO 3f
+        pp.windDir[1] = 0.25f;   // — o posto do uWind da F2)
+        pp.windDir[2] = -0.75f;
         const DrawStats st = pr.draw(pp);
         EXPECT_MSG(st.drawCalls == 1,
                    "wind_uniform_passed: o draw deixou de ser 1 call");
@@ -535,7 +540,7 @@ TEST(wind_uniform_passed) {
                               1e-6f) &&
                        nearEq(glstub::stats.lastUniform3f[2], -0.75f,
                               1e-6f),
-                   "wind_uniform_passed: o uWind não chega ao shader "
+                   "wind_uniform_passed: o uWindDir não chega ao shader "
                    "(último 3f = %.2f,%.2f,%.2f — o M-Yg1 no render)",
                    (double)glstub::stats.lastUniform3f[0],
                    (double)glstub::stats.lastUniform3f[1],
@@ -554,24 +559,31 @@ TEST(wind_uniform_passed) {
         EXPECT_MSG(glstub::stats.lastUniform3f[0] == 0.0f &&
                        glstub::stats.lastUniform3f[1] == 0.0f &&
                        glstub::stats.lastUniform3f[2] == 0.0f,
-                   "wind_uniform_passed: sem WindTIC o uWind não é "
+                   "wind_uniform_passed: sem WindTIC o campo não é "
                    "(0,0,0) — a F1 não fica byte a byte");
         pr.destroy();
         glstub::fb::enabled = false;
         glstub::fb::resetState();
     }
     // (3) O CAMINHO NO MAIN — o passe procura o 1.º WindTIC ATIVO e o
-    // uWind vive no Params (o contrato estrutural do prompt)
+    // CAMPO inteiro (dir/força/rajada/ruído) vive no Params (o contrato
+    // estrutural da 1.2.8 — ADR-011: o VS calcula o windAt do vértice)
     {
         std::string mainSrc;
         ASSERT(readFile(repoRoot() + "/app/src/main/cpp/platform/main.cpp",
                         mainSrc));
-        EXPECT_MSG(countSub(mainSrc, "pp.wind[0] = windNow[0];") == 1,
-                   "wind_uniform_passed: o main deixou de passar o vento "
-                   "ao Params do draw");
-        EXPECT_MSG(countSub(mainSrc, "windVector(wnds.at(i), windNow);") ==
-                       1,
-                   "wind_uniform_passed: o main deixou de usar a FONTE "
-                   "ÚNICA windVector");
+        EXPECT_MSG(countSub(mainSrc,
+                             "windTicNow = &wnds.at(i);") == 1,
+                   "wind_uniform_passed: o main deixou de apanhar o 1.º "
+                   "WindTIC ativo como a FONTE ÚNICA do campo");
+        EXPECT_MSG(
+            countSub(mainSrc, "pp.windDir[0] = windTicNow ? "
+                              "windTicNow->windDirection[0]") == 1,
+            "wind_uniform_passed: o main deixou de passar a direção do "
+            "campo ao Params do draw");
+        EXPECT_MSG(countSub(mainSrc, "pp.windStrength = windTicNow ? "
+                                    "windTicNow->windStrength") == 1,
+                   "wind_uniform_passed: o main deixou de passar a força "
+                   "do campo ao Params do draw");
     }
 }

@@ -1,9 +1,10 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-04 · vc: 170 · 1.2.7 — OS WIDGETS DE JOGO (ADR-005
-P1/P2 · RELATORIO-1.2.7.md): o **InputText** (o teclado in-app em Play, a
-escrita AO VIVO pelo hook onInput + a prop `texto` à V.ONI) + o
-**ScrollVert** (o conteúdo 3× com drag/tap e o hit clipado). 9 pins.
+Atualizado: 2026-12-04 · vc: 171 · 1.2.8 — O VENTO E OS PERFIS (ADR-011 ·
+RELATORIO-1.2.8.md): o WindTIC como **CAMPO** (o windAt com rajada e
+ruído que viaja; a MESMA fórmula no VS das partículas) + os **perfis de
+física** (folha/árvore/bola) + a **corda verlet** (render por linha) + o
+**windForce()** à V.ONI. 21 pins.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -13,42 +14,40 @@ escrita AO VIVO pelo hook onInput + a prop `texto` à V.ONI) + o
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
-- **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005 P1/P2 ·
-  RELATORIO-1.2.7.md)**: o kind **InputText** (teclado in-app + hook
-  onInput + prop `texto`) e o kind **ScrollVert** (offset −scroll +
-  ScrollMath + TAP re-despachado + thumb; o dedo do teclado NUNCA rouba o
-  joystick). 9 pins; o defeito da migração (kind_ no re-save) no BACKLOG;
-  os 2 fixes de CI: o PlayWidgets na lista do c33_virtual E na do goni_vv
-  do APK (a sonda apk_link_probe fecha o ponto cego do check_main).
+- **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011 · RELATORIO-1.2.8.md)**:
+  o **windAt** (rajada com fase por lugar + ruído 2 oitavas cujo domínio
+  VIAJA com o vento; defaults 0 = byte a byte) + a MESMA fórmula no **VS
+  das partículas** + os **perfis** (a folha abana, a árvore balança, a
+  bola deriva de π·r²; Nenhum não mexe NADA) + a **corda verlet** (id 20 +
+  restrições ×24 + «bate» + render GL_LINES) + o **windForce()** à V.ONI
+  (o relógio da física — um vento só). 21 pins + M-Va/Vb/Vc.
 
-- **1.2.6 (vc 169) — A FASE A/B (ADR-001/004 · RELATORIO-1.2.6.md)**: o
-  componente **Collider** (formas/trigger/máscara; vários por TIC;
-  byte-compat) + a **restituição** + os **triggers** (enter/exit) + os
-  eventos **hit()/entered()/exited()** e o **raycast()** à V.ONI + os
-  **factores de material** (→ DrawProps) + o **2.º botão «acao2»** + o
-  **ADR-011** (o vento como campo). 17 pins.
+- **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005 P1/P2)**: o kind
+  **InputText** (teclado in-app + hook onInput + prop `texto`) e o kind
+  **ScrollVert** (offset −scroll + TAP re-despachado). 9 pins; o defeito
+  da migração (kind_ no re-save) no BACKLOG; o fix de CI: o PlayWidgets
+  nas listas do APK (a sonda apk_link_probe).
 
-- **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1 (docs/adr/ ·
-  RELATORIO-1.2.5.md)**: a auditoria dos 12 blocos vira 10 ADRs; a
-  FASE 1: destroy(alvo) SOFT (o PlaySnapshot ganhou `actives`) +
-  playSound/stopSound (vozes AGARRADAS à run); R-013 regenerada; 15
-  pins; a LIÇÃO ABI (virtuals no FIM da vtable).
-  IMPLEMENTATION_STATUS.md (raiz).
+- **1.2.6 (vc 169) — A FASE A/B (ADR-001/004)**: o **Collider** (várias
+  formas por TIC; byte-compat) + restituição + **triggers** (enter/exit) +
+  **hit()/entered()/exited()/raycast()** à V.ONI + factores de material +
+  o 2.º botão «acao2». 17 pins.
 
-- **1.2.4.4 (vc 167) — O TRAVAMENTO: O STRESS DE 200 + O DETECTOR
-  (RELATORIO-1.2.4.4.md)**: o stress ×200 PROVOU: o redo do apagar
-  criava um TIC ZUMBI "" por ciclo; fix `snapIsTombstone` → VERDE
-  1128 checks. O DETECTOR: tick >1s → dump c33-last-freeze.txt. Gate
-  R-079. **AGUARDA o dump do C33.**
+- **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1**: a auditoria dos 12
+  blocos vira 10 ADRs; destroy(alvo) SOFT + playSound/stopSound (vozes
+  AGARRADAS à run); R-013 regenerada; 15 pins; a LIÇÃO ABI (virtuals no
+  FIM da vtable).
 
-- **1.2.4.3 (vc 166) — A VIGIA DO «COLAR» + A AUDITORIA DO INSPECTOR
-  (RELATORIO-1.2.4.3.md)**: MEDIÇÃO (tag GoniPerf) + o gate R-078 (a
-  auditoria como contrato) + a secção Material + o Inspector compacto.
+- **1.2.4.4 (vc 167) — O TRAVAMENTO**: o stress ×200 PROVOU: o redo do
+  apagar criava um TIC ZUMBI "" por ciclo; fix `snapIsTombstone`. O
+  DETECTOR R-079: tick >1s → dump c33-last-freeze.txt. **AGUARDA o C33.**
 
-- **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO + a 1.2.4.1
-  (RELATORIO-1.2.4.2.md)**: a 1.2.4.1 curou ERRADO (weight inerte —
-  lição R-077); a cura REAL: o host do AddComponentDialog + o gate
-  R-077. **AGUARDA SCREENSHOT DO C33**.
+- **1.2.4.3 (vc 166) — A VIGIA DO «COLAR» + A AUDITORIA DO INSPECTOR**:
+  MEDIÇÃO (tag GoniPerf) + o gate R-078 + a secção Material.
+
+- **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO + a 1.2.4.1**: a
+  1.2.4.1 curou ERRADO (lição R-077); a cura REAL: o host do
+  AddComponentDialog + o gate R-077. **AGUARDA SCREENSHOT DO C33**.
 
 - **1.2.4 INTEGRAÇÃO (vc 163) — FECHADA (docs/RELATORIO-1.2.4.md)**:
   f4 → terreno → rendering → docs F0, o CI inteiro VERDE entre merges;
@@ -211,7 +210,8 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
    C33 (§1) entra no §3 do fecho.
 2. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR do dono** —
    a ordem recomendada: o gizmo dos colisores (ADIADO da 1.2.6, ADR-001)
-   + input P2 (remapeamento, ADR-004) + ADR-011 (o vento como campo).
+   + input P2 (remapeamento, ADR-004). A FASE 2 do dono (água+vegetação,
+   ADR-006) vem DEPOIS da 1.2.8 (o ADR-011 fechou-se nela).
 3. **3 métricas qualitativas da CTX** fecham no relatório da campanha
    SEGUINTE.
 

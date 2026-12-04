@@ -277,6 +277,21 @@ public:
         err = "raycast(): indisponível neste hospedeiro";
         return "";
     }
+
+    // 1.2.8 (ADR-011) — windForce(x?, y?, z?) — a FORÇA do vento (u/s, o
+    // módulo do campo windAt) no ponto; hasPoint=false = a posição do TIC
+    // dono do script. Sem vento na cena: 0 (o silêncio — NÃO é erro). O
+    // relógio é o da FÍSICA (o MESMO vento que os corpos e as partículas
+    // sentem — um vento só).
+    virtual f32 windForce(f32 x, f32 y, f32 z, bool hasPoint,
+                          std::string& err) {
+        (void)x;
+        (void)y;
+        (void)z;
+        (void)hasPoint;
+        err = "windForce(): indisponível neste hospedeiro";
+        return 0.0f;
+    }
 };
 
 // ---------------------------------------------------------------------------

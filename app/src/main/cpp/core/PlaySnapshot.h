@@ -141,6 +141,14 @@ inline void playSnapshotRestore(Scene& scene, const PlaySnapshot& snap) {
         if (BodyComp* b = scene.components().bodies().find(rec.h)) {
             b->velocity = rec.velocity;
             b->grounded = rec.grounded;
+            // 1.2.8 (ADR-011): o estado do BALANÇO morre no restore (o pos
+            // já voltou ao de editor; o 1.º tick do próximo Play volta a
+            // capturar o repouso — sem isto o offset pendurado da sessão
+            // passada puxava o pos DEPOIS do restore)
+            b->swayInit = false;
+            b->swayOff = Vec3{0.0f, 0.0f, 0.0f};
+            b->swayVel = Vec3{0.0f, 0.0f, 0.0f};
+            b->swayRest = Vec3{0.0f, 0.0f, 0.0f};
         }
     }
     // 0.8.0: elementos de UI de volta à pose de editor (índice fora do

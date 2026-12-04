@@ -1,6 +1,6 @@
 # ADR-011 — O vento como CAMPO (WindTIC) e os perfis de física por tipo
 
-- **Estado:** PROPOSTO (só desenho — NADA implementado nesta fase; a regra do dono: «o capim só depois destes perfis existirem»)
+- **Estado:** ACEITE · IMPLEMENTADO NA 1.2.8 (RELATORIO-1.2.8.md): o WindTIC é CAMPO (windAt com rajada com fase por lugar + value-noise 3D de 2 oitavas cujo domínio VIAJA com o vento — a leitura física de «com t·noiseSpeed»; módulo nunca negativo) · a MESMA fórmula no VS das partículas (windFieldGL — réplica linha a linha; o uWind morreu como uniform) · os perfis de física (folha/árvore/bola no BodyComp com a tabela kWindProfiles; o arrasto do Rigid converge à velocidade do vento; o balanço do Static na mola subamortecida; Character FORA — o input manda) · a CORDA verlet (RopeComp id 20 + restrições ×24 + «bate» nos sólidos/terreno + render por linha GL_LINES com depth) · o windForce() à V.ONI com o relógio da física (um vento só) · o capim/vegetação (ADR-006) fica para a FASE 2 do dono
 - **Data:** 2026-12-03 · **Fontes:** pedido da FASE A.7; `components/WindTIC.h` (o vento global 0.12-Y-F2); ADR-006 (vegetação)
 
 ## Contexto

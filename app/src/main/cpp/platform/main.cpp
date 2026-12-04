@@ -114,6 +114,8 @@ static const char* hostDir();
 #include "render/Renderer.h"
 #include "render/SkyRenderer.h"   // 0.12-Y (3.Y-D): o céu procedural
 #include "render/ParticleRenderer.h"  // 0.12-Y-F1: as partículas GPU
+#include "render/RopeRender.h"       // 1.2.8 (ADR-011): a corda por linha
+#include "components/RopeComp.h"     // 1.2.8 (ADR-011): o RopeComp do TIC
 #include "render/ParticleShader.h"   // 0.12-Y-F1: as puras fx:: (o M-Yf1)
 #include "render/ThumbPng.h"    // 0.9.0: miniatura do projeto (thumb.png)
 #include "render/TerrainMesh.h"  // fase/terreno T1: a malha pura do chunk
@@ -182,6 +184,10 @@ u32         g_authoredLightingSubmitted = 0;
 // g_fxTime é o relógio das PARTÍCULAS (frame real — a pausa congela, a
 // MESMA honra do g_skyTime/sdf::g_time).
 ParticleRenderer g_particles;
+
+// 1.2.8 (ADR-011) — A CORDA POR LINHA: um RopeRender para a cena (o MESMO
+// programa para todas as cordas; o buffer dinâmico reutiliza-se por draw)
+RopeRender g_ropes;
 
 f32              g_fxTime = 0.0f;
 
@@ -1377,6 +1383,13 @@ static bool layerInvalidateParticles(void*) {
 static bool layerRecreateParticles(void*) {
     return g_particles.init();
 }
+static bool layerInvalidateRopes(void*) {   // 1.2.8 (ADR-011)
+    g_ropes.destroy();
+    return true;
+}
+static bool layerRecreateRopes(void*) {
+    return g_ropes.init();
+}
 GLResourceManager g_glResources;   // o registo corre UMA vez no arranque
 ViewportFbo g_viewportFbo;
 int g_viewportRenderMode = 100;
@@ -1411,6 +1424,8 @@ void glResourcesRegister() {
     g_glResources.registerLayer("particles", nullptr,
                                 layerInvalidateParticles,
                                 layerRecreateParticles);
+    g_glResources.registerLayer("ropes", nullptr, layerInvalidateRopes,
+                                layerRecreateRopes);   // 1.2.8 (ADR-011)
     g_glResources.registerLayer("renderer", nullptr,
                                 layerInvalidateRenderer,
                                 layerRecreateRenderer);
@@ -4717,6 +4732,10 @@ static void voniInstallHooks() {
         g_lookDy = 0.0f;
         return true;
     });
+    // 1.2.8 (ADR-011): o RELÓGIO do vento — o windForce da V.ONI lê o
+    // windTime da FÍSICA (o MESMO vento que os corpos e as partículas
+    // sentem — um vento só; o PhysicsSystem acumula por tick)
+    g_voni.setWindClockFn([]() { return g_physics.windTime; });
     // 1.2.5 (ADR-003): o áudio por script (playSound/stopSound) — o cache
     // de clipes .gi + o AudioEngine vivem AQUI (o padrão do transition);
     // as vozes morrem com a run (o VoniSystem chama o stop ao matá-la)
@@ -7794,20 +7813,44 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
     // opacos; depth test ON, depth write OFF). O uTime é o g_fxTime (o
     // relógio do frame real: a pausa congela — a mesma honra do céu) e a
     // base da câmara é a MESMA extração do céu (sky::viewBasis).
-    // ---- 0.12-Y-F2: o VENTO GLOBAL — o 1.º WindTIC ATIVO da cena manda
-    // (wind = direção × força → uWind; SEM WindTIC: (0,0,0) — a F1 byte
-    // a byte). O FLASH da trovoada já foi lido no bloco do Environment
-    // (o céu desenha ANTES das partículas — a ordem do frame).
-    f32 windNow[3] = {0.0f, 0.0f, 0.0f};
+    // ---- 1.2.8 (ADR-011): O VENTO COMO CAMPO — o 1.º WindTIC ATIVO da
+    // cena manda (dir/força/rajada/ruído viajam nos Params e o VS calcula
+    // o windAt do VÉRTICE com a MESMA fórmula da CPU — o fx::windField é
+    // a réplica linha a linha). SEM WindTIC: tudo zero → o campo GLSL
+    // devolve (0,0,0) — a F1 byte a byte. O FLASH da trovoada já foi lido
+    // no bloco do Environment (o céu desenha ANTES das partículas — a
+    // ordem do frame).
+    const WindTIC* windTicNow = nullptr;   // null = o silêncio da F1
     {
         const auto& wnds = comps.winds();
         for (u32 i = 0; i < wnds.size(); ++i) {
             const Tic* wt = g_scene.get(wnds.owner(i));
             if (wt && wt->active && wnds.at(i).active) {
-                windVector(wnds.at(i), windNow);   // a FONTE ÚNICA (o pin
-                                                   // aferra a mesma conta)
+                windTicNow = &wnds.at(i);   // a FONTE ÚNICA do campo (o
+                                            // pin aferra o caminho)
                 break;
             }
+        }
+    }
+    // 1.2.8 (ADR-011) — AS CORDAS: o render POR LINHA no fim do passe da
+    // geometria (as linhas TESTAM depth e vivem NO MUNDO — os TICs
+    // tapam-nas como a qualquer corpo; o âmbar da casa, SEM cor nova
+    // fora do Theme). Sem física (editor): a corda desenha a pose do
+    // último tick (a de nascimento é esticada ao alto — honesta).
+    if (g_ropes.ok()) {
+        const auto& rps = comps.ropes();
+        for (u32 i = 0; i < rps.size(); ++i) {
+            const Tic* rt = g_scene.get(rps.owner(i));
+            if (!rt || !rt->active || !rt->visible) {
+                continue;
+            }
+            const RopeComp* rc = &rps.at(i);
+            if (!rc->init || rc->pts.size() < 2) {
+                continue;   // ainda sem física: nada para desenhar
+            }
+            g_ropes.draw(vp.m, rc->pts.data(),
+                         static_cast<u32>(rc->pts.size()),
+                         theme::kTheme.accent);
         }
     }
     gldbg::passBoundary("geometria", passIn, gldbg::capture());   // 0.12-Z F0
@@ -7895,9 +7938,23 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
                 pp.pos[2] = tr->world.m[14];
             }
             pp.time = g_fxTime;
-            pp.wind[0] = windNow[0];   // 0.12-Y-F2: o vento GLOBAL (o
-            pp.wind[1] = windNow[1];   // 1.º WindTIC ativo; (0,0,0) sem
-            pp.wind[2] = windNow[2];   // nenhum — a F1 byte a byte)
+            // 1.2.8 (ADR-011): o CAMPO inteiro viaja nos Params — o VS
+            // calcula o windAt do vértice (a MESMA fórmula da CPU; sem
+            // WindTIC: tudo zero — a F1 byte a byte)
+            pp.windDir[0] = windTicNow ? windTicNow->windDirection[0]
+                                       : 0.0f;
+            pp.windDir[1] = windTicNow ? windTicNow->windDirection[1]
+                                       : 0.0f;
+            pp.windDir[2] = windTicNow ? windTicNow->windDirection[2]
+                                       : 0.0f;
+            pp.windStrength = windTicNow ? windTicNow->windStrength : 0.0f;
+            pp.windGust[0] =
+                windTicNow ? windTicNow->gustStrength : 0.0f;
+            pp.windGust[1] = windTicNow ? windTicNow->gustFreq : 0.0f;
+            pp.windNoise[0] =
+                windTicNow ? windTicNow->noiseScale : 0.0f;
+            pp.windNoise[1] =
+                windTicNow ? windTicNow->noiseSpeed : 0.0f;
             const ParticleEmitter& pe = pes.at(i);
             pp.lifetime = pe.lifetime;
             pp.vel[0] = pe.velocity[0];
@@ -10176,6 +10233,16 @@ void frame() {
                     showToast("Terreno criado (2×2 chunks de 8 — edita no "
                               "Inspector)");
                     LOGI("editor: TIC Terreno criado (Transform+TerrenoComp)");
+                }
+            } else if (choice == 16) {
+                // 1.2.8 (ADR-011) — TIC "Corda": Transform + RopeComp (a
+                // cadeia verlet pendurada na ORIGEM do TIC; o vento e o
+                // «bate» no PhysicsSystem — SEM mesh, SEM física de corpo)
+                const Handle hnew = createTicUndoable(PresetKind::Rope);
+                if (hnew.valid()) {
+                    editor::selectTic(g_editor, hnew);
+                    showToast("Corda criada (o prego é a origem do TIC)");
+                    LOGI("editor: TIC Corda criado (Transform+RopeComp)");
                 }
             } else {
                 const PresetKind kind = static_cast<PresetKind>(choice - 1);

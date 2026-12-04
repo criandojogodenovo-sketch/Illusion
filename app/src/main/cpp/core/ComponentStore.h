@@ -19,6 +19,7 @@
 #include "core/ComponentStorage.h"
 #include "components/BodyComp.h"
 #include "components/Collider.h"   // 1.2.6 (ADR-001): os colisores do TIC
+#include "components/RopeComp.h"    // 1.2.8 (ADR-011): a corda do TIC
 #include "components/InputMap.h"
 #include "components/Light.h"
 #include "components/TouchControls.h"
@@ -122,6 +123,7 @@ public:
     ComponentStorage<UIRoot>&       uiRoots()         { return uiRoots_; }     // 0.12-B
     ComponentStorage<TerrainComp>&  terrains()        { return terrains_; }    // fase/terreno T1
     ComponentStorage<Light>&        lights()          { return lights_; }      // c33-rendering-mobile
+    ComponentStorage<RopeComp>&     ropes()          { return ropes_; }       // 1.2.8
     const ComponentStorage<Transform3D>&  transforms() const      { return transforms_; }
     const ComponentStorage<MeshRenderer>& meshRenderers() const   { return meshRenderers_; }
     const ComponentStorage<InputMap>&     inputMaps() const       { return inputMaps_; }
@@ -142,6 +144,7 @@ public:
     const ComponentStorage<UIRoot>&      uiRoots() const          { return uiRoots_; }     // 0.12-B
     const ComponentStorage<TerrainComp>& terrains() const        { return terrains_; }    // fase/terreno T1
     const ComponentStorage<Light>&       lights() const           { return lights_; }     // c33-rendering-mobile
+    const ComponentStorage<RopeComp>&    ropes() const           { return ropes_; }      // 1.2.8
 
     const ComponentRegistry& registry() const { return registry_; }
 
@@ -172,6 +175,7 @@ private:
     ComponentStorage<UIRoot>        uiRoots_;     // 0.12-B: raiz de UI
     ComponentStorage<TerrainComp>  terrains_;    // fase/terreno T1: heightmap
     ComponentStorage<Light>         lights_;     // c33-rendering-mobile
+    ComponentStorage<RopeComp>      ropes_;      // 1.2.8 (ADR-011): cordas
     ComponentRegistry               registry_;
 };
 
@@ -216,6 +220,15 @@ inline ComponentStorage<ColliderComp>& ComponentStore::storageOf<ColliderComp>()
 template <>
 inline const ComponentStorage<ColliderComp>& ComponentStore::storageOf<ColliderComp>() const {
     return colliders_;
+}
+// 1.2.8 (ADR-011): a corda do TIC
+template <>
+inline ComponentStorage<RopeComp>& ComponentStore::storageOf<RopeComp>() {
+    return ropes_;
+}
+template <>
+inline const ComponentStorage<RopeComp>& ComponentStore::storageOf<RopeComp>() const {
+    return ropes_;
 }
 template <>
 inline ComponentStorage<TouchControls>& ComponentStore::storageOf<TouchControls>() {

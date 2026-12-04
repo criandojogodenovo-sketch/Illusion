@@ -4,6 +4,7 @@
 #include "components/BodyComp.h"
 #include "components/Collider.h"   // 1.2.6 (ADR-001): os colisores do TIC
 #include "components/TouchControls.h"
+#include "components/WindTIC.h"    // 1.2.8 (ADR-011): o vento como campo
 #include "physics/InputSource.h"
 #include "components/InputMap.h"
 #include "components/Transform3D.h"
@@ -356,6 +357,80 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
     contacts_ = 0;
     ComponentStore& store = scene.components();
 
+    // 1.2.8 (ADR-011) — O VENTO COMO CAMPO: o 1.º WindTIC ATIVO da cena
+    // manda (o MESMO critério das partículas — um vento só) e o RELÓGIO
+    // do campo avança 1×dt por tick (o windForce da V.ONI lê o MESMO
+    // relógio). SEM WindTIC: as forças abaixo pulam TODAS — o caminho de
+    // sempre byte a byte (o if do perfil é o guarda do custo: nenhum
+    // perfil, zero trabalho).
+    windTime += dt;
+    const WindTIC* windTic = nullptr;
+    {
+        auto& ws = store.winds();
+        for (u32 i = 0; i < ws.size(); ++i) {
+            const Tic* t = scene.get(ws.owner(i));
+            if (t && t->active && ws.at(i).active) {
+                windTic = &ws.at(i);
+                break;
+            }
+        }
+    }
+    // o arrasto do Rigid: converge à velocidade do VENTO (a leitura
+    // ESTÁVEL do «força = windAt × área × arrasto / massa» do ADR: com
+    // v→vento a força morre — o corpo NUNCA ultrapassa o vento; sem o
+    // termo −v o vento constante acelerava o corpo PARA SEMPRE)
+    auto windDragRigid = [&](WorldBody& w, const BodyComp& bc) {
+        const WindProfileData& p =
+            kWindProfiles[static_cast<u8>(bc.windProfile)];
+        f32 area = p.area;
+        if (bc.windProfile == WindProfile::Bola) {
+            area = 3.1415927f * w.r * w.r;   // π·r² (a frente REAL da bola)
+        }
+        const f32 k = p.drag * area / p.massS;   // 1/s
+        if (k <= 0.0f) {
+            return;
+        }
+        const Vec3 wind = windAt(*windTic, w.center, windTime);
+        f32 f = k * dt;
+        if (f > 1.0f) {
+            f = 1.0f;   // a defesa do passo (a convergência nunca salta)
+        }
+        w.velocity.x += (wind.x - w.velocity.x) * f;
+        w.velocity.y += (wind.y - w.velocity.y) * f;
+        w.velocity.z += (wind.z - w.velocity.z) * f;
+    };
+    // o BALANÇO (folha/árvore): a mola amortecida para o repouso — o
+    // corpo/cluster INTEIRO abana (a honesta do ADR). O vento lê-se NO
+    // REPOUSO (a âncora estável — nunca no pos em curso, a lição do
+    // grab-lock 0.7.9) e a frequência CLAMPA ao passo (a defesa de
+    // sempre do ADR: a mola de freq alta treme no passo fixo)
+    auto windSway = [&](Transform3D& tr, BodyComp& bc) {
+        if (!bc.swayInit) {
+            bc.swayRest = tr.pos;
+            bc.swayInit = true;
+        }
+        const WindProfileData& p =
+            kWindProfiles[static_cast<u8>(bc.windProfile)];
+        const Vec3 wind = windAt(*windTic, bc.swayRest, windTime);
+        const Vec3 f = wind * (p.drag * p.area / p.massS) * p.swayA;
+        f32 omega = 6.2831853f * p.swayF;
+        if (omega * dt > 0.45f) {
+            omega = 0.45f / dt;
+        }
+        const f32 k = omega * omega;
+        const f32 c = 2.0f * p.swayD * omega;
+        // semi-implícito (a velocidade primeiro — o Euler nu treme)
+        bc.swayVel.x += (f.x - k * bc.swayOff.x - c * bc.swayVel.x) * dt;
+        bc.swayVel.y += (f.y - k * bc.swayOff.y - c * bc.swayVel.y) * dt;
+        bc.swayVel.z += (f.z - k * bc.swayOff.z - c * bc.swayVel.z) * dt;
+        bc.swayOff.x += bc.swayVel.x * dt;
+        bc.swayOff.y += bc.swayVel.y * dt;
+        bc.swayOff.z += bc.swayVel.z * dt;
+        tr.pos = bc.swayRest + bc.swayOff;
+        tr.worldDirty = true;
+        tr.updateWorld();
+    };
+
     // fase/terreno T4 — OS TERRENOS ATIVOS da cena (o heightfield de
     // repouso: um corpo por BAIXO da superfície no (x,z) dele sobe até ela
     // e fica grounded — a resolução VERTICAL; o sweep LATERAL contra a
@@ -526,6 +601,12 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
         if (w.velocity.y < -kMaxFallSpeed) {
             w.velocity.y = -kMaxFallSpeed;
         }
+        // 1.2.8 (ADR-011): o VENTO sobre o Rigid com perfil (a folha é
+        // leve e voa; a bola deriva pouco — π·r²; nenhum = byte a byte)
+        if (windTic && comps[bi] &&
+            comps[bi]->windProfile != WindProfile::Nenhum) {
+            windDragRigid(w, *comps[bi]);
+        }
         touched.clear();
         moveBody(w, w.velocity * dt, bodies, true, false, false, &touched);
         recordHits(scene, touched, comps[bi]);
@@ -584,6 +665,197 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
             w.velocity.y = 0.0f;
         }
         writeBack(w);
+    }
+
+    // 3.5. 1.2.8 (ADR-011) — O BALANÇO: o Static com perfil folha/árvore
+    // ABANA (a mola para o repouso; o pos do TIC segue o desvio — o
+    // colisor acompanha o corpo inteiro). Character fica FORA (o input
+    // manda — o vento ler-se-ia como empurrão fantasma nos comandos);
+    // Rigid já levou a deriva em 2. Sem WindTIC: nada (byte a byte).
+    if (windTic) {
+        for (size_t bi = 0; bi < bodies.size(); ++bi) {
+            if (bodies[bi].type != BodyType::Static || !comps[bi] ||
+                !transforms[bi]) {
+                continue;
+            }
+            BodyComp& bc = *comps[bi];
+            if (bc.windProfile != WindProfile::Folha &&
+                bc.windProfile != WindProfile::Arvore) {
+                continue;
+            }
+            windSway(*transforms[bi], bc);
+        }
+    }
+
+    // 3.6. 1.2.8 (ADR-011) — A CORDA: verlet com restrições de distância
+    // (×4 passadas), o vento lido PONTO A PONTO (o perfil «corda» da
+    // tabela kWindProfiles: drag·área/massa — o MESMO campo windAt das
+    // folhas e das partículas) e o "BATE": push-out dos pontos contra os
+    // SÓLIDOS da cena + o repouso no terreno (o MESMO heightAt dos
+    // corpos). O 1.º ponto é o PREGO (a origem do TIC no mundo).
+    if (store.ropes().size() > 0) {
+        auto& rs = store.ropes();
+        for (u32 ri = 0; ri < rs.size(); ++ri) {
+            const Handle oh = rs.owner(ri);
+            Tic* t = scene.get(oh);
+            Transform3D* tr = store.transforms().find(oh);
+            if (!t || !t->active || !t->visible || !tr) {
+                continue;
+            }
+            RopeComp& rc = rs.at(ri);
+            rc.clampFields();   // a defesa (a edição pode ter deixado fugir)
+            const i32 n = rc.segments + 1;
+            const Vec3 anchor{tr->world.m[12], tr->world.m[13],
+                              tr->world.m[14]};
+            if (!rc.init || static_cast<i32>(rc.pts.size()) != n) {
+                // (re)nascimento: esticada ao ALTO a partir do prego (a
+                // gravidade pende-a; o init morre na edição de segments)
+                rc.pts.assign(static_cast<size_t>(n), Vec3{});
+                rc.prev.assign(static_cast<size_t>(n), Vec3{});
+                const f32 sl0 = rc.segLen();
+                for (i32 i = 0; i < n; ++i) {
+                    rc.pts[static_cast<size_t>(i)] =
+                        Vec3{anchor.x,
+                             anchor.y - sl0 * static_cast<f32>(i),
+                             anchor.z};
+                    rc.prev[static_cast<size_t>(i)] =
+                        rc.pts[static_cast<size_t>(i)];
+                }
+                rc.init = true;
+            }
+            const f32 sl = rc.segLen();
+            const f32 dt2 = dt * dt;
+            // o perfil corda: o vento como ACELERAÇÃO (o verlet não tem
+            // velocidade — o empurrão entra no termo a·dt² de sempre)
+            const WindProfileData& pc = kWindProfiles[static_cast<u8>(
+                WindProfile::Corda)];
+            const f32 kCorda = pc.drag * pc.area / pc.massS;
+            for (i32 i = 1; i < n; ++i) {
+                Vec3 a{0.0f, -gravity, 0.0f};
+                if (windTic) {
+                    const Vec3 wind =
+                        windAt(*windTic, rc.pts[static_cast<size_t>(i)],
+                               windTime);
+                    a = a + wind * kCorda;
+                }
+                // verlet + o ar (0.995): novo = p + (p−prev)·0.995 + a·dt²
+                const Vec3 p = rc.pts[static_cast<size_t>(i)];
+                const Vec3 step = p - rc.prev[static_cast<size_t>(i)];
+                rc.prev[static_cast<size_t>(i)] = p;
+                rc.pts[static_cast<size_t>(i)] =
+                    p + step * 0.995f + a * dt2;
+            }
+            rc.pts[0] = anchor;   // o PREGO segue o TIC
+            rc.prev[0] = anchor;
+            // as restrições de distância ×24 (o comprimento de cada elo;
+            // o ponto 0 é o prego — o elo 1 estica sozinho). 24 passadas:
+            // a convergência do Gauss-Seidel morre ~×0.45 por DOBRAR as
+            // passadas (medido no pin: 4→0.0078, 8→0.0035) — 24 fecha o
+            // elo a 1e-3 (24 elos × 24 = 576 ops/roca por tick: nada)
+            for (int k = 0; k < 24; ++k) {
+                for (i32 i = 1; i < n; ++i) {
+                    Vec3& a = rc.pts[static_cast<size_t>(i - 1)];
+                    Vec3& b = rc.pts[static_cast<size_t>(i)];
+                    const Vec3 d = b - a;
+                    const f32 dist = length(d);
+                    if (dist <= 1e-6f) {
+                        continue;
+                    }
+                    const f32 corr = (dist - sl) / dist;
+                    if (i == 1) {
+                        b = b - d * corr;
+                    } else {
+                        a = a + d * (corr * 0.5f);
+                        b = b - d * (corr * 0.5f);
+                    }
+                }
+            }
+            // o BATE: push-out dos pontos (1..n−1) dos SÓLIDOS + o chão
+            // do terreno (o repouso de sempre, ponto a ponto)
+            for (i32 i = 1; i < n; ++i) {
+                Vec3& p = rc.pts[static_cast<size_t>(i)];
+                for (const WorldBody& w : bodies) {
+                    if (w.type != BodyType::Static) {
+                        continue;   // só os sólidos (sem solver de corda↔corpo)
+                    }
+                    if (w.kind == 0) {   // esfera: o centro ± (r+radius)
+                        const Vec3 d = p - w.center;
+                        const f32 dist = length(d);
+                        const f32 min = w.r + rc.radius;
+                        if (dist > 1e-6f && dist < min) {
+                            p = w.center + d * (min / dist);
+                        }
+                    } else if (w.kind == 1) {   // caixa: o mais próximo
+                        // NO LOCAL (pela rotação da caixa) e o push-out
+                        // VOLTA ao mundo (a MESMA rotação aplicada)
+                        const Vec3 d = p - w.center;
+                        // o CONJUGADO (quat unitário: {−x,−y,−z,w} — a
+                        // volta ao espaço LOCAL da caixa)
+                        const Quat inv{-w.rot.x, -w.rot.y, -w.rot.z,
+                                       w.rot.w};
+                        Vec3 l = inv.rotate(d);
+                        const Vec3 clamped{
+                            l.x < -w.he.x ? -w.he.x
+                                         : (l.x > w.he.x ? w.he.x : l.x),
+                            l.y < -w.he.y ? -w.he.y
+                                         : (l.y > w.he.y ? w.he.y : l.y),
+                            l.z < -w.he.z ? -w.he.z
+                                         : (l.z > w.he.z ? w.he.z : l.z)};
+                        const Vec3 dv = l - clamped;
+                        const f32 dl = length(dv);
+                        if (dl <= 1e-6f) {
+                            // DENTRO da caixa: sai pela face de MENOR
+                            // penetração (a defesa de sempre)
+                            const f32 px = w.he.x - std::fabs(l.x);
+                            const f32 py = w.he.y - std::fabs(l.y);
+                            const f32 pz = w.he.z - std::fabs(l.z);
+                            if (px <= py && px <= pz) {
+                                l.x = (l.x >= 0.0f ? 1.0f : -1.0f) *
+                                      (w.he.x + rc.radius);
+                            } else if (py <= pz) {
+                                l.y = (l.y >= 0.0f ? 1.0f : -1.0f) *
+                                      (w.he.y + rc.radius);
+                            } else {
+                                l.z = (l.z >= 0.0f ? 1.0f : -1.0f) *
+                                      (w.he.z + rc.radius);
+                            }
+                            p = w.center + w.rot.rotate(l);
+                        } else if (dl < rc.radius) {
+                            // FORA mas perto: assenta à superfície + o raio
+                            const Vec3 alvo =
+                                clamped + dv * (rc.radius / dl);
+                            p = w.center + w.rot.rotate(alvo);
+                        }
+                    } else {   // cápsula: o mais próximo do segmento
+                        const Vec3 s = w.segB - w.segA;
+                        const f32 L2 = dot(s, s);
+                        f32 u = 0.0f;
+                        if (L2 > 1e-9f) {
+                            u = dot(p - w.segA, s) / L2;
+                            u = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
+                        }
+                        const Vec3 c = w.segA + s * u;
+                        const Vec3 d = p - c;
+                        const f32 dist = length(d);
+                        const f32 min = w.r + rc.radius;
+                        if (dist > 1e-6f && dist < min) {
+                            p = c + d * (min / dist);
+                        }
+                    }
+                }
+                // o chão do terreno (o repouso de sempre, ponto a ponto)
+                for (const auto& g : grounds) {
+                    const f32 th =
+                        terrain::terrainWorldHeight(*g.tc, *g.tr, p.x, p.z);
+                    if (th < -1e29f) {
+                        continue;
+                    }
+                    if (p.y < th + rc.radius) {
+                        p.y = th + rc.radius;
+                    }
+                }
+            }
+        }
     }
 
     // 4. REPEL Character↔Character (mutuo, posicional, metade para cada)

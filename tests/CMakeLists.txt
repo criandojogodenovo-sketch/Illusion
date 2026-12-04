@@ -136,6 +136,10 @@ add_executable(test_core
         # teclado in-app + onInput + prop texto) e o ScrollVert (conteúdo
         # 3× + drag/tap + hit clipado)
         test_widgets127.cpp
+        # 1.2.8 (ADR-011): o vento como CAMPO — windAt(pos,t) puro (zeros ==
+        # global EXATO; envolvente da rajada; ruído determinístico que viaja
+        # com o vento; módulo nunca negativo; serializer não-default)
+        test_vento128.cpp
         # 0.7.6: barra final de 5 grupos (layout dinâmico, segmented
         # exclusivos, G4 condicional, ícones dentro do rect, Theme central)
         test_toolbar.cpp
@@ -364,6 +368,9 @@ add_executable(test_core
         # 0.12-Y-F1: as partículas GPU — o MESMO caminho real (o drawTics
         # desenha os emissores pelo ParticleRenderer; a física no VS)
         ${CORE_DIR}/render/ParticleRenderer.cpp
+        # 1.2.8 (ADR-011): a corda por linha (o main desenha-a no passe da
+        # geometria; o pin do render usa o stub)
+        ${CORE_DIR}/render/RopeRender.cpp
         # 0.8.11: ÁUDIO — o misturador/contentor .gi/codecs + o backend
         # COMUM (AudioOut.cpp: probe harness + currentMixFn; as fábricas
         # stub existem SÓ no host — o TU do device não compila aqui) + o
@@ -547,6 +554,7 @@ set(GONI_CORE_SRCS
         ${CORE_DIR}/render/Grid.cpp
         ${CORE_DIR}/render/SkyRenderer.cpp   # 0.12-Y (3.Y-D): o céu procedural
         ${CORE_DIR}/render/ParticleRenderer.cpp   # 0.12-Y-F1: as partículas
+        ${CORE_DIR}/render/RopeRender.cpp   # 1.2.8 (ADR-011): a corda (o main)
         ${CORE_DIR}/assets/GiFormat.cpp
         ${CORE_DIR}/assets/AudioCodecs.cpp
         ${CORE_DIR}/core/AudioEngine.cpp
