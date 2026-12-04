@@ -18,9 +18,9 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   inputTextSync AO VIVO + hook onInput + prop `texto`) e o kind
   **ScrollVert** (filhos com offset −scroll + ScrollMath + TAP
   re-despachado + o thumb). O dedo do teclado NUNCA rouba o joystick
-  (pre-claim). 9 pins; o defeito pré-existente da migração (o kind_ perdido
-  no re-save) REGISTADO no BACKLOG. O fix 68f075d: o PlayWidgets na lista
-  partilhada do c33_virtual (a lição do §6: o STATE viaja com o fix).
+  (pre-claim). 9 pins; o defeito pré-existente da migração (kind_ perdido
+  no re-save) no BACKLOG; o fix 68f075d (o PlayWidgets na lista partilhada
+  do c33_virtual — §6: o STATE viaja com o fix).
 
 - **1.2.6 (vc 169) — A FASE A/B (ADR-001/004 · RELATORIO-1.2.6.md)**: o
   componente **Collider** (formas/trigger/máscara; vários por TIC;
