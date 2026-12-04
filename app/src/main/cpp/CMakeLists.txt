@@ -247,6 +247,12 @@ add_library(goni_vv SHARED
         ui/UiRuntime.cpp
         ui/UiEditor.h
         ui/UiEditor.cpp
+        # 1.2.7 (ADR-005 P1/P2): o input dos widgets de jogo em Play (o foco/
+        # escrita do InputText + o drag do ScrollVert) — SEM ele o LINK do
+        # goni_vv falhava (o main.cpp referencia os 4 símbolos; o CI apanhou
+        # no passo assembleRelease da run 47256287544)
+        ui/PlayWidgets.h
+        ui/PlayWidgets.cpp
         # 0.7.1: transições de cena (fade/slide)
         ui/SceneFx.h
         ui/SceneFx.cpp

@@ -28,8 +28,9 @@
 | `test_core` COMPLETO (`GONI_SKIP=regress_streaming_paralelo`, build limpa, 249 fontes) | **1424 OK · 1 falha AMBIENTAL** (`sentinela_r039_…`: fonte de 1754 MB → errno 28/ENOSPC — a mesma da baseline 1.2.5/1.2.6, pré-existente) |
 | `regress_streaming_paralelo` (a corrida latente CONHECIDA — §0/§7 do STATE.md) | **crashou nesta sandbox na run sem skip** (SIGSEGV na corrida do corte paralelo; 2ª vez que manifesta aqui — a 1.2.6 idem; §8 do RELATORIO-1.2.6); **o diff NÃO toca streaming/SAF** (a lista de ficheiros no §7) — o CI é o árbitro |
 | Gates locais: docs_lint · inspector_props (R-078: 101 campos VERDE) · ui_vocab · glyph_source · hierarchy · scope_check (a lista de ficheiros) | **TODOS VERDES** (corridos a 2026-12-04) · `check_main.sh` VERDE (main.cpp + StorageBridge + OboeBackend com stubs) |
-| `STATE.md` 299 (<300 ✓) · `CODEMAP.md` 399 (<400 ✓) | confirmados com `wc -l` |
-| **NÃO corrido aqui** | build Gradle/Kotlin (sem Android SDK; o CI cobre) · alvo `c33_virtual` (exige cmake; o CI cobre) · o C33 físico — **zero desempenho afirmado sem medição** |
+| **O LINK da .so do APK (a causa da run vermelha 47256287544)** | **AFERIDO LOCALMENTE** — a sonda `apk_link_probe.py` (scripts/ da sandbox): compila as 133 fontes da lista do `goni_vv` no hospedeiro e LIGA com `-Wl,--no-undefined` (a bandeira do job do APK) — **LINK OK**; a M-Wd (sem o PlayWidgets.o) rebenta nos 4 símbolos exatos do CI e prova que a sonda apanha a classe |
+| `STATE.md` 299 (<300 ✓) · `CODEMAP.md` 399 (<400 ✓) | confirmados com `wc -l` ANTES do commit |
+| **NÃO corrido aqui** | empacotamento Gradle/Kotlin (sem Android SDK; o CI cobre) · alvo `c33_virtual` (exige cmake; o CI cobre) · o C33 físico — **zero desempenho afirmado sem medição** |
 
 ## A campanha 1.2.6 — A FASE A/B (FECHADA; release v1.2.6-C33 publicada)
 

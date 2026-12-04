@@ -14,12 +14,12 @@ a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
 - **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005 P1/P2 ·
-  RELATORIO-1.2.7.md)**: o kind **InputText** (teclado in-app purpose 19 +
-  inputTextSync AO VIVO + hook onInput + prop `texto`) e o kind
-  **ScrollVert** (filhos com offset −scroll + ScrollMath + TAP
-  re-despachado + o thumb). O dedo do teclado NUNCA rouba o joystick
-  (pre-claim). 9 pins; o defeito da migração (kind_ no re-save) no
-  BACKLOG; o fix 68f075d (o PlayWidgets na lista do c33_virtual — §6).
+  RELATORIO-1.2.7.md)**: o kind **InputText** (teclado in-app + hook
+  onInput + prop `texto`) e o kind **ScrollVert** (offset −scroll +
+  ScrollMath + TAP re-despachado + thumb; o dedo do teclado NUNCA rouba o
+  joystick). 9 pins; o defeito da migração (kind_ no re-save) no BACKLOG;
+  os 2 fixes de CI: o PlayWidgets na lista do c33_virtual E na do goni_vv
+  do APK (a sonda apk_link_probe fecha o ponto cego do check_main).
 
 - **1.2.6 (vc 169) — A FASE A/B (ADR-001/004 · RELATORIO-1.2.6.md)**: o
   componente **Collider** (formas/trigger/máscara; vários por TIC;

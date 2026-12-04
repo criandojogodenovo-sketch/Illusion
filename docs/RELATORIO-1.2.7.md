@@ -169,6 +169,34 @@ O main.cpp só LIGA (o feed no início do frame + o draw no bloco do Play).
 - **M-Wc** (o `playKbClaimedSlots` devolve 0 — a máscara vazia):
   `inputtext_o_teclado_nao_rouba_…` **FALHOU** (`(mask & 1u) == 1u` — o
   joystick roubava o dedo do teclado). Reposto → verde.
+- **M-Wd (a mutação da SONDA de link)**: sem o `PlayWidgets.o` na lista
+  ligada com `-Wl,--no-undefined`, o link rebenta nos 4 símbolos EXACTOS
+  que o job do APK reportou (`playKbClaimedSlots`/`feedScrollDrag`/
+  `drawInputFocus`/`inputTextSync`); com ele, LINK OK. A sonda apanha a
+  classe do bug (a prova de que o gate novo serve).
+
+## §4.2 A caça do CI (as voltas — tudo no commit único do fecho)
+
+1. **A run 47253149553** (o 435dd5d): o c33_virtual falhou no LINK — o
+   `PlayWidgets.cpp` faltava na lista PARTILHADA `GONI_CORE_SRCS` dos
+   testes → fix `68f075d`.
+2. **A run 47254091830** (o 8c455be): o core falhou nos pins
+   `ctx_codemap_*` — o meu «PlayWidgets.{h,cpp}» e um caminho relativo
+   `ui/PlayWidgets.cpp` no CODEMAP, fora da convenção da raiz → fix
+   `f415100` (os pins verdes localmente; STATE 299/CODEMAP 399).
+3. **A run 47256287544** (o f415100): o core + o c33_virtual VERDES; o
+   **job do APK** (`assembleRelease`) falhou no LINK do NDK com `ld.lld:
+   error: undefined symbol: vv::ui::playKbClaimedSlots/…` — a CAUSA RAIZ:
+   o ficheiro entrou nas listas dos TESTES mas NÃO na do alvo `goni_vv`
+   do CMakeLists **da app** (app/src/main/cpp/CMakeLists.txt). Dois pontos
+   cegos: o `check_main.sh` é SÓ SINTAXE (`-fsyntax-only` — não liga) e o
+   c33_virtual liga a lista dos TESTES, não a da app. A cura (UM commit):
+   o `ui/PlayWidgets.{h,cpp}` na lista do `goni_vv` + a sonda
+   **apk_link_probe.py** (scripts/ da sandbox — o molde para o gate da
+   casa): compila as 133 fontes da lista no hospedeiro e LIGA com
+   `-Wl,--no-undefined` (a MESMA bandeira do job do APK; os carve-outs
+   documentados do check_main: AudioOutDevice + o glue do NDK via stub).
+   A M-Wd acima prova que a sonda apanha a classe.
 
 ## §5 A validação (evidências reais)
 
@@ -186,10 +214,10 @@ O main.cpp só LIGA (o feed no início do frame + o draw no bloco do Play).
 - Gates locais: **docs_lint · inspector_props (R-078: 101 campos) ·
   ui_vocab · glyph_source · hierarchy · scope_check · check_main.sh —
   TODOS VERDES** (2026-12-04). `STATE.md` 299 · `CODEMAP.md` 399 (`wc -l`).
-- **NÃO corrido aqui**: build Gradle/Kotlin (sem Android SDK — o CI
-  cobre; o check_main.sh aferiu a sintaxe dos TUs device-only), alvo
-  `c33_virtual` (exige cmake; o CI), o C33 físico. **Zero desempenho
-  afirmado sem medição.**
+- **O LINK da .so do APK agora é aferido localmente**: a sonda
+  apk_link_probe (133 fontes + `-Wl,--no-undefined`, a M-Wd acima) —
+  o ponto cego do `check_main.sh` de só-sintaxe fechado. O empacotamento
+  Gradle/Kotlin continua do CI; o C33 físico não mediu nada daqui.
 
 ## §6 Limitações declaradas
 
