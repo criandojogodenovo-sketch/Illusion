@@ -9,8 +9,11 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE 1
 #endif
+#include <atomic>
+#include <chrono>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 #include <unistd.h>
 // sys/memfd.h não existe em todos os sistemas (a glibc fornece o SÍMBOLO
@@ -53,6 +56,27 @@ struct FakeSafIo final : public vv::storage::SafIo {
     // resto seguem memfds.
     bool refuseMmapFds = false;
     int mmapRefusalsLeft = 1;
+
+    // 1.2.10 (FASE 3.1) — O PROVIDER LENTO: sleep no openFd ANTES de
+    // responder (o binder de >1 s que prendia a thread goni-engine no
+    // bridgeOpenFd do dono). sleepMs em FATIAS de 10 ms olhando o
+    // releaseEarly (os pins largam o sleep quando as afirmações acabam —
+    // o pin do provider de 5 s não fica 5 s preso à saída); contadores
+    // para os pins (chamadas, e o fd do ÚLTIMO open para aferir o FECHO
+    // do resultado tardio pelo dispatch)
+    std::atomic<int> slowOpenFdMs{0};
+    std::atomic<bool> releaseEarly{false};
+    std::atomic<int> openFdCalls{0};
+    std::atomic<int> lastOpenedFd{-1};
+
+    static void sleepSliceable(int totalMs, std::atomic<bool>& release) {
+        int left = totalMs;
+        while (left > 0 && !release.load()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(
+                left < 10 ? left : 10));
+            left -= 10;
+        }
+    }
 
     FakeSafIo() {
         Node root;
@@ -190,6 +214,11 @@ struct FakeSafIo final : public vv::storage::SafIo {
 
     bool openFd(const std::string& docUri, const char* mode, int* outFd,
                 std::string& err) override {
+        ++openFdCalls;
+        const int slow = slowOpenFdMs.load();
+        if (slow > 0) {
+            sleepSliceable(slow, releaseEarly);   // o binder a dormir
+        }
         const auto it = docs.find(docUri);
         if (it == docs.end()) {
             err = "doc ausente: " + docUri;
@@ -248,6 +277,7 @@ struct FakeSafIo final : public vv::storage::SafIo {
                 ::write(fd, it->second.data.data(), it->second.data.size());
             }
             ::lseek(fd, 0, SEEK_SET);
+            lastOpenedFd.store(fd);
             *outFd = fd;
             return true;
         }

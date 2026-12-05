@@ -45,6 +45,13 @@ struct GizmoModeState {
     bool snap = false;
 };
 
+// 1.2.10 (FASE 3.2): o modo SELECIONAR da toolbar do dono — o gizmo
+// DESAPARECE (o toque é SÓ seleção: o pick do fundo manda). NÃO é um
+// gizmo::Mode (o enum do desenho fica 0..2); é um estado da TOOLBAR que
+// desliga o feed e o draw (o main afere `mode != kGizmoModeSelect` antes
+// de sincronizar/desenhar — um cast de 3 para o enum seria UB no switch)
+constexpr int kGizmoModeSelect = 3;
+
 // ---- ids dos widgets (faixas exclusivas — UiContext é im-mode) -------------
 // Herdados: Menu=1, Play=2, Pause=3 (APOSENTADO na FASE UI B — o pause
 // vive na PLAY BAR), 3D/UI=11/12, cena=14, ÁUDIO=15.

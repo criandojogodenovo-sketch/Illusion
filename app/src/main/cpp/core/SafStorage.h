@@ -14,9 +14,16 @@
 // (create com nome duplicado criaria "nome (1)" — nunca duplicamos).
 // makeDirs/escrita criam os diretórios em falta (semântica mkdir -p).
 //
-// Threading: as operações correm no thread da engine (boot/loop); o SafIo
-// por baixo (JniSafIo) anexa o thread à VM por conta própria.
+// Threading: 1.2.10 (FASE 3.1) — os métodos públicos são SERIALADOS por
+// um mutex RECURSIVO (as caches dirUris_/fileUris_ e o mapa de write
+// streams não eram thread-safe; o conversor já serializava os seus
+// acessos por fora — ver o comentário rangeMu em GmeshV3Stream.cpp — e a
+// regra passa a viver AQUI, na fonte). O I/O content:// por baixo corre
+// no worker "goni-io" (SafDispatch — o JniSafIo do device), com espera
+// limitada; os callers (tick, jobs de import, thumbs) nunca seguram o
+// mutex MAIS do que o op dele próprio.
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 #include "core/ProjectStorage.h"
@@ -92,6 +99,10 @@ private:
     std::string root_;
     mutable std::map<std::string, std::string> dirUris_;   // relDir → docUri
     mutable std::map<std::string, std::string> fileUris_;  // relPath → docUri
+    // 1.2.10: serializa TODOS os métodos públicos (as caches em cima e o
+    // safStreams() do .cpp — o import worker e o tick partilham ESTE
+    // storage). RECURSIVO: o rename chama os próprios métodos públicos
+    mutable std::recursive_mutex mu_;
 };
 
 } // namespace vv

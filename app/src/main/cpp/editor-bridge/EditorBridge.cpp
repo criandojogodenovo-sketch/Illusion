@@ -42,6 +42,7 @@
 #include "editor-bridge/ScriptBridge.h"
 #include "platform/EngineLog.h"
 #include "platform/FileApi.h"   // ILLUSION 1.0.0: o fsListPublic (o import)
+#include "platform/StorageBridge.h"   // 1.2.10: safIoStatsText no probe
 #include "physics/Shapes.h"    // 1.1.0: os defaults dos shapes do BodyComp
 #include "render/Mesh.h"        // 1.2.4.3: drainMeshUploads (a vigia do «colar»)
 #include "render/SceneScale.h"
@@ -1965,6 +1966,27 @@ void execCommand(const Json& cmd) {
         if (H.resetCamera) H.resetCamera();
         return;
     }
+    // 1.2.10 (FASE 3.2) — AS CAMADAS DO VIEWPORT: {"op":"setViewportLayer",
+    // "layer":"grid"|"gizmos","on":bool} (session-only; o snapshot
+    // publica o estado em "viewportLayers" p/ o toggle refletir a engine)
+    if (op == "setViewportLayer") {
+        const std::string layer = jsonStr(get(cmd, "layer"));
+        const Json* onV = get(cmd, "on");
+        if (!H.setViewportLayer || layer.empty() || !onV ||
+            onV->type != Json::Type::Bool) {
+            elog::warn("bridge: setViewportLayer layer='%s' — recusado "
+                       "(camada desconhecida ou valor ausente)",
+                       layer.c_str());
+            return;
+        }
+        if (!H.setViewportLayer(layer.c_str(), onV->boolean)) {
+            elog::warn("bridge: setViewportLayer — camada '%s' desconhecida",
+                       layer.c_str());
+        }
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        return;
+    }
     // fase/terreno T2 — A ESCULTURA: os params da toolbar (o modo vive NA
     // ENGINE — o MESMO contrato do gizmoMode; os campos ausentes ficam como
     // estão: a toolbar manda SÓ o que mexeu)
@@ -2195,22 +2217,28 @@ void execCommand(const Json& cmd) {
             }
         }
     } else if (op == "fsMkdir") {
+        // 1.2.10 (FASE 3.1 · R-078): a falha do storage é fsErr com mensagem
+        // honesta — nunca «ok:true, data:false» (o silêncio que o dono odeia)
         const std::string dir = jsonStr(get(cmd, "dir"));
         if (!validOpPathValidated(dir)) fsErr(result, reqId, "caminho invalido");
-        else fsOk(result, reqId, jbool(st.makeDirs(dir)));
+        else if (st.makeDirs(dir)) fsOk(result, reqId, jbool(true));
+        else fsErr(result, reqId, "a pasta '" + dir + "' não foi criada (a causa está no engine.log — provider lento ou recusa?)");
         if (H.refreshCatalog) H.refreshCatalog();
     } else if (op == "fsDelete") {
         const std::string rel = jsonStr(get(cmd, "rel"));
         if (!validOpPathValidated(rel)) fsErr(result, reqId, "caminho invalido");
-        else fsOk(result, reqId, jbool(st.remove(rel)));
+        else if (st.remove(rel)) fsOk(result, reqId, jbool(true));
+        else fsErr(result, reqId, "'" + rel + "' não foi apagado (a causa está no engine.log)");
         if (H.refreshCatalog) H.refreshCatalog();
     } else if (op == "fsRename" || op == "fsMove") {
         const std::string from = jsonStr(get(cmd, "from"));
         const std::string to   = jsonStr(get(cmd, "to"));
         if (!validOpPathValidated(from) || !validOpPathValidated(to)) {
             fsErr(result, reqId, "caminho invalido");
+        } else if (st.rename(from, to)) {
+            fsOk(result, reqId, jbool(true));
         } else {
-            fsOk(result, reqId, jbool(st.rename(from, to)));
+            fsErr(result, reqId, "'" + from + "' não foi renomeado p/ '" + to + "' (a causa está no engine.log)");
         }
         if (H.refreshCatalog) H.refreshCatalog();
     } else if (op == "fsCopy") {
@@ -2222,7 +2250,8 @@ void execCommand(const Json& cmd) {
             std::vector<u8> bytes;
             bool ok = st.readBytes(from, bytes);
             if (ok) ok = st.writeBytes(to, bytes.data(), bytes.size());
-            fsOk(result, reqId, jbool(ok));
+            if (ok) fsOk(result, reqId, jbool(true));
+            else fsErr(result, reqId, "a cópia de '" + from + "' p/ '" + to + "' falhou (a causa está no engine.log)");
         }
         if (H.refreshCatalog) H.refreshCatalog();
     } else if (op == "fsThumb") {
@@ -2290,7 +2319,8 @@ void execCommand(const Json& cmd) {
         const std::string rel = jsonStr(get(cmd, "rel"));
         const std::string text = jsonStr(get(cmd, "text"));
         if (!validOpPathValidated(rel)) fsErr(result, reqId, "caminho invalido");
-        else fsOk(result, reqId, jbool(st.writeText(rel, text)));
+        else if (st.writeText(rel, text)) fsOk(result, reqId, jbool(true));
+        else fsErr(result, reqId, "a gravação de '" + rel + "' falhou (a causa está no engine.log — provider lento ou recusa?)");
     } else {
         elog::error("bridge: comando desconhecido '%s'", op.c_str());
         Json r; fsErr(r, reqId, "comando desconhecido: " + op);
@@ -2392,6 +2422,11 @@ std::string probe() {
     std::string out = "held=false";
     out += "\nqueue=" + std::to_string(g.queue.size());
     out += "\ninstalled=" + std::string(g.installed ? "1" : "0");
+    // 1.2.10 (FASE 3.1) — o retrato do I/O SAF no instante do travamento:
+    // timeouts/failFast > 0 com a fila parada = o provider content:// é o
+    // suspeito (a linha completa do detector, com o URI, está no engine.log
+    // — "saf-io: TIMEOUT op=...")
+    out += "\n" + storage::safIoStatsText();
     out += "\nultimos_comandos(" + std::to_string(g.cmdRing.size()) + "):";
     for (const std::string& c : g.cmdRing) {
         out += "\n  " + c;
@@ -2622,6 +2657,15 @@ void frameTick(f32 dt) {
     }
     if (H.gizmoMode) {
         put(root, "gizmoMode", jnum(H.gizmoMode()));
+    }
+    // 1.2.10 (FASE 3.2) — o estado das CAMADAS do viewport (os toggles da
+    // toolbar lêem A ENGINE — a fonte única; session-only)
+    if (H.viewportLayer) {
+        Json layers = jobj();
+        bool on = false;
+        if (H.viewportLayer("grid", &on)) put(layers, "grid", jbool(on));
+        if (H.viewportLayer("gizmos", &on)) put(layers, "gizmos", jbool(on));
+        put(root, "viewportLayers", std::move(layers));
     }
     {   // 1.1.0 — o estado do EDITOR que faltava à toolbar (undo/redo/snap)
         Json ed = jobj();

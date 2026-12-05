@@ -12,6 +12,9 @@
 #include <cstring>
 #include <execinfo.h>
 
+// 1.2.10 — o shutdown do worker de I/O SAF no fim do runner
+#include "platform/StorageBridge.h"
+
 // 0.10-M (5A): GONI_ONLY=<substring> corre SÓ os testes que casam (a caça
 // a um crash com ASAN teste a teste); GONI_SKIP=<a,b,c> salta os que casam
 static bool wanted(const char* name) {
@@ -76,5 +79,9 @@ int main() {
     }
     const int f = ::test::failures();
     std::printf("\n%d teste(s) com falha\n", f);
+    // 1.2.10 (FASE 3.1) — o worker de I/O SAF do jniSafIo() (se algum pin o
+    // acordou) encerra AQUI, com join honesto: nenhum op do stub JNI a
+    // meio quando os statics começam a morrer
+    vv::storage::safIoShutdown();
     return f == 0 ? 0 : 1;
 }

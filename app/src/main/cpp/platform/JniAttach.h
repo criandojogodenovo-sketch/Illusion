@@ -53,4 +53,12 @@ inline const char* attachActionLabel(AttachAction a) {
 // logs ("jni: thread 'goni-engine' anexado") e é aferível no CI
 constexpr const char* kEngineThreadName = "goni-engine";
 
+// 1.2.10 (FASE 3.1): o nome do worker de I/O SAF — TODAS as chamadas
+// bridge* do storage (bridgeOpenFd incluído) passam a correr NELE (via
+// SafDispatch), nunca no tick. O nome separa nos tombstones/logcat QUEM
+// bloqueia: "goni-engine" parado em bridgeOpenFd era o sintoma do dono;
+// agora um provider lento prende "goni-io" e o tick segue (o kIoThreadName
+// é aferível no CI como o kEngineThreadName — a tabela pura do attach)
+constexpr const char* kIoThreadName = "goni-io";
+
 } // namespace vv::jni

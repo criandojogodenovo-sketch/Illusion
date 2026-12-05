@@ -1,27 +1,24 @@
 package vv.goni
 
-// ILLUSION 1.0.0 (STAGE 1) — O HUB DE PROJETOS (a tela de boas-vindas).
+// ILLUSION 1.2.10 (FASE 3.2) — O HUB DE PROJETOS (a tela de boas-vindas).
 //
-// A RECONSTRUÇÃO COMPLETA da tela inicial em Kotlin + Jetpack Compose
-// (o mesmo papel da ProjectManagerActivity clássica — a Etapa 2 do
-// ROADMAP: «o hub de projetos Compose que substitui a tela de Views»).
-// Cada botão tem AÇÃO REAL (a regra da casa: nenhum botão decorativo):
+// O HUB DO MOCKUP DO DONO: barra lateral (Projetos/Instalar/Definições/
+// Ajuda — o olho pequeno + «ILLUSION» espaçado), cabeçalho fino com o
+// título da página + «Add» e «Novo projeto», a pesquisa da lista, o
+// corpo da página e o rodapé com a versão. SEM fundo animado (o olho
+// full-bleed saiu — ver hub/HubPortal.kt). Cada botão tem AÇÃO REAL
+// (a regra da casa: nenhum botão decorativo):
 //
-//   · A MARCA: o OLHO (íris azul-safira, reflexos violeta — o asset
-//     estático otimizado gerado pelo scripts/illusion_identity_gen.py —
-//     o BURACO NEGRO COM O OLHO da 1.1.0: a íris é o disco de acreção,
-//     a pupila é o horizonte de eventos) +
-//     ILLUSION + «A New Beginning.»;
 //   · CRIAR: nome + template (as cenas iniciais REAIS por .goni) + a
 //     pasta escolhida no SAF (a estrutura scenes/meshes/textures/ é criada
 //     pelo VvProjects.createStructure — o MESMO caminho de sempre);
-//   · ABRIR: a pasta de UM projeto no SAF (permissão persistente);
-//   · RECENTES: a lista de projects.json (VvProjects.load — o formato
-//     segue EXATAMENTE o de sempre: a compat não muda), com a data da
-//     última edição, a miniatura quando existe, o estado «em falta» com
-//     RECUPERAÇÃO, renomear, duplicar e APAGAR COM CONFIRMAÇÃO;
-//   · IMPORTAR: a pasta de um projeto existente (o mesmo SAF pick — o
-//     manifesto/project.goni é detetado pela engine ao abrir);
+//   · ABRIR/ADD: a pasta de UM projeto existente no SAF (permissão
+//     persistente; o manifesto/project.goni é detetado pela engine);
+//   · PROJETOS: a lista de projects.json (VvProjects.load — o formato
+//     segue EXATAMENTE o de sempre: a compat não muda), com a miniatura,
+//     o caminho da pasta, o tempo relativo da última edição
+//     (ProjectsFormat.relativeTime — 1.2.10 liga-o), o estado «em falta»
+//     com RECUPERAÇÃO, renomear, duplicar e APAGAR COM CONFIRMAÇÃO;
 //   · DEFINIÇÕES: página partilhada com o editor, com preferências de
 //     render, movimento e acesso a ficheiros.
 //
@@ -49,6 +46,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +72,6 @@ import vv.goni.editor.IllusionTheme
 import vv.goni.editor.IllusionTokens
 import vv.goni.hub.*
 import vv.goni.settings.SettingsPage
-import vv.goni.settings.rememberAppSettings
 
 /**
  * A memória do arranque no log (o Problema 3 da casa: o Gestor E o editor
@@ -397,30 +395,38 @@ private fun ProjectHubScreen(
     LaunchedEffect(signal) { if (signal.isNotEmpty()) entries = signal.toList() }
     fun reload() { scope.launch { load() } }
 
-    var page by rememberSaveable { mutableStateOf<HubPage?>(null) }
-    val appSettings by rememberAppSettings()
+    // 1.2.10: a página É o hub (não há mais «landing» sem página — o
+    // mockup abre logo nos Projetos; criar/importar chegam pelos botões
+    // «Add»/«Novo projeto» do cabeçalho)
+    var page by rememberSaveable { mutableStateOf(HubPage.PROJECTS) }
     var actionEntry by remember { mutableStateOf<VvProjects.Entry?>(null) }
     var confirmDelete by remember { mutableStateOf<VvProjects.Entry?>(null) }
     var renameEntry by remember { mutableStateOf<VvProjects.Entry?>(null) }
     var renameText by remember { mutableStateOf("") }
 
-    HubPortal(page, appSettings.reduced, onSelect = { page = it }, settingsPage = { close ->
-        SettingsPage(onClose = close, modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp))
-    }) { active ->
+    HubPortal(page, onSelect = { page = it }, settingsPage = { close ->
+        SettingsPage(onClose = close, modifier = Modifier.fillMaxSize())
+    }) { active, query ->
         when (active) {
             HubPage.CREATE -> CreateProjectPanel { name, model ->
                 ProjectManagerActivity.setPendingCreate(name, model)
                 onPickCreate()
             }
-            HubPage.IMPORT -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            HubPage.IMPORT -> Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 HubLabel("Selecione a pasta de um projeto existente.")
+                HubLabel("A permissão da pasta fica guardada; o manifesto do projeto (project.goni) é detetado pela engine ao abrir.")
                 HubPill("Importar projeto", IllusionIcons.importIcon, modifier = Modifier.fillMaxWidth(), onClick = onPickOpen)
             }
-            HubPage.PROJECTS -> ProjectsPanel(entries, loadFailed, ::reload,
+            HubPage.PROJECTS -> ProjectsPanel(entries, loadFailed, ::reload, query,
                 onCreate = { page = HubPage.CREATE },
                 onOpen = { e -> (context as? Activity)?.let { VvProjects.launchEditor(it, e) } },
                 onAction = { actionEntry = it })
-            HubPage.SETTINGS -> Unit // a dedicated page, not a small portal panel
+            HubPage.INSTALL -> InstallPanel(Modifier.fillMaxWidth())
+            HubPage.HELP -> HelpPanel(Modifier.fillMaxWidth())
+            HubPage.SETTINGS -> Unit // a página própria do portal (settingsPage)
         }
     }
 
@@ -591,13 +597,15 @@ private enum class ProjectTab(val label: String) { RECENT("Recentes"), OLD("Anti
 
 @Composable
 private fun ColumnScope.ProjectsPanel(
-    entries: List<VvProjects.Entry>?, failed: Boolean, onRetry: () -> Unit,
+    entries: List<VvProjects.Entry>?, failed: Boolean, onRetry: () -> Unit, query: String,
     onCreate: () -> Unit, onOpen: (VvProjects.Entry) -> Unit, onAction: (VvProjects.Entry) -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(ProjectTab.RECENT) }
     val recentSince = remember { System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000 }
-    val shown = remember(entries, tab) {
+    val needle = query.trim()
+    val shown = remember(entries, tab, needle) {
         val unique = entries.orEmpty().distinctBy { it.uri }
+            .filter { needle.isEmpty() || it.name.contains(needle, ignoreCase = true) }
         when (tab) {
             ProjectTab.RECENT -> unique.filter { it.editedAt >= recentSince }.sortedByDescending { it.editedAt }
             ProjectTab.OLD -> unique.filter { it.editedAt < recentSince }.sortedBy { it.editedAt }
@@ -617,6 +625,7 @@ private fun ColumnScope.ProjectsPanel(
                     HubLabel(when {
                         failed -> "Não foi possível ler a lista."
                         entries == null -> "A carregar projetos…"
+                        needle.isNotEmpty() -> "Nenhum projeto corresponde à pesquisa."
                         entries.isEmpty() -> "Ainda não há projetos."
                         tab == ProjectTab.RECENT -> "Nenhuma edição nos últimos 30 dias."
                         tab == ProjectTab.OLD -> "Não há projetos mais antigos."
@@ -653,6 +662,10 @@ private fun ProjectRow(entry: VvProjects.Entry, onOpen: () -> Unit, onAction: ()
             }
         }
     }
+    // A LINHA do mockup: pasta (miniatura 42×28), NOME, CAMINHO (o rótulo
+    // limpo do URI SAF), «há X horas» (o tempo relativo da última edição)
+    // e o menu ⋮. O modelo VvProjects.Entry NÃO tem campo de versão (só
+    // name/uri/createdAt/editedAt) — o honesto é NÃO a desenhar.
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(interactionSource = null, indication = null) {
             hubAttempt("abrir projeto", onOpen).onFailure { hubFailure(context) }
@@ -661,12 +674,27 @@ private fun ProjectRow(entry: VvProjects.Entry, onOpen: () -> Unit, onAction: ()
             thumb?.let { Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.size(width = 42.dp, height = 28.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp))) }
             Column(Modifier.weight(1f)) {
-                HubLabel(entry.name)
-                HubLabel(if (exists == false) "Pasta em falta — toque para recuperar" else dateLabel(entry.editedAt),
-                    color = if (exists == false) IllusionTokens.warn else IllusionTokens.textSecondary)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HubLabel(entry.name, Modifier.weight(1f, fill = false))
+                    Text(
+                        ProjectsFormat.relativeTime(entry.editedAt),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = IllusionTokens.textSecondary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                Text(
+                    if (exists == false) "Pasta em falta — toque para recuperar" else ProjectsFormat.folderLabel(entry.uri),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (exists == false) IllusionTokens.warn else IllusionTokens.textSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        HubPill("⋮", modifier = Modifier.width(48.dp), onClick = onAction)
+        HubIconButton(HubIcons.moreVertical, "Ações de ${entry.name}", onClick = onAction)
     }
 }
 

@@ -156,22 +156,32 @@ private fun InspectorContents(
         )
     }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        FieldCaption("visível")
-        OutlinedButton(
-            onClick = {
-                EditorClient.send(
-                    "setTicVisible",
-                    "handle" to insp.handle,
-                    "visible" to !insp.visible,
+    // 1.2.10 (FASE 3.2) — a VISIBILIDADE como SECÇÃO RECOLHÍVEL no TOPO do
+    // corpo (a ordem do mockup: Visibilidade antes dos componentes; o
+    // toggle Sim/Não continua o MESMO comando setTicVisible de sempre)
+    CollapsibleSection(
+        title = "Visibilidade",
+        collapsed = "Visibilidade" in collapsed,
+        onToggle = { onToggleComponent("Visibilidade") },
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        EditorClient.send(
+                            "setTicVisible",
+                            "handle" to insp.handle,
+                            "visible" to !insp.visible,
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    if (insp.visible) "sim" else "não",
+                    modifier = Modifier.semantics { contentDescription = "visível" },
                 )
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                if (insp.visible) "sim" else "não",
-                modifier = Modifier.semantics { contentDescription = "visível" },
-            )
+            }
         }
     }
 
@@ -186,6 +196,10 @@ private fun InspectorContents(
                 onAnimation = onAnimation,
                 collapsed = comp.name in collapsed,
                 onToggle = { onToggleComponent(comp.name) },
+                // 1.2.10 — o estado das SUB-SECÇÕES (a «Material» vive na
+                // MESMA tabela `collapsed` do painel: sobrevive à seleção)
+                sectionsCollapsed = collapsed,
+                onToggleSection = onToggleComponent,
                 onRemove = {
                     EditorClient.detachComponent(insp.handle, comp.name)
                 },
@@ -228,16 +242,24 @@ private fun InspectorContents(
     // O motor publica o Transform em inspector.t, fora da lista de componentes.
     // Um TIC sem Transform não oferece a edição de valores de fallback.
     if (insp.hasTransform) {
-        SectionTitle("Transform")
-        TransformFields("posição", listOf(
-            "px" to insp.px, "py" to insp.py, "pz" to insp.pz,
-        ), insp.handle)
-        TransformFields("rotação °", listOf(
-            "rx" to insp.rx, "ry" to insp.ry, "rz" to insp.rz,
-        ), insp.handle)
-        TransformFields("escala", listOf(
-            "sx" to insp.sx, "sy" to insp.sy, "sz" to insp.sz,
-        ), insp.handle)
+        // 1.2.10 (FASE 3.2) — o TRANSFORM como SECÇÃO RECOLHÍVEL NO FIM (a
+        // ordem do mockup: Visibilidade → componentes → Transform; o estado
+        // persiste na tabela `collapsed` com a chave «Transform»)
+        CollapsibleSection(
+            title = "Transform",
+            collapsed = "Transform" in collapsed,
+            onToggle = { onToggleComponent("Transform") },
+        ) {
+            TransformFields("posição", listOf(
+                "px" to insp.px, "py" to insp.py, "pz" to insp.pz,
+            ), insp.handle)
+            TransformFields("rotação °", listOf(
+                "rx" to insp.rx, "ry" to insp.ry, "rz" to insp.rz,
+            ), insp.handle)
+            TransformFields("escala", listOf(
+                "sx" to insp.sx, "sy" to insp.sy, "sz" to insp.sz,
+            ), insp.handle)
+        }
     }
 }
 
@@ -286,6 +308,8 @@ private fun ComponentSection(
     onAnimation: (() -> Unit)?,
     collapsed: Boolean,
     onToggle: () -> Unit,
+    sectionsCollapsed: Set<String>,
+    onToggleSection: (String) -> Unit,
     onRemove: () -> Unit,
 ) {
     var confirmRemove by remember { mutableStateOf(false) }
@@ -342,23 +366,62 @@ private fun ComponentSection(
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Abrir timeline") }
             }
-            comp.props.forEach { p ->
-                // 1.2.4.3 — a SUB-SECÇÃO MATERIAL do MeshRenderer (o MESMO
-                // agrupamento do Inspector C++ antigo: os 5 SLOTS de textura
-                // + o tint — o albedo/normal/rugosidade/emissivo/oclusão)
-                if (comp.name == "MeshRenderer" && p.id == "tex") {
-                    FieldCaption("Material")
+            // 1.2.10 (FASE 3.2) — a SUB-SECÇÃO «MATERIAL» do MeshRenderer: o
+            // caption «Material» da 1.2.4.3 promove-se a secção recolhível
+            // (o MESMO agrupamento do mockup do dono — os 5 SLOTS de
+            // textura debaixo do componente; NENHUMA prop sai, o estado
+            // persiste na tabela `collapsed` com a chave «Material»)
+            if (comp.name == "MeshRenderer") {
+                comp.props.filter { it.id !in MeshMaterialPropIds }.forEach { p ->
+                    key(p.id) {
+                        ComponentProperty(
+                            prop = p,
+                            handle = handle,
+                            comp = comp.name,
+                            // 1.2.4.3 — o AVISO honesto do campo RUNTIME (não
+                            // grava por DESENHO: o estado de reprodução não é
+                            // trabalho; a UI nunca mais falha em silêncio)
+                            runtime = comp.name == "AnimationPlayer" && p.id == "playing",
+                        )
+                    }
                 }
-                key(p.id) {
-                    ComponentProperty(
-                        prop = p,
-                        handle = handle,
-                        comp = comp.name,
-                        // 1.2.4.3 — o AVISO honesto do campo RUNTIME (não
-                        // grava por DESENHO: o estado de reprodução não é
-                        // trabalho; a UI nunca mais falha em silêncio)
-                        runtime = comp.name == "AnimationPlayer" && p.id == "playing",
-                    )
+                val materialProps = comp.props.filter { it.id in MeshMaterialPropIds }
+                if (materialProps.isNotEmpty()) {
+                    CollapsibleSection(
+                        title = "Material",
+                        collapsed = "Material" in sectionsCollapsed,
+                        onToggle = { onToggleSection("Material") },
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            materialProps.forEach { p ->
+                                key(p.id) {
+                                    ComponentProperty(
+                                        prop = p,
+                                        handle = handle,
+                                        comp = comp.name,
+                                        runtime = comp.name == "AnimationPlayer" && p.id == "playing",
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                comp.props.forEach { p ->
+                    key(p.id) {
+                        ComponentProperty(
+                            prop = p,
+                            handle = handle,
+                            comp = comp.name,
+                            // 1.2.4.3 — o AVISO honesto do campo RUNTIME (não
+                            // grava por DESENHO: o estado de reprodução não é
+                            // trabalho; a UI nunca mais falha em silêncio)
+                            runtime = comp.name == "AnimationPlayer" && p.id == "playing",
+                        )
+                    }
                 }
             }
         }
@@ -620,6 +683,16 @@ private fun ArrayField(prop: PropInfo, linearRgb: Boolean, commit: (Any) -> Bool
 
 private fun inspectorDecimal(text: String): Double? =
     text.trim().replace(',', '.').toDoubleOrNull()?.takeIf(Double::isFinite)
+
+/**
+ * 1.2.10 (FASE 3.2) — os SLOTS DE TEXTURA da sub-secção «Material» do
+ * MeshRenderer (os 5 que a bridge publica sob o caption da 1.2.4.3: o
+ * albedo/normal/rugosidade/emissivo/oclusão — NENHUMA prop sai do
+ * Inspector; o agrupamento é o do mockup do dono).
+ */
+private val MeshMaterialPropIds = setOf(
+    "tex", "texNormal", "texMetalRough", "texEmissive", "texOcclusion",
+)
 
 @Composable
 internal fun PanelHeader(title: String, action: (@Composable () -> Unit)? = null) {

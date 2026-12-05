@@ -86,7 +86,13 @@ TEST(projeto_modelos_vazio_e_basico) {
     EXPECT(blank.dirs == explicitBlank.dirs);
     Scene scene;
     EXPECT(p.loadActiveScene(blank, scene, {}));
-    EXPECT(scene.count() == 0);
+    // 1.2.10 (FASE 3.3 · o dono): o WorldEnvironment IMPLÍCITO EDITÁVEL —
+    // até o starter VAZIO nasce com o TIC "Ambiente" (o céu/skybox visível
+    // e editável no Inspector desde o 1.º frame; o pin antigo count()==0
+    // era o céu da casa SEM dono — CONTRATO NOVO documentado no ADR-005)
+    EXPECT(scene.count() == 1);
+    Tic* envVazio = scene.get(scene.find("Ambiente"));
+    EXPECT(envVazio && envVazio->getComponent<Environment>());
 
     EXPECT(Project::openOrCreate(basic, "básico", p, ProjectStarter::Basic));
     EXPECT(p.loadActiveScene(basic, scene, {}));

@@ -151,6 +151,18 @@ data class ViewportRender(
     val fps: Float, val baseline: Float,
 )
 
+/**
+ * 1.2.10 (FASE 3.2) — AS CAMADAS DE DESENHO da viewport (o toggle
+ * «Grelha» da toolbar Compose): a bridge publica o estado REAL em
+ * "viewportLayers" {"grid":bool,"gizmos":bool}. Objeto ADITIVO — a
+ * bridge velha não o publica (null = o default honesto da casa: grelha
+ * e gizmos LIGADOS).
+ */
+data class ViewportLayers(
+    val grid: Boolean = true,
+    val gizmos: Boolean = true,
+)
+
 /** fase/terreno T2 — o estado da ESCULTURA (os params vivem NA ENGINE;
  * decodificado com os defaults da casa quando o objeto falta — a bridge
  * velha nunca mente, só não esculpe). */
@@ -275,6 +287,7 @@ data class EditorSnapshot(
     val animation: AnimationState? = null,
     val animationResults: Map<String, AnimationResult> = emptyMap(),
     val viewportRender: ViewportRender? = null,
+    val viewportLayers: ViewportLayers? = null,                         // 1.2.10 (FASE 3.2) — as camadas (grelha/gizmos)
     val sculpt: SculptState? = null,                                  // fase/terreno T2
     val authoredLighting: AuthoredLighting? = null,                   // c33-rendering-mobile
     val perf: EnginePerf? = null,                                     // 1.2.4.3 — a vigia do «colar»
@@ -606,6 +619,17 @@ object EditorClient {
             },
             authoredLighting = o.optJSONObject("authoredLighting")?.let(::decodeLighting),
             gizmoMode = o.optInt("gizmoMode", 0),
+            // 1.2.10 (FASE 3.2) — as camadas da viewport (o MESMO molde do
+            // sculpt: leitura defensiva, o default é LIGADO — a bridge
+            // velha nunca mente, só não publica)
+            viewportLayers = runCatching {
+                o.optJSONObject("viewportLayers")?.let { layers ->
+                    ViewportLayers(
+                        grid = layers.optBoolean("grid", true),
+                        gizmos = layers.optBoolean("gizmos", true),
+                    )
+                }
+            }.getOrNull(),
             // fase/terreno T2 — a escultura (o objeto é ADITIVO: a bridge
             // velha não o publica e o grupo da toolbar fica escondido)
             sculpt = runCatching {

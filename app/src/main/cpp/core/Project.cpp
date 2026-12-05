@@ -111,7 +111,15 @@ central main {
 
 void populateStarter(Scene& scene, ProjectStarter starter) {
     const bool platform = starter == ProjectStarter::Platform;
+    // 1.2.10 (FASE 3.3 · o dono): o WorldEnvironment é IMPLÍCITO EDITÁVEL —
+    // QUALQUER projeto novo nasce com o TIC "Ambiente" (o céu/skybox visível
+    // e editável no Inspector desde o 1.º frame; o vazio de antes era o
+    // céu da casa SEM dono). Os projetos ANTIGOS não mudam um byte (o
+    // populate corre SÓ no createNew — a compat é do .goni, não do starter)
     if (starter != ProjectStarter::Basic && !platform) {
+        Environment& empty = *starterTic(scene, "Ambiente", {0, 0, 0})
+                                  .addComponent<Environment>();
+        empty.ambient = 1.15f;
         return;
     }
     Tic& camera = starterTic(scene, "Camera", platform ? Vec3{0, 4, 8} : Vec3{0, 2, 4});

@@ -284,6 +284,11 @@ add_library(goni_vv SHARED
         # F5.2: ponte All Files Access (device-only — a suíte core compila
         # sem este TU; FileApi.h é compilado no core)
         platform/StorageBridge.cpp
+        # 1.2.10 (FASE 3.1): o worker de I/O SAF — TODO o content:// (o
+        # bridgeOpenFd incluído) corre na thread "goni-io" com espera
+        # limitada ~3 s; a thread do tick nunca mais chama o provider
+        platform/SafDispatch.h
+        platform/SafDispatch.cpp
         # 0.9.1: IME do sistema — fila Java→engine + política de orientação
         platform/ImeQueue.h
         platform/ImeQueue.cpp

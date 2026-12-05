@@ -152,6 +152,12 @@ struct TestHost {
     // gravadores (os callbacks foram MESMO chamados?)
     int enterPlayCalls = 0, leavePlayCalls = 0, pauseCalls = 0;
     int gizmoModeSet = -1, resetCameraCalls = 0;
+    // 1.2.10 — as camadas do viewport + o eco do modo (o SELECIONAR lê-se)
+    int gizmoModeState = 0;
+    bool layerGrid = true, layerGizmos = true;
+    std::string lastLayer;
+    bool lastLayerOn = false;
+    int layerSetCalls = 0;
     std::vector<std::string> touches;
     int refreshCatalogCalls = 0;
     // 1.1.0 — os gravadores dos comandos novos
@@ -208,8 +214,41 @@ inline bridge::Host TestHost::host() {
             return g_th->importAccepted;
         };
         h.refreshCatalog = [] { ++g_th->refreshCatalogCalls; };
-        h.gizmoMode = [] { return 0; };
-        h.setGizmoMode = [](int m) { g_th->gizmoModeSet = m; };
+        h.gizmoMode = [] { return g_th->gizmoModeState; };
+        h.setGizmoMode = [](int m) {
+            g_th->gizmoModeSet = m;
+            g_th->gizmoModeState = m;   // o eco (o pin do SELECIONAR lê-o)
+        };
+        // 1.2.10 — as camadas do viewport (o espelho mínimo dos masks)
+        h.viewportLayer = [](const char* layer, bool* outOn) -> bool {
+            if (!layer) return false;
+            if (std::strcmp(layer, "grid") == 0) {
+                if (outOn) *outOn = g_th->layerGrid;
+                return true;
+            }
+            if (std::strcmp(layer, "gizmos") == 0) {
+                if (outOn) *outOn = g_th->layerGizmos;
+                return true;
+            }
+            return false;
+        };
+        h.setViewportLayer = [](const char* layer, bool on) -> bool {
+            ++g_th->layerSetCalls;
+            if (!layer) return false;
+            if (std::strcmp(layer, "grid") == 0) {
+                g_th->layerGrid = on;
+                g_th->lastLayer = layer;
+                g_th->lastLayerOn = on;
+                return true;
+            }
+            if (std::strcmp(layer, "gizmos") == 0) {
+                g_th->layerGizmos = on;
+                g_th->lastLayer = layer;
+                g_th->lastLayerOn = on;
+                return true;
+            }
+            return false;
+        };
         // 1.1.0 — os ponteiros novos (undo/redo/duplicate/save/reparent/snap)
         h.canUndo = &g_th->canUndo;
         h.canRedo = &g_th->canRedo;
@@ -469,6 +508,37 @@ TEST(bridge_gizmo_e_camera) {
     EXPECT(th.gizmoModeSet == 2);
     tickForSnapshot(th, "{\"op\":\"resetCamera\"}");
     EXPECT(th.resetCameraCalls == 1);
+    bridge::shutdown();
+}
+
+// 1.2.10 (FASE 3.2) — o SELECIONAR (modo 3: o gizmo desliga; o toque é só
+// pick) + AS CAMADAS DO VIEWPORT (a grelha/gizmos da toolbar do dono; o
+// snapshot publica o estado — a UI lê a engine, nunca hardcoda)
+TEST(bridge_gizmo_selecionar_e_camadas_do_viewport) {
+    bridge::shutdown();
+    TestHost th;
+    bridge::install(th.host());
+    // o modo SELECIONAR é ACEITE e viaja no snapshot (o eco)
+    std::string s = tickForSnapshot(th, "{\"op\":\"setGizmoMode\",\"mode\":3}");
+    EXPECT(th.gizmoModeSet == 3);
+    EXPECT(s.find("\"gizmoMode\":3") != std::string::npos);
+    // os modos de DESENHO continuam a valer (0..2)
+    s = tickForSnapshot(th, "{\"op\":\"setGizmoMode\",\"mode\":1}");
+    EXPECT(th.gizmoModeSet == 1);
+    // as camadas: a grelha DESLIGA e o snapshot reflete (a fonte única)
+    s = tickForSnapshot(th, "{\"op\":\"setViewportLayer\",\"layer\":\"grid\",\"on\":false}");
+    EXPECT(th.layerSetCalls == 1 && !th.layerGrid);
+    EXPECT(s.find("\"viewportLayers\":{\"grid\":false,\"gizmos\":true}") != std::string::npos);
+    // liga de volta; e a camada desconhecida é RECUSADA honesta (sem crash)
+    s = tickForSnapshot(th, "{\"op\":\"setViewportLayer\",\"layer\":\"grid\",\"on\":true}");
+    EXPECT(th.layerGrid);
+    EXPECT(s.find("\"viewportLayers\":{\"grid\":true,\"gizmos\":true}") != std::string::npos);
+    tickForSnapshot(th, "{\"op\":\"setViewportLayer\",\"layer\":\"cenario\",\"on\":true}");
+    EXPECT(th.lastLayer != "cenario");   // a desconhecida NÃO passou
+    // o comando sem host instalado não crasha (o recuso honesto da bridge)
+    bridge::shutdown();
+    bridge::install(bridge::Host{});
+    tickForSnapshot(th, "{\"op\":\"setViewportLayer\",\"layer\":\"grid\",\"on\":false}");
     bridge::shutdown();
 }
 

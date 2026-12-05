@@ -8807,6 +8807,7 @@ void frame() {
         g_sculptFeed.reset();   // o UI tomou o dedo — o gesto morre limpo
     }
     if (gizmo::visible(g_editor.playMode || g_editor.uiMode, gizmoTr != nullptr) &&
+        g_gizmoMode.mode != editor::toolbar::kGizmoModeSelect &&
         !editor::anyOverlayOpen(g_editor)) {
         // GRUPO D: o aspect DO RECT (a janela é o ecrã da câmara)
         const Mat4 gview = g_camera.view();
@@ -9640,6 +9641,7 @@ void frame() {
         }
         if (!modalCs &&
             (!gldbg::g_masks.master || gldbg::g_masks.gizmos) &&
+            g_gizmoMode.mode != editor::toolbar::kGizmoModeSelect &&
             gizmo::visible(false, gizmoTr != nullptr)) {
             // 0.12-V — o MESMO par (mundo, comprimento) do feedGizmo
             f32 gizmoLenDraw = 0.0f;
@@ -9708,6 +9710,7 @@ void frame() {
     }
     if (!modalOpen &&
         (!gldbg::g_masks.master || gldbg::g_masks.gizmos) &&
+        g_gizmoMode.mode != editor::toolbar::kGizmoModeSelect &&
         gizmo::visible(g_editor.playMode || g_editor.uiMode,
                        gizmoTr != nullptr)) {
         // GRUPO D: o gizmo desenha RETO-LOCAL + origem (consistente com o
@@ -11803,11 +11806,43 @@ static void installEditorBridgeHost() {
     };
     bh.gizmoMode = [] { return g_gizmoMode.mode; };
     bh.setGizmoMode = [](int m) {
-        if (m >= 0 && m <= 2) {
+        // 1.2.10: aceita o SELECIONAR (3) — o gizmo desliga (o toque é só
+        // pick); o clamp dos modos de DESENHO continua 0..2 no feed/draw
+        if (m >= 0 && m <= editor::toolbar::kGizmoModeSelect) {
             g_gizmoMode.mode = m;
         }
     };
     bh.resetCamera = [] { cameraResetToDefault("bridge"); };
+    // 1.2.10 (FASE 3.2) — AS CAMADAS DO VIEWPORT (os masks do gldbg; o
+    // contrato é o MESMO dos toggles de debug: master ON + a camada em
+    // causa — session-only, nunca serializado)
+    bh.viewportLayer = [](const char* layer, bool* outOn) -> bool {
+        if (std::strcmp(layer, "grid") == 0) {
+            if (outOn) *outOn = !gldbg::g_masks.master || gldbg::g_masks.grid;
+            return true;
+        }
+        if (std::strcmp(layer, "gizmos") == 0) {
+            if (outOn) *outOn = !gldbg::g_masks.master || gldbg::g_masks.gizmos;
+            return true;
+        }
+        return false;
+    };
+    bh.setViewportLayer = [](const char* layer, bool on) -> bool {
+        if (std::strcmp(layer, "grid") == 0) {
+            gldbg::g_masks.master = true;
+            gldbg::g_masks.grid = on;
+            elog::info("bridge: camada 'grid' = %s (session)", on ? "on" : "off");
+            return true;
+        }
+        if (std::strcmp(layer, "gizmos") == 0) {
+            gldbg::g_masks.master = true;
+            gldbg::g_masks.gizmos = on;
+            elog::info("bridge: camada 'gizmos' = %s (session)",
+                       on ? "on" : "off");
+            return true;
+        }
+        return false;
+    };
     // 1.1.0 — UNDO/REDO (o MESMO g_undo dos botões da barra C++; o
     // selectTic acompanha — o MESMO comportamento do ta.undoPressed)
     // fase/terreno T2: o DESFACHER UNIFICADO (TICs + pinceladas — quem
@@ -12205,6 +12240,10 @@ void android_main(android_app* app) {
                 // ILLUSION 1.0.0: a bridge fecha com o loop (a lib pode
                 // ficar carregada — o próximo android_main reinstala)
                 bridge::shutdown();
+                // 1.2.10 (FASE 3.1): o worker de I/O SAF também — join
+                // honesto ANTES da activity morrer (nenhum op content:// a
+                // meio quando o processo encerra)
+                storage::safIoShutdown();
                 return;
             }
         }

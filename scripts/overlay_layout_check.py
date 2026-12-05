@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """1.2.1 — CHECK ESTRUTURAL DO MODELO DE MEDIDA DO OVERLAY + HUB.
 
+1.2.10 (FASE 3.2): o hub do mockup do dono — barra lateral com os 4
+itens (Projetos/Instalar/Definições/Ajuda), pesquisa da lista e rodapé
+de versão; o fundo animado SAI (EyeBackground proibido no HubPortal).
+
 O dono viu a 1.2.0 FALHAR no C33 real (o Inspector solto no centro, a
 viewport em fatia, faixas pretas, a hierarquia escura) e o briefing 1.2.1
 traz o LAYOUT ALVO em números. O CI não tem instrumentação Android (o
@@ -37,8 +41,11 @@ O CONTRATO (o briefing do dono, item a item):
         o pós-clamp da fonte única);
     C4. a janela + insets logados (OverlayDiag no OverlayHost e na raiz).
 
-  O HUB (porta de entrada): olho full-bleed, scrim vertical, ação
-    medida como alvo do olhar e lista própria dentro do painel limitado.
+  O HUB (porta de entrada) — 1.2.10 (FASE 3.2): o hub do mockup do dono —
+    barra lateral (Projetos/Instalar/Definições/Ajuda) com a regra de
+    largura sideRailW/sideRailWCompact, pesquisa da lista, rodapé de
+    versão e o INVERSO do olho: o fundo animado SAI (EyeBackground
+    proibido no HubPortal — «Sem fundo animado»).
 """
 import re
 import sys
@@ -155,23 +162,37 @@ def main():
         print("OK  C a cadeia: janela+insets+origem+enviado+eco+usado — "
               "tudo no logcat (ILLUSION/OVERLAY)")
 
-    # ---- D: o Hub, fora do editor -------------------------------------------
+    # ---- D: o Hub, fora do editor ---------------------------------------
+    # 1.2.10 (FASE 3.2): o hub do mockup do dono — a barra lateral com a
+    # regra de largura (sideRailW/sideRailWCompact < 640dp compacta), os 4
+    # itens (Projetos/Instalar/Definições/Ajuda), a pesquisa da lista e o
+    # rodapé de versão; o fundo animado SAI — o EyeBackground é PROIBIDO
+    # no HubPortal (um regresso é vermelho: «Sem fundo animado»).
     d = 0
     for frag, label in [
-        ("EyeBackground(Modifier.fillMaxSize()", "olho em ecrã inteiro"),
-        ("coordinates.boundsInRoot().center", "alvo calculado com a posição do botão"),
-        ("Brush.verticalGradient", "scrim sob a marca e a barra"),
-        ("heightIn(max = minOf(maxPanelHeight, maxHeight))", "altura limitada do painel"),
+        ("IllusionDims.sideRailW", "a barra lateral larga do hub"),
+        ("IllusionDims.sideRailWCompact", "a barra lateral compacta (só ícones)"),
+        ("640.dp", "a regra de largura da barra lateral (< 640dp compacta)"),
+        ("BoxWithConstraints", "a largura disponível medida (BoxWithConstraints)"),
+        ("Pesquisar", "a pesquisa da lista de projetos"),
+        ("VERSION_NAME", "o rodapé com a versão da app"),
     ]:
         if frag not in portal:
             d += fail(f"D: falta {label}")
+    for item in ("Projetos", "Instalar", "Definições", "Ajuda"):
+        if f'"{item}"' not in portal:
+            d += fail(f"D: falta o item «{item}» na barra lateral")
+    if "EyeBackground(" in portal:
+        d += fail("D: o EyeBackground voltou ao HubPortal — o hub 1.2.10 é "
+                  "SEM fundo animado (o mockup do dono)")
     if "LazyColumn(Modifier.weight(1f, fill = false)" not in act:
         d += fail("D: falta uma lista com scroll e altura limitada pelo painel")
     for tok in ("hubScrimSolid", "hubScrimFade", "hubScrimClear", "hubEyeBack"):
         if tok not in theme:
             d += fail(f"D: falta o token {tok} no tema")
     if d == 0:
-        print("OK  D o hub: olho full-bleed · alvo real · scrim · lista com scroll próprio")
+        print("OK  D o hub: barra lateral (Projetos/Instalar/Definições/Ajuda) · "
+              "pesquisa · rodapé de versão · SEM fundo animado · lista com scroll próprio")
 
     total = a + b + c + d
     if total:

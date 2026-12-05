@@ -41,6 +41,7 @@ package vv.goni.editor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -55,18 +56,25 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import vv.goni.settings.EditorSettingsWindow
+import vv.goni.settings.ProjectSettingsBody
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -191,6 +199,7 @@ class EditorLayoutState(
     window: androidx.compose.runtime.MutableState<WorkspaceWindow>,
     hierWidth: androidx.compose.runtime.MutableFloatState,
     inspWidth: androidx.compose.runtime.MutableFloatState,
+    bottomDockTab: androidx.compose.runtime.MutableState<Int>,
 ) {
     var hierarchyOpen by hierarchyOpen
     var inspectorOpen by inspectorOpen
@@ -198,6 +207,10 @@ class EditorLayoutState(
     // as medidas ajustáveis pelas pegas (dp)
     var hierWidth by hierWidth
     var inspWidth by inspWidth
+
+    // 1.2.10 (FASE 3.2) — o separador ATIVO do painel inferior do mockup
+    // (−1 = recolhido; 0 consola · 1 definições · 2 desempenho · 3 animação)
+    var bottomDockTab by bottomDockTab
 
     companion object {
         /**
@@ -218,6 +231,9 @@ class EditorLayoutState(
                 androidx.compose.runtime.saveable.rememberSaveable {
                     mutableFloatStateOf(EditorMeasure.inspDefault(bodyWidthDp))
                 },
+                // 1.2.10 — o dock inferior NASCE RECOLHIDO (só a fila de
+                // separadores; o dono abre o que quer)
+                rememberSaveable { mutableStateOf(-1) },
             )
         }
     }
@@ -339,11 +355,14 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                     Row(Modifier.fillMaxSize()) {
                         if (wide && layout.hierarchyOpen) {
                             // 1. a HIERARQUIA À ESQUERDA — ANCORADA à borda
-                            Box(
-                                Modifier
+                            // (1.2.10: o painel dokado dos mockups — fundo
+                            // panel + borda fina hairline, o canto pequeno
+                            // no lado que encara a viewport)
+                            PanelShell(
+                                modifier = Modifier
                                     .width(hierW.dp)
-                                    .fillMaxHeight()
-                                    .background(IllusionTokens.panel),
+                                    .fillMaxHeight(),
+                                corners = CornerSet.Right,
                             ) {
                                 HierarchyPanel(snap = snap, modifier = Modifier.fillMaxSize())
                             }
@@ -367,6 +386,8 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
 
                         if (wide && layout.inspectorOpen) {
                             // 3. o INSPECTOR À DIREITA — ANCORADO à borda
+                            // (1.2.10: o painel dokado dos mockups — o canto
+                            // pequeno no lado ESQUERDO que encara a viewport)
                             VDragHandle { delta ->
                                 layout.inspWidth =
                                     (layout.inspWidth - delta).coerceIn(
@@ -374,11 +395,11 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                                         EditorMeasure.inspCeil(maxW, hierW),
                                     )
                             }
-                            Box(
-                                Modifier
+                            PanelShell(
+                                modifier = Modifier
                                     .width(inspW.dp)
-                                    .fillMaxHeight()
-                                    .background(IllusionTokens.panel),
+                                    .fillMaxHeight(),
+                                corners = CornerSet.Left,
                             ) {
                                 InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize(),
                                     onExpand = { layout.window = WorkspaceWindow.INSPECTOR }, scripts = scripts,
@@ -426,6 +447,18 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                         }
                     }
                 }
+
+                // 1.2.10 (FASE 3.2) — O PAINEL INFERIOR do mockup (os
+                // separadores Console/Definições/Desempenho/Animação):
+                // recolhível, dokado POR BAIXO do corpo — o viewport
+                // ENCOLHE EM ALTURA (nunca um scrim por cima dele; o
+                // invariante dos 50% é da LARGURA e segue intocado)
+                EditorBottomDock(
+                    snap = snap,
+                    bridgeOk = bridgeOk,
+                    tab = layout.bottomDockTab,
+                    onTab = { next -> layout.bottomDockTab = next },
+                )
 
                 // a BARRA DE ESTADO (a barra inferior fina do briefing)
                 Box(Modifier.fillMaxWidth().height(with(density) { budget.status.toDp() })) {
@@ -557,4 +590,159 @@ private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Mo
                 }
             }),
     )
+}
+
+// ---------------------------------------------------------------------------
+// 1.2.10 (FASE 3.2) — O PAINEL INFERIOR DO MOCKUP DO DONO: os separadores
+// (Consola · Definições do Projeto · Desempenho · Animação) RECOLHÍVEIS.
+// Recolhido = SÓ a fila de separadores (peek de dockPeek/30dp sobre
+// panelAlt com o traço fino hairlineSoft NO TOPO); aberto = a fila + o
+// corpo (dockOpen/188dp no painel dokado PanelShell, os cantos de CIMA).
+// O painel é DOKADO POR BAIXO: o corpo (weight 1f) cede-lhe a ALTURA — a
+// viewport encolhe em altura e NUNCA leva scrim (o gate afere os 50% de
+// LARGURA e o scrim; ambos intocados).
+// ---------------------------------------------------------------------------
+/** os separadores do dock (a ORDEM é o contrato do `bottomDockTab`). */
+private val DockTabs = listOf("Consola", "Definições do Projeto", "Desempenho", "Animação")
+
+@Composable
+private fun EditorBottomDock(
+    snap: EditorSnapshot,
+    bridgeOk: Boolean,
+    tab: Int,
+    onTab: (Int) -> Unit,
+) {
+    if (tab < 0) {
+        // RECOLHIDO: a fila de separadores sozinha — o peek do mockup
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .height(IllusionDims.dockPeek)
+                .background(IllusionTokens.panelAlt)
+                // a borda fina NO TOPO (o lado que encara a viewport)
+                .drawBehind {
+                    drawRect(
+                        IllusionTokens.hairlineSoft,
+                        size = Size(size.width, IllusionDims.hairline.toPx()),
+                    )
+                },
+        ) {
+            MiniTabRow(
+                tabs = DockTabs,
+                selected = -1,
+                onSelect = { index -> runCatching { onTab(index) } },
+            )
+        }
+    } else {
+        // ABERTO: a fila + o corpo (o painel dokado dos mockups, os
+        // cantos de CIMA; o conteúdo de cada separador faz o SEU scroll)
+        PanelShell(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IllusionDims.dockOpen),
+            corners = CornerSet.Top,
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                MiniTabRow(
+                    tabs = DockTabs,
+                    selected = tab,
+                    // tocar no separador ATIVO recolhe o dock (o mockup é
+                    // RECOLHÍVEL — o peek fica sempre a um toque)
+                    onSelect = { index ->
+                        runCatching { onTab(if (index == tab) -1 else index) }
+                    },
+                )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (tab) {
+                        // 0 — a CONSOLA (o MESMO corpo da janela flutuante)
+                        0 -> ConsoleBody(snap, Modifier.fillMaxSize())
+                        // 1 — as DEFINIÇÕES DO PROJETO (o corpo partilhado
+                        // com a janela flutuante de definições)
+                        1 -> ProjectSettingsBody(
+                            onClose = { runCatching { onTab(-1) } },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        // 2 — o DESEMPENHO (a leitura da engine em texto)
+                        2 -> PerformanceBody(snap, bridgeOk, Modifier.fillMaxSize())
+                        // 3 — a ANIMAÇÃO (o corpo compacto da timeline)
+                        else -> AnimationPanel(snap, Modifier.fillMaxSize(), compact = true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 1.2.10 (FASE 3.2) — o separador «DESEMPENHO» do dock: os números DA
+ * ENGINE (a MESMA fonte da StatusBar — fps/tics/verts/draws/instâncias +
+ * o estado da cena) em linhas monoespaçadas, o histórico textual dos
+ * últimos fps («60 60 59 61 …»), a versão da build e o estado da bridge.
+ * SEM Canvas, SEM gráfico por frame (a regra «nada caro por frame»).
+ */
+@Composable
+private fun PerformanceBody(snap: EditorSnapshot, bridgeOk: Boolean, modifier: Modifier = Modifier) {
+    // o histórico textual: os últimos N fps numa linha só
+    val fpsHistory = remember { mutableStateListOf<Int>() }
+    LaunchedEffect(snap.stats.fps) {
+        runCatching {
+            val fps = snap.stats.fps.toInt()
+            if (fps > 0) {
+                fpsHistory.add(fps)
+                while (fpsHistory.size > 30) fpsHistory.removeAt(0)
+            }
+        }
+    }
+    // as linhas do painel (a leitura inteira dentro de runCatching — a
+    // UI nunca morre por um campo torto do snapshot)
+    val lines = runCatching {
+        listOf(
+            "versão" to "ILLUSION ${vv.goni.BuildConfig.VERSION_NAME} · build ${vv.goni.BuildConfig.VERSION_CODE}",
+            "bridge" to if (bridgeOk) "ligada" else "sem resposta",
+            "fps" to if (snap.stats.fps > 0f) "${snap.stats.fps.toInt()}" else "—",
+            "tics" to "${snap.stats.tics}",
+            "verts" to "${snap.stats.verts}",
+            "draws" to "${snap.stats.drawCalls}",
+            "instâncias" to "${snap.stats.instances}",
+            "cena" to if (snap.dirty) "não guardada" else "guardada",
+        )
+    }.getOrDefault(emptyList())
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        lines.forEach { (label, value) ->
+            key("perf/$label") {
+                Row(Modifier.fillMaxWidth()) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = IllusionTokens.textSecondary,
+                        modifier = Modifier.width(88.dp),
+                    )
+                    Text(
+                        value,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = IllusionTokens.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        Text(
+            "histórico de fps (últimos ${fpsHistory.size})",
+            style = MaterialTheme.typography.labelSmall,
+            color = IllusionTokens.textSecondary,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            if (fpsHistory.isEmpty()) "a medir…" else fpsHistory.joinToString(" "),
+            style = MaterialTheme.typography.labelSmall,
+            color = IllusionTokens.textPrimary,
+        )
+    }
 }

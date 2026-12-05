@@ -269,13 +269,23 @@ private fun TopBarOverflow(actions: List<TopBarAction>) {
  * padrão dos editores profissionais). O play/pause/stop, o modo do gizmo,
  * o snap e o repor câmara vivem AQUI — a barra de topo fica LIMPA e os
  * botões deixam de ficar fora do ecrã no C33.
+ *
+ * 1.2.10 (FASE 3.2 — o mockup do dono): o GRUPO DA VISTA cresce para a
+ * ordem do mockup — [seleccionar · mover · rodar · escalar · grelha ·
+ * câmara (repor) · perspetiva (em breve)] — e os botões de MODO ganham o
+ * PADRÃO DA MiniTabRow (o ativo: fundo selectedRow + glifo elétrico + o
+ * traço inferior de 2dp — a coerência visual com o dock inferior).
  */
 @Composable
 fun ViewportToolbar(snap: EditorSnapshot) {
+    // 1.2.10 — a camada GRELHA vem do snapshot novo da bridge
+    // ("viewportLayers"; a bridge velha não a publica — ligada é o default
+    // honesto da casa, lido com runCatching)
+    val gridOn = runCatching { snap.viewportLayers?.grid }.getOrNull() ?: true
     Row(
         Modifier
             .padding(top = 6.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(IllusionDims.cornerMd))
             .background(IllusionTokens.elevated.copy(alpha = 0.92f))
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 4.dp, vertical = 2.dp),
@@ -287,38 +297,39 @@ fun ViewportToolbar(snap: EditorSnapshot) {
 
         ToolDivider()
 
+        // 1.2.10 — SELECIONAR (o modo 3 da engine: o gizmo DESLIGA e o
+        // toque na viewport é SÓ pick — o kGizmoModeSelect do Toolbar.h)
+        ViewportToolIcon(
+            IllusionIcons.move, "seleccionar",
+            active = snap.gizmoMode == 3,
+        ) {
+            EditorClient.send("setGizmoMode", "mode" to 3)
+        }
+
         // os gizmos (mover/rodar/escalar) — o modo vive NA ENGINE
-        ToolIcon(
+        ViewportToolIcon(
             IllusionIcons.gizmoMove, "mover",
-            tint = if (snap.gizmoMode == 0) IllusionTokens.sapphire
-            else IllusionTokens.textSecondary,
-            size = 32.dp,
+            active = snap.gizmoMode == 0,
         ) {
             EditorClient.send("setGizmoMode", "mode" to 0)
         }
-        ToolIcon(
+        ViewportToolIcon(
             IllusionIcons.gizmoRotate, "rodar",
-            tint = if (snap.gizmoMode == 1) IllusionTokens.sapphire
-            else IllusionTokens.textSecondary,
-            size = 32.dp,
+            active = snap.gizmoMode == 1,
         ) {
             EditorClient.send("setGizmoMode", "mode" to 1)
         }
-        ToolIcon(
+        ViewportToolIcon(
             IllusionIcons.gizmoScale, "escalar",
-            tint = if (snap.gizmoMode == 2) IllusionTokens.sapphire
-            else IllusionTokens.textSecondary,
-            size = 32.dp,
+            active = snap.gizmoMode == 2,
         ) {
             EditorClient.send("setGizmoMode", "mode" to 2)
         }
 
         // o SNAP (o chip [snap: N] da barra C++ — o valor real da engine)
-        ToolIcon(
+        ViewportToolIcon(
             IllusionIcons.snap, "íman de posição",
-            tint = if (snap.editor.snap > 0f) IllusionTokens.sapphire
-            else IllusionTokens.textSecondary,
-            size = 32.dp,
+            active = snap.editor.snap > 0f,
         ) {
             EditorClient.send(
                 "setSnap",
@@ -328,19 +339,44 @@ fun ViewportToolbar(snap: EditorSnapshot) {
         if (snap.editor.snap > 0f) {
             Text(
                 snap.editor.snap.toString(),
-                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall,
                 color = IllusionTokens.textSecondary,
             )
         }
 
-        // repor câmara (o «Repor câmara» da 0.12-Z2 F2)
+        // 1.2.10 — a GRELHA (a camada de desenho da engine: o toggle do
+        // mockup; o estado REAL vem do eco "viewportLayers" do snapshot)
+        ViewportToolIcon(
+            IllusionIcons.gridView, "grelha",
+            active = gridOn,
+        ) {
+            EditorClient.send("setViewportLayer", "layer" to "grid", "on" to !gridOn)
+        }
+
+        // repor câmara (o «Repor câmara» da 0.12-Z2 F2) — DEPOIS da grelha,
+        // a ordem do mockup
         ToolIcon(
-            IllusionIcons.resetCam, "repor câmara",
+            IllusionIcons.resetCam, "Câmara (repor)",
             tint = IllusionTokens.textSecondary,
-            size = 32.dp,
         ) {
             EditorClient.send("resetCamera")
         }
+
+        // 1.2.10 — a PERSPETIVA: botão DESACTIVADO honesto (o motor NÃO
+        // tem câmara de editor ortográfica — o padrão da casa é desligar
+        // com o selo, nunca um botão fingido que não faz nada)
+        ViewportToolIcon(
+            IllusionIcons.sceneIcon, "Perspetiva (em breve)",
+            active = false,
+            enabled = false,
+        ) {
+            // NÃO envia comando: a câmara ortográfica de editor não existe
+        }
+        Text(
+            "em breve",
+            style = MaterialTheme.typography.labelSmall,
+            color = IllusionTokens.textDisabled,
+        )
 
         // fase/terreno T2 — A ESCULTURA: só com um TerrenoComp selecionado
         // (o grupo chega com o snapshot — a fonte é a engine; sem terreno o
@@ -350,6 +386,59 @@ fun ViewportToolbar(snap: EditorSnapshot) {
         ) {
             SculptTools(snap)
         }
+    }
+}
+
+/**
+ * 1.2.10 (FASE 3.2) — o BOTÃO DE FERRAMENTA do viewport NO PADRÃO da
+ * MiniTabRow (a coerência visual dos mockups do dono): o ATIVO ganha o
+ * fundo selectedRow, o glifo azul-elétrico e o TRAÇO inferior de 2dp; o
+ * desactivado fica no textDisabled. Alvo de toque de 40dp (a lei da casa).
+ */
+@Composable
+private fun ViewportToolIcon(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Column(
+        Modifier
+            .size(topBarButtonSize)
+            .clip(RoundedCornerShape(IllusionDims.cornerSm))
+            .then(
+                if (active) Modifier.background(IllusionTokens.selectedRow)
+                else Modifier
+            )
+            .clickable(enabled = enabled, role = Role.Button) { runCatching(onClick) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = when {
+                    !enabled -> IllusionTokens.textDisabled
+                    active -> IllusionTokens.electricAccent
+                    else -> IllusionTokens.textSecondary
+                },
+            )
+        }
+        // o traço inferior de 2dp — o MESMO padrão dos separadores do dock
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(
+                    IllusionTokens.electricAccent.copy(alpha = if (active) 1f else 0f),
+                ),
+        )
     }
 }
 
@@ -523,8 +612,9 @@ private fun ToolIcon(
 /** O trio ▶︎/⏸/■ — o estado vem do snapshot (a fonte é a engine). */
 @Composable
 private fun PlayControls(snap: EditorSnapshot) {
+    // 1.2.10 — os 40dp de ALVO por defeito (a lei do toque; antes 32)
     if (!snap.play.mode) {
-        ToolIcon(IllusionIcons.play, "play", tint = IllusionTokens.ok, size = 32.dp) {
+        ToolIcon(IllusionIcons.play, "play", tint = IllusionTokens.ok) {
             EditorClient.send("play")
         }
     } else {
@@ -532,14 +622,12 @@ private fun PlayControls(snap: EditorSnapshot) {
             if (snap.play.paused) IllusionIcons.play else IllusionIcons.pause,
             if (snap.play.paused) "retomar" else "pausa",
             tint = IllusionTokens.warn,
-            size = 32.dp,
         ) {
             EditorClient.send("pause")
         }
         ToolIcon(
             IllusionIcons.stop, "stop",
             tint = IllusionTokens.danger,
-            size = 32.dp,
         ) {
             EditorClient.send("stop")
         }

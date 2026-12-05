@@ -41,9 +41,23 @@ import androidx.compose.ui.unit.dp
 
 private enum class LogLevel { ALL, INFO, WARN, ERROR }
 
-/** O painel da CONSOLA (a folha de baixo). */
+/**
+ * O painel da CONSOLA (a folha de baixo — a JANELA FLUTUANTE da editora).
+ * 1.2.10 (FASE 3.2): o corpo vive em [ConsoleBody] — a janela flutuante E
+ * o separador «Consola» do dock inferior usam O MESMO corpo (a fonte
+ * única; o painel flutuante fica intocado para quem o usa).
+ */
 @Composable
 fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
+    ConsoleBody(snap, modifier)
+}
+
+/**
+ * 1.2.10 (FASE 3.2) — O CORPO da consola (o filtro + a lista do engine.log
+ * REAL): partilhado entre a janela flutuante e o separador do dock.
+ */
+@Composable
+fun ConsoleBody(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
     var level by remember { mutableStateOf(LogLevel.ALL) }
 

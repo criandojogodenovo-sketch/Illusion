@@ -28,6 +28,12 @@
 // passa por AQUI (core/SafStorage → SafIo → JniSafIo → Java). O SAF dos
 // projetos COEXISTE com o All Files Access (import/export de assets).
 //
+// 1.2.10 (FASE 3.1 — O TRAVAMENTO): o jniSafIo() devolve agora um
+// DispatchSafIo — CADA op SAF (bridgeOpenFd incluído) corre no worker
+// "goni-io" (platform/SafDispatch.h) com espera limitada a ~3 s,
+// resultado por fila, erro claro e disjuntor. A thread do tick
+// (goni-engine) NUNCA mais chama o ContentResolver em própria voz.
+//
 // Este TU só entra na build ANDROID (usa JNI; a suíte core compila-o com
 // o stub jni.h — tests/stub/jni.h — e o check_main.sh valida a sintaxe).
 #include "platform/Saf.h"            // SafResult/PendingResult/ResultHandler
@@ -56,7 +62,19 @@ ProjectSlot& projectSlot();
 // F5.4 — implementação SafIo sobre a ponte JNI (métodos bridge da
 // VvActivity). Singleton interno; sem handshake as operações falham com
 // err = "ponte Java indisponível (handshake)".
+// 1.2.10: o singleton devolve o DISPATCH (o worker "goni-io" executa o
+// JniSafIo cru; a espera do chamador é limitada — ver SafDispatch.h).
 SafIo* jniSafIo();
+
+// 1.2.10 (FASE 3.1) — encerra o worker de I/O SAF (join honesto; chamado
+// no fim do android_main; idempotente — o destrutor do dispatch também o
+// faz se alguém falhar o passo)
+void safIoShutdown();
+
+// 1.2.10 (FASE 3.1) — a instrumentação do I/O SAF numa linha (o probe do
+// detector de travamento e o relatório do C33 colam isto):
+// "saf-io: calls=N slow=N timeouts=N failFast=N tarde=N pior=X.Xms"
+std::string safIoStatsText();
 
 // F5.3 — true quando o handshake invertido concluiu: a VvActivity registou-
 // se (nativeRegisterActivity), a VM foi guardada e o método crítico do

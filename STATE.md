@@ -1,10 +1,12 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-05 · vc: 172 · 1.2.9 — A ÁGUA SIMPLES E A
-VEGETAÇÃO (ADR-006 · RELATORIO-1.2.9.md): o TIC Água (2 ondas com a
-FONTE ÚNICA waveHeightAt em CPU — física e visual nunca divergem) + a
-FLUTUAÇÃO do Rigid + o TIC Vegetação (plantio por semente com teto
-512, o vento dos perfis) + o aguaAltura() à V.ONI. 18 pins.
+Atualizado: 2026-12-05 · vc: 173 · 1.2.10 — ESTABILIDADE + VISUAL
+(FASE 3 do dono · RELATORIO-1.2.10.md): o I/O content:// SAIU do tick
+(o worker «goni-io» do SafDispatch com prazo 3 s, disjuntor, resultado
+por fila e erro claro; provider de 5 s simulado e apanhado), o HUB e o
+EDITOR vestem os tokens azul-escuros dos mockups (sidebar/pesquisa/
+rodapé; dock inferior; Inspector em secções) e o projecto novo nasce
+com o WorldEnvironment IMPLÍCITO EDITÁVEL. 8 pins + FASE 1.2.10.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -14,49 +16,59 @@ FLUTUAÇÃO do Rigid + o TIC Vegetação (plantio por semente com teto
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3 · RELATORIO-1.2.10.md)**:
+  o **TRAVAMENTO morto** — Todo o I/O content:// corre no worker
+  **«goni-io»** (`platform/SafDispatch.h`: espera limitada a 3 s, erro
+  claro que diz o prazo e o op, resultado POR FILA com descarte honesto
+  do tardio (fd fecha), DISJUNTOR que abre 5 s em timeout (fail-fast no
+  CHAMADOR) e instrumentação com alerta >100 ms + contadores no probe do
+  R-079; o jniSafIo() devolve o SafDispatchIo; o SafStorage ganha mutex
+  recursivo (a corrida tick↔workers documentada no rangeMu)) + o **HUB e
+  o EDITOR dos mockups** (a escada azul-escura nos tokens; IllusionPanels
+  PanelShell/CollapsibleSection/MiniTabRow; hub com sidebar
+  Projetos/Instalar/Definições/Ajuda + pesquisa + «há X horas» + rodapé
+  de versão, SEM fundo animado; editor com dock inferior
+  Consola/Definições/Desempenho/Animação recolhível, Inspector em
+  SECÇÕES (Visibilidade/componentes/Material/Transform), toolbar com
+  SELECIONAR (modo 3: gizmo off) + GRELHA (setViewportLayer) + Câmara
+  (repor) + Perspetiva «em breve» honesta) + o **WorldEnvironment
+  IMPLÍCITO** (o starter VAZIO nasce com o TIC «Ambiente» editável) + o
+  **gizmo da câmara 24dp/12dp com hits ≥40dp** (preview 56..144dp; dump
+  D20 regenerado 2,86%/3,67%) + o **pin do addKey por canal** + a
+  Animação COMPACTA no dock. 8 pins + 25 checks (FASE 1.2.10) + 3 do
+  skybox; M-80A/B coladas; R-080 no registo.
+
 - **1.2.9 (vc 172) — A ÁGUA SIMPLES E A VEGETAÇÃO (ADR-006 · RELATORIO-1.2.9.md)**:
-  o **TIC Água** (AguaComp id 21: a pegada |escala| XZ do TIC, 2 ondas
-  seno no VS com a FONTE ÚNICA `agua::waveHeightAt` da CPU — o pin aferra
-  a réplica linha a linha; Fresnel de 2 TERMOS lendo o céu+sol do
-  SkyRenderer SEM render target; alpha por distância; cor/transparência/
-  onda no Inspector; BLEND dentro do passe) + a **flutuação** do Rigid
-  (empuxo ∝ submersão — a MESMA fórmula, o MESMO relógio windTime; fora
-  da pegada = byte a byte) + o **TIC Vegetação** (VegetationComp id 22:
-  capim/arbusto/árvore plantados por semente, teto 512/TIC, quads
-  billboard INSTANCIADOS com o vento do PERFIL folha/árvore no VS) + o
-  **aguaAltura()** à V.ONI. O PINCEL de vegetação ADIADO; os níveis
-  NORMAL/REALISTA ficam PROPOSTA no ADR. 18 pins + M-Aa/Ab/Ac/Va/Vb.
+  o **TIC Água** (AguaComp id 21: 2 ondas com a FONTE ÚNICA
+  `agua::waveHeightAt` — física e visual nunca divergem; Fresnel de 2
+  termos; Inspector byte-compat) + a **flutuação** do Rigid + o **TIC
+  Vegetação** (id 22: plantio por semente, teto 512, quads billboard
+  instanciados com o vento dos perfis) + o `aguaAltura()` à V.ONI.
+  O PINCEL de vegetação ADIADO; os níveis NORMAL/REALISTA PROPOSTOS no
+  ADR. 18 pins + M-Aa/Ab/Ac/Va/Vb.
 
-- **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011 · RELATORIO-1.2.8.md)**:
-  o **windAt** (rajada com fase por lugar + ruído 2 oitavas cujo domínio
-  VIAJA com o vento; defaults 0 = byte a byte) + a MESMA fórmula no **VS
-  das partículas** + os **perfis** (a folha abana, a árvore balança, a
-  bola deriva de π·r²; Nenhum não mexe NADA) + a **corda verlet** (id 20 +
-  restrições ×24 + «bate» + render GL_LINES) + o **windForce()** à V.ONI
-  (o relógio da física — um vento só). 21 pins + M-Va/Vb/Vc.
+- **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011)**: o **windAt** (rajada
+  + ruído que VIAJA; defaults 0 = byte a byte) + a MESMA fórmula no VS das
+  partículas + os **perfis** + a **corda verlet** (id 20) + o
+  `windForce()` à V.ONI. 21 pins.
 
-- **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005 P1/P2)**: o kind
-  **InputText** (teclado in-app + hook onInput + prop `texto`) e o kind
-  **ScrollVert** (offset −scroll + TAP re-despachado). 9 pins; o defeito
-  da migração (kind_ no re-save) no BACKLOG; o fix de CI: o PlayWidgets
-  nas listas do APK (a sonda apk_link_probe).
+- **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005 P1/P2)**: os kinds
+  **InputText** e **ScrollVert**. 9 pins; o defeito da migração no BACKLOG.
 
-- **1.2.6 (vc 169) — A FASE A/B (ADR-001/004)**: o **Collider** (várias
-  formas por TIC; byte-compat) + restituição + **triggers** (enter/exit) +
-  **hit()/entered()/exited()/raycast()** à V.ONI + factores de material +
-  o 2.º botão «acao2». 17 pins.
+- **1.2.6 (vc 169) — A FASE A/B (ADR-001/004)**: o **Collider** + restituição
+  + **triggers** (enter/exit) + **hit()/entered()/exited()/raycast()** à
+  V.ONI + o 2.º botão «acao2». 17 pins.
 
 - **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1**: a auditoria dos 12
   blocos vira 10 ADRs; destroy(alvo) SOFT + playSound/stopSound (vozes
   AGARRADAS à run); R-013 regenerada; 15 pins; a LIÇÃO ABI (virtuals no
   FIM da vtable).
 
-- **1.2.4.4 (vc 167) — O TRAVAMENTO**: o stress ×200 PROVOU: o redo do
-  apagar criava um TIC ZUMBI "" por ciclo; fix `snapIsTombstone`. O
-  DETECTOR R-079: tick >1s → dump c33-last-freeze.txt. **AGUARDA o C33.**
+- **1.2.4.4 (vc 167) — O TRAVAMENTO**: o stress ×200 PROVOU o TIC ZUMBI
+  do redo; fix `snapIsTombstone` + o detector R-079. **AGUARDA o C33.**
 
-- **1.2.4.3 (vc 166) — A VIGIA DO «COLAR» + A AUDITORIA DO INSPECTOR**:
-  MEDIÇÃO (tag GoniPerf) + o gate R-078 + a secção Material.
+- **1.2.4.3 (vc 166) — A VIGIA DO «COLAR»**: MEDIÇÃO (tag GoniPerf) + o
+  gate R-078 + a secção Material do Inspector.
 
 - **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO + a 1.2.4.1**: a
   cura REAL do R-077 (o host do AddComponentDialog + o gate). **AGUARDA
@@ -68,10 +80,8 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   REVERTIDO; build-c33 fora do índice.
 
 - **TERRENO T1..T4 — O TIC DE TERRENO COMPLETO (RELATORIO-TERRENO.md)**:
-  heightmap em CHUNKS 33×33 com LOD · a ESCULTURA (5 pincéis, undo) ·
-  as CAMADAS PINTÁVEIS (splat 4 camadas, Σw≤1) · o CHÃO NA FÍSICA (o
-  sweep lateral = LIMITE). Pins ×8 + o preset. **NÃO VERIFICADO em
-  ecrã real**.
+  heightmap em CHUNKS com LOD · a ESCULTURA · o splat 4 camadas · o
+  chão na física. Pins ×8 + o preset. **NÃO VERIFICADO em ecrã real**.
 
 - **LUZ AUTORAL (c33-rendering-mobile) — OS 3 TICs DE LUZ + O GIZMO
   (docs/C33-RENDER-*.md)**: os presets Directional/Point/Spot, o
@@ -85,19 +95,16 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   com prefill · a MÁQUINA DE ESTADOS · a UI completa. **NÃO VERIFICADO
   em ecrã real**.
 
-- **ANIM-IMPORT F3 (vc 161) — ANIMAÇÃO SEPARADA + RETARGETING (RELATORIO-
-  ANIM-IMPORT-F3.md)**: o .glb sem malhas entra (o .gm) + o attachGAnim
-  retargeta por nome com aviso. Pins ×5. **NÃO VERIFICADO em ecrã real**.
+- **ANIM-IMPORT F3 (vc 161) — ANIMAÇÃO SEPARADA + RETARGETING**: o .glb
+  sem malhas entra (o .gm) + o attachGAnim retargeta por nome. Pins ×5.
 
 - **A CURA DO CACHE STALE (0.11-T-FIX PERNA 3)**: o cache do
   `rangeIsFileBacked` sobrevivia ao munmap; a CURA é a GERAÇÃO (um unmap
   QUALQUER mata os caches) + o madvise confinado. As manifestações
   ≤4-workers MORRERAM; o residual ≥7 segue ABERTO (pré-existente).
 
-- **ANIM-IMPORT F2 (vc 160) — FBX 7.x BINÁRIO E ASCII
-  (RELATORIO-ANIM-IMPORT-F2.md)**: o subconjunto REAL (binário 7.1-7.7 +
-  ASCII + zlib puro) no MESMO downstream do glTF. Pins ×9. **NÃO
-  VERIFICADO em ecrã real**.
+- **ANIM-IMPORT F2 (vc 160) — FBX 7.x BINÁRIO E ASCII**: o subconjunto
+  REAL no MESMO downstream do glTF. Pins ×9.
 
 - **1.2.3 (vc 160) — A CI VERDE NA PONTA DE SCRIPT + AS 10 CORREÇÕES
   AUDITADAS (RELATORIO-1.2.3.md)**: a REPARAÇÃO CI (a32ed11) por rebase
@@ -113,18 +120,14 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   corrida §4.1 segue FORA (a caça vive no passo TSAN).
 
 - **ANIM-IMPORT F1 (vc 159) — GLB/glTF COMPLETO**: a PELE nos BLOCOS do
-  streaming, o REMAP dos JOINTS_0, o .gm atado no import. Pins ×5. **NÃO
-  VERIFICADO em ecrã real**.
+  streaming + o REMAP dos JOINTS_0. Pins ×5.
 
-- **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
-  (RELATORIO-1.2.1.md)**: o tema NÃO-flutuante translúcido +
-  decorFitsSystemWindows(false) + insets UMA vez; o EditorMeasure
-  (viewport NUNCA <50%); o HUB em DUAS COLUNAS; o gate
-  overlay_layout_check.py. **NÃO VERIFICADO em ecrã real** (§5).
+- **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL**: o tema
+  NÃO-flutuante + insets UMA vez; o EditorMeasure (viewport ≥50%);
+  o gate overlay_layout_check.py.
 
-- **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: o
-  REPAIR DO WORKSPACE LANDSCAPE (pins ×3) · o OLHO HIPER-REALISTA do
-  hub · o ÍCONE «ILS».
+- **STAGE 1.2 (1.2.0, vc 141) — FECHADA**: o REPAIR DO WORKSPACE
+  LANDSCAPE · o olho do hub · o ícone ILS.
 
 - **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a
   PONTE 1.1.0 (CATÁLOGO pela ENGINE; EDIÇÃO com lista branca; undo/
@@ -205,11 +208,10 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
    RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md; o pin
    C33 (§1) entra no §3 do fecho.
 2. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR do dono** —
-   a ordem recomendada: o gizmo dos colisores (ADIADO da 1.2.6, ADR-001)
-   + input P2 (remapeamento, ADR-004). A 1.2.9 fechou a FASE 2 do dono
-   (água SIMPLES + vegetação, ADR-006); os níveis NORMAL/REALISTA da
-   água estão PROPOSTOS no ADR-006 e o PINCEL de vegetação está no
-   BACKLOG.
+   a 1.2.10 fechou a FASE 3 (estabilidade + visual); a FASE 4 (aba UI
+   estilo Canva + Áudio, ADR-005) e a FASE 5 (Diálogos + NPC, ADR-008)
+   seguem por ordem; o gizmo dos colisores (ADIADO da 1.2.6) e o input
+   P2 (ADR-004) continuam na fila.
 3. **3 métricas qualitativas da CTX** fecham no relatório da campanha
    SEGUINTE.
 

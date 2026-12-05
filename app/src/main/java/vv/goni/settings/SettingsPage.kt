@@ -32,7 +32,6 @@ import vv.goni.editor.EditorClient
 import vv.goni.editor.IllusionIcons
 import vv.goni.editor.IllusionTokens as Tokens
 import vv.goni.editor.ViewportRender
-import vv.goni.hub.HubMotion
 import vv.goni.hub.HubPill
 import vv.goni.hub.hubAttempt
 import vv.goni.hub.hubFailure
@@ -42,8 +41,6 @@ import vv.goni.hub.hubGlass
 @Composable
 fun EditorSettingsWindow(onClose: () -> Unit) {
     val context = LocalContext.current
-    val snapshot by EditorClient.snapshot.collectAsState()
-    val bridgeOk by EditorClient.bridgeOk.collectAsState()
     fun close() {
         hubAttempt("fechar definições", onClose).onFailure { hubFailure(context) }
     }
@@ -59,12 +56,31 @@ fun EditorSettingsWindow(onClose: () -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        val live = bridgeOk && snapshot.ok && snapshot.overlay && !snapshot.play.mode
-        SettingsPage(onClose = ::close, inEditor = true,
-            telemetry = snapshot.viewportRender.takeIf { live },
-            lighting = snapshot.authoredLighting.takeIf { live },
-            modifier = Modifier.padding(8.dp).widthIn(max = 760.dp).fillMaxWidth(0.96f).fillMaxHeight(0.94f))
+        // 1.2.10 (FASE 3.2) — o corpo vive em ProjectSettingsBody: a janela
+        // flutuante E o separador «Definições do Projeto» do dock inferior
+        // usam O MESMO corpo (a fonte única).
+        ProjectSettingsBody(
+            onClose = ::close,
+            modifier = Modifier.padding(8.dp).widthIn(max = 760.dp).fillMaxWidth(0.96f).fillMaxHeight(0.94f),
+        )
     }
+}
+
+/**
+ * 1.2.10 (FASE 3.2) — O CORPO das definições do projeto: a janela
+ * flutuante do editor E o separador «Definições do Projeto» do dock
+ * inferior invocam ESTE corpo (a telemetria live vem do snapshot — o
+ * mesmo `live` dos dois lados).
+ */
+@Composable
+fun ProjectSettingsBody(onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val snapshot by EditorClient.snapshot.collectAsState()
+    val bridgeOk by EditorClient.bridgeOk.collectAsState()
+    val live = bridgeOk && snapshot.ok && snapshot.overlay && !snapshot.play.mode
+    SettingsPage(onClose = onClose, inEditor = true,
+        telemetry = snapshot.viewportRender.takeIf { live },
+        lighting = snapshot.authoredLighting.takeIf { live },
+        modifier = modifier)
 }
 
 @Composable
@@ -101,7 +117,7 @@ internal fun SettingsPage(
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         QualitySettings(inEditor, lighting)
-                        GeneralSettings(state.reduced)
+                        GeneralSettings()
                     }
                 }
             } else {
@@ -110,7 +126,7 @@ internal fun SettingsPage(
                 ) {
                     RenderSettings(state.render, inEditor, telemetry, weakDevice)
                     QualitySettings(inEditor, lighting)
-                    GeneralSettings(state.reduced)
+                    GeneralSettings()
                 }
             }
         }
@@ -218,10 +234,9 @@ private fun QualitySettings(inEditor: Boolean, lighting: AuthoredLighting?) {
 }
 
 @Composable
-private fun GeneralSettings(reduced: Boolean) {
+private fun GeneralSettings() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val systemReduced = HubMotion.systemReduced()
     var allFiles by remember { mutableStateOf<Boolean?>(null) }
     if (Build.VERSION.SDK_INT >= 30) {
         DisposableEffect(lifecycleOwner) {
@@ -235,10 +250,10 @@ private fun GeneralSettings(reduced: Boolean) {
         }
     }
     Section("Geral")
-    HubPill("Animação reduzida: ${if (reduced) "ativada" else "desativada"}", active = reduced,
-        role = Role.Switch, modifier = Modifier.fillMaxWidth()) { HubMotion.setReduced(context, !reduced) }
-    if (systemReduced) Note("A redução de movimento do Android também está ativa.")
-    Note("A preferência aplica-se às animações do Hub; não altera a animação da cena.")
+    // 1.2.10 (FASE 3.2): o interruptor «Animação reduzida» SAIU — servia
+    // apenas o olho animado do hub, e o hub novo é SEM fundo animado (o
+    // EyeBackground deixou de ser invocado; nenhum outro consumidor lia
+    // a preferência — verificado no grep de HubMotion/MOTION_KEY).
     if (Build.VERSION.SDK_INT >= 30) {
         HubPill("Acesso a ficheiros…", modifier = Modifier.fillMaxWidth()) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,

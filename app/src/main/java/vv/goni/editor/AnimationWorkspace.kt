@@ -81,7 +81,7 @@ private fun clipLabel(state: AnimationState, index: Int): String =
 
 /** The timeline is fed by the selected TIC's AnimationPlayer, never by demo data. */
 @Composable
-fun AnimationPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
+fun AnimationPanel(snap: EditorSnapshot, modifier: Modifier = Modifier, compact: Boolean = false) {
     val insp = snap.inspector
     val animation = snap.animation
     when {
@@ -95,12 +95,20 @@ fun AnimationPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                 modifier,
             )
         }
-        else -> AnimationTimeline(insp, animation, snap.play.mode, modifier)
+        // 1.2.10 (FASE 3.2) — `compact` é o modo DO DOCK inferior (o layout
+        // apertado dos separadores); a JANELA FLUTUANTE segue como está
+        else -> AnimationTimeline(insp, animation, snap.play.mode, modifier, compact)
     }
 }
 
 @Composable
-private fun AnimationTimeline(insp: InspectorState, state: AnimationState, inPlay: Boolean, modifier: Modifier) {
+private fun AnimationTimeline(
+    insp: InspectorState,
+    state: AnimationState,
+    inPlay: Boolean,
+    modifier: Modifier,
+    compact: Boolean = false,
+) {
     val clip = state.clips.firstOrNull { it.index == state.active }
     val scope = rememberCoroutineScope()
     var busy by remember(insp.handle) { mutableStateOf(false) }
@@ -219,8 +227,14 @@ private fun AnimationTimeline(insp: InspectorState, state: AnimationState, inPla
     }
 
     Column(
-        modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier.verticalScroll(rememberScrollState()).padding(
+            // 1.2.10 (FASE 3.2) — o modo compacto do dock inferior: o MESMO
+            // corpo com o chão mais curto (o scroll vertical continua a
+            // mandar; nada se corta)
+            horizontal = if (compact) 8.dp else 12.dp,
+            vertical = if (compact) 2.dp else 6.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp),
     ) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {

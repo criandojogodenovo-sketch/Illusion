@@ -176,6 +176,7 @@ bool SafStorage::resolveFile(const std::string& relPath, bool createMissing,
 }
 
 bool SafStorage::makeDirs(const std::string& relDir) {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     if (!io_ || !validRelPath(relDir)) {
         return false;
     }
@@ -188,6 +189,7 @@ bool SafStorage::makeDirs(const std::string& relDir) {
 }
 
 bool SafStorage::exists(const std::string& relPath) const {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     return probe(relPath) == Presence::Present;
 }
 
@@ -198,6 +200,7 @@ bool SafStorage::exists(const std::string& relPath) const {
 // É esta distinção que impede o createNew de correr por cima de um
 // provider em falha (o bug do boot que duplicava).
 Presence SafStorage::probe(const std::string& relPath) const {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     if (!io_ || !validRelPath(relPath)) {
         return Presence::Unknown;
     }
@@ -235,6 +238,7 @@ bool SafStorage::writeText(const std::string& relPath, const std::string& text) 
 }
 
 bool SafStorage::writeNewText(const std::string& relPath, const std::string& text) {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     if (!io_ || !validRelPath(relPath)) return false;
     const auto slash = relPath.rfind('/');
     const std::string parent = slash == std::string::npos ? "" : relPath.substr(0, slash);
@@ -274,6 +278,7 @@ bool SafStorage::writeNewText(const std::string& relPath, const std::string& tex
 
 bool SafStorage::writeBytes(const std::string& relPath, const void* data,
                             size_t n) {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     if (!io_ || !validRelPath(relPath)) {
         return false;
     }
@@ -313,6 +318,7 @@ bool SafStorage::readText(const std::string& relPath, std::string& out) const {
 
 bool SafStorage::readBytes(const std::string& relPath,
                            std::vector<u8>& out) const {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     if (!io_ || !validRelPath(relPath)) {
         return false;
     }
@@ -337,6 +343,7 @@ bool SafStorage::readBytes(const std::string& relPath,
 
 bool SafStorage::readBytesAt(const std::string& relPath, u64 offset,
                              size_t len, std::vector<u8>& out) const {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     // 0.10-M (PASSO 3B) — o range EXATO pelo fd do SAF: openFd → lseek →
     // read(len). O guard do load espia o header+meta do .gmesh v3 (192 B)
     // sem ler o ficheiro inteiro pelo content:// (o mesmo contrato do
@@ -390,6 +397,7 @@ bool SafStorage::readBytesAt(const std::string& relPath, u64 offset,
 
 bool SafStorage::openReadFd(const std::string& relPath, int* outFd,
                             std::string& err) {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     // 0.10-M (SAF-STREAM) — O FD DO BRIDGE, p/ o mmap POR FD do conversor
     // streaming: resolveFile → io_->openFd(uri, "r"). No device o
     // JniSafIo chama o VvActivity.bridgeOpenFd (ContentResolver
@@ -418,6 +426,7 @@ bool SafStorage::openReadFd(const std::string& relPath, int* outFd,
 }
 
 bool SafStorage::rename(const std::string& from, const std::string& to) {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     // 0.10.6 (SAF-SEAM) — A QUARENTENA sob SAF, em STREAMING: uma só
     // abertura por fd da ORIGEM (o bridge), chunks de 1 MB para o write
     // stream do DESTINO, close (persiste no provider) e remove da origem.
@@ -488,6 +497,7 @@ bool SafStorage::rename(const std::string& from, const std::string& to) {
 
 bool SafStorage::listDirEntries(const std::string& relDir,
                                 std::vector<ProjectDirEntry>& out) const {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     out.clear();
     if (!io_ || root_.empty() || (!relDir.empty() && !validRelPath(relDir))) {
         return false;
@@ -554,6 +564,7 @@ int safNextHandle() {
 } // namespace
 
 int SafStorage::openWriteStream(const std::string& relPath) {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     if (!io_ || !validRelPath(relPath)) {
         return -1;
     }
@@ -574,6 +585,7 @@ int SafStorage::openWriteStream(const std::string& relPath) {
 }
 
 bool SafStorage::writeStreamChunk(int handle, const void* data, size_t n) {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     auto& reg = safStreams();
     const auto it = reg.find(handle);
     if (it == reg.end()) {
@@ -583,6 +595,7 @@ bool SafStorage::writeStreamChunk(int handle, const void* data, size_t n) {
 }
 
 void SafStorage::closeWriteStream(int handle) {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     auto& reg = safStreams();
     const auto it = reg.find(handle);
     if (it == reg.end()) {
@@ -593,6 +606,7 @@ void SafStorage::closeWriteStream(int handle) {
 }
 
 bool SafStorage::remove(const std::string& relPath) {
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     if (!io_ || !validRelPath(relPath)) {
         return false;
     }

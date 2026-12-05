@@ -88,14 +88,17 @@ bool visible(bool playMode, bool uiMode);
 inline constexpr f32 kVisualFarCap = 12.0f;
 
 // ---- 0.9.6.19 (D17) — AS MEDIDAS DO OBJETO PEQUENO (fontes únicas) ------
-// 0.9.6.19b (D20): o glifo 20dp e o handle 10dp (a câmara AINDA MAIS
-// PEQUENA — o contrato medível do dono).
-inline constexpr f32 kGlyphDp      = 20.0f;  // (a) o glifo 20dp constante
-inline constexpr f32 kGlyphHitDp   = 18.0f;  // o raio de toque do glifo
-                                             // (10dp do glifo + dedo — o
-                                             // agarre fácil mantém-se)
-inline constexpr f32 kHandleDp     = 10.0f;  // (c) o handle de canto 10dp
-inline constexpr f32 kHandleHitDp  = 16.0f;  // o hit do canto (10 + dedo)
+// 1.2.10 (FASE 3.3 · o dono): «gizmo da câmara com tamanho RAZOÁVEL» + a
+// regra permanente «alvos de toque ≥ 40dp» — o glifo sobe de 20→24dp
+// (visível a distância no C33 800×360dp) e os RAIOS DE TOQUE ficam ≥40dp
+// (o glifo/handle eram 18/16dp — abaixo do alvo mínimo do dono; a
+// bounding em % da área continua pelo pin D20 ≤4%/≤6% — o dump
+// docs/hotfix19b-gizmo-medidas.json regenera na FASE 17.5 do c33_virtual)
+inline constexpr f32 kGlyphDp      = 24.0f;  // o glifo 24dp constante
+inline constexpr f32 kGlyphHitDp   = 40.0f;  // o raio de toque ≥40dp (a
+                                             // regra do dono 1.2.10)
+inline constexpr f32 kHandleDp     = 12.0f;  // o handle de canto 12dp
+inline constexpr f32 kHandleHitDp  = 40.0f;  // o hit do canto ≥40dp
 inline constexpr f32 kMutedAlpha   = 0.35f;  // (b) o cinza mudo ~35% alfa
 // o traço do frustum em PX DE ECRÃ (a spec do dono: «frustum fino (1-2px)»)
 inline constexpr f32 kFrustumLinePx = 1.0f;   // sem seleção
@@ -103,12 +106,14 @@ inline constexpr f32 kFrustumLinePxSel = 2.0f; // com seleção
 
 // ---- 0.9.6.19b (D20) — O FRUSTUM DE PREVIEW (comprimento CONSTANTE) ------
 // O comprimento desenhado (EM ECRÃ) é clamp(12% da distância olho→câmara,
-// 48..120dp) — não cresce com o zoom (o mundo por dp muda, o dp não) e
+// 56..144dp) — não cresce com o zoom (o mundo por dp muda, o dp não) e
 // NUNCA é o extent real do far plane. O frustum do RENDER (gameProj) não
-// vê nada disto.
+// vê nada disto. 1.2.10: os limites sobem 48..120→56..144 (o «tamanho
+// razoável» do dono — o preview era curto no C33; o pin D20 de % da área
+// continua a mandar — o dump regenera com os valores novos)
 inline constexpr f32 kPreviewDistPct = 0.12f;  // 12% da distância olho→câmara
-inline constexpr f32 kPreviewMinDp   = 48.0f;  // o piso do comprimento
-inline constexpr f32 kPreviewMaxDp   = 120.0f; // o teto do comprimento
+inline constexpr f32 kPreviewMinDp   = 56.0f;  // o piso do comprimento
+inline constexpr f32 kPreviewMaxDp   = 144.0f; // o teto do comprimento
 
 // alvo de toque dos TICs 3D no picker de prioridade (px — o MESMO
 // generoso do grab-lock: alvo mínimo de toque do Android)

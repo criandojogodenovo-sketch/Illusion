@@ -1,6 +1,22 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-05 · vc: 172
+Atualizado: 2026-12-05 · vc: 173
+> 1.2.10 (FASE 3 · estabilidade + visual): o I/O content:// FORA do tick
+> vive em app/src/main/cpp/platform/SafDispatch.h/.cpp (o worker «goni-io»:
+> prazo 3 s, erro claro, resultado por fila, disjuntor 5 s, alerta >100 ms
+> + o adaptador SafDispatchIo) · a fiação em
+> app/src/main/cpp/platform/StorageBridge.cpp (jniSafIo devolve o
+> dispatch; safIoShutdown/safIoStatsText; o attach por thread em
+> JniAttach.h) · a serialização no app/src/main/cpp/core/SafStorage.cpp
+> (mutex recursivo) · os pins em tests/test_saf_dispatch.cpp + a FASE
+> 1.2.10 do c33_virtual (provider de 5 s) · os componentes de UI dos
+> mockups em app/src/main/java/vv/goni/editor/IllusionPanels.kt + o dock
+> inferior no EditorOverlay.kt + o hub novo no HubPortal.kt/HubChrome.kt
+> · o Ambiente implícito no populateStarter
+> (app/src/main/cpp/core/Project.cpp) · o modo SELECIONAR
+> (kGizmoModeSelect em app/src/main/cpp/ui/Toolbar.h) e as camadas do
+> viewport (setViewportLayer na editor-bridge) · as medidas do gizmo da
+> câmara em app/src/main/cpp/ui/CamGizmo.h (dump D20 regenerado).
 > 1.2.9 (ADR-006 · a FASE 2 do dono): A ÁGUA vive em
 > app/src/main/cpp/components/WaterComp.h (o componente + a FONTE ÚNICA
 > agua::waveHeightAt/surfaceAt — a física E o VS leem a MESMA fórmula) +
@@ -13,28 +29,20 @@ Atualizado: 2026-12-05 · vc: 172
 > app/src/main/cpp/render/VegetationRender.cpp com o GLSL em
 > app/src/main/cpp/render/VegetationShader.h + o aguaAltura() à V.ONI ·
 > pins em tests/test_agua_veg129.cpp.
-> 1.2.8 (ADR-011 · o vento): o CAMPO vive em app/src/main/cpp/components/WindTIC.h (windAt puro + a réplica GLSL windFieldGL em app/src/main/cpp/render/ParticleShader.h — o VS das partículas calcula o campo do vértice; o uWind morreu) · os PERFIS na tabela kWindProfiles de app/src/main/cpp/components/BodyComp.h (o Inspector escolhe; o arrasto do Rigid e o balanço do Static no PhysicsSystem.cpp; o PlaySnapshot mata o balanço) · a CORDA em app/src/main/cpp/components/RopeComp.h + o tick verlet (restrições ×24 + «bate») no PhysicsSystem.cpp + o render POR LINHA em app/src/main/cpp/render/RopeRender.cpp (GL_LINES com depth; a camada «ropes») · o windForce() à V.ONI (o relógio é g_physics.windTime — um vento só) · pins em tests/test_vento128.cpp.
+> 1.2.8 (ADR-011 · o vento): o CAMPO vive em app/src/main/cpp/components/WindTIC.h (windAt puro + a réplica GLSL windFieldGL em app/src/main/cpp/render/ParticleShader.h — o VS das partículas calcula o campo do vértice; o uWind morreu) · os PERFIS na tabela kWindProfiles de app/src/main/cpp/components/BodyComp.h (o Inspector escolhe; o arrasto do Rigid e o balanço do Static no PhysicsSystem.cpp; o PlaySnapshot mata o balanço) · a CORDA em app/src/main/cpp/components/RopeComp.h + o tick verlet (restrições ×24 + «bate») no PhysicsSystem.cpp + o render POR LINHA em app/src/main/cpp/render/RopeRender.cpp (GL_LINES com depth; a camada «ropes») · o windForce() à V.ONI · pins em tests/test_vento128.cpp.
 
 > ANIM-IMPORT F4: A UI COMPOSE DE ANIMAÇÃO — 7 ações na
-> app/src/main/cpp/editor-bridge/AnimationBridge.cpp · a MÁQUINA DE
-> ESTADOS em app/src/main/cpp/components/AnimationPlayer.cpp · as
-> transições serializadas no app/src/main/cpp/core/SceneSerializer.cpp ·
-> a UI em app/src/main/java/vv/goni/editor/AnimationWorkspace.kt.
+> app/src/main/cpp/editor-bridge/AnimationBridge.cpp · a UI em
+> app/src/main/java/vv/goni/editor/AnimationWorkspace.kt (1.2.10: o
+> parâmetro `compact` serve o dock inferior).
 
-> ANIM-IMPORT F2: o FBX 7.x — FbxImporter.cpp + FbxInflate.cpp; docs/FBX_formato.md.
-
-> ANIM-IMPORT F1 · REPARAÇÃO CI: a limpeza dos slots injectados na transição da rota (main.cpp) · camadas GL 9 · launchHubIo.
+> ANIM-IMPORT F2: o FBX 7.x — FbxImporter.cpp + FbxInflate.cpp.
 
 > ANIM-IMPORT F1: a PELE no CONVERSOR STREAMING (GmeshV3Stream.cpp) · o REMAP dos JOINTS_0 · o .gm no EXPANDIDO.
 
-> 1.2.1: A REPARAÇÃO DO OVERLAY NO C33 REAL — o OverlayDiagnostics.kt,
-> o tema NÃO-flutuante (OverlayHost.kt), o MODELO DE MEDIDA
-> EditorMeasure e o hub em DUAS COLUNAS; o gate overlay_layout_check.py.
-
-> 1.2.0 (STAGE 1.2): o MODELO DE MEDIDA AUTORITÁTIVO — a UI Compose
-> publica o rect do viewport pela bridge (`viewportRect`, protocolo 2
-> ADITIVO com eco) e o main.cpp recorta o 3D por ELE; o olho do hub e o
-> ícone ILS (scripts/illusion_eye_hub_gen.py + ils_icon_gen.py).
+> 1.2.1/1.2.0: A REPARAÇÃO DO OVERLAY — o OverlayDiagnostics.kt, o tema
+> NÃO-flutuante, o MODELO DE MEDIDA EditorMeasure (a UI publica o rect
+> do viewport pela bridge `viewportRect` e o main.cpp recorta por ELE).
 
 > 0.12-W-1: a FONTE ÚNICA WE→params (app/src/main/cpp/render/SkyRenderer.h)
 > + a LUA/estrelas + `precision highp int;` no FS (o ACHADO GPU) + o clima
@@ -60,13 +68,11 @@ Atualizado: 2026-12-05 · vc: 172
 |---|---|---|
 | mexer na PONTE do editor Compose | app/src/main/cpp/editor-bridge/ (o EditorBridge.h é o contrato) | `bridge::install` / `frameTick` / `enqueueCommand` / `viewportRect` |
 | mexer na UI COMPOSE (o hub/os painéis) | app/src/main/java/vv/goni/editor/ + vv/goni/hub/ + ProjectManagerActivity.kt | `EditorClient` / `EditorOverlayScreen` / `EyeBackground` |
-| A INSTRUMENTAÇÃO do overlay (os logs de medida) | app/src/main/java/vv/goni/editor/OverlayDiagnostics.kt | `OverlayDiag` (janela/insets/origem/enviado/eco; tag ILLUSION/OVERLAY) |
-| A JANELA do overlay (fullscreen/transparente) | app/src/main/java/vv/goni/editor/OverlayHost.kt + app/src/main/res/values*/styles.xml | `Illusion.EditorOverlay` / `setDecorFitsSystemWindows(false)` |
-| O MODELO DE MEDIDA do espaço de trabalho (1.2.1) | app/src/main/java/vv/goni/editor/EditorOverlay.kt | `EditorMeasure` (hier 20%/160 · insp 24%/280 · viewport ≥50%) |
+
 | o rect USADO pela engine (o log pós-clamp) | app/src/main/cpp/platform/main.cpp | `viewport USADO` (on-change) |
 | o gate do contrato do overlay no CI | scripts/overlay_layout_check.py | a janela + o modelo + a cadeia + o hub |
-| mexer no OLHO ANIMADO do hub | app/src/main/java/vv/goni/hub/EyeBackground.kt + scripts/illusion_eye_hub_gen.py | `EyeBackground` / `HubMotion` |
-| mexer no ÍCONE da app | scripts/ils_icon_gen.py (o ILS) — o y0_gen_icons.py é história | `build_foreground` / `build_monochrome` |
+| o OLHO do hub (1.2.10: só o asset estático) | app/src/main/java/vv/goni/hub/EyeBackground.kt (não invocado) + scripts/illusion_eye_hub_gen.py | `EyeBackground` / `HubMotion` |
+| mexer no ÍCONE da app | scripts/ils_icon_gen.py — o y0_gen_icons.py é história | `build_foreground` / `build_monochrome` |
 | mexer no editor de script | app/src/main/cpp/ui/ScriptEditor.cpp | (UI da 0.9.2) |
 | mexer na linguagem V.ONI | app/src/main/cpp/voni/VoniRegistry.cpp | `kEntries` |
 | mexer no runtime V.ONI | app/src/main/cpp/voni/VoniVm.cpp | `kCommands` |
@@ -147,16 +153,12 @@ Atualizado: 2026-12-05 · vc: 172
   Label/Button, raio/zona morta p/ Joystick; o RESET por campo; o
   inspUiCollapsed guarda o colapso; SEM "remover joystick" — o apagar é
   do TIC).
-  **0.12-B B-4 (as ações de cena)**: app/src/main/cpp/ui/EditorUi.h tem as FONTES PURAS
-  (sceneRenamePath/sceneUniqueName «main.001»/sceneDeleteAction do 2-tap/
-  sceneActionPick) + o estado (sceneDelArm/textScene) + o drawScenesMenu
-  (3 zonas de 40dp por linha; o apagar só sai CONFIRMADO pelo 2.º toque).
-  **1.2.7 (os widgets de jogo)**: app/src/main/cpp/ui/PlayWidgets.h +
-  app/src/main/cpp/ui/PlayWidgets.cpp têm o INPUT deles em Play:
-  inputTextAt/inputTextSync (o foco + a escrita AO VIVO pelo hook onInput
-  do Control), drawInputFocus (o anel + caret), playKbClaimedSlots (o
-  pre-claim que NÃO rouba o joystick) e scrollAt/feedScrollDrag (o drag
-  ScrollMath + o TAP re-despachado do ScrollVert).
+  **0.12-B B-4 (as ações de cena)**: app/src/main/cpp/ui/EditorUi.h tem as
+  FONTES PURAS (sceneRenamePath/sceneUniqueName/sceneDeleteAction) + o
+  drawScenesMenu (o apagar só sai CONFIRMADO pelo 2.º toque).
+  **1.2.7 (os widgets de jogo)**: app/src/main/cpp/ui/PlayWidgets.cpp —
+  o INPUT em Play do InputText/ScrollVert (o foco, o hook onInput, o
+  pre-claim que NÃO rouba o joystick, o drag ScrollMath).
 - **app/src/main/cpp/components/** — os componentes do TIC: MeshRenderer
   (+ `impostorDistance`), CameraComp, Body3D, RigidBody3D, AudioPlayer,
   **Environment** (o WorldEnvironment: o céu é o clear, o HDRI pela MÉDIA
@@ -246,15 +248,13 @@ Atualizado: 2026-12-05 · vc: 172
   scripts/illusion_eye_hub_gen.py + ils_icon_gen.py (os geradores —
   os assets são ASSADOS, o runtime só transforma).
 - **ci/** + **scripts/** — os gates: scope_check.py (ci/scope.txt),
-  docs_lint_check.py (ci/forbidden_docs_patterns.txt), docs_lint_state.sh
-  (a regra STATE.md do §1.2 da 0.11-CTX), release_identity_check.py,
-  y0_gen_icons.py (o gerador dos PNGs do launcher da 0.11-Y a partir de
-  docs/iconegonevv.png — a escala do Y-0-fix: o G SÓLIDO a 65 % da
-  zona segura),
+  docs_lint_check.py, docs_lint_state.sh (a regra STATE.md),
+  release_identity_check.py (build.gradle ↔ workflow ↔ RELATORIO),
   gmesh_docs_check.py, ui_vocab_check.py, theme_hex_check.py,
   hierarchy_check.py, jni_parity.py, link_parity.sh, check_main.sh,
-  glyph_source_check.py, reload_concurrency_check.py, projects_ui_check.py,
-  gizmo_camera_medidas.py.
+  glyph_source_check.py, reload_concurrency_check.py, projects_ui_check.py
+  (1.2.10: o contrato do hub de sidebar), overlay_layout_check.py (1.2.10:
+  a secção D do hub novo), gizmo_camera_medidas.py (1.2.10: 56..144dp).
 - **docs/** — os y-*.png (os 13 ecrãs da 0.11-Y), REGRESSOES.md (as
   sentinelas R-NNN), GMESH_formato.md e GTEX_formato.md (a fonte de
   verdade dos formatos), LAYOUT_HIERARCHY.md, FASE3.5-PIN.md, os

@@ -837,10 +837,16 @@ TEST(cameratic_d20_contrato_medivel_bounding_e_preview) {
         // com seleção o bounding NÃO é menor (os handles acrescentam)
         EXPECT(pctCom >= pctSem - 0.01f);
 
-        // (3) o glifo mediu 20dp (a mutação que devolve 24 fica vermelha
-        //     no bounding e no draw — o D17-E2E do device confirma)
-        EXPECT(nearEqF(vv::camgizmo::kGlyphDp, 20.0f));
-        EXPECT(nearEqF(vv::camgizmo::kHandleDp, 10.0f));
+        // (3) o glifo mediu 24dp e o handle 12dp — 1.2.10 (FASE 3.3 · o
+        //     dono: «gizmo da câmara com tamanho razoável» + a regra
+        //     permanente «alvos de toque ≥40dp»: os RAIOS de hit do glifo e
+        //     do handle estão a 40dp no CamGizmo.h; o bounding em % da área
+        //     continua pelos pins ≤4%/≤6% ACIMA — a mutação que desanda o
+        //     tamanho fica vermelha no bounding e no draw)
+        EXPECT(nearEqF(vv::camgizmo::kGlyphDp, 24.0f));
+        EXPECT(nearEqF(vv::camgizmo::kHandleDp, 12.0f));
+        EXPECT(vv::camgizmo::kGlyphHitDp >= 40.0f);   // a regra do dono
+        EXPECT(vv::camgizmo::kHandleHitDp >= 40.0f);
     }
     vv::theme::setDensity(1.0f);
 }

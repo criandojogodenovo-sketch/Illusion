@@ -72,15 +72,19 @@ def main() -> None:
             fail(f"{nome}: o pct no dump ({alvo:.2f}%) não confere com o "
                  f"rect ({pct:.2f}%) — o dump está contraditório")
 
-    # a ordem do preview (constante em ecrã; o far real não volta)
+    # a ordem do preview (constante em ecrã; o far real não volta).
+    # 1.2.10 (FASE 3.3 · o dono: «gizmo da câmara com tamanho razoável»):
+    # os alvos sobem 48..120 → 56..144dp (CONTRATO NOVO documentado no
+    # CamGizmo.h e no RELATORIO-1.2.10; os pins ≤4%/≤6% de área MANDAM —
+    # o dump regenerado com as medidas novas tem de os respeitar)
     cap = float(d["preview_cap_mundo"])
     if cap <= 0:
         fail(f"preview_cap_mundo degenerado ({cap})")
     lo = float(d["preview_dp_alvo"][0])
     hi = float(d["preview_dp_alvo"][1])
-    if abs(lo - 48.0) > TOL or abs(hi - 120.0) > TOL:
+    if abs(lo - 56.0) > TOL or abs(hi - 144.0) > TOL:
         fail(f"os alvos dp do preview ({lo}/{hi}) divergem do contrato "
-             "(48..120dp)")
+             "1.2.10 (56..144dp)")
 
     print(f"GATE VERDE (D20 medidas): bounding {sem:.2f}% sem / {com:.2f}% "
           f"com seleção (pins ≤4%/≤6%) — preview na ordem {lo:.0f}..{hi:.0f}dp "

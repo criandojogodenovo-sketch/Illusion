@@ -170,6 +170,12 @@ struct Host {
     int   (*gizmoMode)() = nullptr;        // 0=mover 1=rodar 2=escalar
     void  (*setGizmoMode)(int mode) = nullptr;
     void  (*resetCamera)() = nullptr;      // o «Repor câmara» da 0.12-Z2 F2
+    // 1.2.10 (FASE 3.2) — AS CAMADAS DO VIEWPORT (a grelha/gizmos da
+    // toolbar do dono): session-only (nunca serializado — o MESMO
+    // contrato dos masks do gldbg); devolve false se a camada é
+    // desconhecida (o comando responde erro honesto)
+    bool  (*viewportLayer)(const char* layer, bool* outOn) = nullptr;
+    bool  (*setViewportLayer)(const char* layer, bool on) = nullptr;
     // touch → InputState (o MESMO estado puro do AInputQueue; o overlay
     // Compose injeta os toques da zona do viewport por aqui)
     void  (*touchDown)(f32 x, f32 y, i32 pointerId) = nullptr;

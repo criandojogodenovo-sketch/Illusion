@@ -8,6 +8,39 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.10] — estabilidade + visual: o travamento morto, os tokens do dono, o céu implícito
+
+**Identidade da build: versionCode 173 · versionName '1.2.10'** (o gate
+R-015 afere o par). A **FASE 3 do dono** em três frentes. (1)
+**ESTABILIDADE**: o I/O `content://` SAIU da thread do tick — o worker
+**«goni-io»** (`platform/SafDispatch.h`) executa TODO o SafIo com
+**espera limitada a 3 s** (erro claro que diz o prazo e o op),
+**resultado por fila** com descarte honesto do tardio (o fd fecha),
+**disjuntor** de 5 s (fail-fast no chamador — o custo total de um
+provider morto é UM prazo) e **instrumentação >100 ms** + contadores no
+probe do detector de travamento; o `SafStorage` ganha mutex recursivo
+(a corrida tick↔workers do rangeMu documentada); sentinela **R-080**
+com M-80A/B coladas. (2) **VISUAL**: a escada de tokens vira a família
+**AZUL-ESCURA** dos 2 mockups (borda fina, cantos pequenos, eléctrico)
++ `IllusionPanels.kt` (PanelShell/CollapsibleSection/MiniTabRow); o
+**HUB** de barra lateral (Projetos/Instalar/Definições/Ajuda; olho
+pequeno estático; pesquisa; «há X horas» + caminho por linha; rodapé
+com a versão; SEM fundo animado — o EyeBackground desliga-se) e o
+**EDITOR** com o dock inferior de separadores (Consola/Definições do
+Projeto/Desempenho/Animação, recolhível), o **Inspector em secções**
+(Visibilidade/componentes/Material/Transform — os 114 campos do R-078
+intactos) e a toolbar do mockup (**Seleccionar** = modo 3 com o gizmo
+off; **Grelha** = `setViewportLayer` session-only; Câmara (repor);
+Perspectiva desactivada «em breve» — a engine não tem câmara de editor
+ortográfica). (3) **GAMEPLAY-VISUAL**: o **WorldEnvironment IMPLÍCITO
+EDITÁVEL** (o starter VAZIO nasce com o TIC «Ambiente»; projectos
+antigos byte a byte), o **gizmo da câmara 24/12dp com alvos de toque
+≥40dp** (preview 56..144dp; dump D20 regenerado a 2,86%/3,67% — pins
+≤4%/≤6% respeitados), o **pin do addKey «só no canal escolhido»** e a
+**Animação compacta** no dock inferior. 8 pins + 25 checks da FASE
+1.2.10 + 3 do skybox; c33_virtual **1150/0**; TODOS os gates verdes
+(o projects_ui e o overlay_layout aferram o CONTRATO NOVO do hub).
+
 ## [ILLUSION-1.2.9] — a água simples e a vegetação: a onda, a flutuação e o plantio
 
 **Identidade da build: versionCode 172 · versionName '1.2.9'** (o gate

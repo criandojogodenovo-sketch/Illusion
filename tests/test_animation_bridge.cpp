@@ -110,6 +110,33 @@ TEST(animation_bridge_edits_selected_tic_and_persists_real_clip) {
     }
 }
 
+// 1.2.10 (FASE 3.3 · o dono): «keyframes só no canal escolhido» — a chave
+// cai EXCLUSIVAMENTE na faixa pedida (pos/rot/escala): as outras faixas
+// não nascem nem ganham chaves fantasma; re-gravar no MESMO tempo é UPDATE
+// da faixa dele (nunca duplica).
+TEST(animation_bridge_addkey_so_no_canal_escolhido) {
+    Fixture f;
+    f.action("newClip", "");
+    f.action("addKey", R"(,"clip":0,"target":"pos","time":1,"value":[3,4,5])");
+    const AnimClip& clip = f.player->clips[0];
+    EXPECT(clip.tracks.size() == 1);   // SÓ a faixa pos nasceu
+    EXPECT(clip.tracks[0].target == AnimTarget::TicPos);
+    EXPECT(clip.tracks[0].keys.size() == 1);
+    EXPECT(clip.tracks[0].keys[0].v[0] == 3.0f);
+    // uma chave na ROT: a POS fica EXATAMENTE como estava
+    f.action("addKey", R"(,"clip":0,"target":"rot","time":1,"value":[0,90,0])");
+    EXPECT(clip.tracks.size() == 2);
+    EXPECT(clip.tracks[0].target == AnimTarget::TicPos &&
+           clip.tracks[0].keys.size() == 1);
+    EXPECT(clip.tracks[1].target == AnimTarget::TicRot &&
+           clip.tracks[1].keys.size() == 1);
+    // re-gravar no MESMO tempo da pos = UPDATE (a faixa não duplica chaves)
+    f.action("addKey", R"(,"clip":0,"target":"pos","track":0,"time":1,"value":[7,8,9])");
+    EXPECT(clip.tracks[0].keys.size() == 1);
+    EXPECT(clip.tracks[0].keys[0].v[0] == 7.0f);
+    EXPECT(clip.tracks.size() == 2);   // a escala NÃO nasceu por reflexo
+}
+
 TEST(animation_bridge_preview_samples_real_pose_without_persisting_runtime) {
     Fixture f;
     f.player->editClip();

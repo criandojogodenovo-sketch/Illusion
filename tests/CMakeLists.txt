@@ -28,6 +28,11 @@ add_executable(test_core
         test_storageperm.cpp
         test_handshake.cpp
         test_saf_project.cpp
+        # 1.2.10 (FASE 3.1): o I/O content:// FORA do tick — o worker
+        # "goni-io", timeout ~3 s com erro claro, disjuntor, resultado por
+        # fila, descarte do tardio (fd fecha), alerta >100 ms e o provider
+        # simulado de 5 s do dono (slowOpenFdMs do FakeSafIo)
+        test_saf_dispatch.cpp
         test_assetpersist.cpp
         test_bench.cpp   # 0.9.6 (G6 · R-017): benchmarks reais (puras)
         test_editor_buffer.cpp   # 0.9.6.2 (R-019): o buffer e o cursor do editor
@@ -354,6 +359,9 @@ add_executable(test_core
         # (o teste chama Java_vv_goni_VvActivity_nativeRegisterActivity
         # diretamente, o papel do "stub Java")
         ${CORE_DIR}/platform/StorageBridge.cpp
+        # 1.2.10 (FASE 3.1): o worker de I/O SAF que o StorageBridge fura
+        # (o jniSafIo devolve o DispatchSafIo — pins no test_saf_dispatch)
+        ${CORE_DIR}/platform/SafDispatch.cpp
         ${CORE_DIR}/render/Renderer.cpp
         ${CORE_DIR}/render/Mesh.cpp
         ${CORE_DIR}/render/Material.cpp
@@ -553,6 +561,9 @@ set(GONI_CORE_SRCS
         ${CORE_DIR}/platform/CrashHandler.cpp
         ${CORE_DIR}/platform/BuildInfo.cpp
         ${CORE_DIR}/platform/StorageBridge.cpp
+        # 1.2.10 (FASE 3.1): o worker de I/O SAF (o c33_virtual exercita o
+        # provider lento de 5 s end-to-end na FASE nova)
+        ${CORE_DIR}/platform/SafDispatch.cpp
         ${CORE_DIR}/render/Renderer.cpp
         ${CORE_DIR}/render/Mesh.cpp
         ${CORE_DIR}/render/Material.cpp

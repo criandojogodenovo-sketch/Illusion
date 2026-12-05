@@ -28,12 +28,17 @@ import androidx.compose.ui.unit.sp
 
 /** Os tokens ILLUSION (a fonte única — nenhum hex fora daqui). */
 object IllusionTokens {
-    // ---- a escada de superfícies (herdada da casa 0.12-C C-3) ----------
-    val bg = Color(0xFF0B0B0D)          // fundo profundo
-    val panel = Color(0xFF121215)       // painéis
-    val panelAlt = Color(0xFF1A1A1E)    // superfície alternativa
-    val element = Color(0xFF1B1B20)     // elementos (linhas da lista)
-    val elevated = Color(0xFF26262C)    // elevado (cards/sheets)
+    // ---- a escada de superfícies — 1.2.10 (FASE 3.2): A ESCADA AZUL-ESCURA
+    // dos 2 mockups do dono («fundo azul-escuro quase preto, destaque
+    // azul-elétrico, painéis com bordas finas, cantos pequenos»). A
+    // família grafite NEUTRA muda para azul-preto; os NOMES mantêm-se —
+    // TODA a UI existente herda a nova família sem tocar em mais nada
+    // (a escada antiga 0.12-C era #0B0B0D/#121215/#1A1A1E/#1B1B20/#26262C)
+    val bg = Color(0xFF07090F)          // o fundo azul-preto profundo
+    val panel = Color(0xFF0D1118)       // painéis azul-escuros
+    val panelAlt = Color(0xFF131826)    // superfície alternativa
+    val element = Color(0xFF151B2A)     // elementos (linhas da lista)
+    val elevated = Color(0xFF1B2334)    // elevado (cards/sheets)
 
     // ---- os azuis da marca (a íris do olho) ------------------------------
     val sapphire = Color(0xFF3E7BFA)    // o azul-safira do olho (ACENTO)
@@ -56,13 +61,26 @@ object IllusionTokens {
     val warn = Color(0xFFFFB020)
 
     // ---- o traço ----------------------------------------------------------
-    val border = Color(0xFF24242A)      // o divisor dos INATIVOS (a casa)
+    val border = Color(0xFF232B3D)      // o divisor fino AZULADO (1.2.10)
     val borderActive = Color(0xFF3E7BFA)
+
+    // ---- os tokens da 1.2.10 (FASE 3.2 — os 2 mockups do dono) -------------
+    // a BORDA FINA dos painéis («painéis com bordas finas, cantos
+    // pequenos»): o traço de 1dp que desenha o contorno dos painéis dokados
+    // e o contorno suave dos elementos flutuantes
+    val hairline = Color(0xFF2A3450)        // o contorno dos painéis
+    val hairlineSoft = Color(0xFF1C2436)    // o contorno dos sub-painéis
+    // o DESTAQUE AZUL-ELÉCTRICO do mockup (mais saturado que o electric
+    // de foco — é o de SELECTED/ATIVO de toolbar e separadores)
+    val electricAccent = Color(0xFF4D9AFF)
+    // a faixa da SELECÇÃO na hierarquia/listas (o azul do mockup com o
+    // peso de fundo que não come o texto)
+    val selectedRow = Color(0xFF16223C)
 
     // ---- os tokens da 1.2.0 ------------------------------------------------
     // a TOOLBAR ganha SUPERFÍCIE PRÓPRIA + divisor (a 1.1.0 fundia a barra
     // com o inspector — a mesma cor de painel sem fronteira nenhuma)
-    val toolbarBg = Color(0xFF16161A)
+    val toolbarBg = Color(0xFF0F1420)
     // o SCRIM dos drawers da 1.2.0 (RETIADO do layout 1.2.1: NENHUM scrim
     // por cima da viewport 3D — o toque na zona é da engine; o token fica
     // pela história das gavetas da 1.2.0)
@@ -167,6 +185,16 @@ object IllusionDims {
     val sheetPeek = 200.dp
     val rowH = 40.dp
     val thumbSize = 92.dp
+    // 1.2.10 (FASE 3.2 — os mockups do dono): cantos PEQUENOS e traço fino
+    val cornerSm = 4.dp       // o canto pequeno dos painéis/linhas
+    val cornerMd = 6.dp       // o canto dos cards/elements
+    val hairline = 1.dp       // a espessura da borda fina
+    // o PAINEL INFERIOR do editor (separadores recolhíveis do mockup)
+    val dockPeek = 30.dp      // a fila de separadores recolhida
+    val dockOpen = 188.dp     // o painel aberto (o viewport fica ≥50%)
+    // a BARRA LATERAL do hub (Projects/Install/Settings/Help do mockup)
+    val sideRailW = 168.dp
+    val sideRailWCompact = 56.dp   // só ícones (ecrãs estreitos)
 }
 
 /** O tema ILLUSION — a raiz de TODO o conteúdo Compose da app. */

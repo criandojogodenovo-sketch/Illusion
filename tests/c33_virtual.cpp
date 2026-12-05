@@ -58,6 +58,9 @@
 
 #include "FakeStorage.h"
 #include "FakeSafIo.h"   // 0.8.12: o provider content:// do C33 virtual
+// 1.2.10 (FASE 3.1): o despacho de I/O SAF (a montagem da FASE nova espelha
+// o device: SafStorage(SafDispatchIo(provider)))
+#include "platform/SafDispatch.h"
 // 0.9.3 (REG-002): o stub do oboe — o OboeBackend de PRODUÇÃO que o
 // main.cpp arranca compila contra ESTE header no host (o padrão jni.h)
 #include <oboe/Oboe.h>
@@ -5216,6 +5219,44 @@ int main() {
                 g_editor.divDragActive = false;
                 g_toastT = 0.0f;
                 g_toast[0] = '\0';
+                // 1.2.10 (FASE 3.3 · o dono): o SKYBOX DO WORLDENVIRONMENT
+                // IMPLÍCITO — TODO projeto novo nasce com o TIC "Ambiente"
+                // e o clear da viewport é o SKYCOLOR DELE (o céu visível e
+                // editável desde o 1.º frame). Afera-se ANTES de esvaziar a
+                // cena (o pixel no MESMO sítio do check do clear de sempre)
+                if (const Handle hAmb = g_scene.find("Ambiente"); hAmb.valid()) {
+                    if (const Tic* tAmb = g_scene.get(hAmb)) {
+                        const Environment* env13 =
+                            tAmb->getComponent<Environment>();
+                        if (env13 && tAmb->active) {
+                            frame();
+                            auto [pngW, jsW] = exportScreen("editor");
+                            vv::RawImage imgW;
+                            std::string errW;
+                            if (vv::loadPng(pngW.data(), pngW.size(), imgW,
+                                            errW) && imgW.width == 1536) {
+                                const u32 sxW = 756, syW = 130;
+                                const size_t piW =
+                                    (size_t(syW) * imgW.width + sxW) * 4;
+                                const i32 scR = (i32)(env13->skyColor[0] *
+                                                      255.0f + 0.5f);
+                                const i32 scG = (i32)(env13->skyColor[1] *
+                                                      255.0f + 0.5f);
+                                const i32 scB = (i32)(env13->skyColor[2] *
+                                                      255.0f + 0.5f);
+                                check(imgW.rgba[piW] == scR &&
+                                          imgW.rgba[piW + 1] == scG &&
+                                          imgW.rgba[piW + 2] == scB,
+                                      "1.2.10 o SKYBOX IMPLÍCITO: com o "
+                                      "TIC 'Ambiente' o clear é o skyColor "
+                                      "do Environment (o céu do dono)");
+                            }
+                        }
+                    }
+                    // a reposição do estado da 13.1: a cena VOLTA a vazia
+                    // (o check do clear de sempre afere o caminho SEM WE)
+                    g_scene.destroy(hAmb);
+                }
                 if (const Handle hAtor = g_scene.find("Ator"); hAtor.valid()) {
                     g_scene.destroy(hAtor);
                 }
@@ -7070,7 +7111,7 @@ int main() {
                     js, sizeof(js),
                     "{\n  \"release\": \"0.9.6.19b\",\n  \"item\": \"D20\",\n"
                     "  \"densidade\": 2.0,\n  \"viewport_px\": [%.1f, %.1f],\n"
-                    "  \"preview_dp_alvo\": [48.0, 120.0],\n"
+                    "  \"preview_dp_alvo\": [56.0, 144.0],\n"
                     "  \"preview_cap_mundo\": %.4f,\n"
                     "  \"bounding_sem_px\": [%.1f, %.1f, %.1f, %.1f],\n"
                     "  \"bounding_com_px\": [%.1f, %.1f, %.1f, %.1f],\n"
@@ -11014,6 +11055,183 @@ int main() {
         }
         std::printf("  [stress] fila_pico_global=%d (o pico da bridge em "
                     "todo o stress)\n", qMaxGlobal);
+    }
+
+    // ======================================================================
+    // FASE 1.2.10 — O PROVIDER CONTENT:// DE 5 s (o travamento do dono:
+    // «a thread goni-engine bloqueia em VvActivity.bridgeOpenFd:898 —
+    // ContentResolver.openFileDescriptor, binder >1 s»). A montagem espelha
+    // o device: o storage do MOTOR vive sobre o SafDispatchIo (o MESMO
+    // despacho do jniSafIo) e o FakeSafIo adormece 5 s no openFd. As provas:
+    // (a) um op preso noutra thread NÃO para o tick (frames avançam);
+    // (b) quando É a vez do tick (o fsList da bridge drenado no frameTick),
+    // ele paga NO MÁXIMO ~3 s e recebe o ERRO CLARO «não respondeu» pela
+    // fila fsResults (a UI vê a causa); (c) o op seguinte falha RÁPIDO
+    // («degradado» — o disjuntor); (d) o resultado TARDIO do provider é
+    // descartado (fd fecha, linha honesta no engine.log); (e) com o
+    // provider desperto mas arrastado (150 ms) o alerta «saf-io: LENTO»
+    // (>100 ms) fica no log — a instrumentação pedida pelo dono.
+    // ======================================================================
+    fase("FASE 1.2.10 — provider content:// de 5 s: o tick segue (o "
+         "despacho goni-io)");
+    {
+        using vv::storage::SafDispatch;
+        using vv::storage::SafDispatchIo;
+        auto sendCmd = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        // o par do loop do device (frameTick drena/executa + frame)
+        auto pumpStepMs = []() -> double {
+            const auto t0 = std::chrono::steady_clock::now();
+            bridge::frameTick(1.0f / 60.0f);
+            frame();
+            return msSince(t0);
+        };
+        // o fsResult do reqId no snapshot (o envelope que a UI Compose lê)
+        auto fsErrOf = [](u64 reqId, std::string& outErr) -> bool {
+            const std::string s = bridge::snapshotCopy();
+            Json j;
+            if (s.empty() || !Json::parse(s.c_str(), s.size(), j)) return false;
+            const Json* fs = j.find("fsResults");
+            if (!fs || fs->type != Json::Type::Array) return false;
+            for (const Json& e : fs->items) {
+                const Json* id = e.find("reqId");
+                const Json* ok = e.find("ok");
+                if (!id || id->type != Json::Type::Number) continue;
+                if (static_cast<u64>(id->number) != reqId) continue;
+                if (ok && ok->type == Json::Type::Bool && !ok->boolean) {
+                    const Json* err = e.find("err");
+                    if (err && err->type == Json::Type::String) {
+                        outErr = err->string;
+                    }
+                    return true;   // achou O dele (e é erro)
+                }
+                return false;      // achou O dele (e NÃO é erro)
+            }
+            return false;
+        };
+
+        passo("a montagem: o storage do MOTOR sobre o despacho (o espelho do device)");
+        FakeSafIo io;
+        SafDispatch d;
+        d.start(&io, 3000, 2000);   // timeout 3 s da casa; cooldown 2 s p/ a fase andar
+        SafDispatchIo dio(&d, &io);
+        // a fiação EXATA do device: SafStorage(SafDispatchIo(provider)) —
+        // o g_storage do motor come o storage despachado
+        g_storage.reset(new SafStorage(&dio, "content://tree/primary:GOneVV/lento"));
+        g_resources.setStorage(g_storage.get());
+        check(g_storage->makeDirs("cena"), "cena/ criada (provider rápido ainda)");
+        check(g_storage->writeText("cena/a.txt", "dado-do-c33"),
+              "a.txt escrito (provider rápido ainda)");
+        // o autosave fica LIMPO para a janela de frames (o dump atual é o
+        // último persistido — nenhum save dispara a meio da medição)
+        g_autoLastDump = SceneSerializer::dump(g_scene);
+
+        passo("O OP PRESO noutra thread NÃO para o tick (o binder de 5 s)");
+        io.slowOpenFdMs.store(5000);   // O PROVIDER DO DONO
+        std::atomic<bool> opDone{false};
+        std::atomic<bool> opOk{true};
+        std::atomic<double> opMs{0.0};
+        std::thread ioThread([&]() {
+            // o papel do import worker: lê pelo storage do motor — o openFd
+            // adormece 5 s no binder; a espera dele é LIMITADA a 3 s
+            const auto t0 = std::chrono::steady_clock::now();
+            std::vector<u8> bytes;
+            const bool ok = g_storage->readBytes("cena/a.txt", bytes);
+            opMs.store(msSince(t0));
+            opOk.store(ok);
+            opDone.store(true);
+        });
+        // O TICK: frames reais enquanto o provider dorme (antes da cura, o
+        // frame() ficaria preso NO MESMO binder — nada disto avançava)
+        int framesDurante = 0;
+        const auto tLoop = std::chrono::steady_clock::now();
+        while (msSince(tLoop) < 700.0) {
+            frame();
+            ++framesDurante;
+        }
+        check(framesDurante >= 20,
+              "o tick correu >= 20 frames ENQUANTO o provider dormia (o op "
+              "preso é do worker, não do tick)");
+
+        passo("quando É a vez do tick (o fsWriteText da bridge): o pagamento é LIMITADO e a UI vê a causa");
+        // o fsWriteText passa pelo openFd('wt') — o op QUE O DONO VIU TRAVAR.
+        // Enviado AGORA (o op A ainda corre): o op do tick espera pelo storage
+        // (o mutex serializa com o op do worker) — o pagamento é LIMITADO ao
+        // PRAZO (~3 s no total: o resto da janela do A + o fail-fast do
+        // disjuntor depois dela). Antes da cura era o binder SEM prazo
+        const u64 req1 = 91001;
+        (void)sendCmd("{\"op\":\"fsWriteText\",\"rel\":\"cena/c.txt\","
+                      "\"text\":\"x\",\"reqId\":91001}");
+        const double msTick = pumpStepMs();   // frameTick drena + paga o prazo
+        std::string err1;
+        check(fsErrOf(req1, err1),
+              "o fsWriteText respondeu ERRO pela fila fsResults (a UI vê)");
+        check(err1.find("falhou") != std::string::npos,
+              "o erro é honesto: diz o quê falhou (a causa exata segue no log)");
+        check(msTick < 3600.0,
+              "o tick pagou NO MÁXIMO ~um prazo (3 s) — nunca o binder do "
+              "provider sem fim");
+        check(logHas("saf-io: TIMEOUT op=openFd"),
+              "engine.log: a linha do timeout com o URI (a pista do dono)");
+        check(logHas("não respondeu em 3000 ms"),
+              "engine.log: o ERRO CLARO do prazo (o texto do dono)");
+
+        // o veredicto do op do WORKER (o papel do import job): falhou honesto
+        // ao prazo — nunca ficou pendurado nos 5 s do provider
+        while (!opDone.load()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        check(!opOk.load(),
+              "o op do worker FALHOU honesto (o prazo de 3 s venceu o provider de 5 s)");
+        check(opMs.load() < 4600.0 && opMs.load() >= 2900.0,
+              "a espera do op foi LIMITADA (~3 s; nunca os 5 s do provider)");
+
+        passo("o disjuntor: o op seguinte do tick falha RÁPIDO");
+        const u64 req2 = 91002;
+        (void)sendCmd("{\"op\":\"fsWriteText\",\"rel\":\"cena/d.txt\","
+                      "\"text\":\"y\",\"reqId\":91002}");
+        const double msFast = pumpStepMs();
+        std::string err2;
+        check(fsErrOf(req2, err2), "o 2.º fsWriteText respondeu (falha rápida)");
+        check(err2.find("falhou") != std::string::npos,
+              "o 2.º erro é honesto (a UI não espera em silêncio)");
+        check(logHas("provider degradado"),
+              "engine.log: o circuito aberto (o texto do disjuntor)");
+        check(msFast < 600.0,
+              "o 2.º op do tick foi RÁPIDO (<600 ms — não voltou a pagar 3 s)");
+
+        passo("o resultado TARDIO do provider é descartado (o fd fecha; o log diz)");
+        io.releaseEarly.store(true);   // o sleep de 5 s larga ao próximo tick
+        bool tardio = false;
+        for (int i = 0; i < 300 && !tardio; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            tardio = d.stats().lateDiscarded >= 1;
+        }
+        check(tardio, "o tardio foi DESCARTADO (contador do dispatch >= 1)");
+        check(logHas("saf-io: resultado TARDIO descartado"),
+              "engine.log: o descarte honesto do resultado atrasado");
+        ioThread.join();
+
+        passo("o provider acorda arrastado (150 ms): o alerta >100 ms no log");
+        // espera o cooldown do disjuntor (2 s) passar — a sonda volta a correr;
+        // o releaseEarly REPÕE-SE (o novo sleep de 150 ms tem de correr TODO)
+        std::this_thread::sleep_for(std::chrono::milliseconds(2100));
+        io.releaseEarly.store(false);
+        io.slowOpenFdMs.store(150);   // desperto, mas acima do alerta de 100 ms
+        const u64 req3 = 91003;
+        (void)sendCmd("{\"op\":\"fsWriteText\",\"rel\":\"cena/b.txt\","
+                      "\"text\":\"acordou\",\"reqId\":91003}");
+        const double ms3 = pumpStepMs();
+        std::string err3;
+        const bool ok3 = !fsErrOf(req3, err3);   // sem erro = gravou
+        check(ok3 && ms3 < 1500.0,
+              "o fsWriteText completou (o provider acordou; fsOk)");
+        check(logHas("saf-io: LENTO op="),
+              "engine.log: o alerta de lentidão >100 ms (a instrumentação)");
+        // o motor encerra o worker como no destroyRequested (join honesto)
+        d.shutdown();
+        check(!d.started(), "o shutdown do despacho é limpo (o fim do android_main)");
     }
 
     // ---- sumário -----------------------------------------------------------

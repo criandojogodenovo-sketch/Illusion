@@ -1,6 +1,6 @@
 # ADR-005 — UI de jogo e áudio
 
-- **Estado:** ACEITE · árvore de UI + runtime IMPLEMENTADOS E FUNCIONAIS · ÁudioWorkspace+misturador IMPLEMENTADOS · áudio por script IMPLEMENTADO NA 1.2.5 · InputText IMPLEMENTADO NA 1.2.7 (P1 · RELATORIO-1.2.7.md) · ScrollVert IMPLEMENTADO NA 1.2.7 (P2 · idem) · rotação de ecrã AUSENTE (lock global)
+- **Estado:** ACEITE · árvore de UI + runtime IMPLEMENTADOS E FUNCIONAIS · ÁudioWorkspace+misturador IMPLEMENTADOS · áudio por script IMPLEMENTADO NA 1.2.5 · InputText IMPLEMENTADO NA 1.2.7 (P1 · RELATORIO-1.2.7.md) · ScrollVert IMPLEMENTADO NA 1.2.7 (P2 · idem) · o ESTILO DOS 2 MOCKUPS DO DONO (tokens azul-escuros, hub de barra lateral SEM fundo animado, editor com dock inferior + Inspector em secções) IMPLEMENTADO NA 1.2.10 (FASE 3 · RELATORIO-1.2.10.md) · rotação de ecrã AUSENTE (lock global)
 - **Data:** 2026-12-03 · **Fontes:** auditoria bloco 7 (confirmada no código)
 
 ## Contexto

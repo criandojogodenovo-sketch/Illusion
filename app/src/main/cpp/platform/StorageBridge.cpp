@@ -25,6 +25,14 @@
 // Environment é classe de SISTEMA — FindClass direto funciona de qualquer
 // thread anexado.
 #include "platform/StorageBridge.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+// 1.2.10 (FASE 3.1) — o worker de I/O SAF: TODO o conteúdo:// (o
+// bridgeOpenFd incluído) corre no "goni-io" com espera limitada
+#include "platform/SafDispatch.h"
 #include "core/Types.h"
 #include "core/Bench.h"     // 0.9.6 (G6): marcas de arranque (bench R-017)
 #include "platform/BuildInfo.h"   // 0.8.10: identidade da build via JNI
@@ -162,10 +170,19 @@ saf::PendingResult g_pending;
 // F5.3 (TAREFA 3) — env do thread CHAMADOR, com ATTACH explícito.
 // O thread do glue (android_main) e o thread da engine nascem desanexados:
 // GetEnv devolve JNI_EDETACHED. O attach é decidido por jni::planAttach
-// (tabela pura afervel no CI), é NOMEADO ("goni-engine" — aparece no
+// (tabela pura afervel no CI), é NOMEADO (aparece no
 // logcat/jstack) e PERMANENTE (sem Detach — os threads vivem até ao fim do
 // processo). Cada falha é logada COM O CÓDIGO DE ERRO. Nenhum JNIEnv* é
 // assumido não-nulo.
+//
+// 1.2.10 (FASE 3.1): o NOME do attach é POR THREAD — "goni-engine" (o
+// tick, os jobs de import, os thumbs: o default, o comportamento de
+// sempre) ou "goni-io" (o worker do SafDispatch, fixado no nascimento da
+// thread). O sintoma do dono era a thread 'goni-engine' presa em
+// bridgeOpenFd — agora um provider lento prende 'goni-io' e o tick segue;
+// o nome diz QUEM bloqueia.
+thread_local const char* t_jniAttachName = jni::kEngineThreadName;
+
 JNIEnv* attachedEnv() {
     if (!g_vm) {
         return nullptr;   // sem registo da activity (handshake) — sem VM
@@ -179,17 +196,17 @@ JNIEnv* attachedEnv() {
     if (plan == jni::AttachAction::Attach) {
         JavaVMAttachArgs args {};
         args.version = JNI_VERSION_1_6;
-        args.name    = jni::kEngineThreadName;
+        args.name    = t_jniAttachName;
         args.group   = nullptr;
         const jint arc = g_vm->AttachCurrentThread(&env, &args);
         if (arc != jni::kJniOk || !env) {
             elog::error("jni: AttachCurrentThread('%s') FALHOU rc=%d — "
                         "chamadas Java indisponíveis neste thread",
-                        jni::kEngineThreadName, static_cast<int>(arc));
+                        t_jniAttachName, static_cast<int>(arc));
             return nullptr;
         }
         elog::info("jni: thread '%s' anexado à VM (AttachCurrentThread OK)",
-                   jni::kEngineThreadName);
+                   t_jniAttachName);
         return env;   // SEM Detach: thread da engine vive até ao fim
     }
     elog::error("jni: GetEnv FALHOU rc=%d (%s) — chamadas Java indisponíveis",
@@ -1214,9 +1231,62 @@ ProjectSlot& projectSlot() {
     return g_projectSlot;
 }
 
+// ---- 1.2.10 (FASE 3.1): O DISPATCH — o I/O content:// FORA do tick --------
+namespace {
+
+// o JniSafIo CRU (as chamadas JNI em própria voz) — vive para sempre
+// (leak intencional no fim do processo: o worker do dispatch pode estar
+// a meio de um op quando os statics começam a morrer; um objeto
+// destrutível seria use-after-free — o leak é a vida longa honesta)
+SafIo* rawJniSafIo() {
+    static JniSafIo* io = new JniSafIo();   // sem estado próprio — tudo no
+    return io;                              // bridge/handshake
+}
+
+// O worker único do I/O SAF (a thread "goni-io"): target = o JniSafIo
+// cru; a espera de quem chama é limitada (kSafIoTimeoutMs), o disjuntor
+// abre em timeout, os tardios são descartados — ver SafDispatch.h
+SafDispatch& safDispatch() {
+    static SafDispatch* d = new SafDispatch();   // idem: vida longa
+    return *d;
+}
+
+// o adaptador SafDispatchIo vive no SafDispatch (partilhado com o
+// harness do c33_virtual — o MESMO despacho, aferido no CI); o
+// onThreadStart fixa o attach JNI do worker a "goni-io"
+SafIo* dispatchingSafIo() {
+    static SafDispatchIo* io = new SafDispatchIo(
+        &safDispatch(), rawJniSafIo(),
+        []() { t_jniAttachName = jni::kIoThreadName; });
+    return io;
+}
+
+} // namespace
+
 SafIo* jniSafIo() {
-    static JniSafIo io;   // sem estado próprio — tudo no bridge/handshake
-    return &io;
+    // 1.2.10: o singleton devolve o DISPATCH — o JniSafIo cru fica lá
+    // dentro como alvo do worker "goni-io" (a thread do tick NUNCA mais
+    // chama o ContentResolver em própria voz)
+    return dispatchingSafIo();
+}
+
+void safIoShutdown() {
+    safDispatch().shutdown();
+}
+
+std::string safIoStatsText() {
+    const SafIoStats s = safDispatch().stats();
+    char buf[160];
+    std::snprintf(buf, sizeof(buf),
+                  "saf-io: calls=%llu slow=%llu timeouts=%llu failFast=%llu "
+                  "tarde=%llu pior=%.1fms",
+                  static_cast<unsigned long long>(s.calls),
+                  static_cast<unsigned long long>(s.slow),
+                  static_cast<unsigned long long>(s.timeouts),
+                  static_cast<unsigned long long>(s.failFast),
+                  static_cast<unsigned long long>(s.lateDiscarded),
+                  s.worstMs);
+    return std::string(buf);
 }
 
 } // namespace vv::storage
