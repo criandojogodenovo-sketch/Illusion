@@ -16,6 +16,7 @@
 // main.cpp instala o Host e chama frameTick 1× por frame; o
 // StorageBridge.cpp expõe os 4 nativos JNI (a tabela jni_parity afere).
 #include "editor-bridge/EditorBridge.h"
+#include "editor-bridge/ComponentProps.h"   // 1.2.13: a tabela de reflexão
 #include "editor-bridge/AnimationBridge.h"
 
 #include <algorithm>
@@ -288,153 +289,13 @@ Json hierarchyJson(const Scene& s) {
 // ---------------------------------------------------------------------------
 // o INSPECTOR do TIC selecionado (1.1.0 — a EDIÇÃO REAL por componente):
 // transform (YXZ graus — o MESMO par do Inspector C++) + TODOS os
-// componentes com as SUAS propriedades. Cada propriedade traz os METADADOS
-// de edição: o "id" (o contrato do setComponentProp), "w" (editável), o
-// tipo (n=número, b=booleano, s=texto, a=array de números, e=escolha) e os limites
-// (min/max/step — os limites dos componentes; o setComponentProp
-// RE-aplica clampFields na escrita: a defesa vive nos DOIS lados).
-// w=0 é a leitura honesta — a UI marca «só leitura», nunca finge edição.
+// componentes com as SUAS propriedades. 1.2.13 (a fase de paridade do
+// dono): as props nascem TODAS da TABELA DE REFLEXÃO (ComponentProps.h)
+// — a MESMA tabela que a escrita usa; os metadados (id/tipo/w/limites/
+// hex/linear/escolhas) viajam com o valor e o gate R-078 afere o trio
+// publicação-escrita-serializer CONTRA a tabela. w=0 continua a leitura
+// honesta — a UI marca «só leitura», nunca finge edição.
 // ---------------------------------------------------------------------------
-void prop(Json& arr, const char* id, const char* k, const std::string& v,
-          bool w = false, const char* t = "s",
-          double mn = 0.0, double mx = 0.0, double st = 0.0,
-          bool hex = false) {
-    Json p = jobj();
-    put(p, "id", jstr(id));
-    put(p, "k", jstr(k));
-    put(p, "v", jstr(v));
-    put(p, "w", jbool(w));
-    put(p, "t", jstr(t));
-    if (t[0] == 'n' || t[0] == 'a') {
-        put(p, "min", jnum(mn));
-        put(p, "max", jnum(mx));
-        put(p, "step", jnum(st));
-    }
-    if (hex) put(p, "hex", jbool(true));   // a UI desenha o chip de cor
-    arr.items.push_back(std::move(p));
-}
-void propNum(Json& arr, const char* id, const char* k, double v, bool w,
-             double mn, double mx, double st) {
-    char buf[48];
-    std::snprintf(buf, sizeof(buf), "%.4g", v);
-    prop(arr, id, k, std::string(buf), w, "n", mn, mx, st);
-}
-void propBool(Json& arr, const char* id, const char* k, bool v, bool w) {
-    prop(arr, id, k, v ? "sim" : "não", w, "b");
-}
-// um array de f32 como "a,b,…" (a UI parte por vírgula; cores com hex=true)
-void propVec(Json& arr, const char* id, const char* k, const f32* v, int n,
-             bool w, double mn, double mx, double st, bool hex = false) {
-    std::string s;
-    char buf[32];
-    for (int i = 0; i < n; ++i) {
-        if (i) s += ",";
-        std::snprintf(buf, sizeof(buf), "%.4g", static_cast<double>(v[i]));
-        s += buf;
-    }
-    prop(arr, id, k, s, w, "a", mn, mx, st, hex);
-}
-
-struct LightKindChoice {
-    Light::Kind kind;
-    const char* id;
-    const char* label;
-};
-constexpr LightKindChoice kLightKinds[] = {
-    {Light::Kind::Directional, "directional", "Direcional"},
-    {Light::Kind::Point, "point", "Pontual"},
-    {Light::Kind::Spot, "spot", "Spot"},
-};
-
-void lightKindProp(Json& arr, Light::Kind kind) {
-    const char* selected = kLightKinds[0].id;
-    Json choices = jarr();
-    for (const auto& k : kLightKinds) {
-        if (k.kind == kind) selected = k.id;
-        Json entry = jobj();
-        put(entry, "id", jstr(k.id));
-        put(entry, "label", jstr(k.label));
-        choices.items.push_back(std::move(entry));
-    }
-    prop(arr, "kind", "Tipo", selected, true, "e");
-    put(arr.items.back(), "choices", std::move(choices));
-}
-
-// 1.2.11 (FASE 4 · o Canva): as ESCOLHAS do Control — o MESMO vocabulário
-// canónico do .goni (uiActionName/uiAlignName/uiTextStyleName e as
-// âncoras left|center|right / top|middle|bottom do serializer); a UI nunca
-// inventa ids — o parse da whitelist lê por ESTAS strings
-void controlChoiceProp(Json& arr, const char* id, const char* k,
-                       const char* selected, std::initializer_list<std::pair<const char*, const char*>> options) {
-    Json choices = jarr();
-    for (const auto& opt : options) {
-        Json entry = jobj();
-        put(entry, "id", jstr(opt.first));
-        put(entry, "label", jstr(opt.second));
-        choices.items.push_back(std::move(entry));
-    }
-    prop(arr, id, k, selected, true, "e");
-    put(arr.items.back(), "choices", std::move(choices));
-}
-void controlAnchorProp(Json& arr, const char* id, const char* k, int v,
-                       bool vertical) {
-    if (vertical) {
-        controlChoiceProp(arr, id, k,
-                          v == 0 ? "top" : v == 1 ? "middle" : "bottom",
-                          {{"top", "Topo"}, {"middle", "Meio"}, {"bottom", "Fundo"}});
-    } else {
-        controlChoiceProp(arr, id, k,
-                          v == 0 ? "left" : v == 1 ? "center" : "right",
-                          {{"left", "Esquerda"}, {"center", "Centro"}, {"right", "Direita"}});
-    }
-}
-void controlTextStyleProp(Json& arr, UiElement::TextStyle s) {
-    const char* id = uiTextStyleName(s);
-    controlChoiceProp(arr, "estilo", "estilo", id,
-                      {{"normal", "Normal"}, {"negrito", "Negrito"},
-                       {"italico", "Itálico"}});
-}
-void controlAlignProp(Json& arr, UiElement::Align a) {
-    const char* id = uiAlignName(a);
-    controlChoiceProp(arr, "align", "alinhamento", id,
-                      {{"start", "Início"}, {"center", "Centro"}, {"end", "Fim"}});
-}
-void controlActionProp(Json& arr, UiElement::Action a) {
-    const char* id = uiActionName(a);
-    controlChoiceProp(arr, "acao", "ação", id,
-                      {{"none", "Nenhuma"}, {"show", "Mostrar painel"},
-                       {"hide", "Esconder painel"}, {"toggle", "Alternar painel"},
-                       {"scene", "Carregar cena"}, {"spawn", "Spawn de preset"},
-                       {"trans", "Transição de cena"}});
-}
-
-// 1.2.9 (ADR-006) — o TIPO de vegetação (o MESMO molde do Light: a
-// escolha pelo id canónico SEM acento — o vocabulário do .goni)
-struct VegKindChoice {
-    VegKind kind;
-    const char* id;
-    const char* label;
-};
-constexpr VegKindChoice kVegKinds[] = {
-    {VegKind::Capim, "capim", "Capim"},
-    {VegKind::Arbusto, "arbusto", "Arbusto"},
-    {VegKind::Arvore, "arvore", "Árvore"},
-};
-
-void vegKindProp(Json& arr, VegKind kind) {
-    const char* selected = kVegKinds[0].id;
-    Json choices = jarr();
-    for (const auto& k : kVegKinds) {
-        if (k.kind == kind) selected = k.id;
-        Json entry = jobj();
-        put(entry, "id", jstr(k.id));
-        put(entry, "label", jstr(k.label));
-        choices.items.push_back(std::move(entry));
-    }
-    prop(arr, "tipo", "Tipo", selected, true, "e");
-    put(arr.items.back(), "choices", std::move(choices));
-}
-
 // o cabeçalho de UM componente no inspector (name = a chave do registo —
 // o "name" É o contrato de attach/detach/setComponentProp)
 void compHead(Json& list, const char* name, const char* label) {
@@ -449,508 +310,128 @@ Json* compBody(Json& list) {
     return &list.items.back();
 }
 
+// publica UM componente pela TABELA: cada prop com os seus metadados —
+// o valor (string do protocolo), o tipo (n/b/s/a/e/t), os limites e as
+// escolhas; o `visible` da tabela decide SE a prop existe neste estado
+void publishComp(Json& list, const char* name, const void* comp) {
+    const CompDesc* d = compDescOf(name);
+    if (d == nullptr || comp == nullptr) return;
+    const char* label = d->labelFn ? d->labelFn(comp) : d->label;
+    compHead(list, name, label);
+    Json& o = *compBody(list);
+    Json p = jarr();
+    for (u16 i = 0; i < d->nProps; ++i) {
+        const PropDesc& pd = d->props[i];
+        if (pd.visible != nullptr && !pd.visible(comp)) continue;
+        Json e = jobj();
+        put(e, "id", jstr(pd.id));
+        put(e, "k", jstr(pd.label));
+        put(e, "v", pd.read(comp));
+        put(e, "w", jbool(pd.writable));
+        char tc[2] = {pTypeChar(pd.type), 0};
+        put(e, "t", jstr(tc));
+        if (pd.type == PType::Num || pd.type == PType::Vec) {
+            put(e, "min", jnum(pd.minV));
+            put(e, "max", jnum(pd.maxFn ? pd.maxFn(comp) : pd.maxV));
+            put(e, "step", jnum(pd.step));
+        }
+        if (pd.hex) put(e, "hex", jbool(true));
+        if (pd.linear) put(e, "linear", jbool(true));
+        if (pd.type == PType::Choice && pd.choices != nullptr) {
+            Json choices = jarr();
+            for (const PChoice* c = pd.choices; c->id != nullptr; ++c) {
+                Json entry = jobj();
+                put(entry, "id", jstr(c->id));
+                put(entry, "label", jstr(c->label));
+                choices.items.push_back(std::move(entry));
+            }
+            put(e, "choices", std::move(choices));
+        }
+        p.items.push_back(std::move(e));
+    }
+    put(o, "props", std::move(p));
+    if (d->hint != nullptr) put(o, "hint", jstr(d->hint));
+}
+
 Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
     const auto& cs = s.components();
     Json list = jarr();
-
+    // A ORDEM é a ORDEM de sempre (a tabela kAllComps publica pela
+    // MESMA sequência do Inspector da 1.2.12 — byte a byte)
     if (const MeshRenderer* mr = cs.meshRenderers().find(t.handle)) {
-        compHead(list, "MeshRenderer", "Malha 3D");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        prop(p, "mesh", "malha",
-             mr->meshPath.empty() ? "(primitiva)" : mr->meshPath);
-        // 1.2.4.3 — A SECÇÃO MATERIAL (os 5 SLOTS do C++ antigo, EDITÁVEIS:
-        // o caminho escreve-se como o tex do Terreno — o draw resolve a ref
-        // e a viewport muda no frame seguinte)
-        prop(p, "tex", "albedo",
-             mr->texPath.empty() ? "(sem)" : mr->texPath, true, "s");
-        prop(p, "texNormal", "normal map",
-             mr->texNormal.empty() ? "(sem)" : mr->texNormal, true, "s");
-        prop(p, "texMetalRough", "rugosidade/metálico",
-             mr->texMetalRough.empty() ? "(sem)" : mr->texMetalRough, true, "s");
-        prop(p, "texEmissive", "emissivo",
-             mr->texEmissive.empty() ? "(sem)" : mr->texEmissive, true, "s");
-        prop(p, "texOcclusion", "oclusão",
-             mr->texOcclusion.empty() ? "(sem)" : mr->texOcclusion, true, "s");
-        propVec(p, "tint", "tint", mr->tint, 3, true, 0.0, 1.0, 0.05, true);
-        propNum(p, "lod", "dist. LOD", mr->lodDistance, true, 0.0, 1000.0, 0.5);
-        propBool(p, "instancing", "instancing", mr->instancing, true);
-        propBool(p, "streaming", "streaming", mr->streaming, true);
-        // 1.2.6 (FASE A · A.6) — os FACTORES DE MATERIAL POR TIC (-1 =
-        // mantém o do .gmesh; o gate `matfOn` liga o bloco inteiro)
-        propNum(p, "metal", "metálico", mr->metalFactor, true, -1.0, 1.0, 0.05);
-        propNum(p, "rough", "rugosidade", mr->roughFactor, true, -1.0, 1.0, 0.05);
-        propNum(p, "emissive", "emissivo", mr->emissFactor[0], true, 0.0, 1.0, 0.05);
-        propBool(p, "matfOn", "factores ligados", mr->matFactorsOn, true);
-        put(o, "props", std::move(p));
+        publishComp(list, "MeshRenderer", mr);
     }
-    if (const Light* stored = cs.lights().find(t.handle)) {
-        Light light = *stored;
-        light.clampFields();
-        compHead(list, "Light", "Luz");
-        Json p = jarr();
-        lightKindProp(p, light.kind);
-        propBool(p, "enabled", "Ativa", light.enabled, true);
-        propVec(p, "color", "Cor (RGB linear)", light.color, 3, true, 0, 1, 0.01, true);
-        propNum(p, "intensity", "Intensidade", light.intensity, true,
-                0, Light::kMaxIntensity, 0.1);
-        if (light.kind != Light::Kind::Directional) {
-            propNum(p, "range", "Alcance (unid. do mundo)", light.range, true,
-                    Light::kMinRange, Light::kMaxRange, 0.1);
-        }
-        if (light.kind == Light::Kind::Spot) {
-            propNum(p, "innerAngleDeg", "Meio-ângulo interno (°)", light.innerAngleDeg, true,
-                    0, light.outerAngleDeg, 1);
-            propNum(p, "outerAngleDeg", "Meio-ângulo externo (°)", light.outerAngleDeg, true,
-                    Light::kMinOuterAngleDeg, Light::kMaxOuterAngleDeg, 1);
-        }
-        put(*compBody(list), "props", std::move(p));
+    if (const Light* l = cs.lights().find(t.handle)) {
+        publishComp(list, "Light", l);
     }
     if (const CameraComp* c = cs.cameras().find(t.handle)) {
-        compHead(list, "Camera", "Câmara");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        propNum(p, "fov", "fov °", c->fovY, true, 1.0, 170.0, 1.0);
-        propNum(p, "near", "near", c->nearZ, true, 0.05, 10.0, 0.05);
-        propNum(p, "far", "far", c->farZ, true, 0.2, 2000.0, 1.0);
-        prop(p, "projection", "projeção", c->projectionName(c->projection),
-             true, "s");
-        propNum(p, "orthoSize", "ortho", c->orthoSize, true, 0.1, 100.0, 0.1);
-        propBool(p, "showFrustum", "frustum", c->showFrustum, true);
-        put(o, "props", std::move(p));
+        publishComp(list, "Camera", c);
     }
     if (const BodyComp* b = cs.bodies().find(t.handle)) {
-        compHead(list, "BodyComp", "Corpo 3D");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        prop(p, "type", "tipo", b->typeName(b->type), true, "s");
-        prop(p, "shape", "forma", b->shapeName(b->shape), true, "s");
-        propNum(p, "velx", "vel x", b->velocity.x, false, -100.0, 100.0, 0.1);
-        propNum(p, "vely", "vel y", b->velocity.y, false, -100.0, 100.0, 0.1);
-        propBool(p, "grounded", "no chão", b->grounded, false);
-        // 1.2.6 (A.2): a restituição 0..1 (0 = assenta, o de sempre)
-        propNum(p, "rest", "restituição", b->restitution, true, 0.0, 1.0, 0.05);
-        // 1.2.8 (ADR-011): o PERFIL DE VENTO (nenhum = o de sempre; folha/
-        // árvore abanam, bola deriva — os parâmetros vivem na TABELA
-        // kWindProfiles, aferrada por pins)
-        prop(p, "windp", "perfil vento",
-             windProfileName(b->windProfile), true, "s");
-        put(o, "props", std::move(p));
+        publishComp(list, "BodyComp", b);
     }
     if (const ColliderComp* col = cs.colliders().find(t.handle)) {
-        compHead(list, "Collider", "Colisores");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        char buf[32];
-        std::snprintf(buf, sizeof(buf), "%d",
-                     static_cast<int>(col->shapes.size()));
-        prop(p, "nshapes", "formas", buf);
-        // 1.2.6 (A.1): a edição é da 1.ª forma (as extra são da cena por
-        // código/serializer — o gizmo por forma é fase futura, ADR-001)
-        if (!col->shapes.empty()) {
-            const ColliderComp::Shape& s = col->shapes.front();
-            prop(p, "form", "forma", ColliderComp::formName(s.form), true, "s");
-            propNum(p, "cx", "centro x", s.center.x, true, -10.0, 10.0, 0.1);
-            propNum(p, "cy", "centro y", s.center.y, true, -10.0, 10.0, 0.1);
-            propNum(p, "cz", "centro z", s.center.z, true, -10.0, 10.0, 0.1);
-            if (s.form == ColliderComp::Form::Box ||
-                s.form == ColliderComp::Form::OBB) {
-                propNum(p, "he", "meia-extensão", s.halfExtents.x, true,
-                        0.05, 20.0, 0.1);
-            } else if (s.form == ColliderComp::Form::Sphere) {
-                propNum(p, "r", "raio", s.radius, true, 0.05, 20.0, 0.1);
-            } else {
-                propNum(p, "r", "raio", s.radius, true, 0.05, 20.0, 0.1);
-                propNum(p, "hh", "meia-altura", s.halfHeight, true, 0.05,
-                        20.0, 0.1);
-            }
-            propBool(p, "trigger", "trigger", s.trigger, true);
-            propNum(p, "mask", "camadas", s.mask, true, 0.0, 255.0, 1.0);
-        }
-        put(o, "props", std::move(p));
+        publishComp(list, "Collider", col);
     }
     if (const RopeComp* rc = cs.ropes().find(t.handle)) {
-        compHead(list, "RopeComp", "Corda");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        propNum(p, "segs", "elos", static_cast<f64>(rc->segments), true,
-                2.0, 24.0, 1.0);
-        propNum(p, "len", "comprimento", rc->length, true, 0.1, 20.0, 0.1);
-        propNum(p, "r", "raio", rc->radius, true, 0.01, 0.5, 0.01);
-        put(o, "props", std::move(p));
+        publishComp(list, "RopeComp", rc);
     }
-    // 1.2.9 (ADR-006) — A ÁGUA: cor/transparência/altura de onda no
-    // Inspector (o pedido do dono: «cor, transparência e altura de onda
-    // editáveis no Inspector»; a PEGADA é a escala do Transform — o
-    // contrato do nível SIMPLES)
     if (const WaterComp* wc = cs.waters().find(t.handle)) {
-        compHead(list, "AguaComp", "Água");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        propVec(p, "cor", "cor", wc->color, 3, true, 0.0, 1.0, 0.05, true);
-        propNum(p, "alpha", "transparência", wc->alpha, true, 0.05, 1.0,
-                0.05);
-        propNum(p, "wave", "altura de onda", wc->waveHeight, true, 0.0,
-                1.0, 0.01);
-        propBool(p, "active", "ativa", wc->active, true);
-        put(o, "props", std::move(p));
+        publishComp(list, "AguaComp", wc);
     }
-    // 1.2.9 (ADR-006) — A VEGETAÇÃO: tipo/raio/densidade/semente (a
-    // plantação por Inspector do pedido do dono)
     if (const VegetationComp* vc = cs.vegetations().find(t.handle)) {
-        compHead(list, "VegetationComp", "Vegetação");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        vegKindProp(p, vc->kind);
-        propNum(p, "raio", "raio", vc->radius, true, 0.5, 20.0, 0.5);
-        propNum(p, "densidade", "densidade", vc->density, true, 0.1,
-                20.0, 0.5);
-        propNum(p, "semente", "semente", static_cast<f64>(vc->seed), true,
-                1.0, 9999.0, 1.0);
-        propBool(p, "active", "ativa", vc->active, true);
-        put(o, "props", std::move(p));
+        publishComp(list, "VegetationComp", vc);
     }
-    // 1.2.12 (ADR-008 · FASE 5) — O DIÁLOGO: o CONTEÚDO (falas/opções/
-    // condições/comandos) edita-se na ABA Diálogos do dock (o MESMO
-    // contrato do Canva: UM editor por domínio); o Inspector mostra a
-    // CONTAGEM (só leitura — w=0 NÃO entra no R-078: não há edição a
-    // perder) com a dica honesta de onde editar
     if (const DialogComp* dc = cs.dialogs().find(t.handle)) {
-        compHead(list, "DialogComp", "Diálogo");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        char buf[48];
-        std::snprintf(buf, sizeof(buf), "%d",
-                      static_cast<int>(dc->falas.size()));
-        prop(p, "falas", "falas", buf);
-        put(o, "props", std::move(p));
-        put(o, "hint", jstr("as falas e as opções editam-se na aba "
-                             "Diálogos do painel inferior"));
+        publishComp(list, "DialogComp", dc);
     }
-    // 1.2.12 (ADR-008 · FASE 5) — O NPC: os escalares no Inspector (a
-    // LISTA de waypoints e a ligação são da ABA Diálogos — o picker de
-    // TICs vive lá; o caminho R-078 completo: publish + whitelist +
-    // serializer "wp"/"spd"/"loop"/"dlg")
     if (const NpcComp* nc = cs.npcs().find(t.handle)) {
-        compHead(list, "NpcComp", "NPC");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        propNum(p, "spd", "velocidade", nc->speed, true,
-                static_cast<double>(NpcComp::kSpeedMin),
-                static_cast<double>(NpcComp::kSpeedMax), 0.1);
-        propBool(p, "loop", "percurso fechado", nc->loop, true);
-        char wpBuf[32];
-        std::snprintf(wpBuf, sizeof(wpBuf), "%d",
-                      static_cast<int>(nc->waypoints.size()));
-        prop(p, "wps", "waypoints", wpBuf);
-        put(o, "props", std::move(p));
-        put(o, "hint", jstr("os waypoints e o diálogo ligado editam-se na "
-                             "aba Diálogos do painel inferior"));
+        publishComp(list, "NpcComp", nc);
     }
     if (const AnimationPlayer* a = cs.animators().find(t.handle)) {
-        compHead(list, "AnimationPlayer", "Animação");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        propBool(p, "playing", "a tocar", a->playing, true);
-        propNum(p, "time", "tempo s", a->time, false, 0.0, 3600.0, 0.1);
-        char buf[32];
-        std::snprintf(buf, sizeof(buf), "%d",
-                      static_cast<int>(a->clips.size()));
-        prop(p, "clips", "clips", buf);
-        put(o, "props", std::move(p));
+        publishComp(list, "AnimationPlayer", a);
     }
     if (const ScriptComp* sc = cs.scripts().find(t.handle)) {
-        compHead(list, "Script", "Script (Elegen Script)");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        propBool(p, "autoPlay", "autoPlay", sc->autoPlay, true);
-        char buf[32];
-        std::snprintf(buf, sizeof(buf), "%d", 1 + static_cast<int>(
-            std::count(sc->source.begin(), sc->source.end(), '\n')));
-        prop(p, "linhas", "linhas", buf);
-        put(o, "props", std::move(p));
-        script::describe(o, voni, s, t.handle, *sc);
+        publishComp(list, "Script", sc);
+        // o extra do script de sempre (as V.ONI vivem no TIC — o describe)
+        if (Json* o = compBody(list)) {
+            script::describe(*o, voni, s, t.handle, *sc);
+        }
     }
     if (const AudioPlayer* ap = cs.audioPlayers().find(t.handle)) {
-        compHead(list, "AudioPlayer", "Áudio");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        prop(p, "clip", "clip", ap->clipPath.empty() ? "(sem)" : ap->clipPath,
-             true, "s");
-        propNum(p, "volume", "volume", ap->volume, true, 0.0, 1.0, 0.05);
-        propNum(p, "pitch", "pitch", ap->pitch, true, 0.5, 2.0, 0.05);
-        propBool(p, "loop", "loop", ap->loop, true);
-        propBool(p, "autoplay", "autoplay", ap->autoplay, true);
-        // 1.2.11 (FASE 4): o BARRAMENTO do misturador (a ESCOLHA pelo id
-        // canónico — o vocabulário do .goni e da aba Áudio)
-        {
-            const char* sel = audioPlayerBusName(ap->bus);
-            controlChoiceProp(p, "bus", "barramento", sel,
-                              {{"efeitos", "Efeitos"}, {"musica", "Música"},
-                               {"interface", "Interface"}});
-        }
-        // 1.2.11: o 3D — o posicional + os raios min/máx (a atenuação pela
-        // distância; o wireframe do editor desenha EXATAMENTE estes raios)
-        propBool(p, "posicional", "3D", ap->posicional, true);
-        if (ap->posicional) {
-            propNum(p, "rint", "dist. mín", ap->raioInterno, true,
-                    0.1, 200.0, 0.5);
-            propNum(p, "rext", "dist. máx", ap->raioExterno, true,
-                    0.2, 500.0, 0.5);
-        }
-        put(o, "props", std::move(p));
+        publishComp(list, "AudioPlayer", ap);
     }
     if (const ParticleEmitter* pe = cs.particleEmitters().find(t.handle)) {
-        compHead(list, "ParticleEmitter", "Emissor de partículas");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        propNum(p, "max", "máx. part.", pe->maxParticles, true, 1, 2000, 10);
-        propNum(p, "lifetime", "vida s", pe->lifetime, true, 0.1, 20.0, 0.1);
-        propNum(p, "spawnR", "raio spawn", pe->spawnRadius, true,
-                0.15, 60.0, 0.05);
-        propNum(p, "size0", "tamanho in.", pe->startSize, true, 0.0, 4.0, 0.05);
-        propNum(p, "size1", "tamanho fin.", pe->endSize, true, 0.0, 4.0, 0.05);
-        propVec(p, "vel", "velocidade", pe->velocity, 3, true, -20.0, 20.0, 0.1);
-        propVec(p, "grav", "gravidade", pe->gravity, 3, true, -20.0, 20.0, 0.1);
-        propVec(p, "col0", "cor inicial", pe->startColor, 4, true,
-                0.0, 1.0, 0.05, true);
-        propVec(p, "col1", "cor final", pe->endColor, 4, true,
-                0.0, 1.0, 0.05, true);
-        prop(p, "tex", "textura",
-             pe->texturePath.empty() ? "(procedural)" : pe->texturePath);
-        propBool(p, "active", "ativo", pe->active, true);
-        put(o, "props", std::move(p));
+        publishComp(list, "ParticleEmitter", pe);
     }
     if (const Environment* we = cs.environments().find(t.handle)) {
-        compHead(list, "Environment", "WorldEnvironment");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        {   // 1.2.4.3 — o tipo do céu como ESCOLHA (era texto e a lista
-            // branca lia NÚMERO — qualquer edição gravava 0 às escondidas)
-            const char* sel =
-                we->skyType == Environment::kSkyTypeProcedural
-                    ? "procedural" : "solida";
-            prop(p, "skyType", "céu", sel, true, "e");
-            Json skyChoices = jarr();
-            const char* const ids[] = {"solida", "procedural"};
-            const char* const labels[] = {"cor sólida", "procedural"};
-            for (int i = 0; i < 2; ++i) {
-                Json entry = jobj();
-                put(entry, "id", jstr(ids[i]));
-                put(entry, "label", jstr(labels[i]));
-                skyChoices.items.push_back(std::move(entry));
-            }
-            put(p.items.back(), "choices", std::move(skyChoices));
-        }
-        propVec(p, "skyColor", "cor do céu", we->skyColor, 4, true,
-                0.0, 1.0, 0.05, true);
-        propVec(p, "horizon", "horizonte", we->skyColorHorizon, 3, true,
-                0.0, 1.0, 0.05, true);
-        propVec(p, "zenith", "zénite", we->skyColorZenith, 3, true,
-                0.0, 1.0, 0.05, true);
-        propVec(p, "sun", "cor do sol", we->sunColor, 3, true,
-                0.0, 1.0, 0.05, true);
-        propVec(p, "sunDir", "dir. do sol", we->sunDirection, 3, true,
-                -1.0, 1.0, 0.05);
-        propNum(p, "coverage", "cobertura", we->cloudCoverage, true,
-                0.0, 1.0, 0.05);
-        propNum(p, "speed", "vel. nuvens", we->cloudSpeed, true,
-                0.0, 0.2, 0.005);
-        propNum(p, "tod", "hora do dia", we->timeOfDay, true, 0.0, 24.0, 0.25);
-        propBool(p, "autoCycle", "ciclo auto", we->autoCycle, true);
-        propNum(p, "cycle", "vel. ciclo", we->dayCycleSpeed, true,
-                0.0, 1.0, 0.05);
-        propNum(p, "height", "altura nuvens", we->cloudHeight, true,
-                0.25, 4.0, 0.05);
-        propNum(p, "starDensity", "dens. estrelas", we->starDensity,
-                true, 0.0, 1.0, 0.05);
-        propNum(p, "starBright", "brilho estrelas", we->starBrightness,
-                true, 0.0, 1.0, 0.05);
-        propNum(p, "moonPhase", "fase da lua", we->moonPhase, true,
-                0.0, 1.0, 0.05);
-        propNum(p, "moonBright", "brilho da lua", we->moonBrightness,
-                true, 0.0, 1.0, 0.05);
-        propNum(p, "fogDensity", "névoa", we->fogDensity, true, 0.0, 1.0, 0.05);
-        propVec(p, "fogColor", "cor da névoa", we->fogColor, 4, true,
-                0.0, 1.0, 0.05, true);
-        propNum(p, "ambient", "ambiente", we->ambient, true, 0.0, 4.0, 0.05);
-        prop(p, "hdri", "HDRI", we->hdriPath.empty() ? "(sem)" : we->hdriPath);
-        propBool(p, "active", "ativo", we->active, true);
-        put(o, "props", std::move(p));
+        publishComp(list, "Environment", we);
     }
     if (const WindTIC* w = cs.winds().find(t.handle)) {
-        compHead(list, "WindTIC", "Vento global");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        propVec(p, "dir", "direção", w->windDirection, 3, true, -1.0, 1.0, 0.05);
-        propNum(p, "strength", "força", w->windStrength, true, 0.0, 10.0, 0.1);
-        propBool(p, "active", "ativo", w->active, true);
-        put(o, "props", std::move(p));
+        publishComp(list, "WindTIC", w);
     }
     if (const AmbientEnvironment* ae = cs.ambients().find(t.handle)) {
-        compHead(list, "AmbientEnvironment", "Clima");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        prop(p, "weather", "clima",
-             ae->weatherType == AmbientEnvironment::kWeatherRain ? "chuva"
-             : ae->weatherType == AmbientEnvironment::kWeatherSnow ? "neve"
-             : ae->weatherType == AmbientEnvironment::kWeatherStorm ? "trovoada"
-             : "nenhum", true, "s");
-        propNum(p, "intensity", "intensidade", ae->intensity, true,
-                0.0, 1.0, 0.05);
-        prop(p, "target", "alvo (nome)", ae->targetEmitter, true, "s");
-        propBool(p, "active", "ativo", ae->active, true);
-        put(o, "props", std::move(p));
+        publishComp(list, "AmbientEnvironment", ae);
     }
     if (const TerrainComp* ter = cs.terrains().find(t.handle)) {
-        compHead(list, "TerrenoComp", "Terreno");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        propNum(p, "chunksX", "chunks X", ter->chunksX, true,
-                TerrainComp::kChunksMin, TerrainComp::kChunksMax, 1);
-        propNum(p, "chunksZ", "chunks Z", ter->chunksZ, true,
-                TerrainComp::kChunksMin, TerrainComp::kChunksMax, 1);
-        propNum(p, "chunkWorld", "lado chunk", ter->chunkWorld, true,
-                TerrainComp::kChunkWorldMin, TerrainComp::kChunkWorldMax, 1);
-        propNum(p, "lod1", "LOD 1 dist.", ter->lod1, true, 0.0,
-                TerrainComp::kLodMax, 1);
-        propNum(p, "lod2", "LOD 2 dist.", ter->lod2, true, 0.0,
-                TerrainComp::kLodMax, 1);
-        propVec(p, "tint", "tint", ter->tint, 3, true, 0.0, 1.0, 0.05, true);
-        prop(p, "tex", "textura base",
-             ter->texPath.empty() ? "(tint)" : ter->texPath, true, "s");
-        // fase/terreno T3 — as camadas pintáveis 1..3 (o caminho entra por
-        // AQUI; o PESO entra pelo PINCEL — «pintar» na toolbar do viewport)
-        for (u32 k = 1; k < TerrainComp::kTexLayers; ++k) {
-            char label[24];
-            std::snprintf(label, sizeof(label), "textura camada %u", k);
-            char propKey[8];
-            std::snprintf(propKey, sizeof(propKey), "tex%u", k + 1u);
-            prop(p, propKey, label,
-                 ter->texLayer[k - 1].empty() ? "(base)" : ter->texLayer[k - 1],
-                 true, "s");
-        }
-        propBool(p, "active", "ativo", ter->active, true);
-        char buf[32];
-        std::snprintf(buf, sizeof(buf), "%d",
-                      static_cast<int>(ter->gridX() * ter->gridZ()));
-        prop(p, "verts", "vértices", buf);
-        put(o, "props", std::move(p));
+        publishComp(list, "TerrenoComp", ter);
     }
     if (const InputMap* im = cs.inputMaps().find(t.handle)) {
-        compHead(list, "InputMap", "Input");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        prop(p, "source", "fonte", im->source ? "ligada" : "—");
-        put(o, "props", std::move(p));
+        publishComp(list, "InputMap", im);
     }
     if (const TouchControls* tc = cs.touchControls().find(t.handle)) {
-        compHead(list, "TouchControls", "Controlos de toque");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        propNum(p, "relX", "pos x", tc->relX, true, 0.0, 1.0, 0.01);
-        propNum(p, "relY", "pos y", tc->relY, true, 0.0, 1.0, 0.01);
-        propNum(p, "size", "tamanho", tc->size, true, 0.2, 4.0, 0.1);
-        propNum(p, "sens", "sensibilidade", tc->sens, true, 0.1, 4.0, 0.1);
-        propNum(p, "dead", "zona morta", tc->dead, true, 0.0, 0.5, 0.05);
-        // 1.2.6 (B.8): o 2.º botão (acao2) — -1 = o default derivado
-        propNum(p, "btn2x", "ação2 x", tc->btn2RelX, true, -1.0, 1.0, 0.01);
-        propNum(p, "btn2y", "ação2 y", tc->btn2RelY, true, -1.0, 1.0, 0.01);
-        propNum(p, "btn2size", "ação2 tamanho", tc->btn2Size, true, 0.2, 4.0, 0.1);
-        put(o, "props", std::move(p));
+        publishComp(list, "TouchControls", tc);
     }
     if (const SkeletonComp* sk = cs.skeletons().find(t.handle)) {
-        compHead(list, "Skeleton", "Esqueleto (import)");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        char buf[32];
-        std::snprintf(buf, sizeof(buf), "%d",
-                      static_cast<int>(sk->joints.size()));
-        prop(p, "joints", "joints", buf);
-        put(o, "props", std::move(p));
+        publishComp(list, "Skeleton", sk);
     }
     if (const Control* ct = cs.controls().find(t.handle)) {
-        compHead(list, "Control", controlKindName(ct->kind()));
-        Json& o = *compBody(list);
-        Json p = jarr();
-        // 1.2.11 (FASE 4 · o Canva do dono): o Control é PUBLICADO EDITÁVEL
-        // pela bridge — o MESMO contrato do uiInspectorPlanControl do
-        // editor C++ (as clamps e os campos por tipo andam JUNTOS; a
-        // whitelist do setComponentProp espelha ISTO — a tabela R-078 é a
-        // auditoria). O joystick: o rect deriva do TouchControls do MESMO
-        // TIC (publicado à parte, como sempre)
-        const UiElement& e = ct->elem;
-        const bool texto = e.kind == UiElement::Kind::Label ||
-                           e.kind == UiElement::Kind::Button ||
-                           e.kind == UiElement::Kind::Menu ||
-                           e.kind == UiElement::Kind::Card ||
-                           e.kind == UiElement::Kind::Article ||
-                           e.kind == UiElement::Kind::InputText;
-        const bool textura = e.kind == UiElement::Kind::Panel ||
-                             e.kind == UiElement::Kind::Button ||
-                             e.kind == UiElement::Kind::Image;
-        const bool layout = e.kind == UiElement::Kind::Menu ||
-                            e.kind == UiElement::Kind::VBox ||
-                            e.kind == UiElement::Kind::HBox;
-        const bool ancoras = ct->kind() != Control::Kind::Joystick;
-        // ---- transform 2D (o x/y é o OFFSET da âncora — px de design)
-        if (ancoras) {
-            propNum(p, "x", "x", e.ox, true, -4096.0, 4096.0, 1.0);
-            propNum(p, "y", "y", e.oy, true, -4096.0, 4096.0, 1.0);
-        }
-        propNum(p, "w", "largura", e.w, true, 1.0, 4096.0, 1.0);
-        propNum(p, "h", "altura", e.h, true, 1.0, 4096.0, 1.0);
-        if (ancoras) {
-            controlAnchorProp(p, "ah", "âncora H",
-                              static_cast<int>(e.anchorH), false);
-            controlAnchorProp(p, "av", "âncora V",
-                              static_cast<int>(e.anchorV), true);
-            propBool(p, "stretch", "esticar", ct->stretch, true);
-            if (ct->stretch) {
-                propNum(p, "ml", "margem esq", ct->marginL, true, 0.0, 4096.0, 1.0);
-                propNum(p, "mt", "margem topo", ct->marginT, true, 0.0, 4096.0, 1.0);
-                propNum(p, "mr", "margem dir", ct->marginR, true, 0.0, 4096.0, 1.0);
-                propNum(p, "mb", "margem fundo", ct->marginB, true, 0.0, 4096.0, 1.0);
-            }
-        }
-        propNum(p, "rot", "rotação °", e.rot, true, 0.0, 360.0, 1.0);
-        propNum(p, "px", "pivô X", ct->pivotX, true, 0.0, 1.0, 0.05);
-        propNum(p, "py", "pivô Y", ct->pivotY, true, 0.0, 1.0, 0.05);
-        // ---- aparência
-        propVec(p, "cor", "cor", e.color, 4, true, 0.0, 1.0, 0.05, true);
-        propNum(p, "op", "opacidade", ct->opacity, true, 0.0, 1.0, 0.05);
-        if (texto) {
-            prop(p, "texto", "texto", e.text, true, "s");
-            propNum(p, "letra", "escala letra", e.fontScale, true, 0.5, 3.0, 0.1);
-            controlTextStyleProp(p, e.textStyle);
-        }
-        if (textura) {
-            prop(p, "tex", "textura", e.image.empty() ? "(sem)" : e.image,
-                 true, "s");
-        }
-        if (layout) {
-            propNum(p, "spacing", "vão", e.spacing, true, 0.0, 256.0, 1.0);
-            propNum(p, "pad", "pad", e.pad, true, 0.0, 128.0, 1.0);
-            controlAlignProp(p, e.align);
-        }
-        // ---- comportamento
-        propBool(p, "visivel", "visível", e.visible, true);
-        if (e.kind == UiElement::Kind::Button) {
-            controlActionProp(p, e.action);
-            prop(p, "alvo", "alvo", e.target, true, "s");
-            prop(p, "param", "param", e.param, true, "s");
-        }
-        if (e.kind == UiElement::Kind::ScrollVert) {
-            propNum(p, "scroll", "scroll", e.scroll, true, 0.0, 100000.0, 4.0);
-        }
-        put(o, "props", std::move(p));
+        publishComp(list, "Control", ct);
     }
     if (cs.uiRoots().find(t.handle)) {
-        compHead(list, "UIRoot", "Raiz de UI");
-        Json& o = *compBody(list);
-        Json p = jarr();
-        prop(p, "role", "papel", "a raiz da árvore de UI");
-        put(o, "props", std::move(p));
+        // o marcador da raiz (sem payload — a tabela publica o papel)
+        static const UIRoot kRootMarker{};
+        publishComp(list, "UIRoot", &kRootMarker);
     }
     return list;
 }
@@ -1369,539 +850,61 @@ Json listDirJson(ProjectStorage& st, const std::string& relDir,
 }
 
 // ---------------------------------------------------------------------------
-// 1.1.0 — o SETCOMPONENTPROP: a escrita por propriedade com a LISTA BRANCA
-// por componente (os campos publicados para edição) e os seus limites
-// (clampFields na escrita; a defesa vive no componente). O valor aceita
-// número, booleano, texto OU
-// array de números (as cores/vetores). O clima RE-APLICA ao alvo (a FONTE
-// ÚNICA applyWeatherToTarget — o MESMO caminho do Inspector C++).
+// 1.2.13 (a fase de paridade do dono) — O SETCOMPONENTPROP PELA TABELA:
+// a MESMA tabela de reflexão que publica é a que ESCREVE (o trio do
+// R-078 nasce FECHADO por construção: publicar é percorrer a tabela,
+// escrever é percorrer a MESMA tabela). O valor aceita número, booleano,
+// texto OU array de números (as cores/vetores); a defesa vive no write
+// de cada prop (tipos estritos, clamps, re-nascimentos) e o afterSet do
+// componente aplica os efeitos do motor (clampFields/resetRuntime/o
+// clima que RE-APLICA ao emissor alvo pela FONTE ÚNICA).
 // ---------------------------------------------------------------------------
-bool setLightProp(Light& light, const std::string& prop, const Json& value) {
-    const auto bounded = [](const Json& from, f32 lo, f32 hi, f32& out) {
-        if (from.type != Json::Type::Number || !std::isfinite(from.number)) return false;
-        // Clamp in double before narrowing, even for finite oversized JSON numbers.
-        out = static_cast<f32>(std::clamp(from.number, double(lo), double(hi)));
-        return true;
-    };
-    if (prop == "kind" && value.type == Json::Type::String) {
-        const auto choice = std::find_if(std::begin(kLightKinds), std::end(kLightKinds),
-            [&](const LightKindChoice& c) { return value.string == c.id; });
-        if (choice == std::end(kLightKinds)) return false;
-        light.kind = choice->kind;
-    } else if (prop == "enabled" && value.type == Json::Type::Bool) {
-        light.enabled = value.boolean;
-    } else if (prop == "color" && value.type == Json::Type::Array && value.items.size() == 3) {
-        f32 rgb[3];
-        for (size_t i = 0; i < 3; ++i) {
-            if (!bounded(value.items[i], 0, 1, rgb[i])) return false;
-        }
-        std::copy(std::begin(rgb), std::end(rgb), light.color);
-    } else if (prop == "intensity") {
-        if (!bounded(value, 0, Light::kMaxIntensity, light.intensity)) return false;
-    } else if (prop == "range" && light.kind != Light::Kind::Directional) {
-        if (!bounded(value, Light::kMinRange, Light::kMaxRange, light.range)) return false;
-    } else if (prop == "innerAngleDeg" && light.kind == Light::Kind::Spot) {
-        if (!bounded(value, 0, Light::kMaxOuterAngleDeg, light.innerAngleDeg)) return false;
-    } else if (prop == "outerAngleDeg" && light.kind == Light::Kind::Spot) {
-        if (!bounded(value, Light::kMinOuterAngleDeg, Light::kMaxOuterAngleDeg,
-                     light.outerAngleDeg)) return false;
-    } else return false;
-    light.clampFields();
-    return true;
+// o PONTEIRO do componente pelo nome do registo (o espelho do
+// hasComponentNamed — o MESMO nome do attach/detach/setComponentProp)
+void* componentByName(ComponentStore& cs, Handle h, const std::string& name) {
+    if (name == "MeshRenderer")      return cs.meshRenderers().find(h);
+    if (name == "Light")             return cs.lights().find(h);
+    if (name == "Camera")            return cs.cameras().find(h);
+    if (name == "BodyComp")          return cs.bodies().find(h);
+    if (name == "Collider")          return cs.colliders().find(h);
+    if (name == "RopeComp")          return cs.ropes().find(h);
+    if (name == "AguaComp")          return cs.waters().find(h);
+    if (name == "VegetationComp")    return cs.vegetations().find(h);
+    if (name == "DialogComp")        return cs.dialogs().find(h);
+    if (name == "NpcComp")           return cs.npcs().find(h);
+    if (name == "AnimationPlayer")   return cs.animators().find(h);
+    if (name == "Script")            return cs.scripts().find(h);
+    if (name == "AudioPlayer")       return cs.audioPlayers().find(h);
+    if (name == "ParticleEmitter")   return cs.particleEmitters().find(h);
+    if (name == "Environment")       return cs.environments().find(h);
+    if (name == "WindTIC")           return cs.winds().find(h);
+    if (name == "AmbientEnvironment") return cs.ambients().find(h);
+    if (name == "TerrenoComp")       return cs.terrains().find(h);
+    if (name == "InputMap")          return cs.inputMaps().find(h);
+    if (name == "TouchControls")     return cs.touchControls().find(h);
+    if (name == "Skeleton")          return cs.skeletons().find(h);
+    if (name == "Control")           return cs.controls().find(h);
+    if (name == "UIRoot")            return cs.uiRoots().find(h);
+    return nullptr;
 }
 
 bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
                            const std::string& prop, const Json& value) {
-    auto& cs = s.components();
-    const Handle h = t.handle;
-    if (comp == "Light") {
-        Light* light = cs.lights().find(h);
-        return light && setLightProp(*light, prop, value);
-    }
-    const bool isNum = value.type == Json::Type::Number;
-    const bool isBool = value.type == Json::Type::Bool;
-    const bool isStr = value.type == Json::Type::String;
-    const f32 v = isNum ? static_cast<f32>(value.number) : 0.0f;
-    const bool b = isBool ? value.boolean : false;
-    const std::string sv = isStr ? value.string : "";
-
-    if (comp == "MeshRenderer") {
-        MeshRenderer* mr = cs.meshRenderers().find(h);
-        if (!mr) return false;
-        if (prop == "tint" && value.type == Json::Type::Array &&
-            value.items.size() >= 3) {
-            for (int i = 0; i < 3; ++i) {
-                if (value.items[i].type == Json::Type::Number) {
-                    mr->tint[i] = static_cast<f32>(value.items[i].number);
-                }
-            }
-        } else if (prop == "lod")   mr->lodDistance = v;
-        else if (prop == "instancing") mr->instancing = b;
-        else if (prop == "streaming")  mr->streaming = b;
-        // 1.2.4.3 — A SECÇÃO MATERIAL (os 5 SLOTS do Inspector C++ antigo,
-        // o HOTFIX TEXTURAS-VINCULA: cada slot grava/liga por conta própria
-        // e o serializer faz o round-trip de TODOS)
-        else if (prop == "tex")           mr->texPath = sv;
-        else if (prop == "texNormal")     mr->texNormal = sv;
-        else if (prop == "texMetalRough") mr->texMetalRough = sv;
-        else if (prop == "texEmissive")   mr->texEmissive = sv;
-        else if (prop == "texOcclusion")  mr->texOcclusion = sv;
-        // 1.2.6 (A.6): os factores de material POR TIC (o gate matfOn liga o
-        // bloco; -1 = mantém o do .gmesh)
-        else if (prop == "metal")  mr->metalFactor = v;
-        else if (prop == "rough")  mr->roughFactor = v;
-        else if (prop == "emissive") {
-            mr->emissFactor[0] = mr->emissFactor[1] = mr->emissFactor[2] = v;
-        }
-        else if (prop == "matfOn") mr->matFactorsOn = b;
-        else return false;
+    const CompDesc* d = compDescOf(comp.c_str());
+    if (d == nullptr) return false;   // fora da tabela = fora da lista branca
+    void* target = componentByName(s.components(), t.handle, comp);
+    if (target == nullptr) return false;
+    for (u16 i = 0; i < d->nProps; ++i) {
+        const PropDesc& pd = d->props[i];
+        if (std::strcmp(pd.id, prop.c_str()) != 0) continue;
+        // a prop existe na tabela: sem escrita ou só leitura = recusa
+        // honesta (nunca mais um campo editável que não grava em silêncio)
+        if (!pd.writable || pd.write == nullptr) return false;
+        if (!pd.write(target, value)) return false;
+        if (d->afterSet != nullptr) d->afterSet(s, t, target);
         return true;
     }
-    if (comp == "Camera") {
-        CameraComp* c = cs.cameras().find(h);
-        if (!c) return false;
-        if      (prop == "fov")   c->fovY = v;
-        else if (prop == "near")  c->nearZ = v;
-        else if (prop == "far")   c->farZ = v;
-        else if (prop == "orthoSize") c->orthoSize = v;
-        else if (prop == "showFrustum") c->showFrustum = b;
-        else if (prop == "projection" && isStr) {
-            c->projection = sv == "ortografica"
-                ? CameraComp::Projection::Orthographic
-                : CameraComp::Projection::Perspective;
-        } else return false;
-        // as MESMAS clamps de edição do Inspector (nunca degenera)
-        if (c->fovY < CameraComp::kMinFov) c->fovY = CameraComp::kMinFov;
-        if (c->fovY > CameraComp::kMaxFov) c->fovY = CameraComp::kMaxFov;
-        if (c->nearZ < CameraComp::kMinNear) c->nearZ = CameraComp::kMinNear;
-        if (c->farZ < CameraComp::kMinFar) c->farZ = CameraComp::kMinFar;
-        return true;
-    }
-    if (comp == "BodyComp") {
-        BodyComp* bc = cs.bodies().find(h);
-        if (!bc) return false;
-        if (prop == "type" && isStr) {
-            if      (sv == "static")    bc->type = BodyType::Static;
-            else if (sv == "character") bc->type = BodyType::Character;
-            else if (sv == "rigid")     bc->type = BodyType::Rigid;
-            else return false;
-        } else if (prop == "shape" && isStr) {
-            // o switch de forma ASSUME os defaults da casa (os MESMOS dos
-            // presets: sphere r0.5 · aabb 0.5³ · obb 0.5³ · capsule 0.3/0.25)
-            if      (sv == "sphere")  bc->shape = phys::Sphere{};
-            else if (sv == "aabb")    bc->shape = phys::AABB{};
-            else if (sv == "obb")     bc->shape = phys::OBB{};
-            else if (sv == "capsule") bc->shape = phys::Capsule{};
-            else return false;
-        } else if (prop == "rest") {
-            // 1.2.6 (A.2): a restituição 0..1 (0 = assenta, o de sempre)
-            bc->restitution = v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
-        } else if (prop == "windp" && isStr) {
-            // 1.2.8 (ADR-011): o perfil de vento (o nome canónico)
-            if      (sv == "folha")  bc->windProfile = WindProfile::Folha;
-            else if (sv == "arvore") bc->windProfile = WindProfile::Arvore;
-            else if (sv == "corda")  bc->windProfile = WindProfile::Corda;
-            else if (sv == "bola")   bc->windProfile = WindProfile::Bola;
-            else                     bc->windProfile = WindProfile::Nenhum;
-        } else return false;
-        return true;
-    }
-    if (comp == "Collider") {
-        // 1.2.6 (A.1): a edição é da 1.ª forma do TIC (as extra são da cena
-        // — o gizmo por forma é fase futura, ADR-001)
-        ColliderComp* col = cs.colliders().find(h);
-        if (!col) return false;
-        if (col->shapes.empty()) {
-            return false;
-        }
-        ColliderComp::Shape& s = col->shapes.front();
-        if (prop == "form" && isStr) {
-            if      (sv == "caixa")   s.form = ColliderComp::Form::Box;
-            else if (sv == "esfera")  s.form = ColliderComp::Form::Sphere;
-            else if (sv == "capsula") s.form = ColliderComp::Form::Capsule;
-            else if (sv == "obb")     s.form = ColliderComp::Form::OBB;
-            else return false;
-        }
-        else if (prop == "cx") s.center.x = v;
-        else if (prop == "cy") s.center.y = v;
-        else if (prop == "cz") s.center.z = v;
-        else if (prop == "he") {
-            s.halfExtents = Vec3{v, v, v};   // cúbico (o OBB fino é no .goni)
-        }
-        else if (prop == "r")  s.radius = v < 0.05f ? 0.05f : v;
-        else if (prop == "hh") s.halfHeight = v < 0.0f ? 0.0f : v;
-        else if (prop == "trigger") s.trigger = b;
-        else if (prop == "mask") {
-            s.mask = v < 0.0 ? 0 : (v > 255.0 ? 255 : static_cast<u8>(v));
-        }
-        else return false;
-        return true;
-    }
-    if (comp == "RopeComp") {
-        // 1.2.8 (ADR-011): a corda — a edição re-nasce no próximo tick
-        // (o resetRuntime mata os pontos; o tick re-inicializa com o
-        // segments/length NOVOS — sem estado pendurado)
-        RopeComp* rc = cs.ropes().find(h);
-        if (!rc) return false;
-        if (prop == "segs") {
-            rc->segments = static_cast<i32>(v);
-            rc->clampFields();
-            rc->resetRuntime();
-        }
-        else if (prop == "len") {
-            rc->length = static_cast<f32>(v);
-            rc->clampFields();
-            rc->resetRuntime();
-        }
-        else if (prop == "r") {
-            rc->radius = static_cast<f32>(v);
-            rc->clampFields();
-        }
-        else return false;
-        return true;
-    }
-    // 1.2.9 (ADR-006) — A ÁGUA: a edição aplica a clampFields (a defesa
-    // vive nos DOIS lados — o contrato do R-078)
-    if (comp == "AguaComp") {
-        const bool isArr = value.type == Json::Type::Array;
-        WaterComp* wc = cs.waters().find(h);
-        if (!wc) return false;
-        if (prop == "wave") {
-            wc->waveHeight = static_cast<f32>(v);
-        }
-        else if (prop == "alpha") {
-            wc->alpha = static_cast<f32>(v);
-        }
-        else if (prop == "cor" && isArr && value.items.size() >= 3) {
-            for (int i = 0; i < 3; ++i)
-                if (value.items[i].type == Json::Type::Number)
-                    wc->color[i] = static_cast<f32>(value.items[i].number);
-        }
-        else if (prop == "active") {
-            wc->active = b;
-        }
-        else return false;
-        wc->clampFields();
-        return true;
-    }
-    // 1.2.9 (ADR-006) — A VEGETAÇÃO: o plantio é PURO — a edição muda o
-    // campo e o draw re-planta NO PRÓXIMO FRAME (sem estado pendurado)
-    if (comp == "VegetationComp") {
-        VegetationComp* vc = cs.vegetations().find(h);
-        if (!vc) return false;
-        if (prop == "tipo" && isStr) {
-            vc->kind = vegKindFromName(sv.c_str());
-        }
-        else if (prop == "raio") {
-            vc->radius = static_cast<f32>(v);
-        }
-        else if (prop == "densidade") {
-            vc->density = static_cast<f32>(v);
-        }
-        else if (prop == "semente") {
-            vc->seed = static_cast<i32>(v);
-        }
-        else if (prop == "active") {
-            vc->active = b;
-        }
-        else return false;
-        vc->clampFields();
-        return true;
-    }
-    // 1.2.12 (ADR-008 · FASE 5): o NPC — os escalares pela bridge (o
-    // caminho R-078 completo: publish acima + AQUI + o serializer
-    // "spd"/"loop"; a LISTA de waypoints é da aba Diálogos pelo comando
-    // npcSetWaypoints — o MESMO domínio do Canva)
-    if (comp == "NpcComp") {
-        NpcComp* nc = cs.npcs().find(h);
-        if (!nc) return false;
-        if      (prop == "spd")  nc->speed = static_cast<f32>(v);
-        else if (prop == "loop") nc->loop = b;
-        else return false;
-        nc->clampFields();
-        return true;
-    }
-    if (comp == "TerrenoComp") {
-        TerrainComp* ter = cs.terrains().find(h);
-        if (!ter) return false;
-        const bool isArr = value.type == Json::Type::Array;
-        // o redimensionamento PRESERVA o rect comum (a grelha é global — o
-        // que sobrevive fica; a área nova nasce flat) e suja os chunks TODOS
-        if      (prop == "chunksX" && isNum)
-            ter->resize(static_cast<u32>(v), ter->chunksZ);
-        else if (prop == "chunksZ" && isNum)
-            ter->resize(ter->chunksX, static_cast<u32>(v));
-        else if (prop == "chunkWorld") ter->chunkWorld = v;
-        else if (prop == "lod1")       ter->lod1 = v;
-        else if (prop == "lod2")       ter->lod2 = v;
-        else if (prop == "active")     ter->active = b;
-        else if (prop == "tex" && isStr) ter->texPath = sv;
-        else if (prop == "tex2" && isStr) ter->texLayer[0] = sv;   // T3
-        else if (prop == "tex3" && isStr) ter->texLayer[1] = sv;   // T3
-        else if (prop == "tex4" && isStr) ter->texLayer[2] = sv;   // T3
-        else if (prop == "tint" && isArr && value.items.size() >= 3) {
-            for (int i = 0; i < 3; ++i)
-                if (value.items[i].type == Json::Type::Number)
-                    ter->tint[i] = static_cast<f32>(value.items[i].number);
-        } else return false;
-        ter->clampFields();   // a defesa do componente (a MESMA do Inspector)
-        return true;
-    }
-    if (comp == "AnimationPlayer") {
-        AnimationPlayer* a = cs.animators().find(h);
-        if (!a) return false;
-        if (prop == "playing") a->playing = b;
-        else return false;
-        return true;
-    }
-    if (comp == "Script") {
-        ScriptComp* sc = cs.scripts().find(h);
-        if (!sc) return false;
-        if (prop == "autoPlay") sc->autoPlay = b;
-        else return false;
-        return true;
-    }
-    if (comp == "AudioPlayer") {
-        AudioPlayer* ap = cs.audioPlayers().find(h);
-        if (!ap) return false;
-        // 1.2.11 (FASE 4): o barramento pela STRING canónica + o 3D
-        // (posicional + os raios min/máx — o MESMO contrato publicado)
-        if      (prop == "clip")     ap->clipPath = sv;
-        else if (prop == "volume")   ap->volume = v;
-        else if (prop == "pitch")    ap->pitch = v;
-        else if (prop == "loop")     ap->loop = b;
-        else if (prop == "autoplay") ap->autoplay = b;
-        else if (prop == "posicional") ap->posicional = b;
-        else if (prop == "rint")     ap->raioInterno = v;
-        else if (prop == "rext")     ap->raioExterno = v;
-        else if (prop == "bus" && isStr) {
-            u8 busId = 0;
-            if (!audioPlayerBusFromName(sv, busId)) return false;
-            ap->bus = busId;
-        }
-        else return false;
-        ap->clampFields();   // a defesa do componente (a MESMA do Inspector)
-        return true;
-    }
-    if (comp == "ParticleEmitter") {
-        ParticleEmitter* pe = cs.particleEmitters().find(h);
-        if (!pe) return false;
-        const bool isArr = value.type == Json::Type::Array;
-        if      (prop == "max")      pe->maxParticles = static_cast<i32>(v);
-        else if (prop == "lifetime") pe->lifetime = v;
-        else if (prop == "spawnR")   pe->spawnRadius = v;
-        else if (prop == "size0")    pe->startSize = v;
-        else if (prop == "size1")    pe->endSize = v;
-        else if (prop == "active")   pe->active = b;
-        else if (prop == "vel" && isArr && value.items.size() >= 3) {
-            for (int i = 0; i < 3; ++i)
-                if (value.items[i].type == Json::Type::Number)
-                    pe->velocity[i] = static_cast<f32>(value.items[i].number);
-        } else if (prop == "grav" && isArr && value.items.size() >= 3) {
-            for (int i = 0; i < 3; ++i)
-                if (value.items[i].type == Json::Type::Number)
-                    pe->gravity[i] = static_cast<f32>(value.items[i].number);
-        } else if (prop == "col0" && isArr && value.items.size() >= 4) {
-            for (int i = 0; i < 4; ++i)
-                if (value.items[i].type == Json::Type::Number)
-                    pe->startColor[i] = static_cast<f32>(value.items[i].number);
-        } else if (prop == "col1" && isArr && value.items.size() >= 4) {
-            for (int i = 0; i < 4; ++i)
-                if (value.items[i].type == Json::Type::Number)
-                    pe->endColor[i] = static_cast<f32>(value.items[i].number);
-        } else return false;
-        pe->clampFields();
-        return true;
-    }
-    if (comp == "Environment") {
-        Environment* we = cs.environments().find(h);
-        if (!we) return false;
-        const bool isArr = value.type == Json::Type::Array;
-        // 1.2.4.3 — o skyType lê-se por STRING (era lido como NÚMERO: o
-        // campo era publicado como TEXTO e QUALQUER edição gravava 0 —
-        // cor sólida às escondidas; agora é uma ESCOLHA honesta)
-        if      (prop == "skyType" && isStr)
-            we->skyType = sv == "procedural"
-                              ? Environment::kSkyTypeProcedural
-                              : Environment::kSkyTypeSolid;
-        else if (prop == "coverage")  we->cloudCoverage = v;
-        else if (prop == "speed")     we->cloudSpeed = v;
-        else if (prop == "tod")       we->timeOfDay = v;
-        else if (prop == "autoCycle") we->autoCycle = b;
-        else if (prop == "cycle")     we->dayCycleSpeed = v;
-        else if (prop == "height")    we->cloudHeight = v;
-        else if (prop == "starDensity") we->starDensity = v;
-        else if (prop == "starBright")  we->starBrightness = v;
-        else if (prop == "moonPhase")   we->moonPhase = v;
-        else if (prop == "moonBright")  we->moonBrightness = v;
-        else if (prop == "fogDensity")  we->fogDensity = v;
-        else if (prop == "ambient")     we->ambient = v;
-        else if (prop == "active")      we->active = b;
-        else if (prop == "skyColor" && isArr && value.items.size() >= 4) {
-            for (int i = 0; i < 4; ++i)
-                if (value.items[i].type == Json::Type::Number)
-                    we->skyColor[i] = static_cast<f32>(value.items[i].number);
-        } else if (prop == "horizon" && isArr && value.items.size() >= 3) {
-            for (int i = 0; i < 3; ++i)
-                if (value.items[i].type == Json::Type::Number)
-                    we->skyColorHorizon[i] =
-                        static_cast<f32>(value.items[i].number);
-        } else if (prop == "zenith" && isArr && value.items.size() >= 3) {
-            for (int i = 0; i < 3; ++i)
-                if (value.items[i].type == Json::Type::Number)
-                    we->skyColorZenith[i] =
-                        static_cast<f32>(value.items[i].number);
-        } else if (prop == "sun" && isArr && value.items.size() >= 3) {
-            for (int i = 0; i < 3; ++i)
-                if (value.items[i].type == Json::Type::Number)
-                    we->sunColor[i] = static_cast<f32>(value.items[i].number);
-        } else if (prop == "sunDir" && isArr && value.items.size() >= 3) {
-            for (int i = 0; i < 3; ++i)
-                if (value.items[i].type == Json::Type::Number)
-                    we->sunDirection[i] =
-                        static_cast<f32>(value.items[i].number);
-        } else if (prop == "fogColor" && isArr && value.items.size() >= 4) {
-            for (int i = 0; i < 4; ++i)
-                if (value.items[i].type == Json::Type::Number)
-                    we->fogColor[i] = static_cast<f32>(value.items[i].number);
-        } else return false;
-        we->clampFields();   // a normalização do sunDir + os tetos da casa
-        return true;
-    }
-    if (comp == "WindTIC") {
-        WindTIC* w = cs.winds().find(h);
-        if (!w) return false;
-        if      (prop == "strength") w->windStrength = v;
-        else if (prop == "active")   w->active = b;
-        else if (prop == "dir" && value.type == Json::Type::Array &&
-                 value.items.size() >= 3) {
-            for (int i = 0; i < 3; ++i)
-                if (value.items[i].type == Json::Type::Number)
-                    w->windDirection[i] =
-                        static_cast<f32>(value.items[i].number);
-        } else return false;
-        w->clampFields();   // normaliza a direção
-        return true;
-    }
-    if (comp == "AmbientEnvironment") {
-        AmbientEnvironment* ae = cs.ambients().find(h);
-        if (!ae) return false;
-        if      (prop == "weather") {
-            if      (sv == "nenhum")   ae->weatherType = AmbientEnvironment::kWeatherNone;
-            else if (sv == "chuva")    ae->weatherType = AmbientEnvironment::kWeatherRain;
-            else if (sv == "neve")     ae->weatherType = AmbientEnvironment::kWeatherSnow;
-            else if (sv == "trovoada") ae->weatherType = AmbientEnvironment::kWeatherStorm;
-            else return false;
-        }
-        else if (prop == "intensity") ae->intensity = v;
-        else if (prop == "target")    ae->targetEmitter = sv;
-        else if (prop == "active")    ae->active = b;
-        else return false;
-        // A FONTE ÚNICA do clima (o MESMO caminho do Inspector C++): o
-        // preset aplica-se ao emissor resolvido por nome/posse — o warn
-        // edge-triggered 1× vive lá (nada de spam por frame)
-        applyWeatherToTarget(s, t, *ae);
-        return true;
-    }
-    if (comp == "TouchControls") {
-        TouchControls* tc = cs.touchControls().find(h);
-        if (!tc) return false;
-        if      (prop == "relX") tc->relX = v;
-        else if (prop == "relY") tc->relY = v;
-        else if (prop == "size") tc->size = v;
-        else if (prop == "sens") tc->sens = v;
-        else if (prop == "dead") tc->dead = v;
-        // 1.2.6 (B.8): o 2.º botão (acao2) — -1 = o default derivado
-        else if (prop == "btn2x") tc->btn2RelX = v < -1.0 ? -1.0 : v;
-        else if (prop == "btn2y") tc->btn2RelY = v < -1.0 ? -1.0 : v;
-        else if (prop == "btn2size") tc->btn2Size = v < 0.2 ? 0.2 : v;
-        else return false;
-        return true;
-    }
-    // 1.2.11 (FASE 4 · o Canva do dono): o CONTROL editável pela bridge —
-    // o espelho EXACTO da publicação (os MESMOS ids; as escolhas lidas
-    // pelas strings canónicas do .goni; as clamps da publicação
-    // RE-aplicadas na escrita — a defesa vive nos DOIS lados, o padrão
-    // R-078). O serializer já gravava/carregava TUDO (appendUiElementJson
-    // + fillControl) — o caminho COMPLETO nasce FECHADO
-    if (comp == "Control") {
-        Control* ct = cs.controls().find(h);
-        if (!ct) return false;
-        UiElement& e = ct->elem;
-        auto clamp = [](f32 x, f32 mn, f32 mx) {
-            return x < mn ? mn : (x > mx ? mx : x);
-        };
-        // ---- transform 2D
-        if      (prop == "x")  e.ox = clamp(v, -4096.0f, 4096.0f);
-        else if (prop == "y")  e.oy = clamp(v, -4096.0f, 4096.0f);
-        else if (prop == "w")  e.w = clamp(v, 1.0f, 4096.0f);
-        else if (prop == "h")  e.h = clamp(v, 1.0f, 4096.0f);
-        else if (prop == "ah" && isStr) {
-            if (sv == "left") e.anchorH = UiElement::AnchorH::Left;
-            else if (sv == "center") e.anchorH = UiElement::AnchorH::Center;
-            else if (sv == "right") e.anchorH = UiElement::AnchorH::Right;
-            else return false;
-        }
-        else if (prop == "av" && isStr) {
-            if (sv == "top") e.anchorV = UiElement::AnchorV::Top;
-            else if (sv == "middle") e.anchorV = UiElement::AnchorV::Middle;
-            else if (sv == "bottom") e.anchorV = UiElement::AnchorV::Bottom;
-            else return false;
-        }
-        else if (prop == "stretch") ct->stretch = b;
-        else if (prop == "ml") ct->marginL = clamp(v, 0.0f, 4096.0f);
-        else if (prop == "mt") ct->marginT = clamp(v, 0.0f, 4096.0f);
-        else if (prop == "mr") ct->marginR = clamp(v, 0.0f, 4096.0f);
-        else if (prop == "mb") ct->marginB = clamp(v, 0.0f, 4096.0f);
-        else if (prop == "rot") e.rot = clamp(v, 0.0f, 360.0f);
-        else if (prop == "px") ct->pivotX = clamp(v, 0.0f, 1.0f);
-        else if (prop == "py") ct->pivotY = clamp(v, 0.0f, 1.0f);
-        // ---- aparência
-        else if (prop == "cor" && value.type == Json::Type::Array) {
-            for (size_t i = 0; i < value.items.size() && i < 4; ++i) {
-                if (value.items[i].type == Json::Type::Number) {
-                    e.color[i] = clamp(static_cast<f32>(value.items[i].number),
-                                       0.0f, 1.0f);
-                }
-            }
-        }
-        else if (prop == "op") ct->opacity = clamp(v, 0.0f, 1.0f);
-        else if (prop == "texto" && isStr) e.text = sv;
-        else if (prop == "letra") e.fontScale = clamp(v, 0.5f, 3.0f);
-        else if (prop == "estilo" && isStr) {
-            if (sv == "normal") e.textStyle = UiElement::TextStyle::Normal;
-            else if (sv == "negrito") e.textStyle = UiElement::TextStyle::Bold;
-            else if (sv == "italico") e.textStyle = UiElement::TextStyle::Italic;
-            else return false;
-        }
-        else if (prop == "tex" && isStr) e.image = sv;
-        else if (prop == "spacing") e.spacing = clamp(v, 0.0f, 256.0f);
-        else if (prop == "pad") e.pad = clamp(v, 0.0f, 128.0f);
-        else if (prop == "align" && isStr) {
-            if (sv == "start") e.align = UiElement::Align::Start;
-            else if (sv == "center") e.align = UiElement::Align::Center;
-            else if (sv == "end") e.align = UiElement::Align::End;
-            else return false;
-        }
-        // ---- comportamento
-        else if (prop == "visivel") e.visible = b;
-        else if (prop == "acao" && isStr) {
-            if (sv == "none") e.action = UiElement::Action::None;
-            else if (sv == "show") e.action = UiElement::Action::ShowPanel;
-            else if (sv == "hide") e.action = UiElement::Action::HidePanel;
-            else if (sv == "toggle") e.action = UiElement::Action::TogglePanel;
-            else if (sv == "scene") e.action = UiElement::Action::LoadScene;
-            else if (sv == "spawn") e.action = UiElement::Action::Spawn;
-            else if (sv == "trans") e.action = UiElement::Action::TransitionScene;
-            else return false;
-        }
-        else if (prop == "alvo" && isStr) e.target = sv;
-        else if (prop == "param" && isStr) e.param = sv;
-        else if (prop == "scroll") e.scroll = v < 0.0f ? 0.0f : v;
-        else return false;
-        return true;
-    }
-    return false;   // componente/prop fora da lista branca — recusa honesta
+    return false;   // prop desconhecida — a recusa honesta de sempre
 }
 
 // a posse de UM componente pelo nome do registo (o espelho do attach: o

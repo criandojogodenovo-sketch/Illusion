@@ -502,7 +502,10 @@ private fun ComponentProperty(
                 )
             }
             prop.type == "e" -> ChoiceField(prop, ::commit)
-            prop.type == "s" -> {
+            // 1.2.13 (a fase de paridade): o ASSET é UM CAMINHO — edita-se
+            // como texto por ora (o PICKER dos importados chega no bloco da
+            // malha/terreno; o placeholder «(sem)» é a leitura honesta)
+            prop.type == "t", prop.type == "s" -> {
                 var text by remember(prop.value) { mutableStateOf(prop.value) }
                 InspectorField(
                     label = prop.key,
@@ -513,7 +516,7 @@ private fun ComponentProperty(
                     } else null,
                 )
             }
-            prop.type == "a" -> ArrayField(prop, linearRgb = comp == "Light" && prop.id == "color", commit = ::commit)
+            prop.type == "a" -> ArrayField(prop, linearRgb = prop.linear, commit = ::commit)
             else -> NumField(prop, ::commit)
         }
         if (sendFailed) {

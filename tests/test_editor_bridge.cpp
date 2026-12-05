@@ -1435,7 +1435,10 @@ TEST(bridge_attach_catalogo_completo_com_eco_e_inspector) {
                 EXPECT(write && write->type == Json::Type::Bool && write->boolean == writable);
             };
             if (comp->string == "BodyComp") {
-                checkField("shape", "forma", "s", true);
+                // 1.2.13 (a fase de paridade): o shape/tipo/perfil são
+                // ESCOLHAS ('e' — o enum da tabela de reflexão; os ids
+                // canónicos continuam os MESMOS do .goni)
+                checkField("shape", "forma", "e", true);
                 checkField("velx", "vel x", "n", false);
                 checkField("vely", "vel y", "n", false);
                 checkField("grounded", "no chão", "b", false);

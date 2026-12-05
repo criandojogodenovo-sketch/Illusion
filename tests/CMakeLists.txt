@@ -164,6 +164,7 @@ add_executable(test_core
         # V.ONI (dialog/dialogClose/dialogoAtivo + evalExpr/runCmds) e a
         # bridge (dlgSetFalas/npcSetWaypoints + o snapshot)
         test_dialogos_npc1212.cpp
+        test_reflexao1213.cpp
         # 0.7.6: barra final de 5 grupos (layout dinâmico, segmented
         # exclusivos, G4 condicional, ícones dentro do rect, Theme central)
         test_toolbar.cpp
@@ -248,6 +249,7 @@ add_executable(test_core
         # snapshots; os testes test_editor_bridge.cpp + o main.cpp da app
         # consomem — a regra dos DOIS CMakeLists segue)
         ${CORE_DIR}/editor-bridge/EditorBridge.cpp
+        ${CORE_DIR}/editor-bridge/ComponentProps.cpp
         ${CORE_DIR}/editor-bridge/ScriptBridge.cpp
         ${CORE_DIR}/editor-bridge/AnimationBridge.cpp
         # GL-free (cubo e câmara são lógica pura — sem contexto OpenGL)
@@ -528,6 +530,7 @@ set(GONI_CORE_SRCS
         # ILLUSION 1.0.0 (STAGE 1): a ponte editor↔engine — o
         # c33_virtual compila o main.cpp (que instala a bridge)
         ${CORE_DIR}/editor-bridge/EditorBridge.cpp
+        ${CORE_DIR}/editor-bridge/ComponentProps.cpp
         ${CORE_DIR}/editor-bridge/ScriptBridge.cpp
         ${CORE_DIR}/editor-bridge/AnimationBridge.cpp
         ${CORE_DIR}/render/Cube.cpp

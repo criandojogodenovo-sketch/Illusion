@@ -1,15 +1,14 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-06 · vc: 175 · 1.2.12 — OS DIÁLOGOS E OS NPCs
-(FASE 5 do dono · ADR-008 · RELATORIO-1.2.12.md): o DialogComp (falas
-com opções/condições/comandos V.ONI) + o painel em Play (a máquina
-dlg:: + o feed que NÃO rouba o dedo do joystick) + o
-dialog()/dialogClose()/dialogoAtivo() à V.ONI + o NpcComp (o percurso
-DETERMINÍSTICO por waypoints + a área de deteção = o Collider trigger +
-o link ao diálogo 1×/entrada) + a aba Diálogos no dock + o bug R-083 do
-unmapFile64 (o `within` 2× cortava a página do VIZINHO — o SEGV do
-ld.so no 1.º throw depois do import do city; descoberto PELA fase). 9
-pins + FASE 1.2.12 do c33_virtual + R-083.
+Atualizado: 2026-12-06 · vc: 176 · 1.2.13 — A TABELA DE REFLEXÃO DO
+INSPECTOR (a FASE DE PARIDADE do dono · Bloco A/8 · RELATORIO-1.2.13.md):
+a publicação E a escrita das props nascem da MESMA tabela
+(editor-bridge/ComponentProps.h/.cpp — 23 componentes · 148 campos
+editáveis com leitura+escrita+metadados no mesmo sítio; os tipos
+número/bool/cor/vector/texto/ENUM/ASSET; as condições de visibilidade;
+o clima/tipo/perfil/projeção promovidos a ESCOLHAS) — a bridge PERCORRE
+a tabela e o R-078 afere o trio CONTRA ELA. 5 pins + FASE 1.2.13 do
+c33_virtual (os TICs dos prints publicam os campos no device).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -19,42 +18,42 @@ pins + FASE 1.2.12 do c33_virtual + R-083.
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
-- **1.2.12 (vc 175) — OS DIÁLOGOS E OS NPCs (FASE 5 · ADR-008 ·
-  RELATORIO-1.2.12.md)**: o **DialogComp** (falas com até 2 opções:
-  rótulo/destino/CONDIÇÃO V.ONI/comandos — o salto é o RAMO; a
-  condição falsa esconde; além do fim fecha) + o **painel** em Play
-  (ui/DialogRuntime: a máquina + o feed que SÓ reclama os dedos que
-  nascem DENTRO — o joystick livre; alvos ≥40dp; ≤metade do ecrã) + o
-  **dialog()/dialogClose()/dialogoAtivo()** à V.ONI (os virtuals NO
-  FIM da vtable; o host velho ensina) + o **NpcComp** (o percurso
-  DETERMINÍSTICO por waypoints; a DETEÇÃO pelo anel de triggers da
-  física — o Collider trigger r=3 do próprio TIC; detetado PAUSA e
-  abre o diálogo ligado 1× POR ENTRADA) + a **ABA DIÁLOGOS** (o 6.º
-  separador: dlgSetFalas/npcSetWaypoints + o eco no snapshot) + o
-  **R-083** (o unmapFile64 contava o `within` 2× → o munmap cortava a
-  página do vizinho — uma biblioteca: o SEGV do ld.so no 1.º throw
-  depois do import do city; o pin fix_p1_unmap_nao_corta_o_vizinho com
-  a M-83A colada). 9 pins + a FASE 1.2.12 do c33_virtual (1190/0).
+- **1.2.13 (vc 176) — A TABELA DE REFLEXÃO DO INSPECTOR (a FASE DE
+  PARIDADE · Bloco A/8)**: o `editor-bridge/ComponentProps.h/.cpp` NOVO
+  é a FONTE ÚNICA das props — publicar E escrever pela MESMA tabela
+  (23 componentes · 148 campos; os ENUMS type/shape/windp/projection/
+  weather com os ids canónicos; o ASSET 't'; o `linear` das cores; as
+  condições de visibilidade) — a bridge PERCORRE a tabela
+  (EditorBridge.cpp 3490→2493) e o gate R-078 afere o trio CONTRA ela.
+  5 pins (test_reflexao1213.cpp) + M-Ra/M-Rb coladas + a FASE 1.2.13 do
+  c33_virtual (1197/0). A fila da paridade: B (o diagnóstico dos que
+  não desenham) · C (o Ambiente) · D (a Animação) · E (o dock
+  Consola/Assets) · F (o seletor de cor) · G (a malha importada e o
+  terreno) · H (o ADR da chuva).
 
-- **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4 · ADR-005)**: a
-  aba UI estilo Canva (o uiAddElement + o uiTree com os rects
-  RESOLVIDOS + as camadas/o snap/o pincel de estilo) e a aba Áudio no
-  dock (o misturador Música/Efeitos/Interface PERSISTIDO no manifesto
-  + o 3D min/máx + o barramento por TIC); o playSound com o 4.º arg de
-  barramento e o uiPressed() à V.ONI. 7 pins + R-081/R-082.
+- **1.2.12 (vc 175) — OS DIÁLOGOS E OS NPCs (FASE 5 · ADR-008)**: o
+  DialogComp (falas com opções/condições/comandos V.ONI) + o painel em
+  Play (o feed que NÃO rouba o dedo do joystick) + o
+  dialog()/dialogClose()/dialogoAtivo() à V.ONI + o NpcComp (o percurso
+  por waypoints + a deteção pelos triggers + o link 1×/entrada) + a aba
+  Diálogos + o **R-083** (o unmapFile64 cortava a página do VIZINHO — o
+  SEGV do ld.so no 1.º throw do import; a M-83A colada). 9 pins.
+
+- **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4 · ADR-005)**: o
+  Canva (o uiTree com os rects RESOLVIDOS + as camadas/o snap) + a aba
+  Áudio (o misturador PERSISTIDO + o 3D + o barramento) + o
+  playSound com bus e o uiPressed() à V.ONI. 7 pins + R-081/R-082.
 - **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3)**: o travamento
-  morto (o SafDispatch: o I/O content:// no worker «goni-io» com prazo
-  3 s, disjuntor e instrumentação) + o hub/editor dos mockups (a escada
-  azul-escuro; Inspector em secções; toolbar) + o WorldEnvironment
-  IMPLÍCITO no starter vazio. 8 pins; R-080.
-- **1.2.9 (vc 172) — A ÁGUA SIMPLES E A VEGETAÇÃO (ADR-006)**: o TIC
-  Água (a FONTE ÚNICA waveHeightAt) + a flutuação + o TIC Vegetação
-  (plantio por semente, teto 512) + o aguaAltura(). 18 pins.
+  morto (o SafDispatch: o I/O content:// no worker com prazo/disjuntor)
+  + o hub/editor dos mockups (a escada azul-escura; o Inspector em
+  secções) + o WorldEnvironment IMPLÍCITO no starter. 8 pins; R-080.
+- **1.2.9 (vc 172) — A ÁGUA E A VEGETAÇÃO (ADR-006)**: o TIC Água (a
+  FONTE ÚNICA waveHeightAt) + a flutuação + o TIC Vegetação (plantio
+  por semente) + o aguaAltura(). 18 pins.
 
-- **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011)**: o **windAt** (rajada
-  + ruído que VIAJA; defaults 0 = byte a byte) + a MESMA fórmula no VS das
-  partículas + os **perfis** + a **corda verlet** (id 20) + o
-  `windForce()` à V.ONI. 21 pins.
+- **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011)**: o windAt (rajada
+  + ruído que VIAJA) + a MESMA fórmula no VS + os perfis + a corda
+  verlet + o windForce() à V.ONI. 21 pins.
 - **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005 P1/P2)**: os kinds
   **InputText** e **ScrollVert**. 9 pins; o defeito da migração no BACKLOG.
 - **1.2.6 (vc 169) — A FASE A/B (ADR-001/004)**: o **Collider** + restituição
@@ -198,14 +197,22 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
 ## §3 O que está PENDENTE (por ordem)
 
-1. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
+1. **A FASE DE PARIDADE E REPARAÇÃO do dono (os prints do C33 1.2.9)**
+   — o Bloco A (1.2.13) FECHOU o Inspector genérico; a fila: B o
+   diagnóstico dos que não desenham (Água/Vegetação/Corda/Áudio + o
+   motivo na Consola) · C o Ambiente implícito editável (verificar a
+   1.2.10) · D a Animação (dock redimensionável + importar) · E o dock
+   Consola/Assets (~35%) · F o seletor de cor · G a malha importada no
+   Player/NPC/Rigid/Static + o heightmap PNG · H o ADR da chuva
+   (SÓ PROPOSTA — colisão por emissor/poças/acumulação).
+2. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
    RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md; o pin
    C33 (§1) entra no §3 do fecho.
-2. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR do dono** —
+3. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR do dono** —
    a 1.2.12 fechou a FASE 5 (os Diálogos + os NPCs, ADR-008); o gizmo
    dos colisores (ADIADO da 1.2.6), o input P2 (ADR-004) e os VEÍCULOS
    (ADR-008 P2) continuam na fila.
-3. **3 métricas qualitativas da CTX** fecham no relatório da campanha
+4. **3 métricas qualitativas da CTX** fecham no relatório da campanha
    SEGUINTE.
 
 ## §4 Decisões fechadas (NÃO REABRIR)

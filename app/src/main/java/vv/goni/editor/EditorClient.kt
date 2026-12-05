@@ -90,11 +90,12 @@ data class PropInfo(
     val key: String,         // o rótulo PT
     val value: String,       // o valor atual (números "a,b,…" nos arrays)
     val writable: Boolean,   // w=0 é «só leitura» — a UI MARCA, não finge
-    val type: String,        // n=número · b=booleano · s=texto · a=array · e=escolha
+    val type: String,        // n=número · b=booleano · s=texto · a=array · e=escolha · t=asset (1.2.13)
     val min: Double,
     val max: Double,
     val step: Double,
     val hex: Boolean,        // a UI desenha o chip de cor
+    val linear: Boolean = false,  // 1.2.13: cor LINEAR (o seletor converte à exibição)
     val choices: List<PropChoice> = emptyList(),
 ) {
     /** as componentes numéricas do valor (arrays "a,b,c"). */
@@ -972,13 +973,15 @@ object EditorClient {
                 value.split(",").all { it.trim().toDoubleOrNull()?.isFinite() == true }
             "b" -> value == "sim" || value == "não"
             "e" -> choices.any { it.id == value }
-            "s" -> true
+            // 1.2.13 (a fase de paridade): o ASSET edita-se por caminho (o
+            // picker dos importados chega no bloco da malha/terreno)
+            "s", "t" -> true
             else -> false
         }
         return PropInfo(
             id = id, key = o.wireString("k") ?: id, value = value, writable = editable,
             type = type, min = min ?: 0.0, max = max ?: 0.0, step = o.wireFinite("step") ?: 0.0,
-            hex = o.opt("hex") == true, choices = choices,
+            hex = o.opt("hex") == true, linear = o.opt("linear") == true, choices = choices,
         )
     }
 

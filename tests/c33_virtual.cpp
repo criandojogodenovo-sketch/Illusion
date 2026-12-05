@@ -11638,6 +11638,97 @@ int main() {
         }
     }
 
+    // ======================================================================
+    // FASE 1.2.13 — A TABELA DE REFLEXÃO DO INSPECTOR (a fase de paridade
+    // do dono: «publica todas as props do componente pela mesma tabela
+    // que o motor usa»). O caminho INTEIRO pelo device: os TICs de
+    // ESTRUTURA (Água/Vegetação/Corda/Vento/Clima — os dos prints do C33)
+    // publicam OS SEUS campos pelo snapshot; a escrita pela tabela muda o
+    // componente e o ECO confirma no frame seguinte; a recusa honesta
+    // continua (prop desconhecida nunca muda nada).
+    // ======================================================================
+    fase("FASE 1.2.13 — a tabela de reflexão: os campos dos prints no device");
+    {
+        auto sendCmd13 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump13 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        auto rawOf13 = [](Handle h) -> std::string {
+            return std::to_string(
+                (static_cast<u64>(h.generation) << 32) | h.index);
+        };
+        auto snapHas = [](const char* needle) -> bool {
+            const std::string s = bridge::snapshotCopy();
+            return s.find(needle) != std::string::npos;
+        };
+
+        passo("OS CAMPOS DOS PRINTS: os TICs de estrutura publicam TUDO");
+        if (g_editor.playMode) {
+            (void)sendCmd13("{\"op\":\"stop\"}");
+            pump13(2);
+        }
+        (void)sendCmd13("{\"op\":\"createTic\",\"preset\":\"Agua\"}");
+        (void)sendCmd13("{\"op\":\"createTic\",\"preset\":\"Vegetacao\"}");
+        (void)sendCmd13("{\"op\":\"createTic\",\"preset\":\"Corda\"}");
+        (void)sendCmd13("{\"op\":\"createTic\",\"preset\":\"Wind\"}");
+        (void)sendCmd13("{\"op\":\"createTic\",\"preset\":\"Rain\"}");
+        pump13(4);
+        const Handle hAgua = g_scene.find("Agua");
+        check(hAgua.valid(),
+              "a Água nasceu (o print do dono: «aparece na Hierarquia»)");
+        (void)sendCmd13("{\"op\":\"select\",\"handle\":" + rawOf13(hAgua) +
+                        "}");
+        pump13(3);
+        check(snapHas("\"AguaComp\"") && snapHas("\"altura de onda\"") &&
+                  snapHas("\"transparência\"") && snapHas("\"cor\""),
+              "a Água publica cor/transparência/altura de onda PELA TABELA");
+        const Handle hVento = g_scene.find("Wind");
+        (void)sendCmd13("{\"op\":\"select\",\"handle\":" + rawOf13(hVento) +
+                        "}");
+        pump13(3);
+        check(snapHas("\"WindTIC\"") && snapHas("\"direção\"") &&
+                  snapHas("\"força\""),
+              "o Vento publica direção/força (o print: «sem campos próprios»)");
+        const Handle hChuva = g_scene.find("Rain");
+        (void)sendCmd13("{\"op\":\"select\",\"handle\":" + rawOf13(hChuva) +
+                        "}");
+        pump13(3);
+        check(snapHas("\"AmbientEnvironment\"") && snapHas("\"clima\"") &&
+                  snapHas("\"choices\"") && snapHas("\"chuva\""),
+              "o Clima publica a ESCOLHA do clima (nenhum/chuva/neve/trovoada)");
+
+        passo("A ESCRITA pela tabela + o ECO no snapshot seguinte");
+        const WaterComp* wc13 =
+            g_scene.components().waters().find(hAgua);
+        (void)sendCmd13("{\"op\":\"select\",\"handle\":" + rawOf13(hAgua) +
+                        "}");
+        (void)sendCmd13("{\"op\":\"setComponentProp\",\"handle\":" +
+                        rawOf13(hAgua) +
+                        ",\"component\":\"AguaComp\",\"prop\":\"wave\","
+                        "\"value\":0.75}");
+        pump13(3);
+        check(wc13 != nullptr && wc13->waveHeight > 0.7f &&
+                  wc13->waveHeight < 0.8f,
+              "a altura de onda escreveu PELA TABELA (0.75)");
+        check(snapHas("\"0.75\""),
+              "o ECO publica o valor novo no snapshot seguinte");
+        // a recusa honesta: a prop desconhecida nunca muda nada
+        (void)sendCmd13("{\"op\":\"setComponentProp\",\"handle\":" +
+                        rawOf13(hAgua) +
+                        ",\"component\":\"AguaComp\",\"prop\":\"waveAltura\","
+                        "\"value\":1}");
+        pump13(3);
+        check(wc13 != nullptr && wc13->waveHeight > 0.7f &&
+                  wc13->waveHeight < 0.8f,
+              "a prop DESCONHECIDA recusa (a altura segue 0.75 — nada às "
+              "escondidas)");
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

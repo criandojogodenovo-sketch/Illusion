@@ -2,29 +2,42 @@
 """R-078 (docs/REGRESSOES.md) — o campo editável que não grava nunca mais falha em silêncio.
 
 A auditoria do dono (1.2.4.3): «campo que não grava deve avisar, nunca
-falhar em silêncio». O caminho de um campo do Inspector é TRIPLO e cada
-troço vive num sítio diferente — quebrar UM é perder a edição sem aviso:
+falhar em silêncio». O caminho de um campo do Inspector era TRIPLO e cada
+troço vivia num sítio diferente — quebrar UM era perder a edição sem
+aviso:
 
   publish  editor-bridge/EditorBridge.cpp  componentsJson: prop(...,true)
   whitelist editor-bridge/EditorBridge.cpp setComponentPropValue: prop ==
   save+load core/SceneSerializer.cpp       appendComponentJson/fillX
 
-ESTE GATE afere os TROÇOS por (componente, prop) contra a TABELA abaixo —
-A TABELA É A AUDITORIA E O CONTRATO: (comp → {propId: chaveDoSave}). As
-chaves divergem dos ids (lod→lodDist, max→maxP, skyColor→sky…); o valor
-RUNTIME = não grava POR DESENHO (exige o selo «runtime» no InspectorPanel
-— o aviso honesto na legenda, nunca silêncio). Um campo novo editável
-SEM entrada na tabela = VERMELHO (o autor liga os três troços OU declara
-RUNTIME com selo); uma entrada sem troço = VERMELHO.
+1.2.13 (a fase de paridade do dono): a publicação E a escrita nascem da
+MESMA TABELA DE REFLEXÃO — editor-bridge/ComponentProps.cpp (o pedido:
+«publica todas as props do componente pela mesma tabela que o motor
+usa»). O caminho passa a ser:
 
-Âmbito: os *Dialog.kt têm o R-077; as props SÓ LEITURA (w=0) não passam
-por aqui (não há edição a perder).
+  tabela   editor-bridge/ComponentProps.cpp  as entradas num()/boolean()/
+           choice()/vec()/asset() com ESCRITOR (nullptr = só leitura)
+  wiring   editor-bridge/EditorBridge.cpp    publishComp(list, "Comp") +
+           compDescOf (a bridge PERCORRE a tabela)
+  save+load core/SceneSerializer.cpp         appendComponentJson/fillX
+
+ESTE GATE afere os TROÇOS por (componente, prop) contra a TABELA abaixo
+— A TABELA É A AUDITORIA E O CONTRATO: (comp → {propId: chaveDoSave}).
+As chaves divergem dos ids (lod→lodDist, max→maxP, skyColor→sky…); o
+valor RUNTIME = não grava POR DESENHO (exige o selo «runtime» no
+InspectorPanel — o aviso honesto na legenda, nunca silêncio). Um campo
+novo editável SEM entrada na tabela = VERMELHO (o autor liga os três
+troços OU declara RUNTIME com selo); uma entrada sem troço = VERMELHO.
+
+Âmbito: os *Dialog.kt têm o R-077; as props SÓ LEITURA (ro/sem escritor)
+não passam por aqui (não há edição a perder).
 """
 import os
 import re
 import sys
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else '.'
+PROPS = os.path.join(ROOT, 'app/src/main/cpp/editor-bridge/ComponentProps.cpp')
 BRIDGE = os.path.join(ROOT, 'app/src/main/cpp/editor-bridge/EditorBridge.cpp')
 SER = os.path.join(ROOT, 'app/src/main/cpp/core/SceneSerializer.cpp')
 UI = os.path.join(ROOT, 'app/src/main/java/vv/goni/editor/InspectorPanel.kt')
@@ -72,7 +85,7 @@ TABLE = {
     # chaves do serializer spd/loop; os WAYPOINTS e o diálogo ligado são
     # da ABA Diálogos — o comando npcSetWaypoints, o MESMO domínio do
     # Canva: não há prop de Inspector a perder). O DialogComp não tem
-    # props editáveis no Inspector (a contagem é SÓ LEITURA w=0 — fora
+    # props editáveis no Inspector (a contagem é SÓ LEITURA — fora
     # do âmbito por desenho)
     'NpcComp': ('NpcComp', {'spd': 'spd', 'loop': 'loop'}),
     # 1.2.6 (ADR-001): os colisores — a edição é da 1.ª forma (cx/cy/cz → o
@@ -117,7 +130,9 @@ TABLE = {
     'TerrenoComp': ('TerrainComp', {
         'chunksX': 'cx', 'chunksZ': 'cz', 'chunkWorld': 'cw',
         'lod1': 'lod1', 'lod2': 'lod2', 'tint': 'tint', 'tex': 'tex',
-        'tex2': 'LOOP:tex%u', 'tex3': 'LOOP:tex%u', 'tex4': 'LOOP:tex%u',
+        # 1.2.13: as camadas 2..4 são ENTRADAS LITERAIS da tabela (o
+        # snprintf "tex%u" do serializer escrece EXATAMENTE estas chaves)
+        'tex2': 'tex2', 'tex3': 'tex3', 'tex4': 'tex4',
         'active': 'active',
     }),
     'TouchControls': ('TouchControls', {
@@ -162,89 +177,108 @@ def function_block(src, signature):
     return src[start:end]
 
 
-def published_editables(bridge):
-    """[(comp, propId)] — o que o componentsJson publica COM w=true.
+def parse_reflection_table(src):
+    """{(comp): [(propId, writable)]} da TABELA DE REFLEXÃO.
 
-    A janela é A LINHA do prop(...) — o valor pode trazer um ternário com
-    parênteses, mas o w=true vive SEMPRE na própria linha da chamada.
+    As entradas nascem dos construtores (num/numMax/boolean/text/choice/
+    asset/vec/ro); o BLOCO de cada componente é o array `const PropDesc
+    kX[] = { … };` e o nome do componente vem do registo kAllComps
+    ({"Nome", rótulo, kTabela, N, …}).
     """
-    heads = list(re.finditer(r'compHead\(list, "([^"]+)"', bridge))
-    out = []
-    for i, m in enumerate(heads):
-        block = bridge[m.end():heads[i + 1].start()
-                       if i + 1 < len(heads) else len(bridge)]
-        for p in re.finditer(r'(?:propNum|propBool|propVec|prop)\(\s*p,\s*"([^"]+)"',
-                             block):
-            line = block[p.start():block.find('\n', p.start())]
-            if re.search(r',\s*true\b', line):
-                out.append((m.group(1), p.group(1)))
+    # 1) o registo: nome → identificador da tabela
+    reg = {}
+    for m in re.finditer(
+            r'\{"([A-Za-z0-9]+)", "[^"]*", (k\w+), \d+', src):
+        reg[m.group(2)] = m.group(1)
+    # 2) os blocos: const PropDesc kX[] = { … };
+    blocks = {}
+    for m in re.finditer(
+            r'const PropDesc (k\w+)\[\] = \{(.*?)\n\};', src, re.S):
+        blocks[m.group(1)] = m.group(2)
+    # 3) as entradas de cada bloco: o construtor + o id na 1.ª linha; a
+    # entrada é EDITÁVEL quando tem ESCRITOR (o 4.º arg != nullptr — o
+    # texto da entrada não contém `nullptr` na posição do escritor; as
+    # entradas ro() são SÓ LEITURA por construção)
+    out = {}
+    for ident, body in blocks.items():
+        comp = reg.get(ident)
+        if comp is None:
+            continue
+        entries = []
+        starts = [(m.start(), m.group(1), m.group(2))
+                  for m in re.finditer(
+                      r'\n    (ro|num|numMax|boolean|text|choice|asset|vec)\('
+                      r'"([^"]+)"', body)]
+        for i, (spos, ctor, prop_id) in enumerate(starts):
+            span_end = starts[i + 1][0] if i + 1 < len(starts) else len(body)
+            span = body[spos:span_end]
+            writable = ctor != 'ro' and 'nullptr' not in span
+            entries.append((prop_id, writable))
+        out[comp] = entries
     return out
 
 
 def main():
-    if not (os.path.isfile(BRIDGE) and os.path.isfile(SER)):
-        print('inspector-props: VERMELHO — ficheiros da bridge/serializer ausentes')
+    if not (os.path.isfile(PROPS) and os.path.isfile(BRIDGE)
+            and os.path.isfile(SER)):
+        print('inspector-props: VERMELHO — ficheiros da tabela/bridge/'
+              'serializer ausentes')
         return 1
+    props_src = read(PROPS)
     bridge = read(BRIDGE)
     ser = read(SER)
     ui = read(UI) if os.path.isfile(UI) else ''
+    refl = parse_reflection_table(props_src)
     violations = []
 
-    # 1) os troços de CADA entrada da tabela
+    # 1) os troços de CADA entrada da tabela da auditoria
     for comp, (_, props) in TABLE.items():
+        entries = dict(refl.get(comp, []))
+        if not entries:
+            violations.append(
+                f'{comp}: SEM bloco na tabela de reflexão '
+                '(ComponentProps.cpp) — a auditoria aponta para nada')
+            continue
         for prop_id, save_key in props.items():
-            # publish: o bloco do componente em componentsJson
-            hm = re.search(r'compHead\(list, "%s"' % re.escape(comp), bridge)
-            if not hm:
+            # tabela: a entrada existe e é EDITÁVEL (o ro/sem-escritador
+            # não tem edição a perder)
+            if prop_id not in entries:
                 violations.append(
-                    f'{comp}.{prop_id}: SEM secção no Inspector da bridge '
-                    '(compHead) — a tabela aponta para nada')
-                continue
-            nxt = re.search(r'\n    if \(const \w+\* \w+ = cs\.', bridge[hm.end():])
-            block = bridge[hm.end():hm.end() + nxt.start()] if nxt else bridge[hm.end():hm.end() + 4000]
-            # a prop DINÂMICA (LOOP) afere-se INTEIRA no ramo próprio abaixo
-            # (o padrão do ciclo no publish/save/load) — o id literal não existe
-            if not save_key.startswith('LOOP:') and \
-                    not re.search(r'(?:propNum|propBool|propVec|prop)\(\s*p,\s*"%s"'
-                                  % re.escape(prop_id), block):
-                # o Light.kind nasce pelo helper das ESCOLHAS (lightKindProp)
-                # 1.2.9: o VegetationComp.tipo idem (vegKindProp — as
-                # ESCOLHAS nascem pelo helper do molde do Light)
-                # 1.2.11: o CONTROL (o Canva) — as ESCOLHAS pelas strings
-                # canónicas nascem pelos helpers controlAnchorProp (as
-                # âncoras ah/av), controlAlignProp, controlTextStyleProp e
-                # controlActionProp; o AudioPlayer.bus idem (controlChoiceProp)
-                helper = (
-                    (comp == 'Light' and prop_id == 'kind' and
-                     'lightKindProp(p,' in block) or
-                    (comp == 'VegetationComp' and prop_id == 'tipo' and
-                     'vegKindProp(p,' in block) or
-                    (comp == 'Control' and prop_id in ('ah', 'av') and
-                     'controlAnchorProp(p,' in block) or
-                    (comp == 'Control' and prop_id == 'align' and
-                     'controlAlignProp(p,' in block) or
-                    (comp == 'Control' and prop_id == 'estilo' and
-                     'controlTextStyleProp(p,' in block) or
-                    (comp == 'Control' and prop_id == 'acao' and
-                     'controlActionProp(p,' in block) or
-                    (comp == 'AudioPlayer' and prop_id == 'bus' and
-                     'controlChoiceProp(p,' in block))
-                if not helper:
-                    violations.append(
-                        f'{comp}.{prop_id}: SEM publicação editável (prop '
-                        f'"{prop_id}" no bloco de {comp})')
-            # whitelist: a lista branca do setComponentPropValue
-            wl = (function_block(bridge, 'bool setLightProp(')
-                  if comp == 'Light' else
-                  whitelist_block(bridge, comp))
-            if wl is None or ('prop == "%s"' % prop_id) not in wl:
+                    f'{comp}.{prop_id}: SEM entrada na tabela de reflexão '
+                    '(ComponentProps.cpp) — o id não existe mais')
+            elif not entries[prop_id] and save_key != RUNTIME:
                 violations.append(
-                    f'{comp}.{prop_id}: SEM ramo na lista branca '
-                    '(setComponentPropValue) — a engine recusa às escondidas')
+                    f'{comp}.{prop_id}: a entrada da tabela está SÓ LEITURA '
+                    '(ro/sem escritor) mas a auditoria exige edição')
+            # wiring: a bridge PERCORRE a tabela (publishComp por nome)
+            if f'publishComp(list, "{comp}"' not in bridge:
+                violations.append(
+                    f'{comp}: a bridge NÃO publica pelo publishComp — o '
+                    'wiring da tabela perdeu-se (componentsJson)')
             # save + load no serializer (o bloco da função do componente).
-            # 1.2.11: o CONTROL grava/lê pelo HELPER partilhado do elemento
-            # (appendUiElementJson/fillUiElementJson — chamados pelo bloco
-            # próprio do Control); a afereção cobre OS DOIS blocos.
+            if save_key == RUNTIME:
+                # o selo honesto na UI (a legenda «runtime (não grava)»)
+                if prop_id not in ui or 'runtime' not in ui:
+                    violations.append(
+                        f'{comp}.{prop_id}: RUNTIME sem o selo no '
+                        'InspectorPanel (a legenda «runtime (não grava)»)')
+                continue
+            # 1.2.13: as camadas do terreno gravam/lêem pelo snprintf
+            # "tex%u" (a chave tex2/3/4 nasce do ciclo do serializer — o
+            # padrão da casa, agora com entradas LITERAIS na tabela)
+            if comp == 'TerrenoComp' and prop_id in ('tex2', 'tex3', 'tex4'):
+                sblock = function_block(
+                    ser, 'void appendComponentJson(Json& arr, const %s*'
+                    % TABLE[comp][0])
+                fblock = function_block(
+                    ser, 'void fill%s(' % fill_name(comp))
+                ok = (sblock is not None and '"tex%u"' in sblock and
+                      fblock is not None and '"tex%u"' in fblock)
+                if not ok:
+                    violations.append(
+                        f'{comp}.{prop_id}: o ciclo dinâmico "tex%u" perdeu '
+                        'um troço (save/load do serializer)')
+                continue
             sblock = function_block(
                 ser, 'void appendComponentJson(Json& arr, const %s*'
                 % TABLE[comp][0])
@@ -254,28 +288,6 @@ def main():
                     function_block(ser, 'void appendUiElementJson(') or '')
                 fblock = (fblock or '') + (
                     function_block(ser, 'void fillUiElementJson(') or '')
-            if save_key == RUNTIME:
-                # o selo honesto na UI (a legenda «runtime (não grava)»)
-                if prop_id not in ui or 'runtime' not in ui:
-                    violations.append(
-                        f'{comp}.{prop_id}: RUNTIME sem o selo no '
-                        'InspectorPanel (a legenda «runtime (não grava)»)')
-                continue
-            if save_key.startswith('LOOP:'):
-                # a prop DINÂMICA (o ciclo das camadas tex2..4 do Terreno: a
-                # chave nasce por snprintf «tex%u» nos DOIS lados) — afere
-                # o PADRÃO do ciclo no publish, no save e no load
-                pat = save_key[5:]
-                ok = (re.search(r'"%s"' % re.escape(pat), block) and
-                      sblock is not None and
-                      re.search(r'"%s"' % re.escape(pat), sblock) and
-                      fblock is not None and
-                      re.search(r'"%s"' % re.escape(pat), fblock))
-                if not ok:
-                    violations.append(
-                        f'{comp}.{prop_id}: o ciclo dinâmico "{pat}" perdeu '
-                        'um troço (publish/save/load)')
-                continue
             if sblock is None or ('"%s"' % save_key) not in sblock:
                 violations.append(
                     f'{comp}.{prop_id}: SEM gravação (addMember "{save_key}" '
@@ -285,13 +297,14 @@ def main():
                     f'{comp}.{prop_id}: SEM leitura (find("{save_key}") no '
                     'loader) — a edição morre ao recarregar')
 
-    # 2) o INVERSO: nada publicado editável FORA da tabela
-    for comp, prop_id in published_editables(bridge):
-        if prop_id not in TABLE.get(comp, (None, {}))[1]:
-            violations.append(
-                f'{comp}.{prop_id}: publicado editável SEM entrada na tabela '
-                'do R-078 — liga os três troços (publish+whitelist+save/'
-                'load) ou declara RUNTIME com selo')
+    # 2) o INVERSO: nada EDITÁVEL na tabela de reflexão FORA da auditoria
+    for comp, entries in refl.items():
+        for prop_id, writable in entries:
+            if writable and prop_id not in TABLE.get(comp, (None, {}))[1]:
+                violations.append(
+                    f'{comp}.{prop_id}: EDITÁVEL na tabela de reflexão SEM '
+                    'entrada na auditoria do R-078 — liga os três troços '
+                    '(tabela+wiring+save/load) ou declara RUNTIME com selo')
 
     if violations:
         print('inspector-props: VERMELHO — há campos editáveis com o caminho '
@@ -300,18 +313,11 @@ def main():
             print('  - ' + v)
         return 1
     n = sum(len(p) for _, p in TABLE.values())
-    print(f'inspector-props: VERDE — {n} campos editáveis com o caminho '
-          'completo (publish + whitelist + save/load; runtime com selo)')
+    n_refl = sum(1 for es in refl.values() for _, w in es if w)
+    print(f'inspector-props: VERDE — {n} campos editáveis na auditoria · '
+          f'{n_refl} escritores na tabela de reflexão · o wiring '
+          'publishComp e o save/load afervelados (runtime com selo)')
     return 0
-
-
-def whitelist_block(bridge, comp):
-    """O ramo `if (comp == "X")` do setComponentPropValue."""
-    start = bridge.find('if (comp == "%s")' % comp)
-    if start < 0:
-        return None
-    nxt = re.search(r'\n    if \(comp == "', bridge[start + 10:])
-    return bridge[start:start + 10 + nxt.start()] if nxt else bridge[start:]
 
 
 def fill_name(comp):
