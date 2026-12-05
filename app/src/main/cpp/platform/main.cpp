@@ -120,6 +120,8 @@ static const char* hostDir();
 #include "components/RopeComp.h"     // 1.2.8 (ADR-011): o RopeComp do TIC
 #include "components/WaterComp.h"    // 1.2.9 (ADR-006): o AguaComp do TIC
 #include "components/VegetationComp.h" // 1.2.9 (ADR-006): o VegetationComp do TIC
+#include "components/DialogComp.h"   // 1.2.12 (ADR-008 P3): o diálogo
+#include "components/NpcComp.h"      // 1.2.12 (ADR-008 P1): o NPC
 #include "render/ParticleShader.h"   // 0.12-Y-F1: as puras fx:: (o M-Yf1)
 #include "render/ThumbPng.h"    // 0.9.0: miniatura do projeto (thumb.png)
 #include "render/TerrainMesh.h"  // fase/terreno T1: a malha pura do chunk
@@ -142,6 +144,7 @@ static const char* hostDir();
                             // teclado in-app, menu contextual, diálogos)
 #include "ui/UiRuntime.h"  // 0.7.0: runtime da UI criável (draw/hit/ações)
 #include "ui/PlayWidgets.h"   // 1.2.7: o input dos widgets de jogo (ADR-005 P1/P2)
+#include "ui/DialogRuntime.h"   // 1.2.12 (ADR-008): o painel de diálogo
 #include "ui/SceneFx.h"   // 0.7.1: transições de cena (fade/slide)
 
 using namespace vv;
@@ -2467,6 +2470,67 @@ i32 g_audioPreviewVoice = -1;
 std::string g_audioPreviewClip;
 // MASTER VOLUME (Settings — persistido em settings.goni como audioMaster)
 f32 g_audioMaster = 1.0f;
+
+// ---- 1.2.12 (ADR-008 · FASE 5): O DIÁLOGO DE JOGO ---------------------------
+// O estado do painel (a máquina em ui/DialogRuntime — PURO e pinado), o
+// HOST das condições/comandos (as ligações à V.ONI do TIC dono — o
+// VoniSystem avalia/corre) e as vozes dos comandos das escolhas (morrem
+// ao FECHAR — nunca órfãs; o MESMO contrato das vozes das runs).
+dlg::State        g_dlg;
+std::vector<i32>  g_dlgVoices;
+
+// o HOST do diálogo: as condições/opções e os comandos da escolha são
+// TEXTO V.ONI da DialogComp — a V.ONI do PRÓPRIO TIC do diálogo avalia
+// (o hit()/playSound/dialog funcionam lá dentro; os testes injetam falsos)
+static dlg::Host makeDlgHost() {
+    dlg::Host h;
+    h.evalCond = [](const std::string& expr, bool& out, std::string& err) {
+        voni::Error verr = voni::Error::fine();
+        const bool ok = g_voni.evalExpr(g_scene, g_dlg.owner, expr, out, verr);
+        if (!ok) {
+            err = verr.message;
+        }
+        return ok;
+    };
+    h.runCmds = [](const std::string& cmds, std::string& err) {
+        voni::Error verr = voni::Error::fine();
+        const bool ok =
+            g_voni.runCmds(g_scene, g_dlg.owner, cmds, verr, &g_dlgVoices);
+        if (!ok) {
+            err = verr.message;
+            elog::warn("dlg: os comandos da escolha falharam — %s",
+                       verr.message.c_str());
+        }
+        return ok;
+    };
+    return h;
+}
+
+// fecha o diálogo E as vozes dos comandos (o fecho canónico: o
+// dialogClose da V.ONI, o fim das falas e o leavePlayMode)
+static void dialogCloseAll() {
+    dlg::close(g_dlg);
+    for (const i32 id : g_dlgVoices) {
+        g_audioEngine.stop(id);
+    }
+    g_dlgVoices.clear();
+}
+
+// abre o diálogo pelo NOME (o host do dialog() da V.ONI e o NPC ligado;
+// só em Play — o painel desenha no Play; fora dele o erro honesto)
+static bool dialogOpenByName(const std::string& nome, std::string& err) {
+    if (!g_editor.playMode) {
+        err = "dialog(): o painel só abre em Play (o editor vê as falas na "
+              "aba Diálogos)";
+        return false;
+    }
+    dlg::Host h = makeDlgHost();
+    const bool ok = dlg::open(g_scene, nome, g_dlg, h, err);
+    if (ok) {
+        LOGI("dlg: aberto '%s' (linha 0)", nome.c_str());
+    }
+    return ok;
+}
 void audioRecTick();
 void audioPreviewTick();
 void audioRecordToggle();
@@ -4902,6 +4966,26 @@ static void voniInstallHooks() {
             }
             return true;
         });
+    // 1.2.12 (ADR-008 · FASE 5): os DIÁLOGOS pela V.ONI — dialog(nome)
+    // abre o painel (o MESMO runtime do NPC), dialogClose() fecha e o
+    // dialogoAtivo() consulta (o estado é a FONTE ÚNICA: g_dlg)
+    g_voni.setDialogFns(
+        [](const std::string& nome, std::string& err) {
+            return dialogOpenByName(nome, err);
+        },
+        [](std::string& err) {
+            (void)err;
+            if (dlg::activeName(g_scene, g_dlg).empty()) {
+                return true;   // idempotente: sem diálogo não é erro
+            }
+            LOGI("dlg: fechado pelo script");
+            dialogCloseAll();
+            return true;
+        },
+        [](std::string& outName) {
+            outName = dlg::activeName(g_scene, g_dlg);
+            return !outName.empty();
+        });
 }
 
 void openScriptEditor(Handle tic) {
@@ -6433,12 +6517,77 @@ void enterPlayMode() {
 
 // 0.6.8: SAI do play — repõe a pose de editor (PlaySnapshot intacto) e a UI
 // de EDITOR volta com os painéis nos seus sítios exatos
+// 1.2.12 (ADR-008 · FASE 5) — O PASSO DOS NPCs em Play: DEPOIS da física
+// (o anel de triggers está fresco: a área de deteção é um Collider trigger
+// do TIC; a deteção conta os pares DELE). O Y segue o terreno ATIVO (o
+// MESMO terrainWorldHeight dos corpos); o diálogo ligado abre 1× por
+// entrada. Função SÉPARADA porque o harness do c33_virtual não passa pelo
+// android_main — chama este passo DIRETO (o MESMO código do device).
+static void npcPlayStep(f32 dt) {
+    const auto& evs = g_physics.lastTriggerEvents();
+    auto& npcsAll = g_scene.components().npcs();
+    for (u32 i = 0; i < npcsAll.size(); ++i) {
+        Tic* nTic = g_scene.get(npcsAll.owner(i));
+        if (!nTic || !nTic->active) {
+            continue;
+        }
+        NpcComp& nc = npcsAll.at(i);
+        npc::Step st;
+        for (const auto& ev : evs) {
+            if (ev.triggerOwner != nTic->handle) {
+                continue;
+            }
+            if (ev.enter) {
+                ++st.enters;
+            } else {
+                ++st.exits;
+            }
+        }
+        npc::tick(
+            g_scene, *nTic, nc, dt, st, nullptr,
+            [](void*, const char* nome) {
+                std::string err;
+                if (!dialogOpenByName(nome, err)) {
+                    elog::warn("npc: o diálogo '%s' não abriu — %s",
+                               nome, err.c_str());
+                } else {
+                    LOGI("npc: diálogo '%s' aberto pela deteção", nome);
+                }
+                return true;
+            },
+            [](void*, f32 x, f32 z, f32* outY) {
+                // o terreno ATIVO (o MESMO dos corpos — 1.º terreno
+                // visível/ativo da cena)
+                auto& ts = g_scene.components().terrains();
+                for (u32 ti = 0; ti < ts.size(); ++ti) {
+                    const Handle th = ts.owner(ti);
+                    Tic* tTic = g_scene.get(th);
+                    const TerrainComp* tc = &ts.at(ti);
+                    const Transform3D* ttr =
+                        g_scene.components().transforms().find(th);
+                    if (!tTic || !tTic->active || !tTic->visible ||
+                        !tc->active || !ttr) {
+                        continue;
+                    }
+                    const f32 hY = terrain::terrainWorldHeight(*tc, *ttr,
+                                                               x, z);
+                    if (hY > -1e29f) {
+                        *outY = hY;
+                        return true;
+                    }
+                }
+                return false;   // sem terreno — o Y do autor fica
+            });
+    }
+}
+
 void leavePlayMode() {
     g_editor.playMode = false;
     g_editor.paused = false;   // FASE UI B: sair do play descongela o mundo
     closePlayInputText();   // 1.2.7: o foco/teclado morrem com o Play
     g_playScroll = ui::ScrollDrag{};   // ...e o drag de scroll com ele
     g_uiPresses.clear();   // 1.2.11: os presses não sobrevivem ao Play
+    dialogCloseAll();   // 1.2.12: o painel de diálogo e as vozes das escolhas morrem com o Play
     audioLeavePlay();   // 0.8.11: o sandbox de áudio também morre
     g_animSystem.enabled = false;   // 0.8.0: animação só avança em Play
     g_voni.playEnabled = false;   // 0.9.2: runs de Play morrem (as do
@@ -8753,14 +8902,27 @@ void frame() {
         g_editor.textPurpose == 19 && g_playInputTic.valid()) {
         kbClaimed = ui::playKbClaimedSlots(g_input, w, h, g_ui.safeArea());
     }
-    u32 claimed = feedTouchControls(tcW, tcH, tcDrawn, &tcDraw, kbClaimed);
+    // 1.2.12 (ADR-008 · FASE 5): o PAINEL DE DIÁLOGO reclama os dedos que
+    // NASCEM dentro dele ANTES de todos (o critério do ADR — o joystick
+    // segue LIVRE fora do painel; o MESMO protocolo do teclado do InputText)
+    u32 dlgClaimed = 0;
+    if (g_editor.playMode && g_dlg.valid()) {
+        std::string dlgErr;
+        dlgClaimed = dlg::feed(g_scene, g_dlg, g_input, makeDlgHost(), w, h,
+                               g_ui.safeArea(), dlgErr);
+        if (!dlgErr.empty()) {
+            elog::warn("dlg: %s", dlgErr.c_str());
+        }
+    }
+    u32 claimed =
+        feedTouchControls(tcW, tcH, tcDrawn, &tcDraw, kbClaimed | dlgClaimed);
 
     // 0.7.0: UI criável em PLAY — hit-test por cima dos controlos (press
     // armado; o slot reclamado não vai à câmara); o DRAW acontece no bloco
     // do play (depois da play bar, antes dos TouchControls)
     u32 canvasClaimed = 0;
     if (g_editor.playMode) {
-        canvasClaimed = feedCanvasPlay(w, h, kbClaimed);
+        canvasClaimed = feedCanvasPlay(w, h, kbClaimed | dlgClaimed);
     } else {
         g_playUi.armed = false;
     }
@@ -9696,6 +9858,10 @@ void frame() {
                 editor::drawTouchControls(g_ui, tcsAll.at(i), w, h);
             }
         }
+        // 1.2.12 (ADR-008 · FASE 5): o PAINEL DE DIÁLOGO por cima dos
+        // controlos (o vidro da casa ancorado ao fundo; os dedos dele já
+        // foram reclamados no feed — o joystick por trás está MORTO)
+        dlg::draw(g_ui, g_scene, g_dlg, w, h, g_ui.safeArea());
         // 1.2.7 (ADR-005 P1) — o InputText FOCADO: o anel + caret no campo
         // (por cima da UI de jogo) e o TECLADO IN-APP por cima de TUDO (o
         // MESMO drawTextInput do editor, purpose 19 — o jogo continua a
@@ -10581,6 +10747,28 @@ void frame() {
                     editor::selectTic(g_editor, hnew);
                     showToast("Vegetação criada (capim — edita no Inspector)");
                     LOGI("editor: TIC Vegetacao criado (Transform+VegetationComp)");
+                }
+            } else if (choice == 19) {
+                // 1.2.12 (ADR-008 P3) — TIC "Dialogo": Transform +
+                // DialogComp com UMA fala de fábrica (as falas e os ramos
+                // editam-se na aba Diálogos; o painel abre em Play)
+                const Handle hnew = createTicUndoable(PresetKind::Dialogo);
+                if (hnew.valid()) {
+                    editor::selectTic(g_editor, hnew);
+                    showToast("Diálogo criado (edita as falas na aba Diálogos)");
+                    LOGI("editor: TIC Dialogo criado (Transform+DialogComp)");
+                }
+            } else if (choice == 20) {
+                // 1.2.12 (ADR-008 P1) — TIC "Npc": Transform + NpcComp +
+                // o Collider da área de deteção (esfera trigger r=3; os
+                // waypoints e o diálogo ligam na aba Diálogos)
+                const Handle hnew = createTicUndoable(PresetKind::Npc);
+                if (hnew.valid()) {
+                    editor::selectTic(g_editor, hnew);
+                    showToast("NPC criado (área de deteção r=3; waypoints na aba "
+                              "Diálogos)");
+                    LOGI("editor: TIC Npc criado (Transform+NpcComp+Collider "
+                         "trigger)");
                 }
             } else {
                 const PresetKind kind = static_cast<PresetKind>(choice - 1);
@@ -12515,6 +12703,12 @@ void android_main(android_app* app) {
             // F3: cada passo fixo roda os TickGroups na ordem
             // PreUpdate → Update → PostUpdate → Render
             g_systems.run(g_scene, static_cast<f32>(g_time.fixedDt));
+            // 1.2.12 (ADR-008 · FASE 5): O PASSO DOS NPCs — a FUNÇÃO
+            // (o harness do c33_virtual chama DIRETO: o MESMO passo que
+            // o loop real dá; o padrão do g_voni.tick da 9.4)
+            if (g_editor.playMode && !g_editor.paused) {
+                npcPlayStep(static_cast<f32>(g_time.fixedDt));
+            }
             g_time.endStep();
         }
 

@@ -600,6 +600,14 @@ struct Vm {
             }
             return Value::ofBool(out);
         }
+        // ---- 1.2.12 (ADR-008 · FASE 5): dialogoAtivo() — True se um
+        // diálogo está aberto em Play (o argc 0..0 é do registo; o Bool
+        // serve às CONDIÇÕES das opções: p.ex. esconder o "Conversar"
+        // com a condição "!dialogoAtivo()")
+        if (name == "dialogoAtivo") {
+            std::string outName;
+            return Value::ofBool(host.dialogActive(outName));
+        }
         // ---- 1.2.6 (ADR-001 P3): raycast(px,py,pz, dx,dy,dz, dist?, mask?)
         // → o NOME do TIC SÓLIDO mais próximo da vista ("" = nada ao alcance)
         if (name == "raycast") {
@@ -1628,6 +1636,45 @@ bool cmdStopSound(Vm& vm, const Stmt& s) {
     return true;
 }
 
+// 1.2.12 (ADR-008 · FASE 5): dialog(nome) — ABRE o painel de diálogo do
+// TIC DialogComp com esse NOME (o runtime vive no main; o NPC ligado abre
+// por aqui, e o script também). O argumento é Texto ou TIC (o padrão do
+// destroy — o nome é o que viaja).
+bool cmdDialog(Vm& vm, const Stmt& s) {
+    if (!s.hasArgs || s.args.size() != 1) {
+        vm.fail(s.line, std::string("dialog: escreve assim — dialog(\"guarda\") ") +
+                        "com o NOME do TIC de diálogo a abrir");
+    }
+    Value v = vm.eval(*s.args[0]);
+    const std::string nome = v.t == Type::Txt ? v.s
+                                               : (v.t == Type::Tic ? v.tic
+                                                                    : "");
+    if (nome.empty()) {
+        vm.fail(s.line, std::string("dialog: o nome tem de ser TEXTO (ou um ") +
+                        "TIC) — dialog(\"guarda\")");
+    }
+    std::string err;
+    const bool okDlg = vm.host.openDialog(nome, err);
+    if (!okDlg) {
+        vm.fail(s.line, err);
+    }
+    return true;
+}
+
+// 1.2.12: dialogClose() — FECHA o diálogo aberto (idempotente: sem
+// diálogo NÃO é erro — o fecho já-fechado é silêncio).
+bool cmdDialogClose(Vm& vm, const Stmt& s) {
+    if (s.hasArgs && !s.args.empty()) {
+        vm.fail(s.line, std::string("dialogClose: escreve assim — ") +
+                        "dialogClose() (sem argumentos)");
+    }
+    std::string err;
+    if (!vm.host.closeDialog(err)) {
+        vm.fail(s.line, err);
+    }
+    return true;
+}
+
 struct CmdEntry {
     const char* key;                    // caminho com pontos: "View.P"
     bool (*fn)(Vm&, const Stmt&);
@@ -1645,6 +1692,8 @@ static const CmdEntry kCommands[] = {
     {"destroy",             &cmdDestroy},        // 1.2.5 (ADR-003)
     {"playSound",           &cmdPlaySound},      // 1.2.5 (ADR-003)
     {"stopSound",           &cmdStopSound},      // 1.2.5 (ADR-003)
+    {"dialog",              &cmdDialog},         // 1.2.12 (ADR-008 P3)
+    {"dialogClose",         &cmdDialogClose},    // 1.2.12 (ADR-008 P3)
 };
 
 void Vm::runCommand(const Stmt& s) {

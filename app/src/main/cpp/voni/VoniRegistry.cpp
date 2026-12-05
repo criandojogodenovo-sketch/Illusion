@@ -568,6 +568,30 @@ static const Entry kEntries[] = {
       "allmoments { when(aguaAltura() > 0.5) { } }",
       "water_height()/get_water()",
       "", 0, CompKind::Nenhum, 0, 2 },
+    // 1.2.12 (ADR-008 · FASE 5): os DIÁLOGOS — NO FIM da tabela (a bijeção
+    // do R-013 segue intacta: nenhum nome existente é prefixo destes)
+    { "dialog", Kind::Comando,
+      "dialog(nome)",
+      "ABRE o painel de diálogo do TIC com componente de diálogo (o "
+      "nome é o do TIC criado pelo preset «Diálogo»; as falas e as "
+      "opções editam-se na aba Diálogos).",
+      "allmoments { when(uiPressed(\"falar\")) { dialog(\"guarda\") } }",
+      "show_dialog()/start_dialog()",
+      "", 0, CompKind::Nenhum, 1, 1 },
+    { "dialogClose", Kind::Comando,
+      "dialogClose()",
+      "FECHA o diálogo aberto (idempotente: sem diálogo não é erro).",
+      "allmoments { when(uiPressed(\"sair\")) { dialogClose() } }",
+      "close_dialog()/hide_dialog()",
+      "", 0, CompKind::Nenhum, 0, 0 },
+    { "dialogoAtivo", Kind::Funcao,
+      "dialogoAtivo()",
+      "True se um diálogo está aberto em Play (serve às CONDIÇÕES das "
+      "opções: p.ex. \"!dialogoAtivo()\" esconde o «Conversar» quando "
+      "já está aberto).",
+      "allmoments { when(!dialogoAtivo() && entered(\"npc\")) { } }",
+      "is_dialog_open()/dialog_active()",
+      "", 0, CompKind::Nenhum, 0, 0 },
 };
 
 // ---------------------------------------------------------------------------

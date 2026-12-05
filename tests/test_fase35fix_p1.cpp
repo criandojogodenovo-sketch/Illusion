@@ -12,6 +12,9 @@
 //                                  em mmap de ficheiro e de memfd (a 1.3)
 //   5. fix_p1_compat_011s       — .goni e .gmesh da 0.11-S byte a byte
 //   6. fix_p1_streaming_ok      — o data-uri (o teste que crashava) 10×
+//   8. fix_p1_unmap_nao_corta_o_vizinho — R-083 (1.2.12): o unmapFile64
+//                                  com o offset TORTO NÃO corta a página
+//                                  do vizinho de cima (o `within` 2×)
 // Sentinela R-046: regress_streaming_paralelo (test_sentinels.cpp).
 // Mutações: M-FIX1a (teto), M-FIX1b (madvise), M-FIX1c (mutex).
 // memfd_create vive na glibc (sys/mman.h com _GNU_SOURCE — sem
@@ -545,5 +548,88 @@ TEST(fix_p1_cache_stale_morre_no_munmap) {
     EXPECT(relido);   // a higiene legítima segue viva
     fileapi::unmapFile64(m2, mapped2);
     ::munmap(heap, kBig);
+    std::remove(path.c_str());
+}
+
+// ---- 8 · R-083 (1.2.12, descoberto na FASE 5): O unmapFile64 NÃO CORTA
+// O VIZINHO — o `within` contado 2× passava o FIM do mapeamento ---------
+// A fórmula velha: guess = (ptr−base) + mappedLen — mas o mappedLen JÁ
+// inclui o `within` (conta desde o BASE alinhado, não desde o ptr), logo
+// o within entrava 2×; o munmap arredonda o comprimento PARA CIMA e,
+// com o mapLen alinhado à página, o arredondamento CORTAVA A PÁGINA
+// SEGUINTE (o vizinho de cima — no device/sandbox: uma BIBLIOTECA). O
+// sintoma da 1.2.12: o import do city (o mapFd64 do bin GLB com offset
+// NÃO alinhado — nenhum pin antigo usava offset torto, todos offset 0)
+// vandalizava a primeira página da libgcc_s e o PRIMEIRO throw/catch
+// depois disso morria com SEGV dentro do ld.so (_dl_find_object a ler a
+// link_map vandalizada — o unwinder É a libgcc). O c33_virtual cravava
+// no passo do painel de diálogo (a FASE 1.2.12 herdava o cadáver da
+// FASE 23.1). O pin monta o cenário EXATO: o VIZINHO em cima (uma
+// anónima com assinatura), o ficheiro em baixo com o offset TORTO + o
+// mapLen ALINEADO, e o unmap TEM de deixar o vizinho INTEIRO — o mincore
+// pergunta se a página vive SEM A TOCAR (o vermelho é EXPECT, não um
+// crash do processo).
+TEST(fix_p1_unmap_nao_corta_o_vizinho) {
+    const long pzL = ::sysconf(_SC_PAGESIZE);
+    ASSERT(pzL > 0);
+    const size_t pz = static_cast<size_t>(pzL);
+    const std::string path =
+        "/tmp/goni_fixp1_r083_" + std::to_string(::getpid()) + ".bin";
+    {   // o ficheiro: 3 páginas de conteúdo conhecido
+        std::vector<u8> w(3u * pz, 0x33);
+        FILE* f = std::fopen(path.c_str(), "wb");
+        ASSERT(f != nullptr);
+        std::fwrite(w.data(), 1, w.size(), f);
+        std::fclose(f);
+    }
+    bool montou = false;
+    for (int attempt = 0; attempt < 8 && !montou; ++attempt) {
+        // (a) o VIZINHO DE CIMA: anónima de 1 página com assinatura (o
+        // kernel aloca top-down — o ficheiro de 1 página nasce COLADO
+        // por baixo dela; se não colar, repete — a 8ª falha é o EXPECT)
+        u8* guard = static_cast<u8*>(::mmap(
+            nullptr, pz, PROT_READ | PROT_WRITE,
+            MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+        if (guard == MAP_FAILED) {
+            break;
+        }
+        std::memset(guard, 0x5A, pz);
+        // (b) o ficheiro com o offset TORTO + o mapLen ALINEADO: offset
+        // = w (não alinhado), len = página − w → mapLen = 1 página EXATA
+        const unsigned long long w = 101;
+        unsigned long long mapped = 0;
+        u8* m = static_cast<u8*>(fileapi::mapFile64(
+            path.c_str(), w, pz - w, &mapped));
+        if (m == nullptr) {
+            ::munmap(guard, pz);
+            break;
+        }
+        const uintptr_t base =
+            reinterpret_cast<uintptr_t>(m) & ~(uintptr_t(pzL) - 1);
+        // (c) o colado? a página a seguir ao mapeamento é o GUARD (o
+        // vizinho vivo); sem colar, a página seguinte pode ser um buraco
+        // livre e o corte não acerta NINGUÉM (munmap de página livre é
+        // no-op) — tenta outra vez (o cenário tem de ACERTAR alguém)
+        const uintptr_t next = base + pz;
+        if (next != reinterpret_cast<uintptr_t>(guard)) {
+            fileapi::unmapFile64(m, mapped);
+            continue;
+        }
+        EXPECT(mapped == pz);   // o mapLen é 1 página EXATA (o cenário)
+        // (d) O PIN: o unmap deixa o VIZINHO INTEIRO — a página do guard
+        // Mapeada (a fórmula velha: ENOMEM, a página morreu) e a
+        // assinatura 0x5A viva de ponta a ponta
+        fileapi::unmapFile64(m, mapped);
+        unsigned char vec = 0;
+        const int mc = ::mincore(guard, pz, &vec);
+        EXPECT(mc == 0);
+        if (mc == 0) {
+            volatile const u8* g = guard;
+            EXPECT(g[0] == 0x5A && g[pz - 1] == 0x5A);
+        }
+        ::munmap(guard, pz);
+        montou = true;
+    }
+    EXPECT(montou);   // o cenário montou (o kernel colou o vizinho)
     std::remove(path.c_str());
 }

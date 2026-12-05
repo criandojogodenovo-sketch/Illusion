@@ -59,6 +59,14 @@ using AudioPlayBusFn = std::function<bool(const std::string& clipPath,
 using PressedFn = std::function<bool(const std::string& alvo, bool& out,
                                      std::string& outName, std::string& err)>;
 
+// 1.2.12 (ADR-008 · FASE 5): os DIÁLOGOS — abrir/fechar pelo nome do TIC
+// DialogComp + o estado (a função dialogoAtivo). O runtime do painel
+// vive no main (a FONTE ÚNICA); a V.ONI pede por aqui.
+using DialogOpenFn = std::function<bool(const std::string& ticName,
+                                      std::string& err)>;
+using DialogCloseFn = std::function<bool(std::string& err)>;
+using DialogStateFn = std::function<bool(std::string& outName)>;
+
 // 1.2.8 (ADR-011): o RELÓGIO do vento — o main instala o windTime da
 // FÍSICA (o MESMO que os corpos e as partículas leem: um vento só).
 using WindClockFn = std::function<f32()>;
@@ -83,7 +91,11 @@ public:
                const vv::voni_engine::AudioPlayBusFn* audioPlayBus =
                    nullptr,   // 1.2.11: o playSound com barramento
                const vv::voni_engine::PressedFn* pressed =
-                   nullptr);   // 1.2.11: o evento dos botões de UI
+                   nullptr,   // 1.2.11: o evento dos botões de UI
+               const vv::voni_engine::DialogOpenFn* dialogOpen = nullptr,
+               const vv::voni_engine::DialogCloseFn* dialogClose = nullptr,
+               const vv::voni_engine::DialogStateFn* dialogState =
+                   nullptr);   // 1.2.12: os diálogos (NO FIM — append-only)
 
     void log(const char* line) override;
     bool getProp(const std::string& ticName,
@@ -112,6 +124,10 @@ public:
     bool pressedEvent(const std::string& alvo, bool& out,
                       std::string& outName,
                       std::string& err) override;   // 1.2.11: o clique de UI
+    bool openDialog(const std::string& ticName,
+                    std::string& err) override;     // 1.2.12 (ADR-008)
+    bool closeDialog(std::string& err) override;    // 1.2.12 (ADR-008)
+    bool dialogActive(std::string& outName) override;   // 1.2.12 (ADR-008)
     bool stopSounds(std::string& err) override;                      // 1.2.5
     bool collisionEvent(u8 kind, const std::string& alvo, bool& out,
                         std::string& err) override;                   // 1.2.6
@@ -154,6 +170,9 @@ private:
     const vv::voni_engine::AudioStopFn* audioStop_ = nullptr;    // 1.2.5
     const vv::voni_engine::AudioPlayBusFn* audioPlayBus_ = nullptr;  // 1.2.11
     const vv::voni_engine::PressedFn* pressed_ = nullptr;        // 1.2.11
+    const vv::voni_engine::DialogOpenFn* dialogOpen_ = nullptr;   // 1.2.12
+    const vv::voni_engine::DialogCloseFn* dialogClose_ = nullptr; // 1.2.12
+    const vv::voni_engine::DialogStateFn* dialogState_ = nullptr; // 1.2.12
     std::vector<i32>* voices_ = nullptr;   // 1.2.5: as vozes desta run
     f64 dt_ = 1.0 / 60.0;   // o VoniSystem pode afinar por tick
 public:

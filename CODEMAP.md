@@ -1,22 +1,22 @@
 # CODEMAP.md — onde vive o quê
 
 Atualizado: 2026-12-05 · vc: 174
-> 1.2.11 (FASE 4 · o Canva + a aba Áudio): a ABA UI vive em
-> app/src/main/java/vv/goni/editor/UiWorkspace.kt (a paleta, o canvas
-> pelos rects RESOLVIDOS do `uiTree`, as camadas, o pincel de estilo)
-> + a aba Áudio em
-> app/src/main/java/vv/goni/editor/AudioTab.kt (o 5.º separador do dock:
-> clipes/import/pré-escuta + o MISTURADOR) · a criação de elementos
-> pela bridge (uiAddElement/uiStage no
-> app/src/main/cpp/editor-bridge/EditorBridge.cpp + a fiação em
-> app/src/main/cpp/platform/main.cpp) · o MISTURADOR de 3 barramentos no
-> app/src/main/cpp/core/AudioEngine.h/.cpp (o ganho por voz no mix) + o
-> bus do app/src/main/cpp/components/AudioPlayer.h (só != Efeitos grava) + a
-> persistência no manifesto (settings.audio: setAudioBusGainPersist +
-> loadAudioMixerManifest no main.cpp) · o playSound com barramento e o
-> uiPressed() à V.ONI (o anel g_uiPresses no main.cpp; os hooks no
-> app/src/main/cpp/core/VoniSystem.h → VoniEngineHost.h/.cpp) · os pins em
-> tests/test_canva_audio1211.cpp + a FASE 1.2.11 do c33_virtual.
+> 1.2.12 (FASE 5 · ADR-008 · os diálogos e os NPCs): o CONTEÚDO em
+> app/src/main/cpp/components/DialogComp.h (falas/opções/condições/
+> comandos) + o NpcComp em app/src/main/cpp/components/NpcComp.h/.cpp
+> (o percurso por waypoints) + o PAINEL em app/src/main/cpp/ui/
+> DialogRuntime.h/.cpp (a máquina + o feed + o draw; só em Play) + a
+> aba Diálogos em app/src/main/java/vv/goni/editor/DialogsTab.kt (o 6.º
+> separador) + a V.ONI dialog/dialogClose/dialogoAtivo (app/src/main/
+> cpp/core/VoniSystem.h → app/src/main/cpp/voni/VoniEngineHost.h) + o
+> anel de triggers do lado do DONO em app/src/main/cpp/physics/PhysicsSystem.h + o
+> unmapFile64 R-083 em app/src/main/cpp/platform/FileApi.cpp (o pin em
+> tests/test_fase35fix_p1.cpp) · os pins em tests/test_dialogos_npc1212.cpp.
+> 1.2.11 (FASE 4 · o Canva + a aba Áudio): a aba UI em
+> app/src/main/java/vv/goni/editor/UiWorkspace.kt + a aba Áudio em
+> AudioTab.kt (o 5.º separador) · o misturador de 3 barramentos no
+> app/src/main/cpp/core/AudioEngine.h/.cpp (persistido no manifesto) ·
+> o playSound com barramento e o uiPressed() à V.ONI.
 > 1.2.10 (FASE 3 · estabilidade + visual): o I/O content:// FORA do tick
 > vive em app/src/main/cpp/platform/SafDispatch.h/.cpp (o worker «goni-io»)
 > · a fiação em app/src/main/cpp/platform/StorageBridge.cpp · a
@@ -26,10 +26,9 @@ Atualizado: 2026-12-05 · vc: 174
 > EditorOverlay.kt + o hub novo no HubPortal.kt/HubChrome.kt · o Ambiente
 > implícito no populateStarter (app/src/main/cpp/core/Project.cpp) · o
 > modo SELECIONAR (kGizmoModeSelect em app/src/main/cpp/ui/Toolbar.h).
-> 1.2.9 (ADR-006 · a FASE 2): A ÁGUA vive em app/src/main/cpp/components/WaterComp.h
-> (a FONTE ÚNICA agua::waveHeightAt) + o render em
-> app/src/main/cpp/render/WaterRender.cpp com o GLSL da réplica em
-> app/src/main/cpp/render/WaterShader.h + A VEGETAÇÃO em
+> 1.2.9 (ADR-006): A ÁGUA em app/src/main/cpp/components/WaterComp.h (a
+> FONTE ÚNICA agua::waveHeightAt) + app/src/main/cpp/render/WaterRender.cpp
+> + app/src/main/cpp/render/WaterShader.h + A VEGETAÇÃO em
 > app/src/main/cpp/components/VegetationComp.h + o render instanciado em
 > app/src/main/cpp/render/VegetationRender.cpp + o aguaAltura() à V.ONI ·
 > pins em tests/test_agua_veg129.cpp.
@@ -159,13 +158,14 @@ Atualizado: 2026-12-05 · vc: 174
   **1.2.7 (os widgets de jogo)**: app/src/main/cpp/ui/PlayWidgets.cpp —
   o INPUT em Play do InputText/ScrollVert (o foco, o hook onInput, o
   pre-claim que NÃO rouba o joystick, o drag ScrollMath).
+  **1.2.12 (o painel de diálogo)**: app/src/main/cpp/ui/DialogRuntime.cpp — a máquina + o feed + o draw em Play (o molde PlayWidgets: só reclama os dedos que nascem DENTRO).
 - **app/src/main/cpp/components/** — os componentes do TIC: MeshRenderer
   (+ `impostorDistance`), CameraComp, Body3D, RigidBody3D, AudioPlayer,
   **Environment** (o WorldEnvironment: o céu é o clear, o HDRI pela MÉDIA
   CPU, o piso 0.25; **0.12-Y**), **ParticleEmitter** (0.12-Y-F1: as
   partículas GPU — a física no VS), **WindTIC** (0.12-Y-F2: o vento
-  GLOBAL — windVector é a fonte pura) + **WaterComp**/**VegetationComp**
-  (1.2.9 · ADR-006: a água e o plantio puro) + **AmbientEnvironment**
+  GLOBAL — windVector é a fonte pura) + **WaterComp**/**VegetationComp** (1.2.9: a água e o plantio puro) +
+  **DialogComp**/**NpcComp** (1.2.12: as falas e o NPC) + **AmbientEnvironment**
   (0.12-Y-F2: o clima — applyWeatherPreset configura o PE do MESMO TIC;
   updateStorm gere o flash; o runtime NUNCA serializa), ScriptComp,
   AnimationPlayer, UI*, Input*. **0.12-B (a árvore de UI)**:

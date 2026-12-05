@@ -22,6 +22,8 @@
 #include "components/RopeComp.h"    // 1.2.8 (ADR-011): a corda do TIC
 #include "components/WaterComp.h"     // 1.2.9 (ADR-006): a água do TIC
 #include "components/VegetationComp.h" // 1.2.9 (ADR-006): a vegetação do TIC
+#include "components/DialogComp.h"   // 1.2.12 (ADR-008 P3): o diálogo
+#include "components/NpcComp.h"      // 1.2.12 (ADR-008 P1): o NPC
 #include "components/InputMap.h"
 #include "components/Light.h"
 #include "components/TouchControls.h"
@@ -128,6 +130,8 @@ public:
     ComponentStorage<RopeComp>&     ropes()          { return ropes_; }       // 1.2.8
     ComponentStorage<WaterComp>&    waters()         { return waters_; }      // 1.2.9
     ComponentStorage<VegetationComp>& vegetations()  { return vegetations_; } // 1.2.9
+    ComponentStorage<DialogComp>&   dialogs()        { return dialogs_; }      // 1.2.12
+    ComponentStorage<NpcComp>&      npcs()           { return npcs_; }         // 1.2.12
     const ComponentStorage<Transform3D>&  transforms() const      { return transforms_; }
     const ComponentStorage<MeshRenderer>& meshRenderers() const   { return meshRenderers_; }
     const ComponentStorage<InputMap>&     inputMaps() const       { return inputMaps_; }
@@ -151,6 +155,8 @@ public:
     const ComponentStorage<RopeComp>&    ropes() const           { return ropes_; }      // 1.2.8
     const ComponentStorage<WaterComp>&    waters() const          { return waters_; }     // 1.2.9
     const ComponentStorage<VegetationComp>& vegetations() const    { return vegetations_; } // 1.2.9
+    const ComponentStorage<DialogComp>&   dialogs() const   { return dialogs_; }      // 1.2.12
+    const ComponentStorage<NpcComp>&      npcs() const      { return npcs_; }         // 1.2.12
 
     const ComponentRegistry& registry() const { return registry_; }
 
@@ -184,6 +190,8 @@ private:
     ComponentStorage<RopeComp>      ropes_;      // 1.2.8 (ADR-011): cordas
     ComponentStorage<WaterComp>    waters_;     // 1.2.9 (ADR-006): a água
     ComponentStorage<VegetationComp> vegetations_;  // 1.2.9 (ADR-006): a vegetação
+    ComponentStorage<DialogComp>   dialogs_;    // 1.2.12 (ADR-008 P3): o diálogo
+    ComponentStorage<NpcComp>      npcs_;       // 1.2.12 (ADR-008 P1): o NPC
     ComponentRegistry               registry_;
 };
 
@@ -255,6 +263,24 @@ inline ComponentStorage<VegetationComp>& ComponentStore::storageOf<VegetationCom
 template <>
 inline const ComponentStorage<VegetationComp>& ComponentStore::storageOf<VegetationComp>() const {
     return vegetations_;
+}
+// 1.2.12 (ADR-008 P3): o diálogo do TIC
+template <>
+inline ComponentStorage<DialogComp>& ComponentStore::storageOf<DialogComp>() {
+    return dialogs_;
+}
+template <>
+inline const ComponentStorage<DialogComp>& ComponentStore::storageOf<DialogComp>() const {
+    return dialogs_;
+}
+// 1.2.12 (ADR-008 P1): o NPC do TIC
+template <>
+inline ComponentStorage<NpcComp>& ComponentStore::storageOf<NpcComp>() {
+    return npcs_;
+}
+template <>
+inline const ComponentStorage<NpcComp>& ComponentStore::storageOf<NpcComp>() const {
+    return npcs_;
 }
 template <>
 inline ComponentStorage<TouchControls>& ComponentStore::storageOf<TouchControls>() {

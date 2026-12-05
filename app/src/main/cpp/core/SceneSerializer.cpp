@@ -4,6 +4,8 @@
 #include "components/RopeComp.h"    // 1.2.8 (ADR-011): a corda do TIC
 #include "components/WaterComp.h"     // 1.2.9 (ADR-006): a água do TIC
 #include "components/VegetationComp.h" // 1.2.9 (ADR-006): a vegetação do TIC
+#include "components/DialogComp.h"   // 1.2.12 (ADR-008 P3): o diálogo
+#include "components/NpcComp.h"      // 1.2.12 (ADR-008 P1): o NPC
 #include "components/InputMap.h"
 #include "components/MeshRenderer.h"
 #include "components/TouchControls.h"
@@ -624,6 +626,88 @@ void appendComponentJson(Json& arr, const VegetationComp* vc) {
     }
     if (!vc->active) {
         c.addMember("active", Json::makeNumber(0.0));
+    }
+    arr.addItem(std::move(c));
+}
+
+// 1.2.12 (ADR-008 P3) — O DIÁLOGO: as FALAS viajam no "dlg" (a lista
+// completa; cada fala SÓ com o que MUDA do default — a conversa linear
+// fica {"quem","txt"} e os RAMOS acrescentam as chaves deles). O TIC sem
+// falas grava "type" só (o .goni antigo nem isso tinha — byte a byte).
+void appendComponentJson(Json& arr, const DialogComp* dc) {
+    if (!dc) {
+        return;
+    }
+    Json c = Json::makeObject();
+    c.addMember("type", Json::makeString("DialogComp"));
+    if (!dc->falas.empty()) {
+        Json fl = Json::makeArray();
+        for (const DialogComp::Fala& f : dc->falas) {
+            Json o = Json::makeObject();
+            if (!f.who.empty()) {
+                o.addMember("quem", Json::makeString(f.who));
+            }
+            if (!f.text.empty()) {
+                o.addMember("txt", Json::makeString(f.text));
+            }
+            if (!f.optA.empty()) {
+                o.addMember("optA", Json::makeString(f.optA));
+                if (f.nextA >= 0) {
+                    o.addMember("pA",
+                                Json::makeNumber(static_cast<f64>(f.nextA)));
+                }
+                if (!f.condA.empty()) {
+                    o.addMember("condA", Json::makeString(f.condA));
+                }
+                if (!f.cmdA.empty()) {
+                    o.addMember("cmdA", Json::makeString(f.cmdA));
+                }
+            }
+            if (!f.optB.empty()) {
+                o.addMember("optB", Json::makeString(f.optB));
+                if (f.nextB >= 0) {
+                    o.addMember("pB",
+                                Json::makeNumber(static_cast<f64>(f.nextB)));
+                }
+                if (!f.condB.empty()) {
+                    o.addMember("condB", Json::makeString(f.condB));
+                }
+                if (!f.cmdB.empty()) {
+                    o.addMember("cmdB", Json::makeString(f.cmdB));
+                }
+            }
+            fl.addItem(std::move(o));
+        }
+        c.addMember("dlg", std::move(fl));
+    }
+    arr.addItem(std::move(c));
+}
+
+// 1.2.12 (ADR-008 P1) — O NPC: os waypoints por NOME no "wp" (só quando
+// há percurso), a velocidade/loop/link só quando mudam do default (o NPC
+// de fábrica grava "type" só). O RUNTIME (wpIndex/inside/dlgShown/done)
+// NUNCA viaja — nasce com o Play e morre com ele.
+void appendComponentJson(Json& arr, const NpcComp* nc) {
+    if (!nc) {
+        return;
+    }
+    Json c = Json::makeObject();
+    c.addMember("type", Json::makeString("NpcComp"));
+    if (!nc->waypoints.empty()) {
+        Json wp = Json::makeArray();
+        for (const std::string& w : nc->waypoints) {
+            wp.addItem(Json::makeString(w));
+        }
+        c.addMember("wp", std::move(wp));
+    }
+    if (nc->speed != NpcComp::kSpeedDefault) {
+        c.addMember("spd", Json::makeNumber(nc->speed));
+    }
+    if (!nc->loop) {
+        c.addMember("loop", Json::makeNumber(0.0));
+    }
+    if (!nc->dialog.empty()) {
+        c.addMember("dlg", Json::makeString(nc->dialog));
     }
     arr.addItem(std::move(c));
 }
@@ -2294,6 +2378,92 @@ void fillVegetationComp(VegetationComp* vc, const Json& comp) {
     vc->clampFields();
 }
 
+// 1.2.12 (ADR-008 P3) — O DIÁLOGO no load: cada fala lê as chaves dela
+// (as ausentes ficam nos defaults — a conversa linear é {"quem","txt"});
+// a clamp corta os tetos (o texto podre NUNCA crasha o painel)
+void fillDialogComp(DialogComp* dc, const Json& comp) {
+    const Json* fl = comp.find("dlg");
+    if (fl && fl->type == Json::Type::Array) {
+        dc->falas.clear();
+        for (const Json& o : fl->items) {
+            if (o.type != Json::Type::Object) {
+                continue;
+            }
+            DialogComp::Fala f;
+            if (const Json* j = o.find("quem");
+                j && j->type == Json::Type::String) {
+                f.who = j->string;
+            }
+            if (const Json* j = o.find("txt");
+                j && j->type == Json::Type::String) {
+                f.text = j->string;
+            }
+            if (const Json* j = o.find("optA");
+                j && j->type == Json::Type::String) {
+                f.optA = j->string;
+            }
+            if (const Json* j = o.find("optB");
+                j && j->type == Json::Type::String) {
+                f.optB = j->string;
+            }
+            if (const Json* j = o.find("pA");
+                j && j->type == Json::Type::Number) {
+                f.nextA = static_cast<i32>(j->number);
+            }
+            if (const Json* j = o.find("pB");
+                j && j->type == Json::Type::Number) {
+                f.nextB = static_cast<i32>(j->number);
+            }
+            if (const Json* j = o.find("condA");
+                j && j->type == Json::Type::String) {
+                f.condA = j->string;
+            }
+            if (const Json* j = o.find("condB");
+                j && j->type == Json::Type::String) {
+                f.condB = j->string;
+            }
+            if (const Json* j = o.find("cmdA");
+                j && j->type == Json::Type::String) {
+                f.cmdA = j->string;
+            }
+            if (const Json* j = o.find("cmdB");
+                j && j->type == Json::Type::String) {
+                f.cmdB = j->string;
+            }
+            dc->falas.push_back(std::move(f));
+        }
+    }
+    dc->clampFields();
+}
+
+// 1.2.12 (ADR-008 P1) — O NPC no load: os waypoints por NOME (a lista
+// ausente/vazia = sem percurso — o NPC fica à espera de ordens); o
+// RUNTIME nunca vem do ficheiro (nasce zerado)
+void fillNpcComp(NpcComp* nc, const Json& comp) {
+    const Json* wp = comp.find("wp");
+    if (wp && wp->type == Json::Type::Array) {
+        nc->waypoints.clear();
+        for (const Json& w : wp->items) {
+            if (w.type == Json::Type::String && !w.string.empty()) {
+                nc->waypoints.push_back(w.string);
+            }
+        }
+    }
+    if (const Json* j = comp.find("spd");
+        j && j->type == Json::Type::Number) {
+        nc->speed = static_cast<f32>(j->number);
+    }
+    if (const Json* j = comp.find("loop");
+        j && j->type == Json::Type::Number) {
+        nc->loop = j->number != 0.0;
+    }
+    if (const Json* j = comp.find("dlg");
+        j && j->type == Json::Type::String) {
+        nc->dialog = j->string;
+    }
+    nc->clampFields();
+}
+
 // ---- 0.12-Y-F2 — AmbientEnvironment: SÓ weatherType + intensity + o
 // ALVO da W-1 viajam (o thunderFlash/thunderTimer são RUNTIME — a cena
 // carrega SEM raio pendente; os defaults ficam FORA do dump)
@@ -2482,6 +2652,8 @@ std::string dump(const Scene& scene) {
         appendComponentJson(comps, cs.ropes().find(t.handle));   // 1.2.8 (ADR-011)
         appendComponentJson(comps, cs.waters().find(t.handle));   // 1.2.9 (ADR-006)
         appendComponentJson(comps, cs.vegetations().find(t.handle));   // 1.2.9 (ADR-006)
+        appendComponentJson(comps, cs.dialogs().find(t.handle));   // 1.2.12 (ADR-008)
+        appendComponentJson(comps, cs.npcs().find(t.handle));      // 1.2.12 (ADR-008)
         appendComponentJson(comps, cs.touchControls().find(t.handle));
         appendComponentJson(comps, cs.uiCanvases().find(t.handle));   // 0.7.0
         appendComponentJson(comps, cs.cameras().find(t.handle));       // 0.7.7
@@ -2676,6 +2848,10 @@ bool loadText(Scene& scene, const std::string& text, const LoadCtx& ctx) {
                 fillWaterComp(store.get<WaterComp>(h), jc);
             } else if (jt2->string == "VegetationComp") {   // 1.2.9 (ADR-006)
                 fillVegetationComp(store.get<VegetationComp>(h), jc);
+            } else if (jt2->string == "DialogComp") {   // 1.2.12 (ADR-008 P3)
+                fillDialogComp(store.get<DialogComp>(h), jc);
+            } else if (jt2->string == "NpcComp") {   // 1.2.12 (ADR-008 P1)
+                fillNpcComp(store.get<NpcComp>(h), jc);
             } else if (jt2->string == "UiCanvas") {
                 fillUiCanvas(store.get<UiCanvas>(h), jc);   // 0.7.0 (compat)
             } else if (jt2->string == "Control") {

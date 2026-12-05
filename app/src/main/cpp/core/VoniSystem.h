@@ -112,6 +112,30 @@ public:
                            std::string& outName, std::string& err)> fn) {
         pressedFn_ = std::move(fn);
     }
+    // 1.2.12 (ADR-008 · FASE 5): os DIÁLOGOS — o runtime do painel vive no
+    // main; a V.ONI pede abrir/fechar/estado por aqui (o padrão do pressed)
+    void setDialogFns(
+        std::function<bool(const std::string& ticName, std::string& err)>
+            open,
+        std::function<bool(std::string& err)> close,
+        std::function<bool(std::string& outName)> state) {
+        dialogOpenFn_ = std::move(open);
+        dialogCloseFn_ = std::move(close);
+        dialogStateFn_ = std::move(state);
+    }
+
+    // 1.2.12 (ADR-008 · FASE 5): a V.ONI AO SERVIÇO DO DIÁLOGO — avaliar
+    // UMA EXPRESSÃO e correr COMANDOS no contexto de um TIC (as CONDIÇÕES
+    // e os COMANDOS das opções da DialogComp são TEXTO; o runtime pede
+    // AQUI). A expressão compila como `v++vvCond = (expr)` (o export de
+    // sempre) e lê-se o valor exportado; os comandos correm como
+    // top-level 1× (o MESMO host do TIC — hit()/entered()/playSound
+    // funcionam lá dentro). As vozes dos comandos ficam AGARRADAS ao
+    // vetor do chamador (o main mata-as ao fechar o diálogo).
+    bool evalExpr(Scene& scene, Handle tic, const std::string& expr,
+                  bool& out, voni::Error& err);
+    bool runCmds(Scene& scene, Handle tic, const std::string& cmds,
+                 voni::Error& err, std::vector<i32>* voicesOut);
 
     void tick(Scene& scene, f32 dt) override;
 
@@ -139,6 +163,8 @@ private:
     bool ensureStarted(Scene& scene, Run& r, voni::Error& err);
     // 1.2.5: para as vozes da run antes de a matar (nunca órfãs)
     void killVoices(Run& r);
+    // 1.2.12: para as vozes de um MINISCRIPT descartável (o mesmo contrato)
+    void killVoiceList(std::vector<i32>& voices);
 
     std::unordered_map<u64, Run> runs_;   // chave = index<<32|generation
     std::function<bool(const std::string&, const std::string&, std::string&)>
@@ -155,6 +181,10 @@ private:
     std::function<bool(const std::string&, bool&, std::string&,
                        std::string&)>
         pressedFn_;   // 1.2.11: o evento dos botões de UI
+    std::function<bool(const std::string&, std::string&)>
+        dialogOpenFn_;   // 1.2.12: dialog(nome)
+    std::function<bool(std::string&)> dialogCloseFn_;   // 1.2.12: dialogClose
+    std::function<bool(std::string&)> dialogStateFn_;   // 1.2.12: dialogoAtivo
 
     // erro fatal pendente (popError drena → main: engine.log/toast/editor)
     voni::Error lastFatal_;

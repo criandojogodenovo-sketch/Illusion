@@ -543,9 +543,11 @@ TEST(agua_o_render_da_agua) {
 TEST(agua_veg_o_registo_e_os_ids) {
     Scene s;
     const ComponentRegistry& reg = s.components().registry();
-    EXPECT_MSG(reg.count() == 23,
+    // 1.2.12 (CONTRACT CHANGE documentada): +DialogComp/+NpcComp (NO FIM
+    // — ADR-008); os ids 0..22 ficam INTACTOS (a água continua o 21)
+    EXPECT_MSG(reg.count() == 25,
                "agua_veg_o_registo_e_os_ids: o registry tem %u (o esperado "
-               "é 23 — 21 de sempre + água + vegetação)",
+               "é 25 — 21 de sempre + água + vegetação + diálogo + NPC)",
                (unsigned)reg.count());
     EXPECT_MSG(reg.find("RopeComp") == 20,
                "agua_veg_o_registo_e_os_ids: a corda deixou de ser o 20");
@@ -851,11 +853,15 @@ TEST(veg_o_glsl_replica_o_campo) {
 
 // ---- PIN 15 — os PRESETS do menu (kinds NO FIM + criação) -----------------
 TEST(agua_veg_os_presets_do_menu) {
+    // 1.2.12 (CONTRACT CHANGE documentada): +Diálogo/NPC (20/21 NO FIM —
+    // ADR-008); os kinds 0..19 ficam INTACTOS (a água 18, a vegetação 19)
     EXPECT_MSG(static_cast<int>(PresetKind::Agua) == 18 &&
                    static_cast<int>(PresetKind::Vegetacao) == 19 &&
-                   static_cast<int>(PresetKind::Count) == 20,
+                   static_cast<int>(PresetKind::Dialogo) == 20 &&
+                   static_cast<int>(PresetKind::Npc) == 21 &&
+                   static_cast<int>(PresetKind::Count) == 22,
                "agua_veg_os_presets_do_menu: os kinds novos não estão NO "
-               "FIM (Agua=18, Vegetacao=19, Count=20)");
+               "FIM (Agua=18, Vegetacao=19, Dialogo=20, Npc=21, Count=22)");
     EXPECT_MSG(std::strcmp(presetName(PresetKind::Agua), "Agua") == 0 &&
                    std::strcmp(presetName(PresetKind::Vegetacao),
                                "Vegetacao") == 0,

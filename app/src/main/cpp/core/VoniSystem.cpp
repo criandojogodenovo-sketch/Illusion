@@ -46,7 +46,9 @@ bool VoniSystem::ensureStarted(Scene& scene, Run& r, voni::Error& err) {
         voni::EngineHost host(scene, r.tic, &transitionHook_, &sceneNameFn_,
                               &lookDeltaFn_, &audioPlayFn_, &audioStopFn_,
                               &r.voices, &windClockFn_,   // 1.2.8: o vento
-                              &audioPlayBusFn_, &pressedFn_);   // 1.2.11
+                              &audioPlayBusFn_, &pressedFn_,   // 1.2.11
+                              &dialogOpenFn_, &dialogCloseFn_,
+                              &dialogStateFn_);   // 1.2.12: os diálogos
         if (!r.script.runStart(host, err)) {
             return false;
         }
@@ -218,7 +220,9 @@ void VoniSystem::tick(Scene& scene, f32 dt) {
                                   &sceneNameFn_, &lookDeltaFn_, &audioPlayFn_,
                                   &audioStopFn_, &r.voices,
                                   &windClockFn_,   // 1.2.5: som + 1.2.8: vento
-                                  &audioPlayBusFn_, &pressedFn_);   // 1.2.11
+                                  &audioPlayBusFn_, &pressedFn_,   // 1.2.11
+                                  &dialogOpenFn_, &dialogCloseFn_,
+                                  &dialogStateFn_);   // 1.2.12: os diálogos
             voni::Error err;
             if (!r.script.runFrame(host, (f64)dt, err)) {
                 r.diagnostic = err;
@@ -261,6 +265,122 @@ void VoniSystem::stopPlayRuns() {
             ++it;
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// 1.2.12 (ADR-008 · FASE 5) — a V.ONI ao serviço do DIÁLOGO: avaliar uma
+// EXPRESSÃO e correr COMANDOS no contexto de um TIC (as condições e os
+// comandos das opções são TEXTO da DialogComp). Os MINISCRIPTS são
+// DESCARTÁVEIS (compilam, correm 1× e morrem — nada de estado pendurado
+// nas runs_; o re-entrant é seguro: o registo/gramática são só-leitura).
+// ---------------------------------------------------------------------------
+bool VoniSystem::evalExpr(Scene& scene, Handle tic, const std::string& expr,
+                          bool& out, voni::Error& err) {
+    out = false;
+    err = voni::Error::fine();
+    if (expr.empty()) {
+        out = true;   // a condição vazia é SEMPRE verdadeira (o default)
+        return true;
+    }
+    if (!scene.get(tic)) {
+        err = voni::Error::fail(0, "o TIC dono do diálogo não existe");
+        return false;
+    }
+    // o mini-script do export: `v++@+vvCond = (expr)` (o @+ exporta — o
+    // MESMO caminho do Inspector; o valor lê-se nos exported())
+    const std::string src = "v++@+vvCond = (" + expr + ")\n";
+    voni::Script sc = voni::Script::compile(src.c_str(), err);
+    if (!err.ok) {
+        err = voni::Error::fail(0, "a condição '" + expr +
+                                     "' não compila: " + err.message);
+        return false;
+    }
+    std::vector<i32> voices;
+    voni::EngineHost host(scene, tic, &transitionHook_, &sceneNameFn_,
+                          &lookDeltaFn_, &audioPlayFn_, &audioStopFn_,
+                          &voices, &windClockFn_, &audioPlayBusFn_,
+                          &pressedFn_, &dialogOpenFn_, &dialogCloseFn_,
+                          &dialogStateFn_);
+    if (!sc.runStart(host, err)) {
+        killVoiceList(voices);
+        return false;
+    }
+    for (const voni::ExportedVar& v : sc.exported()) {
+        if (v.name != "vvCond") {
+            continue;
+        }
+        if (v.value.t == voni::Type::Bool) {
+            out = v.value.b;
+        } else if (v.value.t == voni::Type::Int) {
+            out = v.value.i != 0;
+        } else if (v.value.t == voni::Type::Num) {
+            out = v.value.n != 0.0;
+        } else {
+            sc.stop();
+            killVoiceList(voices);
+            err = voni::Error::fail(0, "a condição '" + expr +
+                                         "' tem de dar Bool ou número (veio " +
+                                         voni::typeName(v.value.t) + ")");
+            return false;
+        }
+        sc.stop();
+        killVoiceList(voices);
+        return true;
+    }
+    sc.stop();
+    killVoiceList(voices);
+    err = voni::Error::fail(0, "a condição '" + expr +
+                                 "' não produziu valor (escreve p.ex. " +
+                                 "'moedas > 5' ou 'true')");
+    return false;
+}
+
+bool VoniSystem::runCmds(Scene& scene, Handle tic, const std::string& cmds,
+                         voni::Error& err, std::vector<i32>* voicesOut) {
+    err = voni::Error::fine();
+    if (cmds.empty()) {
+        return true;   // nada a correr (a escolha sem comandos é válida)
+    }
+    if (!scene.get(tic)) {
+        err = voni::Error::fail(0, "o TIC dono do diálogo não existe");
+        return false;
+    }
+    // os comandos correm como TOP-LEVEL 1× (o runStart executa-o; o MESMO
+    // host do TIC — hit()/entered()/playSound/dialog funcionam dentro)
+    voni::Script sc = voni::Script::compile(cmds.c_str(), err);
+    if (!err.ok) {
+        err = voni::Error::fail(0, "os comandos '" + cmds +
+                                     "' não compilam: " + err.message);
+        return false;
+    }
+    std::vector<i32> voices;
+    voni::EngineHost host(scene, tic, &transitionHook_, &sceneNameFn_,
+                          &lookDeltaFn_, &audioPlayFn_, &audioStopFn_,
+                          &voices, &windClockFn_, &audioPlayBusFn_,
+                          &pressedFn_, &dialogOpenFn_, &dialogCloseFn_,
+                          &dialogStateFn_);
+    const bool ok = sc.runStart(host, err);
+    sc.stop();
+    if (voicesOut) {
+        // as vozes dos comandos ficam AGARRADAS ao chamador (o main
+        // mata-as ao fechar o diálogo — nunca órfãs)
+        for (const i32 id : voices) {
+            voicesOut->push_back(id);
+        }
+    } else {
+        killVoiceList(voices);
+    }
+    return ok;
+}
+
+// para as vozes de um MINISCRIPT descartável (o mesmo killVoices das runs)
+void VoniSystem::killVoiceList(std::vector<i32>& voices) {
+    if (audioStopFn_) {
+        for (const i32 id : voices) {
+            audioStopFn_(id);
+        }
+    }
+    voices.clear();
 }
 
 } // namespace vv

@@ -51,6 +51,8 @@ const char* presetName(PresetKind kind) {
         case PresetKind::Rope:             return "Corda";   // 1.2.8
         case PresetKind::Agua:             return "Agua";    // 1.2.9 (ADR-006)
         case PresetKind::Vegetacao:        return "Vegetacao";  // 1.2.9
+        case PresetKind::Dialogo:          return "Dialogo";    // 1.2.12 (ADR-008)
+        case PresetKind::Npc:              return "Npc";        // 1.2.12 (ADR-008)
         default:                          return "Tic";
     }
 }
@@ -235,6 +237,39 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
     if (kind == PresetKind::Vegetacao) {
         tr->updateWorld();
         tic->addComponent<VegetationComp>();
+        return h;
+    }
+
+    // 1.2.12 (ADR-008 P3) — TIC "Dialogo": só Transform + DialogComp com
+    // UMA fala de fábrica (o dono abre a aba Diálogos e escreve; SEM
+    // mesh, SEM física — o painel desenha em Play)
+    if (kind == PresetKind::Dialogo) {
+        tr->updateWorld();
+        DialogComp* dc = tic->addComponent<DialogComp>();
+        if (dc) {
+            DialogComp::Fala f;
+            f.who = "Guarda";
+            f.text = "Olá, viajante!";
+            dc->falas.push_back(std::move(f));
+        }
+        return h;
+    }
+
+    // 1.2.12 (ADR-008 P1) — TIC "Npc": Transform + NpcComp + o Collider
+    // da ÁREA DE DETEÇÃO (esfera trigger r=3 — a reutilização dos
+    // triggers da 1.2.6; SEM BodyComp: o percurso anda pelo Transform, a
+    // área é LIDA pelo pass de overlap dos MOVERS)
+    if (kind == PresetKind::Npc) {
+        tr->updateWorld();
+        tic->addComponent<NpcComp>();
+        ColliderComp* col = tic->addComponent<ColliderComp>();
+        if (col) {
+            ColliderComp::Shape s;
+            s.form = ColliderComp::Form::Sphere;
+            s.radius = 3.0f;
+            s.trigger = true;   // a área de deteção (overlap SEM resposta)
+            col->shapes.push_back(s);
+        }
         return h;
     }
 

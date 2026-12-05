@@ -157,6 +157,13 @@ add_executable(test_core
         # espelho do Control pela bridge + o uiTree resolvido, os
         # comandos audioBus/audioPreview e o settings.audio verbatim
         test_canva_audio1211.cpp
+        # 1.2.12 (ADR-008 · FASE 5): os DIÁLOGOS e os NPCs — o DialogComp
+        # (falas/opções/condições/comandos), o NpcComp (waypoints/deteção
+        # pelo trigger/link ao diálogo), o painel (a máquina + o feed do
+        # dedo + a geometria), o anel de eventos de trigger da física, a
+        # V.ONI (dialog/dialogClose/dialogoAtivo + evalExpr/runCmds) e a
+        # bridge (dlgSetFalas/npcSetWaypoints + o snapshot)
+        test_dialogos_npc1212.cpp
         # 0.7.6: barra final de 5 grupos (layout dinâmico, segmented
         # exclusivos, G4 condicional, ícones dentro do rect, Theme central)
         test_toolbar.cpp
@@ -274,6 +281,12 @@ add_executable(test_core
         # 1.2.7 (ADR-005 P1/P2): o input dos widgets de jogo em Play
         # (o foco/escrita do InputText + o drag do ScrollVert)
         ${CORE_DIR}/ui/PlayWidgets.cpp
+        # 1.2.12 (ADR-008 · FASE 5): o painel de diálogo em Play (a
+        # máquina + o feed + o draw; o molde PlayWidgets)
+        ${CORE_DIR}/ui/DialogRuntime.cpp
+        # 1.2.12: o passo do NPC (o .cpp existe porque o tick precisa da
+        # Scene COMPLETA; o header fica incluído pelo ComponentStore)
+        ${CORE_DIR}/components/NpcComp.cpp
         # 0.7.1: transições de cena (fade/slide — puro + draw em batch)
         ${CORE_DIR}/ui/SceneFx.cpp
         # 0.6.9: gizmos (hit-test/drag/snapping GL-free + desenho em batch)
@@ -551,6 +564,8 @@ set(GONI_CORE_SRCS
         # c33_virtual inclui o main.cpp — o PlayWidgets faz parte da lista
         # PARTILHADA, como o UiRuntime; o link falhava sem ele)
         ${CORE_DIR}/ui/PlayWidgets.cpp
+        ${CORE_DIR}/ui/DialogRuntime.cpp   # 1.2.12: o painel de diálogo
+        ${CORE_DIR}/components/NpcComp.cpp   # 1.2.12: o passo do NPC
         ${CORE_DIR}/ui/SceneFx.cpp
         ${CORE_DIR}/ui/Gizmo.cpp
         ${CORE_DIR}/ui/Toolbar.cpp

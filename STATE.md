@@ -1,14 +1,15 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-05 · vc: 174 · 1.2.11 — O CANVA E A ABA ÁUDIO
-(FASE 4 do dono · RELATORIO-1.2.11.md): a aba UI estilo Canva (o
-uiAddElement pela bridge + o uiTree com os rects RESOLVIDOS + o Control
-editável pela lista branca + as camadas/o snap/o pincel de estilo) e a
-aba Áudio no dock (clipes/import/pré-escuta + o MISTURADOR
-Música/Efeitos/Interface persistido no manifesto + o 3D min/máx + o
-barramento por TIC); o playSound ganhou o 4.º arg de barramento e o
-uiPressed() traz o clique dos botões à V.ONI (consome 1×). 7 pins +
-FASE 1.2.11 do c33_virtual + R-081/R-082.
+Atualizado: 2026-12-06 · vc: 175 · 1.2.12 — OS DIÁLOGOS E OS NPCs
+(FASE 5 do dono · ADR-008 · RELATORIO-1.2.12.md): o DialogComp (falas
+com opções/condições/comandos V.ONI) + o painel em Play (a máquina
+dlg:: + o feed que NÃO rouba o dedo do joystick) + o
+dialog()/dialogClose()/dialogoAtivo() à V.ONI + o NpcComp (o percurso
+DETERMINÍSTICO por waypoints + a área de deteção = o Collider trigger +
+o link ao diálogo 1×/entrada) + a aba Diálogos no dock + o bug R-083 do
+unmapFile64 (o `within` 2× cortava a página do VIZINHO — o SEGV do
+ld.so no 1.º throw depois do import do city; descoberto PELA fase). 9
+pins + FASE 1.2.12 do c33_virtual + R-083.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -18,39 +19,34 @@ FASE 1.2.11 do c33_virtual + R-081/R-082.
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
-- **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4 · ADR-005 · RELATORIO-1.2.11.md)**:
-  o **CANVA** (UiWorkspace.kt — janela própria do molde do script: a
-  paleta com botão/texto/imagem/joystick PONTA A PONTA + painel/vidro/
-  containers/InputText/Scroll e «em breve» honesto em slider/toggle/
-  barra de vida; o canvas desenha pelos rects **RESOLVIDOS** do novo
-  snapshot `uiTree` (âncoras + safe-area + containers — o Kotlin NUNCA
-  replica as fórmulas; a ALTURA viaja como "ht" — o "h" é o handle,
-  apanhado no c33_virtual); o arrasto/redimensiona pelo
-  setComponentProp com snap 8px local; as CAMADAS (z-order topo-ganha,
-  o olho da visibilidade) e o PINCEL DE ESTILO (copiar/aplicar
-  cor/opacidade/letra/estilo); o joystick/acao2 arrastam pelas
-  frações do TouchControls) + a **ABA ÁUDIO** no dock (5.º separador:
-  clipes do catálogo + import .wav/.ogg/.mp3 pelo MESMO fsImport +
-  pré-escuta pela voz única da bridge + o **MISTURADOR** de 3
-  barramentos **PERSISTIDO no project.goni settings.audio** (o objeto
-  aberto do F5-A) + o 3D dist. mín/máx + o barramento por TIC +
-  atribuir o clip) + o **AudioEngine de 3 BARRAMENTOS** (o ganho por
-  voz no mix; default 1 = byte a byte; o AudioPlayer.bus serializado
-  só != Efeitos) + o **playSound("…", volume?, loop?, "musica")** e o
-  **uiPressed(botão?)** à V.ONI (o anel dos presses no Play; a leitura
-  CONSOME 1× — o contrato do hit). 7 pins (test_canva_audio1211.cpp)
-  + FASE 1.2.11 do c33_virtual (o clique no botão ACORDA o anel; o
-  misturador grava E REABRE aplicado) + R-081/R-082.
+- **1.2.12 (vc 175) — OS DIÁLOGOS E OS NPCs (FASE 5 · ADR-008 ·
+  RELATORIO-1.2.12.md)**: o **DialogComp** (falas com até 2 opções:
+  rótulo/destino/CONDIÇÃO V.ONI/comandos — o salto é o RAMO; a
+  condição falsa esconde; além do fim fecha) + o **painel** em Play
+  (ui/DialogRuntime: a máquina + o feed que SÓ reclama os dedos que
+  nascem DENTRO — o joystick livre; alvos ≥40dp; ≤metade do ecrã) + o
+  **dialog()/dialogClose()/dialogoAtivo()** à V.ONI (os virtuals NO
+  FIM da vtable; o host velho ensina) + o **NpcComp** (o percurso
+  DETERMINÍSTICO por waypoints; a DETEÇÃO pelo anel de triggers da
+  física — o Collider trigger r=3 do próprio TIC; detetado PAUSA e
+  abre o diálogo ligado 1× POR ENTRADA) + a **ABA DIÁLOGOS** (o 6.º
+  separador: dlgSetFalas/npcSetWaypoints + o eco no snapshot) + o
+  **R-083** (o unmapFile64 contava o `within` 2× → o munmap cortava a
+  página do vizinho — uma biblioteca: o SEGV do ld.so no 1.º throw
+  depois do import do city; o pin fix_p1_unmap_nao_corta_o_vizinho com
+  a M-83A colada). 9 pins + a FASE 1.2.12 do c33_virtual (1190/0).
 
-- **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3 · RELATORIO-1.2.10.md)**:
-  o **TRAVAMENTO morto** (o SafDispatch: todo o I/O content:// no
-  worker «goni-io», prazo 3 s, disjuntor, resultado por fila,
-  instrumentação >100 ms + o SafStorage com mutex recursivo) + o
-  **HUB e o EDITOR dos mockups** (a escada azul-escuro; dock inferior;
-  Inspector em secções; toolbar SELECIONAR/GRELHA/Câmara) + o
-  **WorldEnvironment IMPLÍCITO** no starter vazio + o gizmo da câmara
-  24dp/12dp. 8 pins + 25 checks; R-080.
-
+- **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4 · ADR-005)**: a
+  aba UI estilo Canva (o uiAddElement + o uiTree com os rects
+  RESOLVIDOS + as camadas/o snap/o pincel de estilo) e a aba Áudio no
+  dock (o misturador Música/Efeitos/Interface PERSISTIDO no manifesto
+  + o 3D min/máx + o barramento por TIC); o playSound com o 4.º arg de
+  barramento e o uiPressed() à V.ONI. 7 pins + R-081/R-082.
+- **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3)**: o travamento
+  morto (o SafDispatch: o I/O content:// no worker «goni-io» com prazo
+  3 s, disjuntor e instrumentação) + o hub/editor dos mockups (a escada
+  azul-escuro; Inspector em secções; toolbar) + o WorldEnvironment
+  IMPLÍCITO no starter vazio. 8 pins; R-080.
 - **1.2.9 (vc 172) — A ÁGUA SIMPLES E A VEGETAÇÃO (ADR-006)**: o TIC
   Água (a FONTE ÚNICA waveHeightAt) + a flutuação + o TIC Vegetação
   (plantio por semente, teto 512) + o aguaAltura(). 18 pins.
@@ -206,9 +202,9 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
    RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md; o pin
    C33 (§1) entra no §3 do fecho.
 2. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR do dono** —
-   a 1.2.11 fechou a FASE 4 (o Canva + a aba Áudio, ADR-005); a FASE 5
-   (Diálogos + NPC, ADR-008) segue por ordem; o gizmo dos colisores
-   (ADIADO da 1.2.6) e o input P2 (ADR-004) continuam na fila.
+   a 1.2.12 fechou a FASE 5 (os Diálogos + os NPCs, ADR-008); o gizmo
+   dos colisores (ADIADO da 1.2.6), o input P2 (ADR-004) e os VEÍCULOS
+   (ADR-008 P2) continuam na fila.
 3. **3 métricas qualitativas da CTX** fecham no relatório da campanha
    SEGUINTE.
 

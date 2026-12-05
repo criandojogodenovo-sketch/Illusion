@@ -8369,7 +8369,11 @@ TEST(regress_pbr_worldenv) {
                        static_cast<u32>(PresetKind::WeatherController) == 12 &&
                        static_cast<u32>(PresetKind::Terreno) == 13 &&
                        static_cast<u32>(PresetKind::Rope) == 17 &&
-                       static_cast<u32>(PresetKind::Count) == 20,
+                       static_cast<u32>(PresetKind::Agua) == 18 &&
+                       static_cast<u32>(PresetKind::Vegetacao) == 19 &&
+                       static_cast<u32>(PresetKind::Dialogo) == 20 &&
+                       static_cast<u32>(PresetKind::Npc) == 21 &&
+                       static_cast<u32>(PresetKind::Count) == 22,
                    "R-060: os presets antigos têm IDs fixos (a Corda da "
                    "1.2.8 é o 17 NO FIM — os IDs 0..16 intactos); o Terreno da "
                    "fase/terreno T1 (13) e as três luzes da c33-rendering-"
@@ -8377,7 +8381,10 @@ TEST(regress_pbr_worldenv) {
                    "renumerou as luzes (nenhuma das duas branches chegou a "
                    "um APK publicado e os IDs 0..12 ficam byte a byte); "
                    "a 1.2.9 (ADR-006) acrescentou a Água (18) e a "
-                   "Vegetação (19) NO FIM — os IDs 0..17 intactos");
+                   "Vegetação (19) NO FIM — os IDs 0..17 intactos; a "
+                   "1.2.12 (ADR-008 · CONTRACT CHANGE documentada) "
+                   "acrescentou o Diálogo (20) e o NPC (21) NO FIM — os "
+                   "IDs 0..19 intactos");
         Scene s;
         const Handle hp =
             createTicFromPreset(s, PresetKind::WorldEnvironment, nullptr,

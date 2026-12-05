@@ -1008,7 +1008,11 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
     // Enter/exit por DIFERENÇA de conjunto (o tick anterior vive no
     // trigOverlaps do BodyComp do mover); o evento regista-se no MOVER
     // (lastEnterName/enterPending · lastExitName/exitPending).
+    // 1.2.12 (ADR-008 · FASE 5): o LIVRO-CAIXA do lado do DONO do trigger
+    // (o anel triggerEvents_ — o NPC lê a SUA área por aqui; o caminho
+    // da V.ONI fica INTACTO, byte a byte).
     if (!triggers.empty()) {
+        triggerEvents_.clear();
         for (size_t bi = 0; bi < bodies.size(); ++bi) {
             if (bodies[bi].type == BodyType::Static || !comps[bi]) {
                 continue;   // só os MOVERS recebem eventos
@@ -1030,6 +1034,9 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
                 if (!was) {   // ENTRA (o 1.º tick dentro)
                     bc->lastEnterName = trigNames[ti];
                     bc->enterPending = true;
+                    triggerEvents_.push_back(
+                        TriggerEvent{triggers[ti].owner, bodies[bi].owner,
+                                     true});
                 }
             }
             for (const Handle h : bc->trigOverlaps) {
@@ -1045,6 +1052,9 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
                         if (triggers[ti].owner == h) {
                             bc->lastExitName = trigNames[ti];
                             bc->exitPending = true;
+                            triggerEvents_.push_back(
+                                TriggerEvent{triggers[ti].owner,
+                                             bodies[bi].owner, false});
                         }
                     }
                 }

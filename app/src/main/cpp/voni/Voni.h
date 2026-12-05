@@ -337,6 +337,29 @@ public:
         err = "uiPressed(): indisponível neste hospedeiro";
         return false;
     }
+
+    // ---- 1.2.12 (ADR-008 · FASE 5) — NO FIM (append-only, a lição ABI) --
+    // dialog(nome): ABRE o painel de diálogo do TIC DialogComp com esse
+    // NOME (o runtime do painel vive no main — a FONTE ÚNICA; o host
+    // velho dá o erro honesto que ENSINA o caminho).
+    virtual bool openDialog(const std::string& ticName, std::string& err) {
+        (void)ticName;
+        err = "dialog(): diálogos indisponíveis neste hospedeiro";
+        return false;
+    }
+    // dialogClose(): FECHA o diálogo aberto (se houver; sem diálogo não
+    // é erro — o fecho idempotente)
+    virtual bool closeDialog(std::string& err) {
+        (void)err;
+        return true;
+    }
+    // dialogoAtivo() — True se um diálogo está aberto em Play (o
+    // `outName` diz QUAL — "" = nenhum; o filtro das condições de opções)
+    virtual bool dialogActive(std::string& outName) {
+        (void)outName;
+        outName.clear();
+        return false;
+    }
 };
 
 // ---------------------------------------------------------------------------

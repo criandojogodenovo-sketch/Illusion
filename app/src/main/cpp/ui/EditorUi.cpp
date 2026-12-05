@@ -568,6 +568,15 @@ icons::Icon hierIconFor(const Tic& t) {
     if (t.getComponent<AudioPlayer>()) {
         return icons::Icon::Speaker;
     }
+    // 1.2.12 (ADR-008 · FASE 5): o diálogo e o NPC têm os PRÓPRIOS ícones
+    // (o Person é o NPC — o personagem do jogo; o List é o diálogo — as
+    // falas; o conjunto de glifos existente, zero novos)
+    if (t.getComponent<DialogComp>()) {
+        return icons::Icon::List;
+    }
+    if (t.getComponent<NpcComp>()) {
+        return icons::Icon::Person;
+    }
     if (t.getComponent<UiCanvas>()) {
         return icons::Icon::Monitor;
     }
@@ -3908,7 +3917,7 @@ int drawPlusMenu(UiContext& ui, const InputState& in, f32 sw, f32 sh, EditorStat
     // 1.2.7 (ADR-005 P1/P2): no modo UI o 11.º é o InputText (o campo de
     //   escrita com teclado in-app em Play) e o 12.º é o ScrollVert (o
     //   viewport de conteúdo longo com drag)
-    const int kItems = uiMode ? 12 : 18;   // 0.7.7: Camera; 0.8.0: Mesh; 0.8.11: Audio; 0.12-Y: WorldEnvironment; 0.12-Y-F1: Partículas; 0.12-Y-F2: Wind/Rain/Snow/Storm; 0.12-W-1: WeatherController; fase/terreno T1: Terreno; 1.2.7: InputText/ScrollVert; 1.2.8: Corda; 1.2.9: Água/Vegetação (ADR-006)
+    const int kItems = uiMode ? 12 : 20;   // 0.7.7: Camera; 0.8.0: Mesh; 0.8.11: Audio; 0.12-Y: WorldEnvironment; 0.12-Y-F1: Partículas; 0.12-Y-F2: Wind/Rain/Snow/Storm; 0.12-W-1: WeatherController; fase/terreno T1: Terreno; 1.2.7: InputText/ScrollVert; 1.2.8: Corda; 1.2.9: Água/Vegetação (ADR-006); 1.2.12: Diálogo/NPC (ADR-008)
     // PASSO 1 (0.9.6.14): as linhas do menu são alvos de 40dp (a LEI DE
     // OURO — eram 56 num passo de 64; nada ≥48 no editor)
     const f32 rowH = 40.0f;
@@ -3944,12 +3953,12 @@ int drawPlusMenu(UiContext& ui, const InputState& in, f32 sw, f32 sh, EditorStat
     // nasce A ativa — o main chama setOnlyActiveCamera)
     // 0.8.0 (F7): o 6º é o TIC "Mesh" (esfera procedural, SEM física)
     // 0.8.11: o 7º é o TIC "Audio" (Transform+AudioPlayer, SEM mesh)
-    const char* names[18] = {"PlayerBody3D", "CharacterBody3D", "StaticBody3D",
+    const char* names[20] = {"PlayerBody3D", "CharacterBody3D", "StaticBody3D",
                              "RigidBody3D", "Camera", "Mesh", "Audio",
                              "WorldEnvironment", "ParticleEmitter",
                              "Wind", "Rain", "Snow", "Storm",
                              "WeatherController", "Terreno", "Corda",
-                             "Agua", "Vegetacao"};
+                             "Agua", "Vegetacao", "Dialogo", "Npc"};
     // 0.7.4: + VBox/HBox (containers de layout — filhos automáticos)
     // 1.2.7 (ADR-005 P1/P2): + InputText (o campo de escrita — teclado
     // in-app em Play, escrita AO VIVO pelo hook onInput) e ScrollVert (o

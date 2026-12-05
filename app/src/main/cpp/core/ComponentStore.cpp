@@ -95,6 +95,12 @@ ComponentStore::ComponentStore(Scene* owner) : scene_(owner) {
     registry_.add("VegetationComp", [](ComponentStore& s, Handle h) {   // 1.2.9 (ADR-006) — NO FIM (a água é o 21)
         return resolveTic(s.scene_, h) && s.add<VegetationComp>(h) != nullptr;
     });
+    registry_.add("DialogComp", [](ComponentStore& s, Handle h) {   // 1.2.12 (ADR-008 P3) — NO FIM (a vegetação é o 22)
+        return resolveTic(s.scene_, h) && s.add<DialogComp>(h) != nullptr;
+    });
+    registry_.add("NpcComp", [](ComponentStore& s, Handle h) {   // 1.2.12 (ADR-008 P1) — NO FIM (o diálogo é o 23)
+        return resolveTic(s.scene_, h) && s.add<NpcComp>(h) != nullptr;
+    });
 }
 
 void ComponentStore::removeAll(Handle h) {
@@ -121,6 +127,8 @@ void ComponentStore::removeAll(Handle h) {
     ropes_.remove(h);       // 1.2.8 (ADR-011): a corda do TIC
     waters_.remove(h);     // 1.2.9 (ADR-006): a água do TIC
     vegetations_.remove(h);   // 1.2.9 (ADR-006): a vegetação do TIC
+    dialogs_.remove(h);    // 1.2.12 (ADR-008 P3): o diálogo do TIC
+    npcs_.remove(h);       // 1.2.12 (ADR-008 P1): o NPC do TIC
 }
 
 bool ComponentStore::hasAny(Handle h) const {
@@ -143,7 +151,9 @@ bool ComponentStore::hasAny(Handle h) const {
            lights_.find(h) != nullptr ||      // c33-rendering-mobile
            ropes_.find(h) != nullptr ||       // 1.2.8 (ADR-011): a corda
            waters_.find(h) != nullptr ||      // 1.2.9 (ADR-006): a água
-           vegetations_.find(h) != nullptr;   // 1.2.9 (ADR-006): a vegetação
+           vegetations_.find(h) != nullptr ||   // 1.2.9 (ADR-006): a vegetação
+           dialogs_.find(h) != nullptr ||       // 1.2.12 (ADR-008): o diálogo
+           npcs_.find(h) != nullptr;            // 1.2.12 (ADR-008): o NPC
 }
 
 } // namespace vv

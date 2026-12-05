@@ -346,6 +346,24 @@ allmoments { playSound("audio/musica.gi", 0.8, true, "musica") }
 allmoments { stopSound() }
 ```
 
+### dialog
+- **Sintaxe**: `dialog(nome)`
+- **Descrição**: ABRE o painel de diálogo do TIC com componente de diálogo (o nome é o do TIC criado pelo preset «Diálogo»; as falas e as opções editam-se na aba Diálogos).
+- **Equivalência**: show_dialog()/start_dialog()
+- **Exemplo**:
+```
+allmoments { when(uiPressed("falar")) { dialog("guarda") } }
+```
+
+### dialogClose
+- **Sintaxe**: `dialogClose()`
+- **Descrição**: FECHA o diálogo aberto (idempotente: sem diálogo não é erro).
+- **Equivalência**: close_dialog()/hide_dialog()
+- **Exemplo**:
+```
+allmoments { when(uiPressed("sair")) { dialogClose() } }
+```
+
 ## Funções
 
 ### abs
@@ -546,6 +564,15 @@ allmoments { when(windForce() > 5.0) { } }
 - **Exemplo**:
 ```
 allmoments { when(aguaAltura() > 0.5) { } }
+```
+
+### dialogoAtivo
+- **Sintaxe**: `dialogoAtivo()`
+- **Descrição**: True se um diálogo está aberto em Play (serve às CONDIÇÕES das opções: p.ex. "!dialogoAtivo()" esconde o «Conversar» quando já está aberto).
+- **Equivalência**: is_dialog_open()/dialog_active()
+- **Exemplo**:
+```
+allmoments { when(!dialogoAtivo() && entered("npc")) { } }
 ```
 
 ## Linkers

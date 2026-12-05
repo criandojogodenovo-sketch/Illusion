@@ -53,11 +53,16 @@ EngineHost::EngineHost(vv::Scene& scene, vv::Handle hostTic,
                        std::vector<i32>* voices,
                        const vv::voni_engine::WindClockFn* windClock,
                        const vv::voni_engine::AudioPlayBusFn* audioPlayBus,
-                       const vv::voni_engine::PressedFn* pressed)
+                       const vv::voni_engine::PressedFn* pressed,
+                       const vv::voni_engine::DialogOpenFn* dialogOpen,
+                       const vv::voni_engine::DialogCloseFn* dialogClose,
+                       const vv::voni_engine::DialogStateFn* dialogState)
     : scene_(scene), hostTic_(hostTic), transition_(transition),
       sceneName_(sceneName), lookDelta_(lookDelta), audioPlay_(audioPlay),
       audioStop_(audioStop), voices_(voices), windClock_(windClock),
-      audioPlayBus_(audioPlayBus), pressed_(pressed) {}
+      audioPlayBus_(audioPlayBus), pressed_(pressed),
+      dialogOpen_(dialogOpen), dialogClose_(dialogClose),
+      dialogState_(dialogState) {}
 
 namespace {
 
@@ -735,6 +740,32 @@ bool EngineHost::pressedEvent(const std::string& alvo, bool& out,
         return false;
     }
     return (*pressed_)(alvo, out, outName, err);
+}
+
+// 1.2.12 (ADR-008 · FASE 5) — os DIÁLOGOS: o runtime do painel vive no
+// main (a FONTE ÚNICA); a V.ONI pede por aqui (o MESMO padrão do pressed_)
+bool EngineHost::openDialog(const std::string& ticName, std::string& err) {
+    if (!(dialogOpen_ && *dialogOpen_)) {
+        err = "dialog(): diálogos indisponíveis neste hospedeiro";
+        return false;
+    }
+    return (*dialogOpen_)(ticName, err);
+}
+
+bool EngineHost::closeDialog(std::string& err) {
+    if (!(dialogClose_ && *dialogClose_)) {
+        err = "dialogClose(): diálogos indisponíveis neste hospedeiro";
+        return false;
+    }
+    return (*dialogClose_)(err);
+}
+
+bool EngineHost::dialogActive(std::string& outName) {
+    outName.clear();
+    if (!(dialogState_ && *dialogState_)) {
+        return false;   // sem hook = sem diálogo (o silêncio, NÃO é erro)
+    }
+    return (*dialogState_)(outName);
 }
 
 // stopSound() — para TODAS as vozes desta run (o comando do script).

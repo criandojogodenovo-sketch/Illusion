@@ -73,7 +73,15 @@ enum class PresetKind : u32 {
     Vegetacao        = 19,  // 1.2.9 (ADR-006): Transform+VegetationComp —
                            // capim/arbusto/árvore plantados por semente no
                            // disco do TIC (o vento abana pelo perfil)
-    Count            = 20,
+    Dialogo          = 20,  // 1.2.12 (ADR-008 P3): Transform+DialogComp — o
+                           // diálogo com UMA fala de fábrica (a aba Diálogos
+                           // edita as falas/opções/condições/comandos)
+    Npc              = 21,  // 1.2.12 (ADR-008 P1): Transform+NpcComp+
+                           // Collider(trigger esfera r=3) — o NPC com a ÁREA
+                           // DE DETEÇÃO de fábrica (os waypoints e o diálogo
+                           // ligam na aba Diálogos; SEM física de corpo — o
+                           // percurso anda pelo Transform)
+    Count            = 22,
 };
 
 // Nome canônico do preset (usado no menu "+" e como nome base do TIC).

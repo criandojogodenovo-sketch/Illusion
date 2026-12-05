@@ -261,6 +261,14 @@ add_library(goni_vv SHARED
         # no passo assembleRelease da run 47256287544)
         ui/PlayWidgets.h
         ui/PlayWidgets.cpp
+        # 1.2.12 (ADR-008 · FASE 5): o painel de DIÁLOGO em Play (a máquina
+        # + o feed do dedo + o draw — o molde PlayWidgets) e o PASSO do NPC
+        # (o .cpp existe porque o tick precisa da Scene completa)
+        ui/DialogRuntime.h
+        ui/DialogRuntime.cpp
+        components/DialogComp.h
+        components/NpcComp.h
+        components/NpcComp.cpp
         # 0.7.1: transições de cena (fade/slide)
         ui/SceneFx.h
         ui/SceneFx.cpp

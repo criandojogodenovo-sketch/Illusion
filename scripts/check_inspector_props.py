@@ -68,6 +68,13 @@ TABLE = {
                                           'densidade': 'dens',
                                           'semente': 'seed',
                                           'active': 'active'}),
+    # 1.2.12 (ADR-008 · FASE 5): o NPC — velocidade/loop no Inspector (as
+    # chaves do serializer spd/loop; os WAYPOINTS e o diálogo ligado são
+    # da ABA Diálogos — o comando npcSetWaypoints, o MESMO domínio do
+    # Canva: não há prop de Inspector a perder). O DialogComp não tem
+    # props editáveis no Inspector (a contagem é SÓ LEITURA w=0 — fora
+    # do âmbito por desenho)
+    'NpcComp': ('NpcComp', {'spd': 'spd', 'loop': 'loop'}),
     # 1.2.6 (ADR-001): os colisores — a edição é da 1.ª forma (cx/cy/cz → o
     # "center" do serializer; he/r/hh → as chaves da forma; trigger/mask)
     'Collider': ('ColliderComp', {

@@ -838,7 +838,7 @@ TEST(wiring011_preset_audio_estrutura) {
     EXPECT(t->getComponent<BodyComp>() == nullptr);
     EXPECT(std::string(presetName(PresetKind::Audio)) == "Audio");
     EXPECT(static_cast<u32>(PresetKind::Audio) == 5);
-    EXPECT(static_cast<u32>(PresetKind::Count) == 20);   // 0.12-Y-F2: +Wind/Rain/Snow/Storm · 0.12-W-1: +WeatherController · fase/terreno T1: +Terreno (13) · c33-rendering-mobile: +3 luzes (14..16) · 1.2.8: +Rope (17 · ADR-011 — NO FIM) · 1.2.9: +Agua/Vegetacao (18..19 · ADR-006 — NO FIM)
+    EXPECT(static_cast<u32>(PresetKind::Count) == 22);   // 0.12-Y-F2: +Wind/Rain/Snow/Storm · 0.12-W-1: +WeatherController · fase/terreno T1: +Terreno (13) · c33-rendering-mobile: +3 luzes (14..16) · 1.2.8: +Rope (17 · ADR-011 — NO FIM) · 1.2.9: +Agua/Vegetacao (18..19 · ADR-006 — NO FIM) · 1.2.12: +Dialogo/Npc (20..21 · ADR-008 — NO FIM)
 
     // o REGISTRO cria por nome (o caminho do "+" e do serializer)
     Scene s2;
@@ -989,16 +989,16 @@ TEST(wiring011_inspector_plano_com_seccao_audio) {
 }
 
 TEST(wiring011_plus_menu_3d_tem_audio) {
-    // o "+" no modo 3D lista 18 (…Camera, Mesh, Audio, WorldEnvironment,
-    // ParticleEmitter, Wind, Rain, Snow, Storm) — o 7º cria o TIC de
-    // áudio; os ids continuam na faixa 20+i
+    // o "+" no modo 3D lista 20 (…Água, Vegetação, Diálogo, NPC) — o 7º
+    // cria o TIC de áudio; os ids continuam na faixa 20+i (1.2.12: os
+    // dois NO FIM, as escolhas antigas INALTERADAS — ADR-008)
     UiContext ui;
     InputState in;
     const f32 kSW = 1600.0f, kSH = 720.0f;
     editor::EditorState st;
     st.plusMenu = true;
     const f32 w = editor::kMenuW;
-    const f32 h = editor::kHeaderH + 18.0f * 48.0f + editor::kPad;   // PASSO 1 (0.12-Y-F2: 13 itens · 0.12-W-1: 14 com o WeatherController · fase/terreno T1: 15 com o Terreno · 1.2.8: 16 com a Corda — ADR-011 · 1.2.9: 18 com Água/Vegetação — ADR-006; a CONTRACT CHANGE documentada no RELATORIO-1.2.9)
+    const f32 h = editor::kHeaderH + 20.0f * 48.0f + editor::kPad;   // PASSO 1 (0.12-Y-F2: 13 itens · 0.12-W-1: 14 · fase/terreno T1: 15 · 1.2.8: 16 — ADR-011 · 1.2.9: 18 — ADR-006 · 1.2.12: 20 com Diálogo/NPC — ADR-008; as CONTRACT CHANGES documentadas nos RELATORIOS)
     const f32 x = (kSW - w) * 0.5f;
     const f32 y = (kSH - h) * 0.5f;
     // o 7º item (Audio) → choice 7 (o 8.º WorldEnvironment entrou na

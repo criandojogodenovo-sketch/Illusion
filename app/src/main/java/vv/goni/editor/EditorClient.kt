@@ -210,7 +210,6 @@ data class AudioClipInfo(
     val secs: Float,
     val codec: String,
 )
-
 /** o MISTURADOR (os 3 barramentos persistidos no manifesto do projeto). */
 data class AudioMixerState(
     val efeitos: Float = 1f,
@@ -230,6 +229,43 @@ data class AudioTabState(
     val clips: List<AudioClipInfo> = emptyList(),
     val mixer: AudioMixerState = AudioMixerState(),
     val preview: AudioPreviewState = AudioPreviewState("", -1f),
+)
+
+/** 1.2.12 (FASE 5 · a aba Diálogos) — UMA FALA do diálogo selecionado
+ * (o ramo: as opções A/B com rótulo, destino, condição e comandos). */
+data class DialogFala(
+    val quem: String,
+    val texto: String,
+    val optA: String = "",
+    val optB: String = "",
+    val pA: Int = -1,     // -1 = fechar; >= 0 = a linha do salto
+    val pB: Int = -1,
+    val condA: String = "",
+    val condB: String = "",
+    val cmdA: String = "",
+    val cmdB: String = "",
+)
+
+/** o NPC selecionado (os waypoints por NOME + o link ao diálogo). */
+data class DialogNpcState(
+    val nome: String,
+    val waypoints: List<String> = emptyList(),
+    val speed: Float = 2f,
+    val loop: Boolean = true,
+    val dialog: String = "",
+)
+
+/** a SECÇÃO «dialogs» inteira do snapshot (o TIC de diálogo selecionado
+ * + o NPC selecionado + os TICs de diálogo da cena para os pickers). */
+data class DialogsTabState(
+    val dialogTics: List<String> = emptyList(),
+    val selecionado: DialogFalaSelecionado? = null,
+    val npc: DialogNpcState? = null,
+)
+
+data class DialogFalaSelecionado(
+    val nome: String,
+    val falas: List<DialogFala> = emptyList(),
 )
 
 /** c33-rendering-mobile — Engine acknowledgement and CPU-only cost for the last lighting submission. */
@@ -347,6 +383,7 @@ data class EditorSnapshot(
     val perf: EnginePerf? = null,                                     // 1.2.4.3 — a vigia do «colar»
     val uiTree: UiTreeState? = null,   // 1.2.11 (FASE 4) — o Canva
     val audio: AudioTabState? = null,  // 1.2.11 (FASE 4) — a aba Áudio
+    val dialogs: DialogsTabState? = null,  // 1.2.12 (FASE 5) — a aba Diálogos
 )
 
 private fun emptySnapshot() = EditorSnapshot(
@@ -753,6 +790,55 @@ object EditorClient {
                             clip = pv?.optString("clip", "") ?: "",
                             pos = pv?.optDouble("pos", -1.0)?.toFloat() ?: -1f,
                         ),
+                    )
+                }
+            }.getOrNull(),
+            // 1.2.12 (FASE 5 · a aba Diálogos) — as FALAS do diálogo
+            // selecionado + o NPC (waypoints/link) + os TICs de diálogo
+            // da cena (a leitura inteira defensiva — o padrão do uiTree)
+            dialogs = runCatching {
+                o.optJSONObject("dialogs")?.let { d ->
+                    val tics = d.optJSONArray("tics") ?: JSONArray()
+                    val sel = d.optJSONObject("selecionado")
+                    val falasArr = sel?.optJSONArray("falas") ?: JSONArray()
+                    val npcObj = d.optJSONObject("npc")
+                    val wpArr = npcObj?.optJSONArray("wp") ?: JSONArray()
+                    DialogsTabState(
+                        dialogTics = (0 until tics.length()).mapNotNull { i ->
+                            tics.optString(i, "").ifEmpty { null }
+                        },
+                        selecionado = sel?.let {
+                            DialogFalaSelecionado(
+                                nome = it.optString("nome", ""),
+                                falas = (0 until falasArr.length()).mapNotNull { i ->
+                                    val f = falasArr.optJSONObject(i)
+                                        ?: return@mapNotNull null
+                                    DialogFala(
+                                        quem = f.optString("quem", ""),
+                                        texto = f.optString("txt", ""),
+                                        optA = f.optString("optA", ""),
+                                        optB = f.optString("optB", ""),
+                                        pA = f.optInt("pA", -1),
+                                        pB = f.optInt("pB", -1),
+                                        condA = f.optString("condA", ""),
+                                        condB = f.optString("condB", ""),
+                                        cmdA = f.optString("cmdA", ""),
+                                        cmdB = f.optString("cmdB", ""),
+                                    )
+                                },
+                            )
+                        },
+                        npc = npcObj?.let {
+                            DialogNpcState(
+                                nome = it.optString("nome", ""),
+                                waypoints = (0 until wpArr.length()).mapNotNull { i ->
+                                    wpArr.optString(i, "").ifEmpty { null }
+                                },
+                                speed = it.optDouble("spd", 2.0).toFloat(),
+                                loop = it.optBoolean("loop", true),
+                                dialog = it.optString("dlg", ""),
+                            )
+                        },
                     )
                 }
             }.getOrNull(),

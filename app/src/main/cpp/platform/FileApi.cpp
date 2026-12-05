@@ -625,10 +625,19 @@ void unmapFile64(void* ptr, unsigned long long mappedLen) {
     const long long page = ::sysconf(_SC_PAGESIZE);
     const uintptr_t addr = reinterpret_cast<uintptr_t>(ptr);
     const uintptr_t base = addr & ~(static_cast<uintptr_t>(page) - 1);
-    // o mapeamento original começou em base e tinha ≥ mappedLen bytes
-    const unsigned long long guess =
-        addr - base + mappedLen;   // bytes desde o base alinhado
-    if (::munmap(reinterpret_cast<void*>(base), guess) != 0) {
+    // R-083 (1.2.12): o mappedLen JÁ conta desde o BASE alinhado (o
+    // *mappedLen do mapFile64/mapFd64 inclui o `within` da frente) — o
+    // comprimento do munmap é ELE, não addr−base+mappedLen. A fórmula
+    // velha contava o `within` 2× e, quando o (mapLen % página) era
+    // pequeno, o arredondamento PARA CIMA do munmap passava o fim do
+    // mapeamento e CORTAVA A PÁGINA SEGUINTE — a página de um vizinho
+    // (uma biblioteca): o primeiro throw/catch depois disso morria com
+    // SEGV dentro do ld.so (_dl_find_object a ler a link_map da lib
+    // vandalizada — a libgcc_s do unwinder). Sintoma real: o c33_virtual
+    // da 1.2.12 cravava no import do city (FASE 23.1: o mapFd64 do bin
+    // GLB com offset NÃO alinhado) e o painel de diálogo (FASE 1.2.12)
+    // herdava o cadáver. O pin: fix_p1_unmap_nao_corta_o_vizinho.
+    if (::munmap(reinterpret_cast<void*>(base), mappedLen) != 0) {
         elog::warn("fileapi: unmapFile64: munmap falhou — errno=%d (%s)",
                    errno, std::strerror(errno));
         return;

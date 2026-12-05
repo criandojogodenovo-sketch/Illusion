@@ -88,6 +88,22 @@ public:
     // métricas do último tick (testes/diagnóstico)
     u32 contactsLastTick() const { return contacts_; }
 
+    // ---- 1.2.12 (ADR-008 · FASE 5): o ANEL DE EVENTOS DE TRIGGER ----------
+    // A MESMA pass de overlap da 1.2.6 com o livro-caixa a mais: cada
+    // par (trigger, mover) que ENTROU/SAIU fica registado DESTE lado
+    // também (os eventos entered()/exited() da V.ONI continuam a viver
+    // no BodyComp do MOVER — byte a byte; o lado do DONO do trigger é
+    // o que o NPC lê: a área de deteção é um Collider trigger do TIC).
+    // Limpo no início do pass 5 de CADA tick (só o último tick vive).
+    struct TriggerEvent {
+        Handle triggerOwner{};   // o TIC dono da área (o NPC)
+        Handle mover{};          // o corpo que entrou/saiu (o jogador)
+        bool   enter = true;     // true = entrou; false = saiu
+    };
+    const std::vector<TriggerEvent>& lastTriggerEvents() const {
+        return triggerEvents_;
+    }
+
     // ---- 1.2.6 (ADR-001): a derivação de formas, PÚBLICA -------------------
     // (o raycast da V.ONI e futuros consumidores derivam IGUAL à física —
     // UMA fonte de verdade para local→mundo; GL-free, puras).
@@ -99,6 +115,7 @@ public:
 
 private:
     u32 contacts_ = 0;
+    std::vector<TriggerEvent> triggerEvents_;   // 1.2.12: o anel do último tick
 
     // 1.2.6 (ADR-001 P3): `touched` (opcional) recebe os owners dos corpos
     // tocados pelo movimento (os eventos hit() da V.ONI — o nome do alvo é

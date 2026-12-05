@@ -1138,7 +1138,6 @@ void resetEngineForHarness() {
 // main — o REPLAY inteiro; sai non-zero em qualquer falha
 // ===========================================================================
 int main() {
-
     std::printf("== C33 VIRTUAL — dispositivo headless em CI (0.9.3) ==\n");
     std::printf("   reproduz: /tmp read-only (errno=30), cache dir da app,\n");
     std::printf("   content:// SAF, lifecycle EGL TERM/INIT, 1536x720 + insets,\n");
@@ -11440,6 +11439,202 @@ int main() {
                   "o Inspector publica o BARRAMENTO (a escolha da aba)");
             check(s.find("\"musica\"") != std::string::npos,
                   "a escolha \"musica\" viaja (o vocabulário do .goni)");
+        }
+    }
+
+    // ======================================================================
+    // FASE 1.2.12 — OS DIÁLOGOS E OS NPCs (a FASE 5 do dono: a aba
+    // Diálogos + o DialogComp com falas/opções/condições/comandos + o
+    // NpcComp com waypoints/deteção/link). O caminho INTEIRO pelo device:
+    // os presets «Diálogo»/«NPC» pela porta da bridge; as falas e os
+    // waypoints pelos comandos dlgSetFalas/npcSetWaypoints com o ECO no
+    // snapshot; em PLAY o script com dialog() ABRE o painel (a máquina
+    // dlg:: — o mesmo runtime do NPC) e o toque AVANÇA/ESCOLHE; o NPC
+    // ANDA o percurso e DETETA o jogador (o anel de triggers da física)
+    // abrindo o diálogo ligado 1× por entrada.
+    // ======================================================================
+    fase("FASE 1.2.12 — os Diálogos e os NPCs: ponta a ponta no device");
+    {
+        // a FIAÇÃO do device: o android_main instala os hooks da V.ONI no
+        // boot (o voniInstallHooks do main.cpp — os diálogos, o som, as
+        // transições); o harness NÃO passa pelo android_main, e esta fase
+        // é a primeira que precisa do dialog() PELOS HOOKS (o pin do
+        // host-velho «indisponível» vive no test_core — o contrato do
+        // erro limpo está aferrado lá). Instala AQUI o MESMO wiring do
+        // boot — os lambdas são os do main.cpp incluído (a FONTE ÚNICA).
+        voniInstallHooks();
+        auto sendCmd = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        auto rawOf = [](Handle h) -> std::string {
+            return std::to_string(
+                (static_cast<u64>(h.generation) << 32) | h.index);
+        };
+        // lê a secção "dialogs" do snapshot (as falas do selecionado)
+        auto dlgSec = [](const char* chave) -> bool {
+            const std::string s = bridge::snapshotCopy();
+            return s.find(chave) != std::string::npos;
+        };
+
+        passo("os PRESETS: o «Diálogo» e o «NPC» pela porta da bridge");
+        if (g_editor.playMode) {
+            (void)sendCmd("{\"op\":\"stop\"}");
+            pump(2);
+        }
+        (void)sendCmd("{\"op\":\"createTic\",\"preset\":\"Dialogo\"}");
+        (void)sendCmd("{\"op\":\"createTic\",\"preset\":\"Npc\"}");
+        pump(4);
+        const Handle hDlg = g_scene.find("Dialogo");
+        const Handle hNpc = g_scene.find("Npc");
+        check(hDlg.valid() && hNpc.valid(),
+              "os TICs «Dialogo» e «Npc» nasceram (os presets da FASE 5)");
+        check(hDlg.valid() &&
+                  g_scene.components().dialogs().find(hDlg) != nullptr &&
+                  !g_scene.components().dialogs().find(hDlg)->falas.empty(),
+              "o preset Diálogo nasce com UMA fala de fábrica");
+        const ColliderComp* npcCol =
+            hNpc.valid() ? g_scene.components().colliders().find(hNpc) : nullptr;
+        check(npcCol != nullptr && !npcCol->shapes.empty() &&
+                  npcCol->shapes[0].trigger &&
+                  npcCol->shapes[0].form == ColliderComp::Form::Sphere,
+              "o preset NPC nasce com a ÁREA DE DETEÇÃO (esfera trigger)");
+
+        passo("a ABA Diálogos: o dlgSetFalas grava e o snapshot publica");
+        // as falas com RAMO + condição + comandos (o conteúdo inteiro)
+        (void)sendCmd(
+            "{\"op\":\"dlgSetFalas\",\"handle\":" + rawOf(hDlg) +
+            ",\"falas\":["
+            "{\"quem\":\"Guarda\",\"txt\":\"Olá viajante!\","
+            "\"optA\":\"[Entrar]\",\"pA\":1,"
+            "\"cmdA\":\"stopSound()\"},"
+            "{\"txt\":\"Bem-vindo.\"}]}");
+        pump(3);
+        const DialogComp* dc12 =
+            g_scene.components().dialogs().find(hDlg);
+        check(dc12 != nullptr && dc12->falas.size() == 2 &&
+                  dc12->falas[0].optA == "[Entrar]" &&
+                  dc12->falas[0].nextA == 1,
+              "as FALAS com o ramo gravaram no componente");
+        // o ECO: o selecionado publica as falas + a lista de TICs de diálogo
+        (void)sendCmd("{\"op\":\"select\",\"handle\":" + rawOf(hDlg) +
+                      "}");
+        pump(3);
+        check(dlgSec("\"dialogs\"") && dlgSec("Olá viajante!") &&
+                  dlgSec("[Entrar]"),
+              "o snapshot publica as falas (o eco da aba Diálogos)");
+        check(dlgSec("\"Dialogo\""),
+              "a lista dos TICs de diálogo viaja (os pickers da aba)");
+
+        passo("a ABA Diálogos: o NPC com waypoints + o diálogo LIGADO");
+        // os waypoints: 2 TICs-alvo na cena + o link pelo npcSetWaypoints
+        const Handle w1 = g_scene.create("Ponto1");
+        Transform3D* tw1 = g_scene.get(w1)->addComponent<Transform3D>();
+        tw1->pos = Vec3{6.0f, 0.0f, 0.0f};
+        tw1->updateWorld();
+        (void)sendCmd("{\"op\":\"npcSetWaypoints\",\"handle\":" +
+                      rawOf(hNpc) + ",\"wp\":[\"Ponto1\"],"
+                      "\"dlg\":\"Dialogo\"}");
+        pump(3);
+        const NpcComp* nc12 = g_scene.components().npcs().find(hNpc);
+        check(nc12 != nullptr && nc12->waypoints.size() == 1 &&
+                  nc12->waypoints[0] == "Ponto1" && nc12->dialog == "Dialogo",
+              "os WAYPOINTS e o diálogo LIGADO gravaram no NPC");
+        // o ECO do NPC no snapshot
+        (void)sendCmd("{\"op\":\"select\",\"handle\":" + rawOf(hNpc) +
+                      "}");
+        pump(3);
+        check(dlgSec("\"Ponto1\"") && dlgSec("\"npc\""),
+              "o snapshot publica o NPC (o eco dos waypoints + o link)");
+
+        passo("o PLAY: o script com dialog() ABRE o painel (a V.ONI)");
+        // um TIC com o script que abre o diálogo (o central main da casa)
+        {
+            const Handle hs = g_scene.create("Motor");
+            ScriptComp& sc = *g_scene.get(hs)->addComponent<ScriptComp>();
+            sc.source =
+                "central main {\n"
+                "  on moment { dialog(\"Dialogo\") }\n"
+                "}\n";
+            sc.autoPlay = true;
+        }
+        (void)sendCmd("{\"op\":\"play\"}");
+        pump(4);
+        check(g_editor.playMode, "em Play");
+        // o harness não passa pelo android_main: o tick DIRETO é o MESMO
+        // passo que o loop real dá (o padrão da 9.4 — VoniSystem.tick →
+        // runStart → on moment → dialog())
+        g_voni.tick(g_scene, 1.0f / 60.0f);
+        frame();
+        check(g_dlg.valid() && g_dlg.line == 0,
+              "o script ABRIU o painel (a linha 0 — o dialog() da V.ONI)");
+        check(dlg::activeName(g_scene, g_dlg) == "Dialogo",
+              "o dialogoAtivo() vê o diálogo aberto (o nome do TIC)");
+
+        passo("o PLAY: o toque ESCOLHE a opção (o ramo anda)");
+        {
+            // o layout VIVO (a linha 0 tem opções) + o toque no botão A
+            const dlg::PanelLayout L =
+                dlg::panelLayout(1600.0f, 720.0f, g_ui.safeArea(), true);
+            tap(L.btnAx + L.btnW * 0.5f, L.btnY + L.btnH * 0.5f);
+            pump(3);
+            check(g_dlg.valid() && g_dlg.line == 1,
+                  "o toque na opção A SALTOU para a linha 1 (o ramo)");
+            // a fala 2 sem opções: o toque no corpo AVANÇA e FECHA
+            const dlg::PanelLayout L2 =
+                dlg::panelLayout(1600.0f, 720.0f, g_ui.safeArea(), false);
+            tap(L2.x + L2.w * 0.5f, L2.y + L2.h * 0.5f);
+            pump(3);
+            check(!g_dlg.valid(),
+                  "o toque na última fala FECHOU o painel (a conversa acabou)");
+        }
+
+        passo("o PLAY: o NPC ANDA o percurso e DETETA o jogador");
+        {
+            // a posição de PARTIDA do NPC (o percurso anda no passo fixo:
+            // física → npcPlayStep — o MESMO passo do android_main real)
+            Tic* npcTic = g_scene.get(hNpc);
+            Transform3D* ntr = npcTic->getComponent<Transform3D>();
+            const f32 x0 = ntr->pos.x;
+            for (int i = 0; i < 120; ++i) {   // 2 s de passos fixos
+                g_physics.tick(g_scene, 1.0f / 60.0f);
+                npcPlayStep(1.0f / 60.0f);
+                frame();
+            }
+            check(ntr->pos.x > x0 + 0.5f,
+                  "o NPC ANDOU em Play (o passo fixo do percurso)");
+            // a DETEÇÃO: o jogador (um MOVER) entra na esfera trigger r=3
+            const Handle hj = g_scene.create("Jogador");
+            Tic* jTic = g_scene.get(hj);
+            Transform3D* jtr = jTic->addComponent<Transform3D>();
+            jtr->pos = Vec3{ntr->pos.x + 1.0f, 0.5f, 0.0f};   // DENTRO (1 < 3)
+            jtr->updateWorld();
+            BodyComp* jb = jTic->addComponent<BodyComp>();
+            jb->type = BodyType::Rigid;
+            jb->shape = phys::Sphere{Vec3{0, 0, 0}, 0.3f};
+            const f32 xAntes = ntr->pos.x;
+            for (int i = 0; i < 30; ++i) {
+                g_physics.tick(g_scene, 1.0f / 60.0f);
+                npcPlayStep(1.0f / 60.0f);
+                frame();
+            }
+            const NpcComp* ncP = g_scene.components().npcs().find(hNpc);
+            check(ncP != nullptr && ncP->inside == 1,
+                  "a DETEÇÃO contou o corpo dentro da área (o anel de triggers)");
+            check(g_dlg.valid() && dlg::activeName(g_scene, g_dlg) == "Dialogo",
+                  "o NPC ABRIU o diálogo ligado (a deteção → o link)");
+            check(ntr->pos.x <= xAntes + 0.05f,
+                  "o NPC PAROU enquanto deteta (o jogador é o rei)");
+            // sai do Play: o painel MORRE (o contrato das runs)
+            (void)sendCmd("{\"op\":\"stop\"}");
+            pump(3);
+            check(!g_dlg.valid(),
+                  "o painel MORRE com o Play (o leavePlayMode fecha)");
         }
     }
 

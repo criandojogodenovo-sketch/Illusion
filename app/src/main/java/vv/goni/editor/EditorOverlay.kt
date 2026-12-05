@@ -609,8 +609,9 @@ private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Mo
 // LARGURA e o scrim; ambos intocados).
 // ---------------------------------------------------------------------------
 /** os separadores do dock (a ORDEM é o contrato do `bottomDockTab`; o 4
- * é a ÁUDIO da 1.2.11 — a aba de áudio da FASE 4 do dono). */
-private val DockTabs = listOf("Consola", "Definições do Projeto", "Desempenho", "Animação", "Áudio")
+ * é a ÁUDIO da 1.2.11 — a aba de áudio da FASE 4 do dono; o 5 é a
+ * DIÁLOGOS da 1.2.12 — a FASE 5). */
+private val DockTabs = listOf("Consola", "Definições do Projeto", "Desempenho", "Animação", "Áudio", "Diálogos")
 
 @Composable
 private fun EditorBottomDock(
@@ -676,7 +677,11 @@ private fun EditorBottomDock(
                         // 4 — a ÁUDIO da 1.2.11 (FASE 4: clipes + import +
                         // pré-escuta + misturador + 3D — o corpo faz o seu
                         // scroll dentro dos 188dp do dock)
-                        else -> AudioTabBody(snap, Modifier.fillMaxSize())
+                        4 -> AudioTabBody(snap, Modifier.fillMaxSize())
+                        // 5 — os DIÁLOGOS da 1.2.12 (FASE 5: as falas/opções
+                        // do diálogo selecionado + os waypoints e o link do
+                        // NPC — o padrão da aba Áudio)
+                        else -> DialogsTabBody(snap, Modifier.fillMaxSize())
                     }
                 }
             }

@@ -58,6 +58,8 @@
 #include "components/RopeComp.h"    // 1.2.8 (ADR-011): a corda do TIC
 #include "components/WaterComp.h"     // 1.2.9 (ADR-006): a água do TIC
 #include "components/VegetationComp.h" // 1.2.9 (ADR-006): a vegetação do TIC
+#include "components/DialogComp.h"   // 1.2.12 (ADR-008): o diálogo do TIC
+#include "components/NpcComp.h"      // 1.2.12 (ADR-008): o NPC do TIC
 #include "components/Control.h"
 #include "components/Environment.h"
 #include "components/InputMap.h"       // 1.1.0: o attach e a leitura honesta
@@ -238,6 +240,8 @@ std::string ticKind(const Scene& s, const Tic& t) {
     if (cs.ambients().find(t.handle))         return "weather";
     if (cs.particleEmitters().find(t.handle)) return "particles";
     if (cs.audioPlayers().find(t.handle))     return "audio";
+    if (cs.dialogs().find(t.handle))          return "dialog";
+    if (cs.npcs().find(t.handle))             return "npc";
     if (cs.scripts().find(t.handle))          return "script";
     if (cs.animators().find(t.handle))        return "anim";
     if (cs.meshRenderers().find(t.handle))    return "mesh";
@@ -605,6 +609,43 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
                 1.0, 9999.0, 1.0);
         propBool(p, "active", "ativa", vc->active, true);
         put(o, "props", std::move(p));
+    }
+    // 1.2.12 (ADR-008 · FASE 5) — O DIÁLOGO: o CONTEÚDO (falas/opções/
+    // condições/comandos) edita-se na ABA Diálogos do dock (o MESMO
+    // contrato do Canva: UM editor por domínio); o Inspector mostra a
+    // CONTAGEM (só leitura — w=0 NÃO entra no R-078: não há edição a
+    // perder) com a dica honesta de onde editar
+    if (const DialogComp* dc = cs.dialogs().find(t.handle)) {
+        compHead(list, "DialogComp", "Diálogo");
+        Json& o = *compBody(list);
+        Json p = jarr();
+        char buf[48];
+        std::snprintf(buf, sizeof(buf), "%d",
+                      static_cast<int>(dc->falas.size()));
+        prop(p, "falas", "falas", buf);
+        put(o, "props", std::move(p));
+        put(o, "hint", jstr("as falas e as opções editam-se na aba "
+                             "Diálogos do painel inferior"));
+    }
+    // 1.2.12 (ADR-008 · FASE 5) — O NPC: os escalares no Inspector (a
+    // LISTA de waypoints e a ligação são da ABA Diálogos — o picker de
+    // TICs vive lá; o caminho R-078 completo: publish + whitelist +
+    // serializer "wp"/"spd"/"loop"/"dlg")
+    if (const NpcComp* nc = cs.npcs().find(t.handle)) {
+        compHead(list, "NpcComp", "NPC");
+        Json& o = *compBody(list);
+        Json p = jarr();
+        propNum(p, "spd", "velocidade", nc->speed, true,
+                static_cast<double>(NpcComp::kSpeedMin),
+                static_cast<double>(NpcComp::kSpeedMax), 0.1);
+        propBool(p, "loop", "percurso fechado", nc->loop, true);
+        char wpBuf[32];
+        std::snprintf(wpBuf, sizeof(wpBuf), "%d",
+                      static_cast<int>(nc->waypoints.size()));
+        prop(p, "wps", "waypoints", wpBuf);
+        put(o, "props", std::move(p));
+        put(o, "hint", jstr("os waypoints e o diálogo ligado editam-se na "
+                             "aba Diálogos do painel inferior"));
     }
     if (const AnimationPlayer* a = cs.animators().find(t.handle)) {
         compHead(list, "AnimationPlayer", "Animação");
@@ -1033,6 +1074,14 @@ static const CompMeta kCompMeta[] = {
     {"VegetationComp", "Vegetação",
      "capim/arbusto/árvore plantados por semente — o vento abana pelo perfil",
      "ambiente", true, nullptr, nullptr},
+    {"DialogComp", "Diálogo",
+     "as falas do TIC com opções, condições e comandos V.ONI (a aba "
+     "Diálogos edita)",
+     "gameplay", true, nullptr, nullptr},
+    {"NpcComp", "NPC",
+     "o percurso por waypoints + a área de deteção (um Collider trigger "
+     "do TIC) + o diálogo ligado",
+     "gameplay", true, nullptr, nullptr},
 };
 const CompMeta* compMetaOf(const char* name) {
     for (const CompMeta& m : kCompMeta) {
@@ -1064,6 +1113,8 @@ const char* presetIconOf(PresetKind kind) {
         case PresetKind::Rope:             return "body";    // 1.2.8 (ADR-011)
         case PresetKind::Agua:             return "world";   // 1.2.9 (ADR-006)
         case PresetKind::Vegetacao:        return "world";   // 1.2.9 (ADR-006)
+        case PresetKind::Dialogo:          return "script";  // 1.2.12 (ADR-008): as falas
+        case PresetKind::Npc:              return "body";    // 1.2.12 (ADR-008): o personagem
         case PresetKind::Count:           break;
     }
     return "tic";
@@ -1128,6 +1179,14 @@ Json catalogJson(const Scene& scene) {
         {"Vegetação", "capim, arbusto ou árvore plantados por semente "
          "no disco do TIC — o vento abana pelo perfil (1.2.9 · ADR-006)",
          "ambiente"},
+        {"Diálogo", "as falas do TIC com opções, condições e comandos "
+         "V.ONI — o painel abre em Play com dialog(\"nome\") ou pelo NPC "
+         "ligado (1.2.12 · ADR-008)",
+         "gameplay"},
+        {"NPC", "o percurso por waypoints + a área de deteção (esfera "
+         "trigger r=3) + o diálogo ligado — para quando o jogador entra "
+         "e retoma quando sai (1.2.12 · ADR-008)",
+         "gameplay"},
     };
     Json presets = jarr();
     for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
@@ -1210,6 +1269,8 @@ bool detachComponent(Scene& s, Handle h, const std::string& name) {
     if (name == "ParticleEmitter")    return cs.particleEmitters().remove(h);
     if (name == "WindTIC")            return cs.winds().remove(h);
     if (name == "AmbientEnvironment") return cs.ambients().remove(h);
+    if (name == "DialogComp")         return cs.dialogs().remove(h);   // 1.2.12
+    if (name == "NpcComp")            return cs.npcs().remove(h);   // 1.2.12
     return false;
 }
 
@@ -1547,6 +1608,19 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
         vc->clampFields();
         return true;
     }
+    // 1.2.12 (ADR-008 · FASE 5): o NPC — os escalares pela bridge (o
+    // caminho R-078 completo: publish acima + AQUI + o serializer
+    // "spd"/"loop"; a LISTA de waypoints é da aba Diálogos pelo comando
+    // npcSetWaypoints — o MESMO domínio do Canva)
+    if (comp == "NpcComp") {
+        NpcComp* nc = cs.npcs().find(h);
+        if (!nc) return false;
+        if      (prop == "spd")  nc->speed = static_cast<f32>(v);
+        else if (prop == "loop") nc->loop = b;
+        else return false;
+        nc->clampFields();
+        return true;
+    }
     if (comp == "TerrenoComp") {
         TerrainComp* ter = cs.terrains().find(h);
         if (!ter) return false;
@@ -1852,6 +1926,8 @@ bool hasComponentNamed(const Scene& s, Handle h, const std::string& name) {
     if (name == "ParticleEmitter")   return cs.particleEmitters().find(h) != nullptr;
     if (name == "WindTIC")           return cs.winds().find(h) != nullptr;
     if (name == "AmbientEnvironment") return cs.ambients().find(h) != nullptr;
+    if (name == "DialogComp")         return cs.dialogs().find(h) != nullptr;
+    if (name == "NpcComp")            return cs.npcs().find(h) != nullptr;
     return false;
 }
 
@@ -2269,6 +2345,95 @@ void execCommand(const Json& cmd) {
             elog::warn("bridge: audioPreview — o clip '%s' não tocou "
                        "(existe? carrega?)", clip.c_str());
         }
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        return;
+    }
+    // 1.2.12 (ADR-008 · FASE 5) — A ABA DIÁLOGOS escreve o CONTEÚDO do
+    // diálogo selecionado: as falas COMPLETAS num comando (o snapshot
+    // publica de volta — o eco é a própria lista). A defesa: o teto
+    // kMaxFalas/kMaxTexto corta na clampFields do componente (o MESMO
+    // caminho do load — nada de texto podre a crashar o painel)
+    if (op == "dlgSetFalas") {
+        Handle h;
+        if (!readHandle(cmd, "handle", h) || !H.scene ||
+            !H.scene->get(h)) {
+            elog::warn("bridge: dlgSetFalas — TIC inválido");
+            return;
+        }
+        DialogComp* dc = H.scene->components().dialogs().find(h);
+        if (!dc) {
+            elog::warn("bridge: dlgSetFalas — o TIC não tem DialogComp");
+            return;
+        }
+        const Json* fl = get(cmd, "falas");
+        if (!fl || fl->type != Json::Type::Array) {
+            elog::warn("bridge: dlgSetFalas — 'falas' tem de ser uma lista");
+            return;
+        }
+        dc->falas.clear();
+        for (const Json& o : fl->items) {
+            if (o.type != Json::Type::Object) {
+                continue;
+            }
+            DialogComp::Fala f;
+            f.who = jsonStr(get(o, "quem"));
+            f.text = jsonStr(get(o, "txt"));
+            f.optA = jsonStr(get(o, "optA"));
+            f.optB = jsonStr(get(o, "optB"));
+            f.condA = jsonStr(get(o, "condA"));
+            f.condB = jsonStr(get(o, "condB"));
+            f.cmdA = jsonStr(get(o, "cmdA"));
+            f.cmdB = jsonStr(get(o, "cmdB"));
+            if (const Json* p = get(o, "pA");
+                p && p->type == Json::Type::Number) {
+                f.nextA = static_cast<i32>(p->number);
+            }
+            if (const Json* p = get(o, "pB");
+                p && p->type == Json::Type::Number) {
+                f.nextB = static_cast<i32>(p->number);
+            }
+            dc->falas.push_back(std::move(f));
+        }
+        dc->clampFields();   // os tetos da casa (64 falas / 200 chars)
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        return;
+    }
+    // 1.2.12 — A ABA DIÁLOGOS escreve os WAYPOINTS do NPC selecionado (a
+    // lista completa num comando; os nomes podres SALTA no percurso — o
+    // contrato do npc::tick — e o teto kMaxWp corta na clamp)
+    if (op == "npcSetWaypoints") {
+        Handle h;
+        if (!readHandle(cmd, "handle", h) || !H.scene ||
+            !H.scene->get(h)) {
+            elog::warn("bridge: npcSetWaypoints — TIC inválido");
+            return;
+        }
+        NpcComp* nc = H.scene->components().npcs().find(h);
+        if (!nc) {
+            elog::warn("bridge: npcSetWaypoints — o TIC não tem NpcComp");
+            return;
+        }
+        const Json* wp = get(cmd, "wp");
+        if (!wp || wp->type != Json::Type::Array) {
+            elog::warn("bridge: npcSetWaypoints — 'wp' tem de ser uma lista");
+            return;
+        }
+        nc->waypoints.clear();
+        for (const Json& w : wp->items) {
+            if (w.type == Json::Type::String && !w.string.empty()) {
+                nc->waypoints.push_back(w.string);
+            }
+        }
+        if (const Json* d = get(cmd, "dlg");
+            d && d->type == Json::Type::String) {
+            nc->dialog = d->string;   // o link ao diálogo (o picker da aba)
+            if (nc->dialog.size() > 64) {
+                nc->dialog.resize(64);
+            }
+        }
+        nc->clampFields();   // o teto 16 + o wpIndex válido
         std::lock_guard<std::mutex> lk(S.mtx);
         S.snapshotDirty = true;
         return;
@@ -3088,6 +3253,62 @@ void frameTick(f32 dt) {
             put(au, "preview", std::move(pv));
         }
         put(root, "audio", std::move(au));
+    }
+    {   // 1.2.12 (ADR-008 · FASE 5) — a ABA DIÁLOGOS: o conteúdo do TIC
+        // SELECIONADO com DialogComp (as falas completas — a aba edita
+        // por dlgSetFalas) e o do TIC com NpcComp (waypoints + link),
+        // mais a LISTA dos TICs de diálogo da cena (os pickers). ADITIVO
+        // (o decode velho ignora; a aba mostra o vazio honesto)
+        if (H.scene) {
+            Json dg = jobj();
+            Json dlgTics = jarr();   // todos os TICs com DialogComp (pickers)
+            H.scene->forEachActive([&](const Tic& t) {
+                if (H.scene->components().dialogs().find(t.handle)) {
+                    dlgTics.items.push_back(jstr(t.name));
+                }
+            });
+            put(dg, "tics", std::move(dlgTics));
+            if (H.selected && H.scene->get(*H.selected)) {
+                const Tic* st = H.scene->get(*H.selected);
+                if (const DialogComp* dc =
+                        H.scene->components().dialogs().find(st->handle)) {
+                    Json falas = jarr();
+                    for (const DialogComp::Fala& f : dc->falas) {
+                        Json o = jobj();
+                        put(o, "quem", jstr(f.who));
+                        put(o, "txt", jstr(f.text));
+                        put(o, "optA", jstr(f.optA));
+                        put(o, "optB", jstr(f.optB));
+                        put(o, "pA", jnum(static_cast<f64>(f.nextA)));
+                        put(o, "pB", jnum(static_cast<f64>(f.nextB)));
+                        put(o, "condA", jstr(f.condA));
+                        put(o, "condB", jstr(f.condB));
+                        put(o, "cmdA", jstr(f.cmdA));
+                        put(o, "cmdB", jstr(f.cmdB));
+                        falas.items.push_back(std::move(o));
+                    }
+                    Json sel = jobj();
+                    put(sel, "nome", jstr(st->name));
+                    put(sel, "falas", std::move(falas));
+                    put(dg, "selecionado", std::move(sel));
+                }
+                if (const NpcComp* nc =
+                        H.scene->components().npcs().find(st->handle)) {
+                    Json sel = jobj();
+                    put(sel, "nome", jstr(st->name));
+                    Json wps = jarr();
+                    for (const std::string& w : nc->waypoints) {
+                        wps.items.push_back(jstr(w));
+                    }
+                    put(sel, "wp", std::move(wps));
+                    put(sel, "spd", jnum(nc->speed));
+                    put(sel, "loop", jbool(nc->loop));
+                    put(sel, "dlg", jstr(nc->dialog));
+                    put(dg, "npc", std::move(sel));
+                }
+            }
+            put(root, "dialogs", std::move(dg));
+        }
     }
     {   // 1.1.0 — o estado do EDITOR que faltava à toolbar (undo/redo/snap)
         Json ed = jobj();
