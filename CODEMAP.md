@@ -1,33 +1,37 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-05 · vc: 173
+Atualizado: 2026-12-05 · vc: 174
+> 1.2.11 (FASE 4 · o Canva + a aba Áudio): a ABA UI vive em
+> app/src/main/java/vv/goni/editor/UiWorkspace.kt (a paleta, o canvas
+> pelos rects RESOLVIDOS do `uiTree`, as camadas, o pincel de estilo)
+> + a aba Áudio em
+> app/src/main/java/vv/goni/editor/AudioTab.kt (o 5.º separador do dock:
+> clipes/import/pré-escuta + o MISTURADOR) · a criação de elementos
+> pela bridge (uiAddElement/uiStage no
+> app/src/main/cpp/editor-bridge/EditorBridge.cpp + a fiação em
+> app/src/main/cpp/platform/main.cpp) · o MISTURADOR de 3 barramentos no
+> app/src/main/cpp/core/AudioEngine.h/.cpp (o ganho por voz no mix) + o
+> bus do app/src/main/cpp/components/AudioPlayer.h (só != Efeitos grava) + a
+> persistência no manifesto (settings.audio: setAudioBusGainPersist +
+> loadAudioMixerManifest no main.cpp) · o playSound com barramento e o
+> uiPressed() à V.ONI (o anel g_uiPresses no main.cpp; os hooks no
+> app/src/main/cpp/core/VoniSystem.h → VoniEngineHost.h/.cpp) · os pins em
+> tests/test_canva_audio1211.cpp + a FASE 1.2.11 do c33_virtual.
 > 1.2.10 (FASE 3 · estabilidade + visual): o I/O content:// FORA do tick
-> vive em app/src/main/cpp/platform/SafDispatch.h/.cpp (o worker «goni-io»:
-> prazo 3 s, erro claro, resultado por fila, disjuntor 5 s, alerta >100 ms
-> + o adaptador SafDispatchIo) · a fiação em
-> app/src/main/cpp/platform/StorageBridge.cpp (jniSafIo devolve o
-> dispatch; safIoShutdown/safIoStatsText; o attach por thread em
-> JniAttach.h) · a serialização no app/src/main/cpp/core/SafStorage.cpp
-> (mutex recursivo) · os pins em tests/test_saf_dispatch.cpp + a FASE
-> 1.2.10 do c33_virtual (provider de 5 s) · os componentes de UI dos
-> mockups em app/src/main/java/vv/goni/editor/IllusionPanels.kt + o dock
-> inferior no EditorOverlay.kt + o hub novo no HubPortal.kt/HubChrome.kt
-> · o Ambiente implícito no populateStarter
-> (app/src/main/cpp/core/Project.cpp) · o modo SELECIONAR
-> (kGizmoModeSelect em app/src/main/cpp/ui/Toolbar.h) e as camadas do
-> viewport (setViewportLayer na editor-bridge) · as medidas do gizmo da
-> câmara em app/src/main/cpp/ui/CamGizmo.h (dump D20 regenerado).
-> 1.2.9 (ADR-006 · a FASE 2 do dono): A ÁGUA vive em
-> app/src/main/cpp/components/WaterComp.h (o componente + a FONTE ÚNICA
-> agua::waveHeightAt/surfaceAt — a física E o VS leem a MESMA fórmula) +
-> o render em app/src/main/cpp/render/WaterRender.cpp com o GLSL da
-> réplica em app/src/main/cpp/render/WaterShader.h (o Fresnel de 2 termos
-> lendo o céu+sol do SkyRenderer; o relógio é o g_physics.windTime) + a
-> FLUTUAÇÃO no PhysicsSystem.cpp · A VEGETAÇÃO em
-> app/src/main/cpp/components/VegetationComp.h (o plantio puro
-> veg::vegPlant por semente, teto 512) + o render instanciado em
-> app/src/main/cpp/render/VegetationRender.cpp com o GLSL em
-> app/src/main/cpp/render/VegetationShader.h + o aguaAltura() à V.ONI ·
+> vive em app/src/main/cpp/platform/SafDispatch.h/.cpp (o worker «goni-io»)
+> · a fiação em app/src/main/cpp/platform/StorageBridge.cpp · a
+> serialização no app/src/main/cpp/core/SafStorage.cpp · os pins em
+> tests/test_saf_dispatch.cpp · os componentes de UI dos mockups em
+> app/src/main/java/vv/goni/editor/IllusionPanels.kt + o dock inferior no
+> EditorOverlay.kt + o hub novo no HubPortal.kt/HubChrome.kt · o Ambiente
+> implícito no populateStarter (app/src/main/cpp/core/Project.cpp) · o
+> modo SELECIONAR (kGizmoModeSelect em app/src/main/cpp/ui/Toolbar.h).
+> 1.2.9 (ADR-006 · a FASE 2): A ÁGUA vive em app/src/main/cpp/components/WaterComp.h
+> (a FONTE ÚNICA agua::waveHeightAt) + o render em
+> app/src/main/cpp/render/WaterRender.cpp com o GLSL da réplica em
+> app/src/main/cpp/render/WaterShader.h + A VEGETAÇÃO em
+> app/src/main/cpp/components/VegetationComp.h + o render instanciado em
+> app/src/main/cpp/render/VegetationRender.cpp + o aguaAltura() à V.ONI ·
 > pins em tests/test_agua_veg129.cpp.
 > 1.2.8 (ADR-011 · o vento): o CAMPO vive em app/src/main/cpp/components/WindTIC.h (windAt puro + a réplica GLSL windFieldGL em app/src/main/cpp/render/ParticleShader.h — o VS das partículas calcula o campo do vértice; o uWind morreu) · os PERFIS na tabela kWindProfiles de app/src/main/cpp/components/BodyComp.h (o Inspector escolhe; o arrasto do Rigid e o balanço do Static no PhysicsSystem.cpp; o PlaySnapshot mata o balanço) · a CORDA em app/src/main/cpp/components/RopeComp.h + o tick verlet (restrições ×24 + «bate») no PhysicsSystem.cpp + o render POR LINHA em app/src/main/cpp/render/RopeRender.cpp (GL_LINES com depth; a camada «ropes») · o windForce() à V.ONI · pins em tests/test_vento128.cpp.
 
@@ -45,17 +49,13 @@ Atualizado: 2026-12-05 · vc: 173
 > do viewport pela bridge `viewportRect` e o main.cpp recorta por ELE).
 
 > 0.12-W-1: a FONTE ÚNICA WE→params (app/src/main/cpp/render/SkyRenderer.h)
-> + a LUA/estrelas + `precision highp int;` no FS (o ACHADO GPU) + o clima
-> por NOME (AmbientEnvironment.h targetEmitter).
+> + a LUA/estrelas + `precision highp int;` no FS + o clima por NOME.
 > 0.12-V: a composição parent∘local tem FONTE ÚNICA no
 > app/src/main/cpp/core/TransformSystem.h; a fórmula do gizmo
-> dist·tan(fov/2)·k no app/src/main/cpp/ui/Gizmo.h. pins: test_012v_viewport.
-> 0.12-E (E-1): o SDF (D-1), o vidro (D-2) e o fogo (D-3) estão
-> DORMENTES — ZERO chamadores (app/src/main/cpp/ui/Sdf.h + o
-> app/src/main/cpp/ui/Glass.h + o app/src/main/cpp/ui/Fire.h + o
-> app/src/main/cpp/render/SdfBatch.h). VIVEM o desenho 2D (Y-1), os
-> EFEITOS 2.5D (app/src/main/cpp/ui/Noise2D.h) e o LOGO
-> (app/src/main/cpp/ui/Brand.h/.cpp).
+> dist·tan(fov/2)·k no app/src/main/cpp/ui/Gizmo.h.
+> 0.12-E: o SDF/vidro/fogo DORMENTES (app/src/main/cpp/ui/Sdf.h + Glass.h
+> + Fire.h + app/src/main/cpp/render/SdfBatch.h — ZERO chamadores). VIVEM
+> os efeitos 2.5D (app/src/main/cpp/ui/Noise2D.h) e o LOGO (Brand.h/.cpp).
 > Convenção de paths: TODOS os caminhos deste ficheiro são relativos à
 > RAIZ do repo (exemplo: o registo da linguagem vive em
 > app/src/main/cpp/voni/VoniRegistry.cpp) — nunca relativo à pasta cpp/,

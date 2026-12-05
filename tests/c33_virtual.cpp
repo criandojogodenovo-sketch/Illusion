@@ -11234,6 +11234,215 @@ int main() {
         check(!d.started(), "o shutdown do despacho é limpo (o fim do android_main)");
     }
 
+    // ======================================================================
+    // FASE 1.2.11 — O CANVA + A ABA ÁUDIO (a FASE 4 do dono: a aba UI
+    // estilo Canva e a aba Áudio com o misturador persistido). O caminho
+    // INTEIRO pelo device: o uiAddElement da bridge cria o BOTÃO pela
+    // MESMA porta do «+» C++; o snapshot publica o uiTree com o rect
+    // RESOLVIDO; o setComponentProp move-o e o rect acompanha; em PLAY o
+    // toque no botão ACORDA o anel dos presses (o uiPressed() da V.ONI);
+    // o misturador audioBus mexe o ganho do AudioEngine E grava o
+    // settings.audio do MANIFESTO (project.goni — o objeto aberto do
+    // F5-A); o preview toca o clip .gi REAL pela voz única do editor.
+    // ======================================================================
+    fase("FASE 1.2.11 — o Canva + a aba Áudio: ponta a ponta no device");
+    {
+        auto sendCmd = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        // lê o rect do item i do uiTree do snapshot
+        auto uiTreeItem = [](size_t idx, f32& x, f32& y, f32& w,
+                             f32& h) -> bool {
+            const std::string s = bridge::snapshotCopy();
+            Json j;
+            if (s.empty() || !Json::parse(s.c_str(), s.size(), j)) return false;
+            const Json* t = j.find("uiTree");
+            if (!t) return false;
+            const Json* items = t->find("items");
+            if (!items || items->type != Json::Type::Array) return false;
+            if (idx >= items->items.size()) return false;
+            const Json& it = items->items[idx];
+            const Json* jx = it.find("x");
+            const Json* jy = it.find("y");
+            const Json* jw = it.find("w");
+            const Json* jh = it.find("ht");
+            if (!jx || !jy || !jw || !jh) return false;
+            x = static_cast<f32>(jx->number);
+            y = static_cast<f32>(jy->number);
+            w = static_cast<f32>(jw->number);
+            h = static_cast<f32>(jh->number);
+            return true;
+        };
+
+        passo("o Canva: o uiAddElement cria o BOTÃO pela porta da bridge");
+        // sair do Play (a fase anterior pode ter deixado state) e limpar a
+        // árvore de UI: o starter da cena do harness não tem UIRoot
+        if (g_editor.playMode) {
+            sendCmd("{\"op\":\"stop\"}");
+            pump(2);
+        }
+        (void)sendCmd("{\"op\":\"uiAddElement\",\"kind\":\"button\"}");
+        pump(3);
+        f32 bx = 0, by = 0, bw = 0, bh = 0;
+        check(uiTreeItem(0, bx, by, bw, bh),
+              "o snapshot publica o uiTree com o rect do botão novo");
+        check(bw > 1.0f && bh > 1.0f,
+              "o rect é RESOLVIDO pela engine (a largura default do botão)");
+        // o botão REAL na cena: o Control do kind Button, filho do UIRoot
+        ui::UiTreeView tvv;
+        check(ui::collectUiTree(g_scene, 1600.0f, 720.0f, g_ui.safeArea(),
+                                tvv, false) && tvv.count() >= 1,
+              "a árvore de UI tem o botão (o MESMO caminho do «+» C++)");
+
+        passo("o arrasto do Canva: o setComponentProp move e o rect acompanha");
+        const Tic* btnTic = g_scene.get(tvv.tics[0]);
+        check(btnTic != nullptr, "o TIC do botão existe");
+        if (btnTic) {
+            // o x do Control é o OFFSET da âncora (o botão nasce CENTRADO
+            // com ox=-w/2): pedir ox+100 move o rect EXATAMENTE 100px
+            const Control* bc =
+                g_scene.components().controls().find(btnTic->handle);
+            check(bc != nullptr, "o Control do botão existe");
+            const f32 alvo = bc ? bc->elem.ox + 100.0f : 100.0f;
+            const u64 raw = (static_cast<u64>(btnTic->handle.generation) << 32) |
+                            btnTic->handle.index;
+            char cmd[160];
+            std::snprintf(cmd, sizeof(cmd),
+                          "{\"op\":\"setComponentProp\",\"handle\":%llu,"
+                          "\"component\":\"Control\",\"prop\":\"x\","
+                          "\"value\":%d}",
+                          static_cast<unsigned long long>(raw),
+                          static_cast<int>(alvo));
+            (void)sendCmd(cmd);
+            pump(3);
+            f32 nx = 0, ny = 0, nw = 0, nh = 0;
+            check(uiTreeItem(0, nx, ny, nw, nh) && nearEqF(nx, bx + 100.0f, 1.0f),
+                  "o rect do snapshot ANDOU os 100px pedidos (o eco da engine)");
+            // o centro NOVO (o tap da fase seguinte usa o rect MOVIDO)
+            bx = nx;
+            by = ny;
+            bw = nw;
+            bh = nh;
+        }
+
+        passo("o PLAY: o toque no botão ACORDA o anel dos presses (o uiPressed)");
+        // entra em Play e toca NO CENTRO do rect resolvido (o tap do device)
+        g_uiPresses.clear();
+        (void)sendCmd("{\"op\":\"play\"}");
+        pump(3);
+        check(g_editor.playMode, "em Play");
+
+        tap(bx + bw * 0.5f, by + bh * 0.5f);
+        pump(2);
+        check(!g_uiPresses.empty() && g_uiPresses[0] == btnTic->name,
+              "o clique no botão escreveu o NOME no anel dos presses "
+              "(o uiPressed() da V.ONI lê e consome)");
+        // sai do Play (o anel MORRE com o Play — o contrato)
+        (void)sendCmd("{\"op\":\"stop\"}");
+        pump(2);
+        check(g_uiPresses.empty(), "o anel dos presses MORRE com o Play");
+
+        passo("o RE-ENTRY do editor: o despacho RENASCE (o fim/início do android_main)");
+        // a fase 1.2.10 ENCERROU o despacho (o join do fim do android_main)
+        // — no device, sair e voltar a entrar no editor nasce um despacho
+        // NOVO sobre o MESMO provider (o worker renasce). A montagem:
+        using vv::storage::SafDispatch;
+        using vv::storage::SafDispatchIo;
+        FakeSafIo io2;
+        SafDispatch d2;
+        d2.start(&io2, 3000, 5000);
+        SafDispatchIo dio2(&d2, &io2);
+        g_storage.reset(new SafStorage(&dio2, "content://tree/primary:GOneVV/canva"));
+        g_resources.setStorage(g_storage.get());
+        // o arranque do projeto pela porta REAL (o boot do android_main):
+        // o manifesto settings.audio aplica-se no AudioEngine
+        g_project = Project{};
+        check(Project::openOrCreate(*g_storage, "CanvaTeste", g_project,
+                                     ProjectStarter::Empty),
+              "o projeto abre/cria no re-entry (o boot de sempre)");
+        loadAudioMixerManifest();   // o mixer do manifesto (default 1 = velho)
+        check(nearEqF(g_audioEngine.busGain[1], 1.0f, 0.01f),
+              "sem settings.audio no manifesto novo: o ganho fica no default 1");
+
+        passo("a aba Áudio: o misturador mexe o ganho E grava o MANIFESTO");
+        (void)sendCmd("{\"op\":\"audioBus\",\"bus\":\"musica\",\"gain\":0.4}");
+        pump(3);
+        check(nearEqF(g_audioEngine.busGain[1], 0.4f, 0.01f),
+              "o ganho do barramento Música aplicado no AudioEngine");
+        // o manifesto do projeto TEM o settings.audio (a persistência da
+        // FASE 4 — o objeto aberto do F5-A finalmente usado pelo mixer)
+        {
+            std::string manifest;
+            check(g_storage && g_storage->readText("project.goni", manifest),
+                  "o manifesto do projeto lê-se");
+            check(manifest.find("\"audio\"") != std::string::npos &&
+                      manifest.find("\"musica\"") != std::string::npos,
+                  "o settings.audio está GRAVADO no manifesto (persistido)");
+            // o FECHO DO LOOP: reabrir o projeto aplica o ganho gravado
+            // (o «mixer persistido» do dono — a volta completa)
+            g_project = Project{};
+            check(Project::open(*g_storage, g_project),
+                  "o manifesto REABRE (com o settings.audio dentro)");
+            loadAudioMixerManifest();
+            check(nearEqF(g_audioEngine.busGain[1], 0.4f, 0.01f),
+                  "o REOPEN aplica o ganho gravado (0.4 no barramento Música)");
+        }
+
+        passo("a aba Áudio: o preview toca o clip .gi REAL (a voz única)");
+        {
+            // um clip .gi sintético no projeto (o caminho do import) + o
+            // catálogo vê-o (o refreshAudioCatalog da casa)
+            GiWriteIn wi;
+            wi.name = "teste";
+            wi.codec = GiCodec::Adpcm;
+            wi.sampleRate = 22050;
+            wi.channels = 1;
+            std::vector<i16> pcm(22050, 8000);   // 1 s de onda
+            wi.pcm16 = pcm.data();
+            wi.frames = 22050;
+            std::vector<u8> gi;
+            std::string giErr;
+            check(writeGi(wi, gi, giErr), "o clip .gi sintético escreve");
+            check(g_storage->writeBytes("audio/teste.gi", gi.data(), gi.size()),
+                  "o clip vive em audio/teste.gi (a pasta do projeto)");
+            refreshAudioCatalog();
+            (void)sendCmd(
+                "{\"op\":\"audioPreview\",\"clip\":\"audio/teste.gi\"}");
+            pump(3);
+            check(g_audioEngine.activeVoices() >= 1,
+                  "o preview criou a voz (o misturador do editor toca)");
+            (void)sendCmd("{\"op\":\"audioPreview\",\"clip\":\"\"}");
+            pump(2);
+            check(g_audioEngine.activeVoices() == 0,
+                  "o preview vazio PARA a voz (o toggle da aba)");
+        }
+
+        passo("o AudioPlayer: o barramento publicado como ESCOLHA (o Inspector)");
+        {
+            // um TIC com AudioPlayer no barramento Música → o snapshot
+            // publica as choices + a seleção "musica"
+            const Handle ha = g_scene.create("Som");
+            AudioPlayer* ap = g_scene.components().add<AudioPlayer>(ha);
+            ap->bus = 1;
+            (void)sendCmd("{\"op\":\"select\",\"handle\":" +
+                           std::to_string(
+                               (static_cast<u64>(ha.generation) << 32) |
+                               ha.index) + "}");
+            pump(3);
+            const std::string s = bridge::snapshotCopy();
+            check(s.find("\"barramento\"") != std::string::npos,
+                  "o Inspector publica o BARRAMENTO (a escolha da aba)");
+            check(s.find("\"musica\"") != std::string::npos,
+                  "a escolha \"musica\" viaja (o vocabulário do .goni)");
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

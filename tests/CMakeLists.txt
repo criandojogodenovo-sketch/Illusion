@@ -150,6 +150,13 @@ add_executable(test_core
         # a flutuação com a MESMA fórmula, o plantio determinístico com
         # teto por área, os perfis folha/árvore, o serializer não-default
         test_agua_veg129.cpp
+        # 1.2.11 (ADR-005 · FASE 4): o CANVA e a ABA ÁUDIO — os
+        # barramentos do misturador (o ganho por voz no mix), o bus do
+        # AudioPlayer no .goni (default omitido), o playSound com
+        # barramento, o uiPressed() (consome 1×), o uiAddElement + o
+        # espelho do Control pela bridge + o uiTree resolvido, os
+        # comandos audioBus/audioPreview e o settings.audio verbatim
+        test_canva_audio1211.cpp
         # 0.7.6: barra final de 5 grupos (layout dinâmico, segmented
         # exclusivos, G4 condicional, ícones dentro do rect, Theme central)
         test_toolbar.cpp

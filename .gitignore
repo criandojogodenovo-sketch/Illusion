@@ -69,3 +69,4 @@ tests/build-c33/
 # o scope P-01 não cobre artefactos)
 build-c33/
 stress-curve.csv
+core

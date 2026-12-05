@@ -6,9 +6,13 @@
 
 namespace vv {
 
-i32 AudioEngine::play(const GiClip* clip, bool loop, f32 volume, f32 pitch) {
+i32 AudioEngine::play(const GiClip* clip, bool loop, f32 volume, f32 pitch,
+                      u8 bus) {
     if (!clip || !clip->ok()) {
         return -1;
+    }
+    if (bus >= kBusCount) {
+        bus = 0;   // defesa: barramento desconhecido cai nos Efeitos
     }
     // slot livre ou novo
     for (size_t i = 0; i < voices_.size(); ++i) {
@@ -18,6 +22,7 @@ i32 AudioEngine::play(const GiClip* clip, bool loop, f32 volume, f32 pitch) {
             voices_[i].loop = loop;
             voices_[i].volume = volume;
             voices_[i].pitch = pitch;
+            voices_[i].bus = bus;
             voices_[i].playing = true;
             return static_cast<i32>(i);
         }
@@ -28,6 +33,7 @@ i32 AudioEngine::play(const GiClip* clip, bool loop, f32 volume, f32 pitch) {
     v.loop = loop;
     v.volume = volume;
     v.pitch = pitch;
+    v.bus = bus;
     v.playing = true;
     return static_cast<i32>(voices_.size() - 1);
 }
@@ -112,7 +118,10 @@ void AudioEngine::mix(f32* out, u32 frames, u32 outChannels, u32 outRate) {
             continue;
         }
         const GiClip& clip = *v.clip;
-        const f32 gain = v.volume * master * attenuationOf(v);
+        // 1.2.11: o ganho final é volume × BARRAMENTO × master × atenuação
+        // (o busGain default 1 = o misturador antigo BYTE A BYTE)
+        const f32 gain = v.volume * master * attenuationOf(v) *
+                         (v.bus < kBusCount ? busGain[v.bus] : 1.0f);
         if (gain <= 0.00001f) {
             // mudo/fora do raio: só avança o cursor (o loop conta o tempo)
             v.cursor += static_cast<f64>(frames) * v.pitch *

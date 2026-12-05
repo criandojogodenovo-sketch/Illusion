@@ -176,6 +176,29 @@ struct Host {
     // desconhecida (o comando responde erro honesto)
     bool  (*viewportLayer)(const char* layer, bool* outOn) = nullptr;
     bool  (*setViewportLayer)(const char* layer, bool on) = nullptr;
+    // 1.2.11 (FASE 4 · o Canva do dono): criar um ELEMENTO DE UI pela
+    // bridge — o MESMO caminho do «+» do editor C++ (ensureUiRoot +
+    // uiAddTreeElement/uiAddTreeJoystick: os defaults da FONTE ÚNICA e o
+    // TIC filho da raiz). kind pelo NOME canónico ("panel", "label",
+    // "button", "image", "joystick", "vbox", "hbox", "menu", "card",
+    // "article", "inputtext", "scrollv"); devolve o handle RAW (0=falhou)
+    u64   (*uiAddElement)(const char* kind) = nullptr;
+    // 1.2.11 — o PALCO da UI: a resolução do jogo + os insets safe-area
+    // (o canvas do Canva desenha NO MESMO espaço do Play; a FONTE é a
+    // engine — o Kotlin nunca replica as fórmulas)
+    void  (*uiStage)(f32* outW, f32* outH, f32* outInsets) = nullptr;
+    // 1.2.11 (FASE 4 · a aba Áudio): os CLIPES do projeto (o catálogo
+    // «audio/*.gi» do main), o MISTURADOR por barramento (o SET persiste
+    // no manifesto do projeto — settings.audio) e o PREVIEW (o MESMO
+    // misturador, 1 voz; "" para o rel = PARAR)
+    u32   (*audioClipCount)() = nullptr;
+    bool  (*audioClipInfo)(u32 i, const char** outRel, f32* outSecs,
+                           const char** outCodec) = nullptr;
+    bool  (*audioBusGain)(const char* bus, f32* outGain) = nullptr;
+    bool  (*setAudioBusGain)(const char* bus, f32 gain) = nullptr;
+    bool  (*audioPreview)(const char* rel) = nullptr;
+    const char* (*audioPreviewClip)() = nullptr;   // "" = parado
+    f32   (*audioPreviewPos)() = nullptr;          // 0..1 (-1 = parado)
     // touch → InputState (o MESMO estado puro do AInputQueue; o overlay
     // Compose injeta os toques da zona do viewport por aqui)
     void  (*touchDown)(f32 x, f32 y, i32 pointerId) = nullptr;

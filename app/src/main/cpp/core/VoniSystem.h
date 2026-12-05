@@ -96,6 +96,22 @@ public:
         audioPlayFn_ = std::move(play);
         audioStopFn_ = std::move(stop);
     }
+    // 1.2.11 (ADR-005 · FASE 4): o playSound COM BARRAMENTO — o MESMO
+    // gancho com o nome do bus ("efeitos"|"musica"|"interface") a mais;
+    // sem ele o playSoundBus DELEGA no playSound (o default Efeitos).
+    void setAudioBusFn(
+        std::function<bool(const std::string& clipPath, bool loop, f32 volume,
+                           const std::string& bus, i32& voiceId,
+                           std::string& err)> play) {
+        audioPlayBusFn_ = std::move(play);
+    }
+    // 1.2.11: o EVENTO dos botões de UI (o anel de presses do main; a
+    // leitura CONSOME — o MESMO contrato do collisionEvent)
+    void setPressedFn(
+        std::function<bool(const std::string& alvo, bool& out,
+                           std::string& outName, std::string& err)> fn) {
+        pressedFn_ = std::move(fn);
+    }
 
     void tick(Scene& scene, f32 dt) override;
 
@@ -133,6 +149,12 @@ private:
     std::function<bool(const std::string&, bool, f32, i32&, std::string&)>
         audioPlayFn_;   // 1.2.5 (ADR-003): o som por script
     std::function<bool(i32)> audioStopFn_;   // 1.2.5: parar a voz da run
+    std::function<bool(const std::string&, bool, f32, const std::string&,
+                       i32&, std::string&)>
+        audioPlayBusFn_;   // 1.2.11: o playSound com barramento
+    std::function<bool(const std::string&, bool&, std::string&,
+                       std::string&)>
+        pressedFn_;   // 1.2.11: o evento dos botões de UI
 
     // erro fatal pendente (popError drena → main: engine.log/toast/editor)
     voni::Error lastFatal_;

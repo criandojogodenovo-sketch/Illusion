@@ -495,10 +495,12 @@ static const Entry kEntries[] = {
       "queue_free()",
       "destroy()", 8, CompKind::Nenhum, 0, 0 },
     { "playSound", Kind::Comando,
-      "playSound(\"audio/clip.gi\", volume?, loop?)",
+      "playSound(\"audio/clip.gi\", volume?, loop?, barramento?)",
       "Toca um clip de áudio pelo caminho relativo (volume 0..1 default "
-      "1; loop default false); a voz morre com o script (stopSound()).",
-      "allmoments { playSound(\"audio/salto.gi\", 0.8) }",
+      "1; loop default false; barramento \"efeitos\"|\"musica\"|"
+      "\"interface\" default efeitos — o misturador da aba Áudio); a "
+      "voz morre com o script (stopSound()).",
+      "allmoments { playSound(\"audio/musica.gi\", 0.8, true, \"musica\") }",
       "new Audio(\"x\").play()",
       "playSound(\"audio/\")", 17, CompKind::Nenhum, 0, 0 },
     { "stopSound", Kind::Comando,
@@ -531,6 +533,13 @@ static const Entry kEntries[] = {
       "True se o TIC dono SAIU de um trigger (a leitura consome).",
       "allmoments { when(exited(\"zona\")) { stopSound() } }",
       "area_exited()",
+      "", 0, CompKind::Nenhum, 0, 1 },
+    { "uiPressed", Kind::Funcao,
+      "uiPressed(botão?)",
+      "True se o BOTÃO de UI foi pressionado em Play (a leitura consome; "
+      "o filtro opcional é o NOME do TIC do botão).",
+      "allmoments { when(uiPressed(\"iniciar\")) { playSound(\"audio/salto.gi\") } }",
+      "on_button_press()",
       "", 0, CompKind::Nenhum, 0, 1 },
     { "raycast", Kind::Funcao,
       "raycast(x, y, z, dx, dy, dz, dist?, máscara?)",

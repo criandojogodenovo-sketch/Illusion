@@ -1171,3 +1171,29 @@ Prova de mutação (mutacao-R030a-vermelho.txt): `0x2196F3` (o azul órfão da s
 | Teste sentinela | `tests/test_saf_dispatch.cpp` (8 testes: políticas puras, caminho feliz + err verbatim, timeout+disjuntor+tardio-fechado, resultado por fila, alerta 100 ms, **o provider de 5 s com os defaults da casa**, shutdown/rearranque, o jniSafIo do motor) + a **FASE 1.2.10 do c33_virtual** (25 checks: o storage do MOTOR sobre o despacho; ≥20 frames ENQUANTO o provider dorme; o pagamento do tick LIMITADO; a falha rápida; o descarte; o alerta no engine.log) + o pin da serialização (2 threads × 240 ops) |
 | Prova de mutação | **M-80A** (o prazo morto: `kSafIoTimeoutMs` 3000→300000): VERMELHO ×8 — o pin do provider de 5 s falha em `!d.run(...)`, `r.timedOut`, `r.err.find("não respondeu em 3000 ms")`, `el < 4600.0`, o «degradado»… (o op esperou os 5 s do provider — o congelamento de sempre); **M-80B** (o disjuntor morto: o portão do chamador nunca abre): VERMELHO ×5 — `msSince(t1) < 100.0`, `r.err.find("degradado")`, `!r.timedOut`, `s.timeouts == 1`… (o 2.º op voltou a pagar o prazo inteiro); REPOSTAS: VERDE ×2. Coladas no RELATORIO-1.2.10.md §4 |
 | Padrão proibido | «chamada SafIo/JNI síncrona na thread do tick»; «espera de I/O externo sem prazo»; «resultado tardio entregue a quem desistiu (ou fd do tardio sem fechar)»; «timeout sem disjuntor (N × prazo = congelamento disfarçado)»; «custo de I/O sem instrumentação nem alerta»; «mutex de storage partilhado sem dono (caches escritas de 2 threads)» |
+
+## R-081 · O MISTURADOR: O GANHO POR BARRAMENTO TEM DE CHEGAR À VOZ (1.2.11)
+
+| | |
+|---|---|
+| ID | R-081 |
+| Reportado | o dono (FASE 4): «aba Áudio com mixer Música/Efeitos/Interface persistido» — um misturador que mexe o fader e o som NÃO muda (ou muda só na UI) seria um adorno morto |
+| Sintoma vigiado | um fator de ganho publicado/lido que NÃO multiplica a amostra no `mix()`; um ganho que não sobrevive ao fecho/abertura do projeto; uma chave `settings.audio` duplicada no manifesto (o find lê a primeira — o valor novo escondido) |
+| Causa (ficheiro:linha) | N/A (funcionalidade NOVA da 1.2.11 — a sentinela nasce com ela) |
+| Fix | `core/AudioEngine.h/.cpp`: `Bus{Efeitos,Musica,Interface}` + `Voice.bus` + `busGain[3]` multiplicado no `mix()` (o ganho final = volume × busGain × master × atenuação; default 1 = o misturador antigo BYTE A BYTE); `AudioPlayer.bus` no .goni só != Efeitos; a persistência no `project.goni settings.audio` (o `setAudioBusGainPersist` substitui a chave — nunca duplica; o `loadAudioMixerManifest` aplica no arranque) |
+| Teste sentinela | `tests/test_canva_audio1211.cpp`: o pin do mix (2 vozes, os 3 barramentos, o master, os clamps) + o pin da serialização (default omitido, round-trip, nome podre) + o pin do manifesto verbatim + a FASE 1.2.11 do c33_virtual (o ganho aplica, GRAVA e o REOPEN aplica de novo — o fecho do loop do «persistido») |
+| Prova de mutação | **M-Ca** (o `busGain` fora do `mix()`): VERMELHO ×2 — `nearEq(fabs(out[0]), 0.25f)` (a Música a 0 continuava a somar) e `nearEq(fabs(out[0]), 0.125f)` (os Efeitos a 50% não caíam); REPOSTA: VERDE. Coladas no RELATORIO-1.2.11.md §4 |
+| Padrão proibido | «ganho de misturador publicado que não multiplica a amostra»; «ganho persistido sem round-trip de leitura»; «chave de manifesto escrita por addMember quando já existe (duplicado esconde o valor)»; «barramento novo sem vocabulário único (id↔nome) partilhado pelo .goni/bridge/V.ONI» |
+
+## R-082 · O ESPELHO DO CONTROL PELA BRIDGE: EDITÁVEL = PUBLICADO = AFERRADO (1.2.11)
+
+| | |
+|---|---|
+| ID | R-082 |
+| Reportado | o dono (FASE 4): «aba UI estilo Canva (âncoras, snap, camadas, estilos)» — o Canva edita pelos MESMOS campos do Inspector; um campo publicado sem escrita (ou escrita sem clamp) é a mentira do R-078 em painel novo |
+| Sintoma vigiado | prop do Control publicada como editável (`w:true`) SEM ramo na lista branca do `setComponentProp`; âncora/estilo/ação lidos por string FORA do vocabulário canónico; o rect do `uiTree` divergente do `resolveCanvasLayout` do editor C++ |
+| Causa (ficheiro:linha) | N/A (o Control nunca tinha SIDO editável pela bridge — a 1.2.11 publica o espelho EXATO do `uiInspectorPlanControl`) |
+| Fix | `editor-bridge/EditorBridge.cpp`: a publicação do Control com as clamps/tipos por kind (a MESMA tabela do Inspector C++) + a whitelist espelho (as MESMAS clamps RE-aplicadas na escrita — a defesa nos DOIS lados, o padrão R-078); o `uiAddElement` cria pelo caminho ÚNICO `ensureUiRoot`+`uiAddTreeElement` (os defaults da FONTE ÚNICA); o `uiTree` publica os rects do `resolveCanvasLayout` (a altura como "ht" — o "h" é o handle) |
+| Teste sentinela | `tests/test_canva_audio1211.cpp`: o pin da bridge (o botão nasce/seleciona/edita; âncora podre recusada; o rect resolvido DENTRO do palco) + a FASE 1.2.11 do c33_virtual (o setComponentProp move e o rect do snapshot acompanha 100px exatos) |
+| Prova de mutação | **M-Cb** (o ramo `"ah"` apagado da whitelist): VERMELHO ×2 — `anchorH == Right` (a escrita sumiu) e o pin da RECUSA (a âncora podre passava a valer `false` sem consumir); REPOSTA: VERDE. Coladas no RELATORIO-1.2.11.md §4 |
+| Padrão proibido | «prop publicada `w:true` sem ramo na lista branca»; «escolha lida por string sem validar contra as choices publicadas»; «canvas Compose a calcular rects de âncora por conta própria (a engine é a fonte única)»; «duas chaves iguais no mesmo objeto do snapshot (o org.json lê a primeira para as duas)» |

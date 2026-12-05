@@ -13,6 +13,13 @@
 // MASTER VOLUME: um fator global (Settings) — o último ganho antes do
 // clip de saída.
 //
+// 1.2.11 (ADR-005 · FASE 4 do dono) — OS BARRAMENTOS: cada voz anda num
+// de 3 barramentos (Música/Efeitos/Interface) com ganho PRÓPRIO
+// persistido no manifesto do projeto (settings.audio). O ganho final é
+// volume × busGain × master × atenuação — o MISTURADOR continua sem
+// locks (o ganho é lido por voz no mix; a coerência eventual entre
+// frames de áudio é a mesma das flags de play/stop).
+//
 // GL-free / Android-free / thread-model: mix() corre no THREAD do
 // callback de áUDIO (sem locks — as vozes mudam por flags atómicas
 // simples; play/stop são chamados do thread da engine; a coerência
@@ -29,6 +36,11 @@ namespace vv {
 
 class AudioEngine {
 public:
+    // 1.2.11 — os BARRAMENTOS (o mixer do dono: Música/Efeitos/Interface).
+    // Os IDS são o vocabulário do .goni e da bridge (audioBusName).
+    enum class Bus : u8 { Efeitos = 0, Musica = 1, Interface = 2 };
+    static constexpr u32 kBusCount = 3;
+
     struct Voice {
         const GiClip* clip = nullptr;   // dono: o cache de clipes do main
         f64 cursor = 0.0;               // frame ATUAL dentro do clip
@@ -40,10 +52,13 @@ public:
         Vec3 pos{0.0f, 0.0f, 0.0f};
         f32 raioInterno = 1.0f;
         f32 raioExterno = 8.0f;
+        u8 bus = 0;                     // 1.2.11: Bus (Efeitos default)
     };
 
-    // uma voz por AudioPlayer ativo (o main pede id no play; guarda-o)
-    i32 play(const GiClip* clip, bool loop, f32 volume, f32 pitch);
+    // uma voz por AudioPlayer ativo (o main pede id no play; guarda-o).
+    // 1.2.11: o `bus` encaminha a voz para o barramento do mixer.
+    i32 play(const GiClip* clip, bool loop, f32 volume, f32 pitch,
+             u8 bus = 0);
     void stop(i32 voiceId);
     void stopAll();
     bool playing(i32 voiceId) const;
@@ -67,6 +82,15 @@ public:
     // master volume (Settings — persistido; 0 = mudo)
     f32 master = 1.0f;
 
+    // 1.2.11 — o ganho por BARRAMENTO (0..1; default 1 = byte a byte com
+    // a build antiga — o misturador antigo nunca dividiu por barramento)
+    f32 busGain[kBusCount] = {1.0f, 1.0f, 1.0f};
+    void setBusGain(u32 bus, f32 g) {
+        if (bus < kBusCount) {
+            busGain[bus] = g < 0.0f ? 0.0f : (g > 1.0f ? 1.0f : g);
+        }
+    }
+
     // telemetria p/ o status/diagnóstico
     u32 activeVoices() const { return countActive(); }
     u64 totalFramesMixed() const { return mixedFrames_; }
@@ -86,6 +110,23 @@ private:
     u32 countActive() const;
     f32 attenuationOf(const Voice& v) const;
 };
+
+// 1.2.11 — o NOME canónico do barramento (o vocabulário do .goni, da
+// bridge e da V.ONI: "efeitos" | "musica" | "interface"; "" = desconhecido)
+inline const char* audioBusName(u8 bus) {
+    switch (bus) {
+        case 1: return "musica";
+        case 2: return "interface";
+        case 0: break;
+    }
+    return "efeitos";
+}
+inline bool audioBusFromName(const std::string& n, u8& out) {
+    if (n == "efeitos" || n.empty()) { out = 0; return true; }
+    if (n == "musica")    { out = 1; return true; }
+    if (n == "interface") { out = 2; return true; }
+    return false;
+}
 
 // atenuação posicional PURA (afervel no CI sem engine): 1 dentro do raio
 // interno, decai LINEAR até 0 no raio externo, 0 além; global = 1

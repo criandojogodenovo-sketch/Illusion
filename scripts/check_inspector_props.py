@@ -80,6 +80,11 @@ TABLE = {
     'AudioPlayer': ('AudioPlayer', {
         'clip': 'clip', 'volume': 'volume', 'pitch': 'pitch',
         'loop': 'loop', 'autoplay': 'autoplay',
+        # 1.2.11 (FASE 4 · a aba Áudio): o 3D (posicional + os raios
+        # mín/máx — gravados só quando posicional) e o BARRAMENTO do
+        # misturador (só quando != Efeitos — o default omitido)
+        'posicional': 'posicional', 'rint': 'rint', 'rext': 'rext',
+        'bus': 'bus',
     }),
     'ParticleEmitter': ('ParticleEmitter', {
         'max': 'maxP', 'lifetime': 'life', 'spawnR': 'rad',
@@ -114,6 +119,21 @@ TABLE = {
         # 1.2.6 (B.8): o 2.º botão (acao2) — pos/tamanho (a cor fica no
         # editor clássico, como a do 1.º)
         'btn2x': 'btn2pos', 'btn2y': 'btn2pos', 'btn2size': 'btn2size',
+    }),
+    # 1.2.11 (FASE 4 · o Canva): o CONTROL editável pela bridge — o
+    # espelho do uiInspectorPlanControl do editor C++. As chaves do
+    # serializer: as do appendUiElementJson PARTILHADO (o bloco próprio
+    # chama-o) + as próprias do Control (esticar/margens/pivô/opacidade).
+    # O save/load afere-se nos DOIS blocos (o caso especial do main).
+    'Control': ('Control', {
+        'x': 'x', 'y': 'y', 'w': 'w', 'h': 'h',
+        'ah': 'ah', 'av': 'av', 'cor': 'color', 'texto': 'text',
+        'tex': 'image', 'visivel': 'visible', 'spacing': 'spacing',
+        'pad': 'pad', 'align': 'align', 'rot': 'rot', 'letra': 'fscale',
+        'estilo': 'tstyle', 'scroll': 'scroll', 'acao': 'act',
+        'alvo': 'target', 'param': 'param', 'stretch': 'stretch',
+        'ml': 'ml', 'mt': 'mt', 'mr': 'mr', 'mb': 'mb',
+        'px': 'px', 'py': 'py', 'op': 'op',
     }),
 }
 
@@ -183,10 +203,26 @@ def main():
                 # o Light.kind nasce pelo helper das ESCOLHAS (lightKindProp)
                 # 1.2.9: o VegetationComp.tipo idem (vegKindProp — as
                 # ESCOLHAS nascem pelo helper do molde do Light)
-                if not ((comp == 'Light' and prop_id == 'kind' and
-                         'lightKindProp(p,' in block) or
-                        (comp == 'VegetationComp' and prop_id == 'tipo' and
-                         'vegKindProp(p,' in block)):
+                # 1.2.11: o CONTROL (o Canva) — as ESCOLHAS pelas strings
+                # canónicas nascem pelos helpers controlAnchorProp (as
+                # âncoras ah/av), controlAlignProp, controlTextStyleProp e
+                # controlActionProp; o AudioPlayer.bus idem (controlChoiceProp)
+                helper = (
+                    (comp == 'Light' and prop_id == 'kind' and
+                     'lightKindProp(p,' in block) or
+                    (comp == 'VegetationComp' and prop_id == 'tipo' and
+                     'vegKindProp(p,' in block) or
+                    (comp == 'Control' and prop_id in ('ah', 'av') and
+                     'controlAnchorProp(p,' in block) or
+                    (comp == 'Control' and prop_id == 'align' and
+                     'controlAlignProp(p,' in block) or
+                    (comp == 'Control' and prop_id == 'estilo' and
+                     'controlTextStyleProp(p,' in block) or
+                    (comp == 'Control' and prop_id == 'acao' and
+                     'controlActionProp(p,' in block) or
+                    (comp == 'AudioPlayer' and prop_id == 'bus' and
+                     'controlChoiceProp(p,' in block))
+                if not helper:
                     violations.append(
                         f'{comp}.{prop_id}: SEM publicação editável (prop '
                         f'"{prop_id}" no bloco de {comp})')
@@ -198,11 +234,19 @@ def main():
                 violations.append(
                     f'{comp}.{prop_id}: SEM ramo na lista branca '
                     '(setComponentPropValue) — a engine recusa às escondidas')
-            # save + load no serializer (o bloco da função do componente)
+            # save + load no serializer (o bloco da função do componente).
+            # 1.2.11: o CONTROL grava/lê pelo HELPER partilhado do elemento
+            # (appendUiElementJson/fillUiElementJson — chamados pelo bloco
+            # próprio do Control); a afereção cobre OS DOIS blocos.
             sblock = function_block(
                 ser, 'void appendComponentJson(Json& arr, const %s*'
                 % TABLE[comp][0])
             fblock = function_block(ser, 'void fill%s(' % fill_name(comp))
+            if comp == 'Control':
+                sblock = (sblock or '') + (
+                    function_block(ser, 'void appendUiElementJson(') or '')
+                fblock = (fblock or '') + (
+                    function_block(ser, 'void fillUiElementJson(') or '')
             if save_key == RUNTIME:
                 # o selo honesto na UI (a legenda «runtime (não grava)»)
                 if prop_id not in ui or 'runtime' not in ui:

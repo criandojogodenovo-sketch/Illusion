@@ -178,6 +178,60 @@ data class SculptState(
     }
 }
 
+/**
+ * 1.2.11 (FASE 4 · o Canva do dono) — UM ELEMENTO da árvore de UI com o
+ * rect RESOLVIDO pela engine (âncoras + safe-area + containers — o Kotlin
+ * desenha o canvas POR ESTES rects, NUNCA replica as fórmulas). Os kinds
+ * "joystick"/"botao" são os controlos de toque do TIC dono (os rects do
+ * layoutFor — aparecem no canvas E NÃO SÓ em Play).
+ */
+data class UiTreeItem(
+    val handle: Long,
+    val name: String,
+    val kind: String,
+    val x: Float, val y: Float, val w: Float, val h: Float,
+    val rot: Float,
+    val visible: Boolean,
+    val opacity: Float,
+    val parentIdx: Int,   // -1 = topo (o resolver dispõe os filhos)
+)
+
+/** o PALCO da UI (a resolução do jogo + os elementos resolvidos). */
+data class UiTreeState(
+    val stageW: Float,
+    val stageH: Float,
+    val root: Long,
+    val items: List<UiTreeItem>,
+)
+
+/** 1.2.11 (a aba Áudio) — um CLIP do projeto (o catálogo audio/*.gi). */
+data class AudioClipInfo(
+    val rel: String,
+    val secs: Float,
+    val codec: String,
+)
+
+/** o MISTURADOR (os 3 barramentos persistidos no manifesto do projeto). */
+data class AudioMixerState(
+    val efeitos: Float = 1f,
+    val musica: Float = 1f,
+    val interfaceGanho: Float = 1f,
+)
+
+/** o PREVIEW da aba (a voz única do editor; clip vazio = parado). */
+data class AudioPreviewState(
+    val clip: String,
+    val pos: Float,   // 0..1 (-1 = parado)
+)
+
+/** a SECÇÃO «audio» inteira do snapshot (objeto ADITIVO — null = a bridge
+ * velha; a UI mostra o vazio honesto). */
+data class AudioTabState(
+    val clips: List<AudioClipInfo> = emptyList(),
+    val mixer: AudioMixerState = AudioMixerState(),
+    val preview: AudioPreviewState = AudioPreviewState("", -1f),
+)
+
 /** c33-rendering-mobile — Engine acknowledgement and CPU-only cost for the last lighting submission. */
 data class AuthoredLighting(
     val enabled: Boolean,
@@ -291,6 +345,8 @@ data class EditorSnapshot(
     val sculpt: SculptState? = null,                                  // fase/terreno T2
     val authoredLighting: AuthoredLighting? = null,                   // c33-rendering-mobile
     val perf: EnginePerf? = null,                                     // 1.2.4.3 — a vigia do «colar»
+    val uiTree: UiTreeState? = null,   // 1.2.11 (FASE 4) — o Canva
+    val audio: AudioTabState? = null,  // 1.2.11 (FASE 4) — a aba Áudio
 )
 
 private fun emptySnapshot() = EditorSnapshot(
@@ -640,6 +696,63 @@ object EditorClient {
                         strength = s.optDouble("strength", 1.0).toFloat(),
                         falloff = s.optDouble("falloff", 0.5).toFloat(),
                         layer = s.optInt("layer", 1),
+                    )
+                }
+            }.getOrNull(),
+            // 1.2.11 (FASE 4 · o Canva) — a ÁRVORE DE UI com os rects
+            // RESOLVIDOS pela engine (a leitura inteira defensiva: a
+            // bridge velha não publica e o Canva mostra o vazio honesto)
+            uiTree = runCatching {
+                o.optJSONObject("uiTree")?.let { t ->
+                    val items = t.optJSONArray("items") ?: JSONArray()
+                    UiTreeState(
+                        stageW = t.optDouble("w", 0.0).toFloat(),
+                        stageH = t.optDouble("h", 0.0).toFloat(),
+                        root = t.optLong("root", 0L),
+                        items = (0 until items.length()).mapNotNull { i ->
+                            val it = items.optJSONObject(i) ?: return@mapNotNull null
+                            UiTreeItem(
+                                handle = it.optLong("h", 0L),
+                                name = it.optString("n", "?"),
+                                kind = it.optString("kind", "panel"),
+                                x = it.optDouble("x", 0.0).toFloat(),
+                                y = it.optDouble("y", 0.0).toFloat(),
+                                w = it.optDouble("w", 0.0).toFloat(),
+                                h = it.optDouble("ht", 0.0).toFloat(),   // "ht" — o "h" é o handle
+                                rot = it.optDouble("rot", 0.0).toFloat(),
+                                visible = it.optBoolean("vis", true),
+                                opacity = it.optDouble("op", 1.0).toFloat(),
+                                parentIdx = it.optInt("parent", -1),
+                            )
+                        },
+                    )
+                }
+            }.getOrNull(),
+            // 1.2.11 (FASE 4 · a aba Áudio) — os clipes + o misturador +
+            // o preview (o objeto é ADITIVO; defaults 1.0 = mixer velho)
+            audio = runCatching {
+                o.optJSONObject("audio")?.let { a ->
+                    val clips = a.optJSONArray("clips") ?: JSONArray()
+                    val mix = a.optJSONObject("mixer")
+                    val pv = a.optJSONObject("preview")
+                    AudioTabState(
+                        clips = (0 until clips.length()).mapNotNull { i ->
+                            val c = clips.optJSONObject(i) ?: return@mapNotNull null
+                            AudioClipInfo(
+                                rel = c.optString("n", ""),
+                                secs = c.optDouble("secs", 0.0).toFloat(),
+                                codec = c.optString("codec", "?"),
+                            )
+                        },
+                        mixer = AudioMixerState(
+                            efeitos = mix?.optDouble("efeitos", 1.0)?.toFloat() ?: 1f,
+                            musica = mix?.optDouble("musica", 1.0)?.toFloat() ?: 1f,
+                            interfaceGanho = mix?.optDouble("interface", 1.0)?.toFloat() ?: 1f,
+                        ),
+                        preview = AudioPreviewState(
+                            clip = pv?.optString("clip", "") ?: "",
+                            pos = pv?.optDouble("pos", -1.0)?.toFloat() ?: -1f,
+                        ),
                     )
                 }
             }.getOrNull(),

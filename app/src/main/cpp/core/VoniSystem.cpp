@@ -45,7 +45,8 @@ bool VoniSystem::ensureStarted(Scene& scene, Run& r, voni::Error& err) {
         // qualquer outra (o MESMO EngineHost do allmoments, abaixo)
         voni::EngineHost host(scene, r.tic, &transitionHook_, &sceneNameFn_,
                               &lookDeltaFn_, &audioPlayFn_, &audioStopFn_,
-                              &r.voices, &windClockFn_);   // 1.2.8: o vento
+                              &r.voices, &windClockFn_,   // 1.2.8: o vento
+                              &audioPlayBusFn_, &pressedFn_);   // 1.2.11
         if (!r.script.runStart(host, err)) {
             return false;
         }
@@ -216,7 +217,8 @@ void VoniSystem::tick(Scene& scene, f32 dt) {
             voni::EngineHost host(scene, r.tic, &transitionHook_,
                                   &sceneNameFn_, &lookDeltaFn_, &audioPlayFn_,
                                   &audioStopFn_, &r.voices,
-                                  &windClockFn_);   // 1.2.5: som + 1.2.8: vento
+                                  &windClockFn_,   // 1.2.5: som + 1.2.8: vento
+                                  &audioPlayBusFn_, &pressedFn_);   // 1.2.11
             voni::Error err;
             if (!r.script.runFrame(host, (f64)dt, err)) {
                 r.diagnostic = err;

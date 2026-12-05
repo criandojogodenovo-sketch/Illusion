@@ -1,12 +1,14 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-05 · vc: 173 · 1.2.10 — ESTABILIDADE + VISUAL
-(FASE 3 do dono · RELATORIO-1.2.10.md): o I/O content:// SAIU do tick
-(o worker «goni-io» do SafDispatch com prazo 3 s, disjuntor, resultado
-por fila e erro claro; provider de 5 s simulado e apanhado), o HUB e o
-EDITOR vestem os tokens azul-escuros dos mockups (sidebar/pesquisa/
-rodapé; dock inferior; Inspector em secções) e o projecto novo nasce
-com o WorldEnvironment IMPLÍCITO EDITÁVEL. 8 pins + FASE 1.2.10.
+Atualizado: 2026-12-05 · vc: 174 · 1.2.11 — O CANVA E A ABA ÁUDIO
+(FASE 4 do dono · RELATORIO-1.2.11.md): a aba UI estilo Canva (o
+uiAddElement pela bridge + o uiTree com os rects RESOLVIDOS + o Control
+editável pela lista branca + as camadas/o snap/o pincel de estilo) e a
+aba Áudio no dock (clipes/import/pré-escuta + o MISTURADOR
+Música/Efeitos/Interface persistido no manifesto + o 3D min/máx + o
+barramento por TIC); o playSound ganhou o 4.º arg de barramento e o
+uiPressed() traz o clique dos botões à V.ONI (consome 1×). 7 pins +
+FASE 1.2.11 do c33_virtual + R-081/R-082.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -16,51 +18,52 @@ com o WorldEnvironment IMPLÍCITO EDITÁVEL. 8 pins + FASE 1.2.10.
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
-- **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3 · RELATORIO-1.2.10.md)**:
-  o **TRAVAMENTO morto** — Todo o I/O content:// corre no worker
-  **«goni-io»** (`platform/SafDispatch.h`: espera limitada a 3 s, erro
-  claro que diz o prazo e o op, resultado POR FILA com descarte honesto
-  do tardio (fd fecha), DISJUNTOR que abre 5 s em timeout (fail-fast no
-  CHAMADOR) e instrumentação com alerta >100 ms + contadores no probe do
-  R-079; o jniSafIo() devolve o SafDispatchIo; o SafStorage ganha mutex
-  recursivo (a corrida tick↔workers documentada no rangeMu)) + o **HUB e
-  o EDITOR dos mockups** (a escada azul-escura nos tokens; IllusionPanels
-  PanelShell/CollapsibleSection/MiniTabRow; hub com sidebar
-  Projetos/Instalar/Definições/Ajuda + pesquisa + «há X horas» + rodapé
-  de versão, SEM fundo animado; editor com dock inferior
-  Consola/Definições/Desempenho/Animação recolhível, Inspector em
-  SECÇÕES (Visibilidade/componentes/Material/Transform), toolbar com
-  SELECIONAR (modo 3: gizmo off) + GRELHA (setViewportLayer) + Câmara
-  (repor) + Perspetiva «em breve» honesta) + o **WorldEnvironment
-  IMPLÍCITO** (o starter VAZIO nasce com o TIC «Ambiente» editável) + o
-  **gizmo da câmara 24dp/12dp com hits ≥40dp** (preview 56..144dp; dump
-  D20 regenerado 2,86%/3,67%) + o **pin do addKey por canal** + a
-  Animação COMPACTA no dock. 8 pins + 25 checks (FASE 1.2.10) + 3 do
-  skybox; M-80A/B coladas; R-080. O kotlinc do CI apanhou 2 causas no
-  hub (import rememberSaveable + contentPadding do OutlinedTextField) —
-  corrigidas (362bdf0).
+- **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4 · ADR-005 · RELATORIO-1.2.11.md)**:
+  o **CANVA** (UiWorkspace.kt — janela própria do molde do script: a
+  paleta com botão/texto/imagem/joystick PONTA A PONTA + painel/vidro/
+  containers/InputText/Scroll e «em breve» honesto em slider/toggle/
+  barra de vida; o canvas desenha pelos rects **RESOLVIDOS** do novo
+  snapshot `uiTree` (âncoras + safe-area + containers — o Kotlin NUNCA
+  replica as fórmulas; a ALTURA viaja como "ht" — o "h" é o handle,
+  apanhado no c33_virtual); o arrasto/redimensiona pelo
+  setComponentProp com snap 8px local; as CAMADAS (z-order topo-ganha,
+  o olho da visibilidade) e o PINCEL DE ESTILO (copiar/aplicar
+  cor/opacidade/letra/estilo); o joystick/acao2 arrastam pelas
+  frações do TouchControls) + a **ABA ÁUDIO** no dock (5.º separador:
+  clipes do catálogo + import .wav/.ogg/.mp3 pelo MESMO fsImport +
+  pré-escuta pela voz única da bridge + o **MISTURADOR** de 3
+  barramentos **PERSISTIDO no project.goni settings.audio** (o objeto
+  aberto do F5-A) + o 3D dist. mín/máx + o barramento por TIC +
+  atribuir o clip) + o **AudioEngine de 3 BARRAMENTOS** (o ganho por
+  voz no mix; default 1 = byte a byte; o AudioPlayer.bus serializado
+  só != Efeitos) + o **playSound("…", volume?, loop?, "musica")** e o
+  **uiPressed(botão?)** à V.ONI (o anel dos presses no Play; a leitura
+  CONSOME 1× — o contrato do hit). 7 pins (test_canva_audio1211.cpp)
+  + FASE 1.2.11 do c33_virtual (o clique no botão ACORDA o anel; o
+  misturador grava E REABRE aplicado) + R-081/R-082.
 
-- **1.2.9 (vc 172) — A ÁGUA SIMPLES E A VEGETAÇÃO (ADR-006 · RELATORIO-1.2.9.md)**:
-  o **TIC Água** (AguaComp id 21: 2 ondas com a FONTE ÚNICA
-  `agua::waveHeightAt` — física e visual nunca divergem; Fresnel de 2
-  termos; Inspector byte-compat) + a **flutuação** do Rigid + o **TIC
-  Vegetação** (id 22: plantio por semente, teto 512, quads billboard
-  instanciados com o vento dos perfis) + o `aguaAltura()` à V.ONI.
-  O PINCEL de vegetação ADIADO; os níveis NORMAL/REALISTA PROPOSTOS no
-  ADR. 18 pins + M-Aa/Ab/Ac/Va/Vb.
+- **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3 · RELATORIO-1.2.10.md)**:
+  o **TRAVAMENTO morto** (o SafDispatch: todo o I/O content:// no
+  worker «goni-io», prazo 3 s, disjuntor, resultado por fila,
+  instrumentação >100 ms + o SafStorage com mutex recursivo) + o
+  **HUB e o EDITOR dos mockups** (a escada azul-escuro; dock inferior;
+  Inspector em secções; toolbar SELECIONAR/GRELHA/Câmara) + o
+  **WorldEnvironment IMPLÍCITO** no starter vazio + o gizmo da câmara
+  24dp/12dp. 8 pins + 25 checks; R-080.
+
+- **1.2.9 (vc 172) — A ÁGUA SIMPLES E A VEGETAÇÃO (ADR-006)**: o TIC
+  Água (a FONTE ÚNICA waveHeightAt) + a flutuação + o TIC Vegetação
+  (plantio por semente, teto 512) + o aguaAltura(). 18 pins.
 
 - **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011)**: o **windAt** (rajada
   + ruído que VIAJA; defaults 0 = byte a byte) + a MESMA fórmula no VS das
   partículas + os **perfis** + a **corda verlet** (id 20) + o
   `windForce()` à V.ONI. 21 pins.
-
 - **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005 P1/P2)**: os kinds
   **InputText** e **ScrollVert**. 9 pins; o defeito da migração no BACKLOG.
-
 - **1.2.6 (vc 169) — A FASE A/B (ADR-001/004)**: o **Collider** + restituição
   + **triggers** (enter/exit) + **hit()/entered()/exited()/raycast()** à
   V.ONI + o 2.º botão «acao2». 17 pins.
-
 - **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1**: destroy(alvo) SOFT +
   playSound/stopSound; R-013 regenerada; 15 pins; a LIÇÃO ABI (virtuals
   no FIM da vtable).
@@ -175,20 +178,15 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 > A história COMPLETA de cada campanha vive no seu RELATORIO-0.12-*.md
 > (docs/) — este parágrafo é o ÍNDICE denso, não o arquivo.
 
-- 0.6.x–0.9.5 — a fundação da engine (V.ONI core, device real, CI) ·
-  0.9.6+.4–.20 — os grupos A..J da UI · 0.10-M..0.11-W (vc 68–76) — o
-  .gmesh v3, a hierarquia, os materiais glTF, a animação skinada, o
-  cull+LOD, o instancing, o streaming.
-- 0.11-Y (vc 77–81) + 0.11-CTX — a identidade visual completa e o
-  contexto de trabalho (os pins ctx_state).
-- 0.12-A..J (vc 82–120) — os bugs P0, a árvore/Inspector de UI, o
-  layout, a identidade, o redesign 2.5D, a emergência, a câmara 3.ª
-  pessoa, o QoL, o salto visual/asset, a FASE UI A..J.
-- 0.12-U (vc 98–100) — o View P universal, o spawn, os relógios
-  every/after/when, o fecho pelo juiz do platformer.
-- 0.12-V/Y-F2/Z2/W-1 (vc 123–138) — os 3 bugs do viewport (R-063), o
-  CLIMA E O VENTO (R-064), o raster GLES real + fuzzing + goldens
-  (R-070..R-074), a ARQUITETURA DO CÉU (o achado mediump→highp; R-076).
+- 0.6.x–0.9.5 — a fundação (V.ONI core, device real, CI) · 0.9.6+.4–.20
+  os grupos A..J da UI · 0.10-M..0.11-W (vc 68–76) o .gmesh v3, a
+  hierarquia, os materiais glTF, a animação skinada, o cull+LOD, o
+  instancing, o streaming · 0.11-Y (vc 77–81) + 0.11-CTX a identidade e
+  o contexto · 0.12-A..J (vc 82–120) os bugs P0, a árvore/Inspector de
+  UI, o layout, o redesign 2.5D, a câmara 3.ª, o QoL, a FASE UI A..J ·
+  0.12-U o View P/spawn/relógios · 0.12-V/Y-F2/Z2/W-1 (vc 123–138) os
+  3 bugs do viewport (R-063), o CLIMA E O VENTO (R-064), o raster GLES
+  real + goldens (R-070..R-074), a ARQUITETURA DO CÉU (R-076).
 - ANIM-IMPORT F0..F4 (vc 158–162) — a auditoria confirmada + F1 o
   streaming com pele/remap/.gm + F2 o FBX 7.x + F3 a animação separada
   com retargeting + F4 a UI de animação + a REPARAÇÃO APK.
@@ -208,10 +206,9 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
    RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md; o pin
    C33 (§1) entra no §3 do fecho.
 2. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR do dono** —
-   a 1.2.10 fechou a FASE 3 (estabilidade + visual); a FASE 4 (aba UI
-   estilo Canva + Áudio, ADR-005) e a FASE 5 (Diálogos + NPC, ADR-008)
-   seguem por ordem; o gizmo dos colisores (ADIADO da 1.2.6) e o input
-   P2 (ADR-004) continuam na fila.
+   a 1.2.11 fechou a FASE 4 (o Canva + a aba Áudio, ADR-005); a FASE 5
+   (Diálogos + NPC, ADR-008) segue por ordem; o gizmo dos colisores
+   (ADIADO da 1.2.6) e o input P2 (ADR-004) continuam na fila.
 3. **3 métricas qualitativas da CTX** fecham no relatório da campanha
    SEGUINTE.
 

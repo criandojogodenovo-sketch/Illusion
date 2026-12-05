@@ -1905,6 +1905,12 @@ struct PlayUiPress {
     i32  menuItem = -1;
 } g_playUi;
 
+// 1.2.11 (ADR-005 · FASE 4): o ANEL DOS PRESSES de UI — o Play escreve o
+// NOME do TIC do botão clicado (o feedPlayUiTree, abaixo); o hook do
+// uiPressed() da V.ONI lê e CONSOME (o contrato 1× do hit()). Teto 16: a
+// leitura esvazia — nunca transborda em jogo real; o leavePlayMode limpa.
+std::vector<std::string> g_uiPresses;
+
 // 1.2.7 (ADR-005 P1/P2): o estado dos widgets de JOGO em Play — o foco do
 // InputText (o teclado in-app é o drawTextInput purpose 19; a escrita é AO
 // VIVO pelo hook onInput do Control) e o drag dos ScrollVert (a máquina
@@ -2068,6 +2074,16 @@ u32 feedCanvasPlay(f32 w, f32 h, u32 preClaimed) {
                     if (ui::menuLineAt(e, static_cast<u32>(g_playUi.menuItem),
                                        label, tgt)) {
                         targetOverride = tgt.c_str();
+                    }
+                }
+                // 1.2.11 (FASE 4): o EVENTO DE PRESSIONAR — TODO o botão
+                // da árvore publica o clique ao anel dos presses (o
+                // uiPressed() da V.ONI lê e CONSOME; a ação declarativa
+                // continua a correr — os dois mundos convivem)
+                if (e.kind == UiElement::Kind::Button) {
+                    const Tic* bt = g_scene.get(g_playUi.tic);
+                    if (bt && g_uiPresses.size() < 16) {
+                        g_uiPresses.push_back(bt->name);
                     }
                 }
                 const ui::UiActionResult out =
@@ -2602,6 +2618,65 @@ void loadProjectSettings() {
                    texPerfilName(g_texPerfil), static_cast<int>(g_texPerfil),
                    nOvr);
     }
+}
+// ---- 1.2.11 (FASE 4 · ADR-005): O MISTURADOR PERSISTIDO -----------------
+// Os ganhos dos 3 barramentos (Música/Efeitos/Interface) vivem no
+// MANIFESTO do projeto (project.goni → settings.audio — o objeto aberto
+// «transportado verbatim» que o F5-A desenhou PARA ISTO). O load aplica
+// no arranque; o set da bridge grava o manifesto (1 write por ganho
+// comprometido — o slider da UI manda no onValueChangeFinished).
+void loadAudioMixerManifest() {
+    for (u32 i = 0; i < AudioEngine::kBusCount; ++i) {
+        g_audioEngine.busGain[i] = 1.0f;   // default = o mixer antigo
+    }
+    if (g_project.settings.type != Json::Type::Object) {
+        return;
+    }
+    const Json* audio = g_project.settings.find("audio");
+    if (!audio || audio->type != Json::Type::Object) {
+        return;
+    }
+    for (u32 i = 0; i < AudioEngine::kBusCount; ++i) {
+        const Json* g = audio->find(audioBusName(static_cast<u8>(i)));
+        if (g && g->type == Json::Type::Number) {
+            g_audioEngine.setBusGain(i, static_cast<f32>(g->number));
+        }
+    }
+}
+bool setAudioBusGainPersist(const char* bus, f32 gain) {
+    u8 busId = 0;
+    if (!audioBusFromName(bus ? bus : "", busId)) {
+        return false;
+    }
+    g_audioEngine.setBusGain(busId, gain);
+    if (g_project.settings.type != Json::Type::Object) {
+        g_project.settings = Json::makeObject();
+    }
+    Json* audio = g_project.settings.find("audio");
+    if (!audio || audio->type != Json::Type::Object) {
+        // substitui SE existir com tipo errado — nunca duplica a chave
+        if (audio) {
+            *audio = Json::makeObject();
+        } else {
+            g_project.settings.addMember("audio", Json::makeObject());
+        }
+        audio = g_project.settings.find("audio");
+        if (!audio) {
+            return false;   // defesa: nunca deve acontecer
+        }
+    }
+    // substitui SE existir (o find mutável) — nunca duplica a chave (o
+    // find const lê a PRIMEIRA: um duplicado esconderia o valor novo)
+    if (Json* cur = audio->find(bus)) {
+        *cur = Json::makeNumber(g_audioEngine.busGain[busId]);
+    } else {
+        audio->addMember(bus, Json::makeNumber(g_audioEngine.busGain[busId]));
+    }
+    const bool ok = g_storage ? g_project.saveManifest(*g_storage) : false;
+    elog::info("audio: barramento '%s' = %.2f%s", audioBusName(busId),
+               static_cast<double>(g_audioEngine.busGain[busId]),
+               ok ? " (manifesto guardado)" : " (manifesto NÃO guardado)");
+    return true;
 }
 void saveProjectSettings() {
     if (!g_storage) {
@@ -3283,7 +3358,8 @@ void audioPlayerStart(Tic& t) {
     if (const Transform3D* tr = t.getComponent<Transform3D>()) {
         pos = tr->pos;
     }
-    au->voiceId = g_audioEngine.play(clip, au->loop, au->volume, au->pitch);
+    au->voiceId = g_audioEngine.play(clip, au->loop, au->volume,
+                                       au->pitch, au->bus);
     if (au->voiceId >= 0 && au->posicional) {
         g_audioEngine.setPosicional(au->voiceId, true, pos, au->raioInterno,
                                     au->raioExterno);
@@ -3316,7 +3392,8 @@ void audioPreviewTick(Tic& t) {
             showToast("clip de áudio não encontrado");
             return;
         }
-        au->voiceId = g_audioEngine.play(clip, au->loop, au->volume, au->pitch);
+        au->voiceId = g_audioEngine.play(clip, au->loop, au->volume,
+                                       au->pitch, au->bus);
         if (au->voiceId >= 0 && au->posicional) {
             if (const Transform3D* tr = t.getComponent<Transform3D>()) {
                 g_audioEngine.setPosicional(au->voiceId, true, tr->pos,
@@ -4783,6 +4860,48 @@ static void voniInstallHooks() {
             g_audioEngine.stop(voiceId);
             return true;
         });
+    // 1.2.11 (ADR-005 · FASE 4): o playSound COM BARRAMENTO — o MESMO
+    // caminho com o nome do bus (o misturador da aba Áudio; o ganho vive
+    // no AudioEngine::busGain, persistido no manifesto do projeto)
+    g_voni.setAudioBusFn(
+        [](const std::string& clip, bool loop, f32 volume,
+           const std::string& bus, i32& voiceId, std::string& err) {
+            u8 busId = 0;
+            if (!audioBusFromName(bus, busId)) {
+                err = "playSound(): o barramento '" + bus +
+                      "' não existe (efeitos | musica | interface)";
+                return false;
+            }
+            const GiClip* c = audioClipFor(clip);
+            if (!c) {
+                err = "playSound(): o clip '" + clip +
+                      "' não existe (importa-o na aba Áudio; o caminho é "
+                      "relativo ao projeto, ex.: \"audio/salto.gi\")";
+                return false;
+            }
+            voiceId = g_audioEngine.play(c, loop, volume, 1.0f, busId);
+            return true;
+        });
+    // 1.2.11: o EVENTO dos botões de UI — o anel g_uiPresses (o Play
+    // escreve; a leitura CONSOME — o contrato 1× do hit())
+    g_voni.setPressedFn(
+        [](const std::string& alvo, bool& out, std::string& outName,
+           std::string& err) {
+            (void)err;
+            out = false;
+            outName.clear();
+            for (size_t i = 0; i < g_uiPresses.size(); ++i) {
+                if (!alvo.empty() && g_uiPresses[i] != alvo) {
+                    continue;
+                }
+                out = true;
+                outName = g_uiPresses[i];
+                g_uiPresses.erase(g_uiPresses.begin() +
+                                  static_cast<long>(i));
+                return true;
+            }
+            return true;
+        });
 }
 
 void openScriptEditor(Handle tic) {
@@ -5557,6 +5676,7 @@ void postLoadMigrateAndFixup() {
     // 0.8.11 — settings do projeto (fonte/volume) + catálogo de áudio: o
     // load aplica (0.8.10 escrevia o settings.goni mas nunca o LIA)
     loadProjectSettings();
+    loadAudioMixerManifest();   // 1.2.11: settings.audio do manifesto
     loadLayoutNow();   // 0.9.0 (spec G): layout.json (bottom/drawer/inspector/secções)
     refreshAudioCatalog();
     // 1) migração (silenciosa — os assets convertem 1×)
@@ -6318,6 +6438,7 @@ void leavePlayMode() {
     g_editor.paused = false;   // FASE UI B: sair do play descongela o mundo
     closePlayInputText();   // 1.2.7: o foco/teclado morrem com o Play
     g_playScroll = ui::ScrollDrag{};   // ...e o drag de scroll com ele
+    g_uiPresses.clear();   // 1.2.11: os presses não sobrevivem ao Play
     audioLeavePlay();   // 0.8.11: o sandbox de áudio também morre
     g_animSystem.enabled = false;   // 0.8.0: animação só avança em Play
     g_voni.playEnabled = false;   // 0.9.2: runs de Play morrem (as do
@@ -11842,6 +11963,113 @@ static void installEditorBridgeHost() {
             return true;
         }
         return false;
+    };
+    // 1.2.11 (FASE 4 · o Canva): criar elementos de UI pela bridge — o
+    // MESMO caminho do «+» do editor C++ (ensureUiRoot + uiAddTree* com
+    // os defaults da FONTE ÚNICA; o novo TIC fica SELECIONADO — o
+    // uiAddTree* selecciona e o handle volta para o Canva)
+    bh.uiAddElement = [](const char* kind) -> u64 {
+        if (!kind || !kind[0]) return 0;
+        const std::string k = kind;
+        const f32 sw = g_ui.safeArea().left + g_ui.contentWidthPx() +
+                       g_ui.safeArea().right;
+        const f32 sh = g_ui.safeArea().top + g_ui.contentHeightPx() +
+                       g_ui.safeArea().bottom;
+        bool ok = false;
+        if (k == "joystick") {
+            ok = editor::uiAddTreeJoystick(g_scene, g_editor);
+        } else {
+            // o nome canónico do ELEMENTO (o vocabulário do .goni) → o
+            // kind 0..10 do uiAddTreeElement (Panel..ScrollVert)
+            u32 elemKind = 0;
+            bool known = true;
+            if (k == "panel") elemKind = 0;
+            else if (k == "label") elemKind = 1;
+            else if (k == "button") elemKind = 2;
+            else if (k == "image") elemKind = 3;
+            else if (k == "menu") elemKind = 4;
+            else if (k == "card") elemKind = 5;
+            else if (k == "article") elemKind = 6;
+            else if (k == "vbox") elemKind = 7;
+            else if (k == "hbox") elemKind = 8;
+            else if (k == "inputtext") elemKind = 9;
+            else if (k == "scrollv") elemKind = 10;
+            else known = false;
+            ok = known && editor::uiAddTreeElement(g_scene, g_editor, elemKind,
+                                               sw, sh);
+        }
+        if (!ok) return 0;
+        Tic* t = g_scene.get(g_editor.selected);
+        return t ? ((static_cast<u64>(t->handle.generation) << 32) |
+                    t->handle.index)
+                 : 0;
+    };
+    // 1.2.11 — o PALCO da UI (a resolução do jogo + os insets; a FONTE é
+    // a engine — o canvas do Canva desenha NO MESMO espaço do Play)
+    bh.uiStage = [](f32* outW, f32* outH, f32* outIns) {
+        const safe::Insets& sa = g_ui.safeArea();
+        if (outW) *outW = sa.left + g_ui.contentWidthPx() + sa.right;
+        if (outH) *outH = sa.top + g_ui.contentHeightPx() + sa.bottom;
+        if (outIns) {
+            outIns[0] = sa.left;
+            outIns[1] = sa.top;
+            outIns[2] = sa.right;
+            outIns[3] = sa.bottom;
+        }
+    };
+    // 1.2.11 (FASE 4 · a aba Áudio): os CLIPES do projeto (o catálogo
+    // «audio/*.gi» + os metadados do cache .gi)
+    bh.audioClipCount = []() -> u32 {
+        return static_cast<u32>(g_audioCatalog.size());
+    };
+    bh.audioClipInfo = [](u32 i, const char** outRel, f32* outSecs,
+                          const char** outCodec) -> bool {
+        if (i >= g_audioCatalog.size()) return false;
+        const std::string& rel = g_audioCatalog[i];
+        if (outRel) *outRel = rel.c_str();
+        if (outSecs) {
+            const GiClip* clip = audioClipFor(rel);
+            *outSecs = clip ? clip->duration() : 0.0f;
+        }
+        if (outCodec) {
+            const GiClip* clip = audioClipFor(rel);
+            *outCodec = clip ? giCodecName(clip->codec) : "?";
+        }
+        return true;
+    };
+    // o MISTURADOR (o set PERSISTE no manifesto — o settings.audio do F5-A)
+    bh.audioBusGain = [](const char* bus, f32* outGain) -> bool {
+        u8 busId = 0;
+        if (!audioBusFromName(bus ? bus : "", busId)) return false;
+        if (outGain) *outGain = g_audioEngine.busGain[busId];
+        return true;
+    };
+    bh.setAudioBusGain = [](const char* bus, f32 gain) -> bool {
+        return setAudioBusGainPersist(bus, gain);
+    };
+    // o PREVIEW (o MESMO caminho do workspace C++: 1 voz, sem loop; o
+    // clip "" PARA; o toggle decide a UI pelo preview.clip publicado)
+    bh.audioPreview = [](const char* rel) -> bool {
+        if (!rel || !rel[0]) {
+            audioPreviewStop();
+            return true;
+        }
+        const GiClip* clip = audioClipFor(rel);
+        if (!clip) {
+            return false;
+        }
+        audioPreviewStop();   // 1 voz de preview: a nova substitui a velha
+        g_audioPreviewVoice = g_audioEngine.play(clip, false, 1.0f, 1.0f);
+        g_audioPreviewClip = rel;
+        elog::info("audio: preview (bridge) '%s' (%.2fs)", rel,
+                   static_cast<double>(clip->duration()));
+        return g_audioPreviewVoice >= 0;
+    };
+    bh.audioPreviewClip = []() -> const char* {
+        return g_audioPreviewClip.c_str();
+    };
+    bh.audioPreviewPos = []() -> f32 {
+        return g_audioEngine.voiceProgress(g_audioPreviewVoice);
     };
     // 1.1.0 — UNDO/REDO (o MESMO g_undo dos botões da barra C++; o
     // selectTic acompanha — o MESMO comportamento do ta.undoPressed)

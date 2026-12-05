@@ -51,10 +51,13 @@ EngineHost::EngineHost(vv::Scene& scene, vv::Handle hostTic,
                        const vv::voni_engine::AudioPlayFn* audioPlay,
                        const vv::voni_engine::AudioStopFn* audioStop,
                        std::vector<i32>* voices,
-                       const vv::voni_engine::WindClockFn* windClock)
+                       const vv::voni_engine::WindClockFn* windClock,
+                       const vv::voni_engine::AudioPlayBusFn* audioPlayBus,
+                       const vv::voni_engine::PressedFn* pressed)
     : scene_(scene), hostTic_(hostTic), transition_(transition),
       sceneName_(sceneName), lookDelta_(lookDelta), audioPlay_(audioPlay),
-      audioStop_(audioStop), voices_(voices), windClock_(windClock) {}
+      audioStop_(audioStop), voices_(voices), windClock_(windClock),
+      audioPlayBus_(audioPlayBus), pressed_(pressed) {}
 
 namespace {
 
@@ -690,6 +693,48 @@ bool EngineHost::playSound(const std::string& clipPath, bool loop,
         voices_->push_back(voiceId);
     }
     return true;
+}
+
+// 1.2.11 — o playSound COM BARRAMENTO: o gancho do main com o bus a
+// mais; sem gancho novo (build antiga) DELEGA no playSound (o default
+// do barramento é Efeitos — o host que não conhece buses toca IGUAL).
+bool EngineHost::playSoundBus(const std::string& clipPath, bool loop,
+                              f32 volume, const std::string& bus,
+                              i32& voiceId, std::string& err) {
+    // o teste é da FUNÇÃO (não do ponteiro): o VoniSystem passa &hook SEMPRE
+    // — um hook não-instalado é std::function VAZIA e chamar-lhe é
+    // bad_function_call (apanhado no local pela suite 1.2.11)
+    if (audioPlayBus_ && *audioPlayBus_) {
+        voiceId = -1;
+        if (!(*audioPlayBus_)(clipPath, loop, volume, bus, voiceId, err)) {
+            return false;
+        }
+        if (voices_ && voiceId >= 0) {
+            voices_->push_back(voiceId);
+        }
+        return true;
+    }
+    if (bus.empty() || bus == "efeitos") {
+        return playSound(clipPath, loop, volume, voiceId, err);
+    }
+    voiceId = -1;
+    err = "playSound(): o barramento '" + bus +
+          "' não existe (efeitos | musica | interface)";
+    return false;
+}
+
+// 1.2.11 — uiPressed(alvo?): o anel de presses do main; a leitura
+// CONSOME (o MESMO contrato 1× do collisionEvent).
+bool EngineHost::pressedEvent(const std::string& alvo, bool& out,
+                              std::string& outName, std::string& err) {
+    out = false;
+    outName.clear();
+    // idem: o teste é da FUNÇÃO (o ponteiro existe sempre)
+    if (!(pressed_ && *pressed_)) {
+        err = "uiPressed(): indisponível neste hospedeiro";
+        return false;
+    }
+    return (*pressed_)(alvo, out, outName, err);
 }
 
 // stopSound() — para TODAS as vozes desta run (o comando do script).

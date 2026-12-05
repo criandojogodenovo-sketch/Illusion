@@ -80,6 +80,7 @@ fun EditorTopBar(
     onSettings: () -> Unit,
     onExitEditor: () -> Unit,
     onClassicUi: () -> Unit,
+    onUiEditor: () -> Unit = {},   // 1.2.11 (FASE 4): o Canva do dono
 ) {
     fun activeTint(active: Boolean) =
         if (active) IllusionTokens.sapphire else IllusionTokens.textSecondary
@@ -104,6 +105,8 @@ fun EditorTopBar(
             EditorClient.send("saveScene")
         },
         TopBarAction(IllusionIcons.script, "editor de script", onClick = onScriptEditor),
+        // 1.2.11 (FASE 4) — o CANVA: a aba UI estilo Canva (janela própria)
+        TopBarAction(IllusionIcons.gridView, "editor de UI", onClick = onUiEditor),
         TopBarAction(IllusionIcons.assets, "assets", activeTint(layout.window == WorkspaceWindow.ASSETS)) {
             toggleWindow(WorkspaceWindow.ASSETS)
         },

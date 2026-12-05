@@ -573,6 +573,33 @@ struct Vm {
             }
             return Value::ofBool(out);
         }
+        // ---- 1.2.11 (ADR-005 · FASE 4): uiPressed(alvo?) — o EVENTO de
+        // PRESSIONAR um botão de UI em Play (o clique do Canva/árvore). O
+        // filtro opcional é o NOME do TIC do botão (Txt). A leitura
+        // CONSOME (1×) — o MESMO contrato do hit().
+        if (name == "uiPressed") {
+            std::string alvo;
+            if (!args.empty()) {
+                if (args[0].t == Type::Txt) {
+                    alvo = args[0].s;
+                } else if (args[0].t == Type::Tic) {
+                    alvo = args[0].tic;
+                } else {
+                    fail(line, "uiPressed: o filtro é o NOME do botão — " +
+                                   name + "(\"iniciar\") (veio " +
+                                   typeName(args[0].t) + ")");
+                }
+            }
+            bool out = false;
+            std::string outName;
+            std::string herr;
+            if (!host.pressedEvent(alvo, out, outName, herr)) {
+                fail(line, herr.empty()
+                               ? "uiPressed(): indisponível neste hospedeiro"
+                               : herr);
+            }
+            return Value::ofBool(out);
+        }
         // ---- 1.2.6 (ADR-001 P3): raycast(px,py,pz, dx,dy,dz, dist?, mask?)
         // → o NOME do TIC SÓLIDO mais próximo da vista ("" = nada ao alcance)
         if (name == "raycast") {
@@ -1535,13 +1562,15 @@ bool cmdDestroy(Vm& vm, const Stmt& s) {
     return true;
 }
 
-// 1.2.5: playSound("audio/x.gi", volume?, loop?) — volume 0..1 (default
-// 1), loop Bool (default false); a voz fica AGARRADA à run (stopSound()).
+// 1.2.5: playSound("audio/x.gi", volume?, loop?, bus?) — volume 0..1
+// (default 1), loop Bool (default false), bus "efeitos"|"musica"|
+// "interface" (default efeitos; 1.2.11 — o MISTURADOR do dono); a voz
+// fica AGARRADA à run (stopSound()).
 bool cmdPlaySound(Vm& vm, const Stmt& s) {
-    if (!s.hasArgs || s.args.empty() || s.args.size() > 3) {
+    if (!s.hasArgs || s.args.empty() || s.args.size() > 4) {
         vm.fail(s.line, std::string("playSound: escreve assim — "
                         "playSound(\"audio/x.gi\") ou "
-                        "playSound(\"audio/x.gi\", 0.5, true)"));
+                        "playSound(\"audio/x.gi\", 0.5, true, \"musica\")"));
     }
     std::vector<Value> a = vm.evalArgs(s);
     if (a[0].t != Type::Txt) {
@@ -1567,9 +1596,19 @@ bool cmdPlaySound(Vm& vm, const Stmt& s) {
         }
         loop = a[2].b;
     }
+    // 1.2.11 — o BARRAMENTO do mixer (Texto; default "efeitos")
+    std::string bus = "efeitos";
+    if (a.size() > 3) {
+        if (a[3].t != Type::Txt) {
+            vm.fail(s.line, std::string("playSound: o barramento é TEXTO — ") +
+                            "\"efeitos\" | \"musica\" | \"interface\" — "
+                            "playSound(\"audio/x.gi\", 1, true, \"musica\")");
+        }
+        bus = a[3].s;
+    }
     std::string err;
     i32 voiceId = -1;
-    if (!vm.host.playSound(a[0].s, loop, (f32)volume, voiceId, err)) {
+    if (!vm.host.playSoundBus(a[0].s, loop, (f32)volume, bus, voiceId, err)) {
         vm.fail(s.line, err);
     }
     return true;

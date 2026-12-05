@@ -307,6 +307,36 @@ public:
         err = "aguaAltura(): indisponível neste hospedeiro";
         return 0.0f;
     }
+
+    // ---- 1.2.11 (ADR-005 · FASE 4) — NO FIM (append-only, a lição ABI) --
+    // playSoundBus(clip, loop, volume, bus): o playSound com o
+    // BARRAMENTO do mixer ("efeitos" | "musica" | "interface"; vazio =
+    // efeitos). O default DELEGA no playSound quando o barramento é o
+    // default (hosts antigos continuam a funcionar; barramento nomeado
+    // num host sem mixer = o erro honesto que ENSINA os nomes).
+    virtual bool playSoundBus(const std::string& clipPath, bool loop,
+                              f32 volume, const std::string& bus,
+                              i32& voiceId, std::string& err) {
+        if (bus.empty() || bus == "efeitos") {
+            return playSound(clipPath, loop, volume, voiceId, err);
+        }
+        (void)voiceId;
+        err = "playSound(): o barramento '" + bus +
+              "' não existe (efeitos | musica | interface)";
+        return false;
+    }
+    // uiPressed(alvo?) — True se o BOTÃO de UI com o NOME `alvo` foi
+    // PRESSIONADO em Play (o evento de clique do Canva/árvore de UI; a
+    // leitura CONSOME, o MESMO contrato 1× do hit()). `alvo` vazio =
+    // qualquer botão (o `outName` diz QUAL). Default "indisponível".
+    virtual bool pressedEvent(const std::string& alvo, bool& out,
+                              std::string& outName, std::string& err) {
+        (void)alvo;
+        (void)out;
+        (void)outName;
+        err = "uiPressed(): indisponível neste hospedeiro";
+        return false;
+    }
 };
 
 // ---------------------------------------------------------------------------

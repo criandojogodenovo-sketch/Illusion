@@ -48,6 +48,17 @@ using AudioPlayFn = std::function<bool(const std::string& clipPath,
                                        std::string& err)>;
 using AudioStopFn = std::function<bool(i32 voiceId)>;
 
+// 1.2.11 (ADR-005 · FASE 4): o playSound COM BARRAMENTO — o mesmo gancho
+// do main com o nome do bus ("efeitos"|"musica"|"interface") a mais; e o
+// EVENTO DE PRESSIONAR botão de UI (o anel de presses do main; a leitura
+// CONSOME — o MESMO contrato 1× do collisionEvent).
+using AudioPlayBusFn = std::function<bool(const std::string& clipPath,
+                                          bool loop, f32 volume,
+                                          const std::string& bus,
+                                          i32& voiceId, std::string& err)>;
+using PressedFn = std::function<bool(const std::string& alvo, bool& out,
+                                     std::string& outName, std::string& err)>;
+
 // 1.2.8 (ADR-011): o RELÓGIO do vento — o main instala o windTime da
 // FÍSICA (o MESMO que os corpos e as partículas leem: um vento só).
 using WindClockFn = std::function<f32()>;
@@ -68,7 +79,11 @@ public:
                const vv::voni_engine::AudioStopFn* audioStop = nullptr,
                std::vector<i32>* voices = nullptr,   // 1.2.5: as vozes DA run
                const vv::voni_engine::WindClockFn* windClock =
-                   nullptr);   // 1.2.8 (ADR-011): o relógio do vento
+                   nullptr,   // 1.2.8 (ADR-011): o relógio do vento
+               const vv::voni_engine::AudioPlayBusFn* audioPlayBus =
+                   nullptr,   // 1.2.11: o playSound com barramento
+               const vv::voni_engine::PressedFn* pressed =
+                   nullptr);   // 1.2.11: o evento dos botões de UI
 
     void log(const char* line) override;
     bool getProp(const std::string& ticName,
@@ -91,6 +106,12 @@ public:
                     std::string& err) override;                      // 1.2.5
     bool playSound(const std::string& clipPath, bool loop, f32 volume,
                    i32& voiceId, std::string& err) override;          // 1.2.5
+    bool playSoundBus(const std::string& clipPath, bool loop, f32 volume,
+                      const std::string& bus, i32& voiceId,
+                      std::string& err) override;   // 1.2.11: o bus do mixer
+    bool pressedEvent(const std::string& alvo, bool& out,
+                      std::string& outName,
+                      std::string& err) override;   // 1.2.11: o clique de UI
     bool stopSounds(std::string& err) override;                      // 1.2.5
     bool collisionEvent(u8 kind, const std::string& alvo, bool& out,
                         std::string& err) override;                   // 1.2.6
@@ -131,6 +152,8 @@ private:
     const vv::voni_engine::WindClockFn* windClock_ = nullptr;   // 1.2.8
     const vv::voni_engine::AudioPlayFn* audioPlay_ = nullptr;   // 1.2.5
     const vv::voni_engine::AudioStopFn* audioStop_ = nullptr;    // 1.2.5
+    const vv::voni_engine::AudioPlayBusFn* audioPlayBus_ = nullptr;  // 1.2.11
+    const vv::voni_engine::PressedFn* pressed_ = nullptr;        // 1.2.11
     std::vector<i32>* voices_ = nullptr;   // 1.2.5: as vozes desta run
     f64 dt_ = 1.0 / 60.0;   // o VoniSystem pode afinar por tick
 public:

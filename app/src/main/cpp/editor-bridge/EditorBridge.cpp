@@ -35,6 +35,7 @@
 #include "core/Json.h"
 #include "core/Presets.h"      // 1.1.0: o catálogo nasce do PresetKind REAL
 #include "ui/TerrainSculpt.h"   // fase/terreno T2: os params da escultura
+#include "ui/UiRuntime.h"     // 1.2.11 (FASE 4): o espelho uiTree do Canva
 #include "components/TerrainComp.h"   // fase/terreno T1: o heightmap
 #include "core/Scene.h"
 #include "core/TransformSystem.h"
@@ -355,6 +356,54 @@ void lightKindProp(Json& arr, Light::Kind kind) {
     put(arr.items.back(), "choices", std::move(choices));
 }
 
+// 1.2.11 (FASE 4 · o Canva): as ESCOLHAS do Control — o MESMO vocabulário
+// canónico do .goni (uiActionName/uiAlignName/uiTextStyleName e as
+// âncoras left|center|right / top|middle|bottom do serializer); a UI nunca
+// inventa ids — o parse da whitelist lê por ESTAS strings
+void controlChoiceProp(Json& arr, const char* id, const char* k,
+                       const char* selected, std::initializer_list<std::pair<const char*, const char*>> options) {
+    Json choices = jarr();
+    for (const auto& opt : options) {
+        Json entry = jobj();
+        put(entry, "id", jstr(opt.first));
+        put(entry, "label", jstr(opt.second));
+        choices.items.push_back(std::move(entry));
+    }
+    prop(arr, id, k, selected, true, "e");
+    put(arr.items.back(), "choices", std::move(choices));
+}
+void controlAnchorProp(Json& arr, const char* id, const char* k, int v,
+                       bool vertical) {
+    if (vertical) {
+        controlChoiceProp(arr, id, k,
+                          v == 0 ? "top" : v == 1 ? "middle" : "bottom",
+                          {{"top", "Topo"}, {"middle", "Meio"}, {"bottom", "Fundo"}});
+    } else {
+        controlChoiceProp(arr, id, k,
+                          v == 0 ? "left" : v == 1 ? "center" : "right",
+                          {{"left", "Esquerda"}, {"center", "Centro"}, {"right", "Direita"}});
+    }
+}
+void controlTextStyleProp(Json& arr, UiElement::TextStyle s) {
+    const char* id = uiTextStyleName(s);
+    controlChoiceProp(arr, "estilo", "estilo", id,
+                      {{"normal", "Normal"}, {"negrito", "Negrito"},
+                       {"italico", "Itálico"}});
+}
+void controlAlignProp(Json& arr, UiElement::Align a) {
+    const char* id = uiAlignName(a);
+    controlChoiceProp(arr, "align", "alinhamento", id,
+                      {{"start", "Início"}, {"center", "Centro"}, {"end", "Fim"}});
+}
+void controlActionProp(Json& arr, UiElement::Action a) {
+    const char* id = uiActionName(a);
+    controlChoiceProp(arr, "acao", "ação", id,
+                      {{"none", "Nenhuma"}, {"show", "Mostrar painel"},
+                       {"hide", "Esconder painel"}, {"toggle", "Alternar painel"},
+                       {"scene", "Carregar cena"}, {"spawn", "Spawn de preset"},
+                       {"trans", "Transição de cena"}});
+}
+
 // 1.2.9 (ADR-006) — o TIPO de vegetação (o MESMO molde do Light: a
 // escolha pelo id canónico SEM acento — o vocabulário do .goni)
 struct VegKindChoice {
@@ -591,6 +640,23 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
         propNum(p, "pitch", "pitch", ap->pitch, true, 0.5, 2.0, 0.05);
         propBool(p, "loop", "loop", ap->loop, true);
         propBool(p, "autoplay", "autoplay", ap->autoplay, true);
+        // 1.2.11 (FASE 4): o BARRAMENTO do misturador (a ESCOLHA pelo id
+        // canónico — o vocabulário do .goni e da aba Áudio)
+        {
+            const char* sel = audioPlayerBusName(ap->bus);
+            controlChoiceProp(p, "bus", "barramento", sel,
+                              {{"efeitos", "Efeitos"}, {"musica", "Música"},
+                               {"interface", "Interface"}});
+        }
+        // 1.2.11: o 3D — o posicional + os raios min/máx (a atenuação pela
+        // distância; o wireframe do editor desenha EXATAMENTE estes raios)
+        propBool(p, "posicional", "3D", ap->posicional, true);
+        if (ap->posicional) {
+            propNum(p, "rint", "dist. mín", ap->raioInterno, true,
+                    0.1, 200.0, 0.5);
+            propNum(p, "rext", "dist. máx", ap->raioExterno, true,
+                    0.2, 500.0, 0.5);
+        }
         put(o, "props", std::move(p));
     }
     if (const ParticleEmitter* pe = cs.particleEmitters().find(t.handle)) {
@@ -766,8 +832,76 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
         compHead(list, "Control", controlKindName(ct->kind()));
         Json& o = *compBody(list);
         Json p = jarr();
-        propNum(p, "w", "largura", ct->elem.w, false, 0.0, 4096.0, 1.0);
-        propNum(p, "h", "altura", ct->elem.h, false, 0.0, 4096.0, 1.0);
+        // 1.2.11 (FASE 4 · o Canva do dono): o Control é PUBLICADO EDITÁVEL
+        // pela bridge — o MESMO contrato do uiInspectorPlanControl do
+        // editor C++ (as clamps e os campos por tipo andam JUNTOS; a
+        // whitelist do setComponentProp espelha ISTO — a tabela R-078 é a
+        // auditoria). O joystick: o rect deriva do TouchControls do MESMO
+        // TIC (publicado à parte, como sempre)
+        const UiElement& e = ct->elem;
+        const bool texto = e.kind == UiElement::Kind::Label ||
+                           e.kind == UiElement::Kind::Button ||
+                           e.kind == UiElement::Kind::Menu ||
+                           e.kind == UiElement::Kind::Card ||
+                           e.kind == UiElement::Kind::Article ||
+                           e.kind == UiElement::Kind::InputText;
+        const bool textura = e.kind == UiElement::Kind::Panel ||
+                             e.kind == UiElement::Kind::Button ||
+                             e.kind == UiElement::Kind::Image;
+        const bool layout = e.kind == UiElement::Kind::Menu ||
+                            e.kind == UiElement::Kind::VBox ||
+                            e.kind == UiElement::Kind::HBox;
+        const bool ancoras = ct->kind() != Control::Kind::Joystick;
+        // ---- transform 2D (o x/y é o OFFSET da âncora — px de design)
+        if (ancoras) {
+            propNum(p, "x", "x", e.ox, true, -4096.0, 4096.0, 1.0);
+            propNum(p, "y", "y", e.oy, true, -4096.0, 4096.0, 1.0);
+        }
+        propNum(p, "w", "largura", e.w, true, 1.0, 4096.0, 1.0);
+        propNum(p, "h", "altura", e.h, true, 1.0, 4096.0, 1.0);
+        if (ancoras) {
+            controlAnchorProp(p, "ah", "âncora H",
+                              static_cast<int>(e.anchorH), false);
+            controlAnchorProp(p, "av", "âncora V",
+                              static_cast<int>(e.anchorV), true);
+            propBool(p, "stretch", "esticar", ct->stretch, true);
+            if (ct->stretch) {
+                propNum(p, "ml", "margem esq", ct->marginL, true, 0.0, 4096.0, 1.0);
+                propNum(p, "mt", "margem topo", ct->marginT, true, 0.0, 4096.0, 1.0);
+                propNum(p, "mr", "margem dir", ct->marginR, true, 0.0, 4096.0, 1.0);
+                propNum(p, "mb", "margem fundo", ct->marginB, true, 0.0, 4096.0, 1.0);
+            }
+        }
+        propNum(p, "rot", "rotação °", e.rot, true, 0.0, 360.0, 1.0);
+        propNum(p, "px", "pivô X", ct->pivotX, true, 0.0, 1.0, 0.05);
+        propNum(p, "py", "pivô Y", ct->pivotY, true, 0.0, 1.0, 0.05);
+        // ---- aparência
+        propVec(p, "cor", "cor", e.color, 4, true, 0.0, 1.0, 0.05, true);
+        propNum(p, "op", "opacidade", ct->opacity, true, 0.0, 1.0, 0.05);
+        if (texto) {
+            prop(p, "texto", "texto", e.text, true, "s");
+            propNum(p, "letra", "escala letra", e.fontScale, true, 0.5, 3.0, 0.1);
+            controlTextStyleProp(p, e.textStyle);
+        }
+        if (textura) {
+            prop(p, "tex", "textura", e.image.empty() ? "(sem)" : e.image,
+                 true, "s");
+        }
+        if (layout) {
+            propNum(p, "spacing", "vão", e.spacing, true, 0.0, 256.0, 1.0);
+            propNum(p, "pad", "pad", e.pad, true, 0.0, 128.0, 1.0);
+            controlAlignProp(p, e.align);
+        }
+        // ---- comportamento
+        propBool(p, "visivel", "visível", e.visible, true);
+        if (e.kind == UiElement::Kind::Button) {
+            controlActionProp(p, e.action);
+            prop(p, "alvo", "alvo", e.target, true, "s");
+            prop(p, "param", "param", e.param, true, "s");
+        }
+        if (e.kind == UiElement::Kind::ScrollVert) {
+            propNum(p, "scroll", "scroll", e.scroll, true, 0.0, 100000.0, 4.0);
+        }
         put(o, "props", std::move(p));
     }
     if (cs.uiRoots().find(t.handle)) {
@@ -1456,11 +1590,21 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
     if (comp == "AudioPlayer") {
         AudioPlayer* ap = cs.audioPlayers().find(h);
         if (!ap) return false;
+        // 1.2.11 (FASE 4): o barramento pela STRING canónica + o 3D
+        // (posicional + os raios min/máx — o MESMO contrato publicado)
         if      (prop == "clip")     ap->clipPath = sv;
         else if (prop == "volume")   ap->volume = v;
         else if (prop == "pitch")    ap->pitch = v;
         else if (prop == "loop")     ap->loop = b;
         else if (prop == "autoplay") ap->autoplay = b;
+        else if (prop == "posicional") ap->posicional = b;
+        else if (prop == "rint")     ap->raioInterno = v;
+        else if (prop == "rext")     ap->raioExterno = v;
+        else if (prop == "bus" && isStr) {
+            u8 busId = 0;
+            if (!audioPlayerBusFromName(sv, busId)) return false;
+            ap->bus = busId;
+        }
         else return false;
         ap->clampFields();   // a defesa do componente (a MESMA do Inspector)
         return true;
@@ -1597,6 +1741,89 @@ bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
         else if (prop == "btn2x") tc->btn2RelX = v < -1.0 ? -1.0 : v;
         else if (prop == "btn2y") tc->btn2RelY = v < -1.0 ? -1.0 : v;
         else if (prop == "btn2size") tc->btn2Size = v < 0.2 ? 0.2 : v;
+        else return false;
+        return true;
+    }
+    // 1.2.11 (FASE 4 · o Canva do dono): o CONTROL editável pela bridge —
+    // o espelho EXACTO da publicação (os MESMOS ids; as escolhas lidas
+    // pelas strings canónicas do .goni; as clamps da publicação
+    // RE-aplicadas na escrita — a defesa vive nos DOIS lados, o padrão
+    // R-078). O serializer já gravava/carregava TUDO (appendUiElementJson
+    // + fillControl) — o caminho COMPLETO nasce FECHADO
+    if (comp == "Control") {
+        Control* ct = cs.controls().find(h);
+        if (!ct) return false;
+        UiElement& e = ct->elem;
+        auto clamp = [](f32 x, f32 mn, f32 mx) {
+            return x < mn ? mn : (x > mx ? mx : x);
+        };
+        // ---- transform 2D
+        if      (prop == "x")  e.ox = clamp(v, -4096.0f, 4096.0f);
+        else if (prop == "y")  e.oy = clamp(v, -4096.0f, 4096.0f);
+        else if (prop == "w")  e.w = clamp(v, 1.0f, 4096.0f);
+        else if (prop == "h")  e.h = clamp(v, 1.0f, 4096.0f);
+        else if (prop == "ah" && isStr) {
+            if (sv == "left") e.anchorH = UiElement::AnchorH::Left;
+            else if (sv == "center") e.anchorH = UiElement::AnchorH::Center;
+            else if (sv == "right") e.anchorH = UiElement::AnchorH::Right;
+            else return false;
+        }
+        else if (prop == "av" && isStr) {
+            if (sv == "top") e.anchorV = UiElement::AnchorV::Top;
+            else if (sv == "middle") e.anchorV = UiElement::AnchorV::Middle;
+            else if (sv == "bottom") e.anchorV = UiElement::AnchorV::Bottom;
+            else return false;
+        }
+        else if (prop == "stretch") ct->stretch = b;
+        else if (prop == "ml") ct->marginL = clamp(v, 0.0f, 4096.0f);
+        else if (prop == "mt") ct->marginT = clamp(v, 0.0f, 4096.0f);
+        else if (prop == "mr") ct->marginR = clamp(v, 0.0f, 4096.0f);
+        else if (prop == "mb") ct->marginB = clamp(v, 0.0f, 4096.0f);
+        else if (prop == "rot") e.rot = clamp(v, 0.0f, 360.0f);
+        else if (prop == "px") ct->pivotX = clamp(v, 0.0f, 1.0f);
+        else if (prop == "py") ct->pivotY = clamp(v, 0.0f, 1.0f);
+        // ---- aparência
+        else if (prop == "cor" && value.type == Json::Type::Array) {
+            for (size_t i = 0; i < value.items.size() && i < 4; ++i) {
+                if (value.items[i].type == Json::Type::Number) {
+                    e.color[i] = clamp(static_cast<f32>(value.items[i].number),
+                                       0.0f, 1.0f);
+                }
+            }
+        }
+        else if (prop == "op") ct->opacity = clamp(v, 0.0f, 1.0f);
+        else if (prop == "texto" && isStr) e.text = sv;
+        else if (prop == "letra") e.fontScale = clamp(v, 0.5f, 3.0f);
+        else if (prop == "estilo" && isStr) {
+            if (sv == "normal") e.textStyle = UiElement::TextStyle::Normal;
+            else if (sv == "negrito") e.textStyle = UiElement::TextStyle::Bold;
+            else if (sv == "italico") e.textStyle = UiElement::TextStyle::Italic;
+            else return false;
+        }
+        else if (prop == "tex" && isStr) e.image = sv;
+        else if (prop == "spacing") e.spacing = clamp(v, 0.0f, 256.0f);
+        else if (prop == "pad") e.pad = clamp(v, 0.0f, 128.0f);
+        else if (prop == "align" && isStr) {
+            if (sv == "start") e.align = UiElement::Align::Start;
+            else if (sv == "center") e.align = UiElement::Align::Center;
+            else if (sv == "end") e.align = UiElement::Align::End;
+            else return false;
+        }
+        // ---- comportamento
+        else if (prop == "visivel") e.visible = b;
+        else if (prop == "acao" && isStr) {
+            if (sv == "none") e.action = UiElement::Action::None;
+            else if (sv == "show") e.action = UiElement::Action::ShowPanel;
+            else if (sv == "hide") e.action = UiElement::Action::HidePanel;
+            else if (sv == "toggle") e.action = UiElement::Action::TogglePanel;
+            else if (sv == "scene") e.action = UiElement::Action::LoadScene;
+            else if (sv == "spawn") e.action = UiElement::Action::Spawn;
+            else if (sv == "trans") e.action = UiElement::Action::TransitionScene;
+            else return false;
+        }
+        else if (prop == "alvo" && isStr) e.target = sv;
+        else if (prop == "param" && isStr) e.param = sv;
+        else if (prop == "scroll") e.scroll = v < 0.0f ? 0.0f : v;
         else return false;
         return true;
     }
@@ -1982,6 +2209,65 @@ void execCommand(const Json& cmd) {
         if (!H.setViewportLayer(layer.c_str(), onV->boolean)) {
             elog::warn("bridge: setViewportLayer — camada '%s' desconhecida",
                        layer.c_str());
+        }
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        return;
+    }
+    // 1.2.11 (FASE 4 · o Canva): criar um elemento de UI pela bridge
+    if (op == "uiAddElement") {
+        const std::string kind = jsonStr(get(cmd, "kind"));
+        if (!H.uiAddElement || kind.empty()) {
+            elog::warn("bridge: uiAddElement kind='%s' — indisponível ou "
+                       "vazio", kind.c_str());
+            return;
+        }
+        const u64 raw = H.uiAddElement(kind.c_str());
+        if (raw == 0) {
+            elog::warn("bridge: uiAddElement — kind '%s' desconhecido ou "
+                       "a cena recusou", kind.c_str());
+        }
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        return;
+    }
+    // 1.2.11 (FASE 4 · a aba Áudio): o MISTURADOR — o ganho por
+    // barramento; o host PERSISTE no manifesto do projeto (o snapshot
+    // publica o resultado — o eco é o próprio mixer)
+    if (op == "audioBus") {
+        const std::string bus = jsonStr(get(cmd, "bus"));
+        if (!H.setAudioBusGain || bus.empty()) {
+            elog::warn("bridge: audioBus bus='%s' — indisponível ou vazio",
+                       bus.c_str());
+            return;
+        }
+        const Json* g = get(cmd, "gain");
+        const f32 gain = (g && g->type == Json::Type::Number)
+            ? static_cast<f32>(g->number) : -1.0f;
+        if (gain < 0.0f || gain > 1.0f) {
+            elog::warn("bridge: audioBus — o ganho tem de ser 0..1 (veio %f)",
+                       static_cast<double>(gain));
+            return;
+        }
+        if (!H.setAudioBusGain(bus.c_str(), gain)) {
+            elog::warn("bridge: audioBus — barramento '%s' desconhecido",
+                       bus.c_str());
+        }
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        return;
+    }
+    // 1.2.11 — o PREVIEW da aba Áudio (o MESMO misturador do editor C++;
+    // clip vazio/ausente = PARAR)
+    if (op == "audioPreview") {
+        if (!H.audioPreview) {
+            elog::warn("bridge: audioPreview sem host de áudio");
+            return;
+        }
+        const std::string clip = jsonStr(get(cmd, "clip"));
+        if (!H.audioPreview(clip.c_str()) && !clip.empty()) {
+            elog::warn("bridge: audioPreview — o clip '%s' não tocou "
+                       "(existe? carrega?)", clip.c_str());
         }
         std::lock_guard<std::mutex> lk(S.mtx);
         S.snapshotDirty = true;
@@ -2666,6 +2952,142 @@ void frameTick(f32 dt) {
         if (H.viewportLayer("grid", &on)) put(layers, "grid", jbool(on));
         if (H.viewportLayer("gizmos", &on)) put(layers, "gizmos", jbool(on));
         put(root, "viewportLayers", std::move(layers));
+    }
+    // 1.2.11 (FASE 4 · o Canva do dono): a ÁRVORE DE UI com os rects
+    // RESOLVIDOS (o MESMO colecta+resolve do drawUiViewport do editor C++
+    // — âncoras + safe-area + containers; o Kotlin desenha o canvas POR
+    // ESTES rects, NUNCA replica as fórmulas). O joystick e os botões
+    // acao/acao2 vêm como itens do tipo "joystick"/"botao" com os rects
+    // do layoutFor do TouchControls (aparecem no canvas E NÃO SÓ em Play)
+    if (H.uiStage) {
+        f32 sw = 0.0f, sh = 0.0f, ins[4] = {0, 0, 0, 0};
+        H.uiStage(&sw, &sh, ins);
+        if (sw > 0.0f && sh > 0.0f && H.scene) {
+            ui::UiTreeView tv;
+            const safe::Insets insets{ins[0], ins[1], ins[2], ins[3]};
+            if (ui::collectUiTree(*H.scene, sw, sh, insets, tv, false)) {
+                Json uiT = jobj();
+                put(uiT, "w", jnum(sw));
+                put(uiT, "h", jnum(sh));
+                put(uiT, "root", jnum(static_cast<double>(
+                    (static_cast<u64>(tv.root.generation) << 32) |
+                    tv.root.index)));
+                // o resolver (o MESMO do editor C++; o teto de 32 do draw)
+                ui::CanvasLayout lay[32];
+                const u32 nLay = tv.canvas.elements.size() < 32
+                    ? static_cast<u32>(tv.canvas.elements.size()) : 32;
+                ui::resolveCanvasLayout(tv.canvas, sw, sh, insets, lay, nLay);
+                Json items = jarr();
+                for (size_t i = 0; i < tv.tics.size() && i < nLay; ++i) {
+                    const Tic* t = H.scene->get(tv.tics[i]);
+                    if (!t) continue;
+                    const UiElement& e = tv.canvas.elements[i];
+                    Json it = jobj();
+                    put(it, "h", jnum(static_cast<double>(
+                        (static_cast<u64>(t->handle.generation) << 32) |
+                        t->handle.index)));
+                    put(it, "n", jstr(t->name));
+                    put(it, "kind", jstr(uiElementKindName(e.kind)));
+                    const ui::CanvasLayout& L = lay[i];
+                    put(it, "x", jnum(L.rect.x));
+                    put(it, "y", jnum(L.rect.y));
+                    put(it, "w", jnum(L.rect.w));
+                    // a altura é "ht" — o "h" JÁ é o HANDLE (duas chaves
+                    // "h" no mesmo objeto: o org.json lê a 1.ª para as
+                    // duas — apanhado na FASE 1.2.11 do c33_virtual)
+                    put(it, "ht", jnum(L.rect.h));
+                    put(it, "rot", jnum(e.rot));
+                    put(it, "vis", jbool(L.shown));
+                    put(it, "op", jnum(t->visible ? 1.0 : 0.0));
+                    put(it, "parent", jnum(L.parentIdx >= 0
+                        ? static_cast<double>(L.parentIdx) : -1.0));
+                    items.items.push_back(std::move(it));
+                }
+                // o joystick + os botões de acção (acao/acao2) de CADA TIC
+                // com TouchControls — os rects do layoutFor (aparecem no
+                // canvas do EDITOR, não só em Play — o pedido do dono)
+                {
+                    const auto& tcs = H.scene->components().touchControls();
+                    for (u32 i = 0; i < tcs.size(); ++i) {
+                        const Tic* t = H.scene->get(tcs.owner(i));
+                        if (!t || !t->active) continue;
+                        const TouchControls& tc = tcs.at(i);
+                        const TouchControls::Layout lo = tc.layoutFor(sw, sh);
+                        auto putCtl = [&](const char* kind, const char* name,
+                                          f32 x, f32 y, f32 w, f32 h) {
+                            Json it = jobj();
+                            put(it, "h", jnum(static_cast<double>(
+                                (static_cast<u64>(t->handle.generation) << 32) |
+                                t->handle.index)));
+                            put(it, "n", jstr(name));
+                            put(it, "kind", jstr(kind));
+                            put(it, "x", jnum(x));
+                            put(it, "y", jnum(y));
+                            put(it, "w", jnum(w));
+                            put(it, "ht", jnum(h));   // "ht" — o "h" é o handle
+                            put(it, "rot", jnum(0.0));
+                            put(it, "vis", jbool(true));
+                            put(it, "op", jnum(1.0));
+                            put(it, "parent", jnum(-1.0));
+                            items.items.push_back(std::move(it));
+                        };
+                        putCtl("joystick", t->name.c_str(),
+                               lo.joyCX - lo.joyR, lo.joyCY - lo.joyR,
+                               lo.joyR * 2.0f, lo.joyR * 2.0f);
+                        putCtl("botao", "acao",
+                               lo.btnX, lo.btnY, lo.btnW, lo.btnH);
+                        putCtl("botao", "acao2",
+                               lo.btn2X, lo.btn2Y, lo.btn2W, lo.btn2H);
+                    }
+                }
+                put(uiT, "items", std::move(items));
+                put(root, "uiTree", std::move(uiT));
+            }
+        }
+    }
+    {   // 1.2.11 (FASE 4 · a aba Áudio do dono): os CLIPES do projeto, o
+        // MISTURADOR por barramento e o PREVIEW — objeto ADITIVO (a
+        // bridge velha não publica; a UI mostra o vazio honesto)
+        Json au = jobj();
+        if (H.audioClipCount) {
+            Json clips = jarr();
+            const u32 n = H.audioClipCount();
+            for (u32 i = 0; i < n && i < 256; ++i) {
+                const char* rel = nullptr;
+                f32 secs = 0.0f;
+                const char* codec = nullptr;
+                if (H.audioClipInfo && H.audioClipInfo(i, &rel, &secs, &codec)
+                    && rel) {
+                    Json c = jobj();
+                    put(c, "n", jstr(rel));
+                    put(c, "secs", jnum(secs));
+                    put(c, "codec", jstr(codec ? codec : "?"));
+                    clips.items.push_back(std::move(c));
+                }
+            }
+            put(au, "clips", std::move(clips));
+        }
+        {   // o misturador (os 3 barramentos canónicos; default 1)
+            Json mix = jobj();
+            const char* const buses[3] = {"efeitos", "musica", "interface"};
+            for (const char* bus : buses) {
+                f32 g = 1.0f;
+                if (H.audioBusGain) {
+                    H.audioBusGain(bus, &g);
+                }
+                put(mix, bus, jnum(g));
+            }
+            put(au, "mixer", std::move(mix));
+        }
+        if (H.audioPreviewClip) {   // o preview (clip vazio = parado)
+            Json pv = jobj();
+            const char* rel = H.audioPreviewClip();
+            put(pv, "clip", jstr(rel ? rel : ""));
+            f32 pos = H.audioPreviewPos ? H.audioPreviewPos() : -1.0f;
+            put(pv, "pos", jnum(pos));
+            put(au, "preview", std::move(pv));
+        }
+        put(root, "audio", std::move(au));
     }
     {   // 1.1.0 — o estado do EDITOR que faltava à toolbar (undo/redo/snap)
         Json ed = jobj();

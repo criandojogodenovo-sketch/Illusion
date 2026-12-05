@@ -13,6 +13,8 @@
 //   pitch     — 0.5..2 (velocidade/afinação — resample linear)
 //   posicional + raioInterno/raioExterno — atenuação pela distância ao
 //   ouvinte (o wireframe do EDITOR desenha estes raios; NUNCA em Play)
+//   bus       — 1.2.11: o BARRAMENTO do mixer (0 Efeitos · 1 Música ·
+//   2 Interface; default Efeitos — os .goni antigos ficam IGUAIS)
 //
 // Runtime (não serializado): voiceId no AudioEngine (-1 = parado).
 //
@@ -25,6 +27,18 @@
 
 namespace vv {
 
+// 1.2.11 — os NOMES do barramento do AudioPlayer (o MESMO vocabulário do
+// AudioEngine::audioBusName; aqui p/ o serializer não puxar o header todo)
+inline const char* audioPlayerBusName(u8 bus) {
+    return bus == 1 ? "musica" : (bus == 2 ? "interface" : "efeitos");
+}
+inline bool audioPlayerBusFromName(const std::string& n, u8& out) {
+    if (n == "efeitos" || n.empty()) { out = 0; return true; }
+    if (n == "musica")    { out = 1; return true; }
+    if (n == "interface") { out = 2; return true; }
+    return false;
+}
+
 class AudioPlayer : public Component {
 public:
     std::string clipPath;         // "audio/salto.gi" ("" = sem clip)
@@ -35,6 +49,7 @@ public:
     bool posicional = false;
     f32 raioInterno = 1.0f;
     f32 raioExterno = 8.0f;
+    u8  bus = 0;       // 1.2.11: o barramento do mixer (default Efeitos)
 
     // runtime — nunca serializado
     i32 voiceId = -1;

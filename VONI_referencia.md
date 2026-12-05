@@ -329,12 +329,12 @@ on moment { destroy("inimigo") }
 ```
 
 ### playSound
-- **Sintaxe**: `playSound("audio/clip.gi", volume?, loop?)`
-- **Descrição**: Toca um clip de áudio pelo caminho relativo (volume 0..1 default 1; loop default false); a voz morre com o script (stopSound()).
+- **Sintaxe**: `playSound("audio/clip.gi", volume?, loop?, barramento?)`
+- **Descrição**: Toca um clip de áudio pelo caminho relativo (volume 0..1 default 1; loop default false; barramento "efeitos"|"musica"|"interface" default efeitos — o misturador da aba Áudio); a voz morre com o script (stopSound()).
 - **Equivalência**: new Audio("x").play()
 - **Exemplo**:
 ```
-allmoments { playSound("audio/salto.gi", 0.8) }
+allmoments { playSound("audio/musica.gi", 0.8, true, "musica") }
 ```
 
 ### stopSound
@@ -510,6 +510,15 @@ allmoments { when(entered("porta")) { playSound("audio/x.gi") } }
 - **Exemplo**:
 ```
 allmoments { when(exited("zona")) { stopSound() } }
+```
+
+### uiPressed
+- **Sintaxe**: `uiPressed(botão?)`
+- **Descrição**: True se o BOTÃO de UI foi pressionado em Play (a leitura consome; o filtro opcional é o NOME do TIC do botão).
+- **Equivalência**: on_button_press()
+- **Exemplo**:
+```
+allmoments { when(uiPressed("iniciar")) { playSound("audio/salto.gi") } }
 ```
 
 ### raycast

@@ -8,6 +8,39 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.11] — o Canva e a aba Áudio: a aba UI estilo Canva e o misturador persistido
+
+**Identidade da build: versionCode 174 · versionName '1.2.11'** (o gate
+R-015 afere o par). A **FASE 4 do dono** em duas frentes. (1) **A ABA
+UI ESTILO CANVA** (`UiWorkspace.kt`, janela do molde do script): a
+paleta com botão/texto/imagem/joystick **ponta a ponta** + painel/painel
+de vidro/coluna/linha/menu/cartão/artigo/campo de texto/scroll («em
+breve» honesto em slider/toggle/barra de vida); o canvas desenha pelos
+rects **RESOLVIDOS** da engine (o novo snapshot `uiTree` — âncoras +
+safe-area + containers; o Kotlin NUNCA replica as fórmulas; a altura
+viaja como "ht" porque o "h" é o handle); o arrasto/redimensiona pelo
+`setComponentProp` com snap 8px local; o joystick/acao2 arrastam pelas
+frações do TouchControls; as **CAMADAS** (z-order topo-primeiro + o olho
++ rename/duplicar/apagar) e o **PINCEL DE ESTILO** (copiar/aplicar
+cor/opacidade/letra/estilo); o **Control ficou PUBLICADO EDITÁVEL pela
+bridge** (o espelho do Inspector C++ com a whitelist aferrada às MESMAS
+clamps — o padrão R-078; sentinela **R-082**). (2) **A ABA ÁUDIO**
+(`AudioTab.kt`, o 5.º separador do dock): os clipes do catálogo com
+pré-escuta (a voz única pela bridge) + o IMPORT .wav/.ogg/.mp3 (o MESMO
+fsImport) + o **MISTURADOR de 3 barramentos** (Música/Efeitos/
+Interface) **PERSISTIDO no project.goni `settings.audio`** (o objeto
+aberto do F5-A; grava e REABRE aplicado — sentinela **R-081**) + o 3D
+distância mín/máx + o barramento por TIC + atribuir o clip. A engine
+ganhou os **barramentos no AudioEngine** (o ganho por voz no mix;
+default 1 = byte a byte; o `AudioPlayer.bus` no .goni só != Efeitos), o
+**playSound com o 4.º argumento de barramento** e o **uiPressed()**
+à V.ONI (o anel dos presses no Play; a leitura CONSOME 1× — o contrato
+do hit; o host velho morre com o erro claro). 7 pins
+(test_canva_audio1211.cpp) + a FASE 1.2.11 do c33_virtual (21 checks: o
+clique no botão ACORDA o anel; o misturador grava e reabre aplicado) +
+M-Ca/M-Cb coladas no RELATORIO-1.2.11.md §4 · STATE 296/CODEMAP 397 ·
+vc 174/1.2.11.
+
 ## [ILLUSION-1.2.10] — estabilidade + visual: o travamento morto, os tokens do dono, o céu implícito
 
 **Identidade da build: versionCode 173 · versionName '1.2.10'** (o gate

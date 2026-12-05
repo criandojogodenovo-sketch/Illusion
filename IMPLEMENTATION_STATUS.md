@@ -1,11 +1,35 @@
 # IMPLEMENTATION_STATUS.md — o estado da implementação (evidências reais)
 
-> 1.2.9 (vc 172) · 2026-12-05 · regra da casa: **nada de apresentar
+> 1.2.11 (vc 174) · 2026-12-05 · regra da casa: **nada de apresentar
 > planeado como feito** — cada linha abaixo tem evidência (teste corrido,
 > comando, ficheiro:linha). A verdade é o código; este ficheiro é o índice
 > das evidências da campanha corrente. O estado POR SISTEMA vive no
 > STATE.md; a arquitetura e as próximas fases vivem nos ADRs (docs/adr/);
-> o detalhe desta campanha no docs/RELATORIO-1.2.9.md.
+> o detalhe desta campanha no docs/RELATORIO-1.2.11.md.
+
+## A campanha 1.2.11 — O CANVA E A ABA ÁUDIO (FECHADA no código; aguarda CONTINUAR do dono)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| A ABA UI estilo Canva (os 4 elementos ponta a ponta: botão/texto/imagem/joystick; a paleta com painel/vidro/containers/InputText/Scroll + «em breve» honesto; âncoras/snap/camadas/pincel de estilo) | **FEITO** | `app/src/main/java/vv/goni/editor/UiWorkspace.kt` (NOVO) + o botão «editor de UI» no `EditorTopBar.kt` + a janela no `EditorOverlay.kt` · pins `canva1211_bridge_uiAddElement_e_espelho_do_control` + a FASE 1.2.11 do c33_virtual (o uiAddElement cria, o rect move 100px exatos) |
+| O CONTROL PUBLICADO EDITÁVEL pela bridge (o espelho do Inspector C++: x/y/w/h, âncoras, esticar+margens, rotação/pivô, cor/opacidade, texto/estilo, textura, containers, visível, ação/alvo/param, scroll — com a whitelist AFERRADA às MESMAS clamps) | **FEITO** | `editor-bridge/EditorBridge.cpp` (a publicação + o espelho de escrita) · sentinela **R-082** com a M-Cb COLADA (o ramo «ah» apagado → VERMELHO ×2; reposto → verde) |
+| O uiTree no snapshot (os rects RESOLVIDOS pelo resolver do editor C++ — âncoras + safe-area + containers; a altura «ht»; o joystick/acao/acao2 do layoutFor TAMBÉM no canvas) | **FEITO** | `editor-bridge/EditorBridge.cpp` (o colecta+resolve + o putCtl) + o decode no `EditorClient.kt` · a colisão h/handle APARADA ao vivo pela FASE 1.2.11 do c33_virtual (a altura 72 virava 1.7e10) |
+| A ABA ÁUDIO (clipes + pré-escuta + import .wav/.ogg/.mp3 + o MISTURADOR de 3 barramentos PERSISTIDO + o 3D mín/máx + o barramento por TIC + atribuir) | **FEITO** | `app/src/main/java/vv/goni/editor/AudioTab.kt` (NOVO — o 5.º separador do dock) + os hosts/comandos `audioBus`/`audioPreview` na bridge · pins `canva1211_bridge_audio_comandos_e_snapshot` + `canva1211_manifesto_settings_audio_verbatim` + a FASE 1.2.11 (grava E reabre aplicado) |
+| Os BARRAMENTOS no AudioEngine (Bus + Voice.bus + busGain no mix; default 1 = byte a byte; o AudioPlayer.bus no .goni só != Efeitos; nome podre = Efeitos) | **FEITO** | `core/AudioEngine.h/.cpp` + `components/AudioPlayer.h` + `core/SceneSerializer.cpp` · pin `canva1211_mixer_bus_gain_no_mix` + `canva1211_audio_player_bus_serializacao` · sentinela **R-081** com a M-Ca COLADA (o busGain fora do mix → VERMELHO ×2) |
+| O playSound com BARRAMENTO (o 4.º arg opcional "efeitos"/"musica"/"interface"; o default DELEGA no playSound de sempre — o host velho funciona) | **FEITO** | `voni/Voni.h` (playSoundBus NO FIM da vtable — a lição ABI) + `VoniVm.cpp` + `VoniRegistry.cpp` + `VoniEngineHost` + `VoniSystem` + o gancho no main · pin `canva1211_voni_playSound_barramento` · a referência REGENERADA (730 linhas) |
+| O uiPressed() à V.ONI (o anel dos presses no Play; a leitura CONSOME 1×; o filtro pelo nome; morre com o Play; o host velho = o erro claro com linha) | **FEITO** | `platform/main.cpp` (o anel g_uiPresses + o registo no feedCanvasPlay + a morte no leavePlayMode) + o `pressedEvent` NO FIM da vtable + o comando no Vm · pin `canva1211_voni_uiPressed_consome_uma_vez` + a FASE 1.2.11 (o clique ACORDA o anel) |
+| O slider/toggle/barra de vida | **ADIADO** («em breve» na paleta — kinds NOVOS do Control, o molde InputText/ScrollVert da 1.2.7; campanha própria) | registado no RELATORIO-1.2.11.md §2 |
+| A gravação na aba Áudio | **FORA** (vive no editor clássico — a decisão do ADR-005 §4 mantém-se) | o ADR inalterado na parte |
+| Pins novos | **FEITOS** | 7 (test_canva_audio1211.cpp) + 21 checks (FASE 1.2.11 do c33_virtual) + M-Ca/M-Cb VERMELHAS coladas (RELATORIO §4) |
+
+### A validação (o que CORREU nesta sandbox — g++ 14.2, Linux, 2 cores)
+
+| Verificação | Resultado |
+|---|---|
+| `test_core` COMPLETO | **1479 testes: 1478 OK · 1 falha AMBIENTAL** (R-039 ENOSPC — a MESMA da baseline 1.2.5..1.2.10); a flake do `regress_streaming_paralelo` (a CONHECIDA) verde isolada ×3 — o CI é o árbitro |
+| `c33_virtual` | **1172/0** (os 21 checks novos da FASE 1.2.11) |
+| O kotlinc 2.0.21 local (sem classpath) | Os 2 ficheiros novos + os 5 mexidos mostram SÓ o perfil unresolved-Compose esperado (o mesmo dos ficheiros verdes do CI; sem contentPadding no OutlinedTextField; o rememberSaveable do saveable — as lições da 1.2.10 aplicadas) |
+| A referência V.ONI | `VONI_referencia.md` == `llms-full.txt` REGENERADOS (730 linhas — +9: o playSound com o bus + o uiPressed); a sentinela R-013 (a bijeção) VERDE |
 
 ## A campanha 1.2.9 — A ÁGUA SIMPLES E A VEGETAÇÃO (FECHADA no código; aguarda CONTINUAR do dono)
 

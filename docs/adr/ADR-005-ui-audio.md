@@ -1,6 +1,6 @@
 # ADR-005 — UI de jogo e áudio
 
-- **Estado:** ACEITE · árvore de UI + runtime IMPLEMENTADOS E FUNCIONAIS · ÁudioWorkspace+misturador IMPLEMENTADOS · áudio por script IMPLEMENTADO NA 1.2.5 · InputText IMPLEMENTADO NA 1.2.7 (P1 · RELATORIO-1.2.7.md) · ScrollVert IMPLEMENTADO NA 1.2.7 (P2 · idem) · o ESTILO DOS 2 MOCKUPS DO DONO (tokens azul-escuros, hub de barra lateral SEM fundo animado, editor com dock inferior + Inspector em secções) IMPLEMENTADO NA 1.2.10 (FASE 3 · RELATORIO-1.2.10.md) · rotação de ecrã AUSENTE (lock global)
+- **Estado:** ACEITE · árvore de UI + runtime IMPLEMENTADOS E FUNCIONAIS · ÁudioWorkspace+misturador IMPLEMENTADOS · áudio por script IMPLEMENTADO NA 1.2.5 · InputText IMPLEMENTADO NA 1.2.7 (P1 · RELATORIO-1.2.7.md) · ScrollVert IMPLEMENTADO NA 1.2.7 (P2 · idem) · o ESTILO DOS 2 MOCKUPS DO DONO (tokens azul-escuros, hub de barra lateral SEM fundo animado, editor com dock inferior + Inspector em secções) IMPLEMENTADO NA 1.2.10 (FASE 3 · RELATORIO-1.2.10.md) · A FASE 4 DO DONO IMPLEMENTADA NA 1.2.11 (a aba UI estilo Canva — o editor de UI em painel dedicado com os rects RESOLVIDOS da engine, âncoras/snap/camadas/pincel de estilo, o Control editável pela bridge; a aba Áudio no dock — clipes/import/pré-escuta + o MISTURADOR Música/Efeitos/Interface PERSISTIDO no manifesto (settings.audio) + o 3D mín/máx + o barramento por TIC; o playSound com barramento e o uiPressed() à V.ONI · RELATORIO-1.2.11.md) · rotação de ecrã AUSENTE (lock global)
 - **Data:** 2026-12-03 · **Fontes:** auditoria bloco 7 (confirmada no código)
 
 ## Contexto

@@ -250,6 +250,7 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
     val bridgeOk by EditorClient.bridgeOk.collectAsState()
     val scripts = rememberScriptWorkspace()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var uiWorkspaceOpen by rememberSaveable { mutableStateOf(false) }   // 1.2.11: o Canva
     val density = LocalDensity.current
     val layoutDir = LocalLayoutDirection.current
 
@@ -334,6 +335,7 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                                 android.util.Log.e("ILLUSION-SCRIPT", "Abrir editor pela barra", it)
                             }
                         },
+                        onUiEditor = { uiWorkspaceOpen = true },   // 1.2.11: o Canva
                         onSettings = { settingsOpen = true },
                         onExitEditor = {
                             activity.finish()
@@ -471,6 +473,10 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                 onAnimation = { layout.window = WorkspaceWindow.ANIMATION },
             )
             ScriptWorkspace(scripts)
+            // 1.2.11 (FASE 4) — O CANVA DO DONO (a aba UI estilo Canva:
+            // a janela própria como o editor de script — o IME/insets
+            // nunca remeasure a viewport 3D por trás)
+            UiWorkspace(visible = uiWorkspaceOpen, onDismiss = { uiWorkspaceOpen = false })
             if (settingsOpen) {
                 EditorSettingsWindow(onClose = { settingsOpen = false })
             }
@@ -602,8 +608,9 @@ private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Mo
 // viewport encolhe em altura e NUNCA leva scrim (o gate afere os 50% de
 // LARGURA e o scrim; ambos intocados).
 // ---------------------------------------------------------------------------
-/** os separadores do dock (a ORDEM é o contrato do `bottomDockTab`). */
-private val DockTabs = listOf("Consola", "Definições do Projeto", "Desempenho", "Animação")
+/** os separadores do dock (a ORDEM é o contrato do `bottomDockTab`; o 4
+ * é a ÁUDIO da 1.2.11 — a aba de áudio da FASE 4 do dono). */
+private val DockTabs = listOf("Consola", "Definições do Projeto", "Desempenho", "Animação", "Áudio")
 
 @Composable
 private fun EditorBottomDock(
@@ -665,7 +672,11 @@ private fun EditorBottomDock(
                         // 2 — o DESEMPENHO (a leitura da engine em texto)
                         2 -> PerformanceBody(snap, bridgeOk, Modifier.fillMaxSize())
                         // 3 — a ANIMAÇÃO (o corpo compacto da timeline)
-                        else -> AnimationPanel(snap, Modifier.fillMaxSize(), compact = true)
+                        3 -> AnimationPanel(snap, Modifier.fillMaxSize(), compact = true)
+                        // 4 — a ÁUDIO da 1.2.11 (FASE 4: clipes + import +
+                        // pré-escuta + misturador + 3D — o corpo faz o seu
+                        // scroll dentro dos 188dp do dock)
+                        else -> AudioTabBody(snap, Modifier.fillMaxSize())
                     }
                 }
             }

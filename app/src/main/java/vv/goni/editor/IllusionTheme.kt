@@ -64,6 +64,14 @@ object IllusionTokens {
     val border = Color(0xFF232B3D)      // o divisor fino AZULADO (1.2.10)
     val borderActive = Color(0xFF3E7BFA)
 
+    // ---- os tokens da 1.2.11 (FASE 4 · o Canva) ------------------------------
+    // as CORES DOS KINDS do canvas (a identidade visual de cada elemento:
+    // o botão azul-elétrico, o joystick violeta da íris, o botão de ação
+    // verde — a família da marca; nenhuma cor fora daqui — o gate R-030)
+    val canvaButton = Color(0xFF3D7BFA)     // o herói do mockup (o sapphire)
+    val canvaJoystick = Color(0xFF8B6CF0)   // o reflexo violeta (a íris)
+    val canvaAction = Color(0xFF46A758)     // o verde de OK (o acao/acao2)
+
     // ---- os tokens da 1.2.10 (FASE 3.2 — os 2 mockups do dono) -------------
     // a BORDA FINA dos painéis («painéis com bordas finas, cantos
     // pequenos»): o traço de 1dp que desenha o contorno dos painéis dokados

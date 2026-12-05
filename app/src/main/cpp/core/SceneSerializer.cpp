@@ -1293,6 +1293,14 @@ void fillAudioPlayer(AudioPlayer* au, const Json& comp) {
     au->posicional = readFlag("posicional");
     au->raioInterno = readF("rint", 1.0f);
     au->raioExterno = readF("rext", 8.0f);
+    // 1.2.11 — o BARRAMENTO do mixer ("efeitos" default ausente = o .goni
+    // antigo carrega IGUAL; nome inválido = Efeitos + o load segue)
+    if (const Json* j = comp.find("bus");
+        j && j->type == Json::Type::String) {
+        if (!audioPlayerBusFromName(j->string, au->bus)) {
+            au->bus = 0;
+        }
+    }
     au->clampFields();
     // runtime reset (cena carregada nasce calada)
     au->voiceId = -1;
@@ -1633,6 +1641,12 @@ void appendComponentJson(Json& arr, const AudioPlayer* au) {
         c.addMember("posicional", Json::makeNumber(1));
         c.addMember("rint", Json::makeNumber(au->raioInterno));
         c.addMember("rext", Json::makeNumber(au->raioExterno));
+    }
+    // 1.2.11 — o barramento SÓ VIAJA quando != Efeitos (o default; os
+    // .goni antigos ficam byte a byte e os novos carregam em builds velhas
+    // como "campo desconhecido ignorado" — a forward-compat da casa)
+    if (au->bus != 0) {
+        c.addMember("bus", Json::makeString(audioPlayerBusName(au->bus)));
     }
     arr.addItem(std::move(c));
 }
