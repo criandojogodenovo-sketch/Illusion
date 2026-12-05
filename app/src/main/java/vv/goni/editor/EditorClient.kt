@@ -205,7 +205,12 @@ data class UiTreeState(
     val items: List<UiTreeItem>,
 )
 
-/** 1.2.11 (a aba Áudio) — um CLIP do projeto (o catálogo audio/*.gi). */
+/** 1.2.11 (a aba Áudio) — um CLIP do projeto (o catálogo .gi da pasta
+ * audio). NOTA 1.2.13: o texto antigo citava o glob da pasta com um
+ * asterisco — a sequência barra-asterisco DENTRO do comentário abria um
+ * comentário ANINHADO (Kotlin aninha comentários de bloco!) e engolia o
+ * resto do ficheiro («Unclosed comment» no CI — a causa raiz das 782
+ * cascata do run da 1.2.12; os .kt nunca tinham ido ao kotlinc). */
 data class AudioClipInfo(
     val rel: String,
     val secs: Float,

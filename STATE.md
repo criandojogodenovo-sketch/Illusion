@@ -26,7 +26,11 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   condições de visibilidade) — a bridge PERCORRE a tabela
   (EditorBridge.cpp 3490→2493) e o gate R-078 afere o trio CONTRA ela.
   5 pins (test_reflexao1213.cpp) + M-Ra/M-Rb coladas + a FASE 1.2.13 do
-  c33_virtual (1197/0). A fila da paridade: B (o diagnóstico dos que
+  c33_virtual (1197/0). A LIÇÃO do CI: o KDoc «audio/*.gi» do 1.2.11
+  abria um comentário ANINHADO (Kotlin aninha comentários de bloco) —
+  «Unclosed comment» + 782 cascata; os .kt das fases 4-5 nunca tinham
+  ido ao kotlinc (o par de chaves corrigido; o kotlinc 2.0.21 local
+  confirma SEM cascata). A fila da paridade: B (o diagnóstico dos que
   não desenham) · C (o Ambiente) · D (a Animação) · E (o dock
   Consola/Assets) · F (o seletor de cor) · G (a malha importada e o
   terreno) · H (o ADR da chuva).
@@ -48,17 +52,14 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   + o hub/editor dos mockups (a escada azul-escura; o Inspector em
   secções) + o WorldEnvironment IMPLÍCITO no starter. 8 pins; R-080.
 - **1.2.9 (vc 172) — A ÁGUA E A VEGETAÇÃO (ADR-006)**: o TIC Água (a
-  FONTE ÚNICA waveHeightAt) + a flutuação + o TIC Vegetação (plantio
-  por semente) + o aguaAltura(). 18 pins.
-
-- **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011)**: o windAt (rajada
-  + ruído que VIAJA) + a MESMA fórmula no VS + os perfis + a corda
-  verlet + o windForce() à V.ONI. 21 pins.
+  FONTE ÚNICA waveHeightAt) + o TIC Vegetação + o aguaAltura(). 18 pins.
+- **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011)**: o windAt + a
+  MESMA fórmula no VS + os perfis + a corda verlet + o windForce(). 21 pins.
 - **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005 P1/P2)**: os kinds
-  **InputText** e **ScrollVert**. 9 pins; o defeito da migração no BACKLOG.
-- **1.2.6 (vc 169) — A FASE A/B (ADR-001/004)**: o **Collider** + restituição
-  + **triggers** (enter/exit) + **hit()/entered()/exited()/raycast()** à
-  V.ONI + o 2.º botão «acao2». 17 pins.
+  InputText e ScrollVert. 9 pins.
+- **1.2.6 (vc 169) — A FASE A/B (ADR-001/004)**: o Collider + restituição
+  + triggers + hit()/entered()/exited()/raycast() à V.ONI + o «acao2». 17
+  pins.
 - **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1**: destroy(alvo) SOFT +
   playSound/stopSound; R-013 regenerada; 15 pins; a LIÇÃO ABI (virtuals
   no FIM da vtable).
