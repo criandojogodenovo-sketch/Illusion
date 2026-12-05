@@ -36,7 +36,9 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   **gizmo da câmara 24dp/12dp com hits ≥40dp** (preview 56..144dp; dump
   D20 regenerado 2,86%/3,67%) + o **pin do addKey por canal** + a
   Animação COMPACTA no dock. 8 pins + 25 checks (FASE 1.2.10) + 3 do
-  skybox; M-80A/B coladas; R-080 no registo.
+  skybox; M-80A/B coladas; R-080. O kotlinc do CI apanhou 2 causas no
+  hub (import rememberSaveable + contentPadding do OutlinedTextField) —
+  corrigidas (362bdf0).
 
 - **1.2.9 (vc 172) — A ÁGUA SIMPLES E A VEGETAÇÃO (ADR-006 · RELATORIO-1.2.9.md)**:
   o **TIC Água** (AguaComp id 21: 2 ondas com a FONTE ÚNICA
@@ -59,10 +61,9 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   + **triggers** (enter/exit) + **hit()/entered()/exited()/raycast()** à
   V.ONI + o 2.º botão «acao2». 17 pins.
 
-- **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1**: a auditoria dos 12
-  blocos vira 10 ADRs; destroy(alvo) SOFT + playSound/stopSound (vozes
-  AGARRADAS à run); R-013 regenerada; 15 pins; a LIÇÃO ABI (virtuals no
-  FIM da vtable).
+- **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1**: destroy(alvo) SOFT +
+  playSound/stopSound; R-013 regenerada; 15 pins; a LIÇÃO ABI (virtuals
+  no FIM da vtable).
 
 - **1.2.4.4 (vc 167) — O TRAVAMENTO**: o stress ×200 PROVOU o TIC ZUMBI
   do redo; fix `snapIsTombstone` + o detector R-079. **AGUARDA o C33.**
@@ -70,9 +71,8 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 - **1.2.4.3 (vc 166) — A VIGIA DO «COLAR»**: MEDIÇÃO (tag GoniPerf) + o
   gate R-078 + a secção Material do Inspector.
 
-- **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO + a 1.2.4.1**: a
-  cura REAL do R-077 (o host do AddComponentDialog + o gate). **AGUARDA
-  SCREENSHOT DO C33**.
+- **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO**: a cura REAL do
+  R-077 (o host do AddComponentDialog + o gate). **AGUARDA SCREENSHOT**.
 
 - **1.2.4 INTEGRAÇÃO (vc 163) — FECHADA (docs/RELATORIO-1.2.4.md)**:
   f4 → terreno → rendering → docs F0, o CI inteiro VERDE entre merges;

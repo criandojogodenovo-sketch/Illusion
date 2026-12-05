@@ -299,9 +299,16 @@ ele volta ao token de sempre).
   (135 TUs) · test_overlay_diag (kotlinc) · release-identity
   1.2.10/173.
 - **Kotlin**: a sandbox NÃO tem SDK Android (a lição da casa: «o CI é
-  o compilador desta camada»); validação local = gates estruturais +
-  `test_overlay_diag.sh` (compila os 4 ficheiros protegidos) + leitura
-  dupla de Todo o Kotlin mexido.
+  o compilador desta camada» — e FOI): a 1.ª run do CI (47498789072)
+  apanhou 6 erros kotlinc, todos cascata de DUAS causas nos ficheiros
+  do hub novo — o `rememberSaveable` fora do `runtime.*` (import do
+  saveable) e o `contentPadding` num `OutlinedTextField` (parâmetro do
+  BasicTextField) — corrigidas no 362bdf0; TODOS os ficheiros do editor
+  (IllusionPanels/EditorOverlay/InspectorPanel/EditorTopBar/
+  ConsolePanel/SettingsPage/AnimationWorkspace/EditorClient) passaram
+  ao compilador do CI À PRIMEIRA. O gate docs-lint(state) apanhou
+  também o próprio commit de fix sem STATE.md (a regra §6 — o commit
+  documental seguinte fecha o ciclo).
 
 ## §5 Limitações declaradas
 
