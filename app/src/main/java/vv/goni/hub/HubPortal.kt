@@ -323,7 +323,9 @@ internal fun HubSearchField(query: String, onQuery: (String) -> Unit, modifier: 
         shape = RoundedCornerShape(IllusionDims.cornerSm),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-        contentPadding = PaddingValues(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 12.dp),
+        // 1.2.10 (fix CI): o OutlinedTextField NÃO tem contentPadding (era do
+        // BasicTextField — «no candidate applicable»); o padding vem do
+        // textStyle/shape do componente
     )
 }
 
