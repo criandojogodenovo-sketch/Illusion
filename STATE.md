@@ -61,8 +61,7 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   + triggers + hit()/entered()/exited()/raycast() à V.ONI + o «acao2». 17
   pins.
 - **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1**: destroy(alvo) SOFT +
-  playSound/stopSound; R-013 regenerada; 15 pins; a LIÇÃO ABI (virtuals
-  no FIM da vtable).
+  playSound/stopSound; 15 pins; a LIÇÃO ABI (virtuals no FIM da vtable).
 
 - **1.2.4.4 (vc 167) — O TRAVAMENTO**: o stress ×200 PROVOU o TIC ZUMBI
   do redo; fix `snapIsTombstone` + o detector R-079. **AGUARDA o C33.**
