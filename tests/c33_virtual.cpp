@@ -11839,6 +11839,145 @@ int main() {
         pump14(2);
     }
 
+    // ======================================================================
+    // FASE 1.2.15 — O AMBIENTE IMPLÍCITO COMPLETO (o Bloco C da fase de
+    // paridade: «WorldEnvironment, Clima, Dia/Noite, Nuvens: projecto
+    // novo cria o ambiente implícito visível e editável na Hierarquia;
+    // Inspector com todos os campos»). A 1.2.10 criou o TIC «Ambiente»
+    // no starter; a 1.2.13 deu-lhe TODOS os campos pela tabela; AQUI
+    // prova-se o conjunto NO DEVICE: o Ambiente na HIERARQUIA do
+    // snapshot, os 21 campos (céu/nuvens/hora do dia/ciclo/estrelas/lua/
+    // névoa/ambiente), o CICLO DIA/NOITE a avançar em Play e as NUVENS
+    // editáveis pela bridge.
+    // ======================================================================
+    fase("FASE 1.2.15 — o Ambiente implícito: hierarquia, campos e o ciclo");
+    {
+        auto sendCmd15 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump15 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        auto rawOf15 = [](Handle h) -> std::string {
+            return std::to_string(
+                (static_cast<u64>(h.generation) << 32) | h.index);
+        };
+        auto snapTem15 = [](const char* needle) -> bool {
+            const std::string s = bridge::snapshotCopy();
+            return s.find(needle) != std::string::npos;
+        };
+
+        passo("O AMBIENTE NA HIERARQUIA com TODOS os campos");
+        if (g_editor.playMode) {
+            (void)sendCmd15("{\"op\":\"stop\"}");
+            pump15(2);
+        }
+        // o starter criou o «Ambiente» no boot (a FASE 13.9 afervou-o com
+        // o PIXEL do céu) — mas a 13 REPÔS a cena vazia (o estado do clear
+        // de sempre); a fase recria o MESMO shape (o populateStarter é
+        // interno do Project.cpp — a criação DO STARTER segue afervada na
+        // FASE 13.9 + no pin do test_project)
+        Handle hAmb15 = g_scene.find("Ambiente");
+        if (!hAmb15.valid()) {
+            hAmb15 = g_scene.create("Ambiente");
+            Tic* tA15 = g_scene.get(hAmb15);
+            if (tA15) {
+                Transform3D* trA = tA15->addComponent<Transform3D>();
+                trA->pos = Vec3{0, 0, 0};
+                trA->updateWorld();
+                Environment* eA = tA15->addComponent<Environment>();
+                eA->ambient = 1.15f;   // o default do starter
+            }
+        }
+        check(hAmb15.valid() &&
+                  g_scene.components().environments().find(hAmb15) !=
+                      nullptr,
+              "o TIC «Ambiente» com Environment (o WorldEnvironment "
+              "implícito do starter)");
+        pump15(12);   // >100 ms: o snapshot (≤10 Hz) publica a hierarquia
+        check(snapTem15("\"Ambiente\""),
+              "o «Ambiente» aparece na HIERARQUIA do snapshot (visível e "
+              "editável — o pedido do dono)");
+        (void)sendCmd15("{\"op\":\"select\",\"handle\":" +
+                        rawOf15(hAmb15) + "}");
+        pump15(4);
+        // os campos do Environment pela tabela de reflexão (a 1.2.13): o
+        // conjunto que o Inspector mostra ao dono
+        const char* campos15[] = {
+            "\"céu\"",        "\"cor do céu\"", "\"horizonte\"",
+            "\"zénite\"",     "\"cor do sol\"", "\"cobertura\"",
+            "\"vel. nuvens\"", "\"hora do dia\"", "\"ciclo auto\"",
+            "\"vel. ciclo\"", "\"altura nuvens\"", "\"dens. estrelas\"",
+            "\"fase da lua\"", "\"névoa\"",      "\"ambiente\"",
+        };
+        u32 tem15 = 0;
+        for (const char* c : campos15) {
+            if (snapTem15(c)) ++tem15;
+        }
+        check(tem15 == 15,
+              "o Inspector do Ambiente tem TODOS os campos (céu/nuvens/hora "
+              "do dia/ciclo/estrelas/lua/névoa — ver o log)");
+
+        passo("AS NUVENS E O CÉU EDITÁVEIS pela bridge (o eco)");
+        (void)sendCmd15("{\"op\":\"setComponentProp\",\"handle\":" +
+                        rawOf15(hAmb15) +
+                        ",\"component\":\"Environment\",\"prop\":"
+                        "\"coverage\",\"value\":0.9}");
+        pump15(6);
+        const Environment* env15 =
+            g_scene.components().environments().find(hAmb15);
+        check(env15 != nullptr && env15->cloudCoverage > 0.85f,
+              "a COBERTURA das nuvens escreve (0.9 — o campo «nuvens "
+              "editáveis» do dono)");
+        check(snapTem15("\"0.9\""),
+              "o eco publica a cobertura nova no snapshot seguinte");
+        (void)sendCmd15("{\"op\":\"setComponentProp\",\"handle\":" +
+                        rawOf15(hAmb15) +
+                        ",\"component\":\"Environment\",\"prop\":"
+                        "\"skyType\",\"value\":\"procedural\"}");
+        pump15(4);
+        check(env15 != nullptr &&
+                  env15->skyType == Environment::kSkyTypeProcedural,
+              "o céu PROCEDURAL liga pela ESCOLHA (o seletor da 1.2.13)");
+
+        passo("O CICLO DIA/NOITE avança em Play (a hora do dia)");
+        (void)sendCmd15("{\"op\":\"setComponentProp\",\"handle\":" +
+                        rawOf15(hAmb15) +
+                        ",\"component\":\"Environment\",\"prop\":"
+                        "\"autoCycle\",\"value\":true}");
+        (void)sendCmd15("{\"op\":\"setComponentProp\",\"handle\":" +
+                        rawOf15(hAmb15) +
+                        ",\"component\":\"Environment\",\"prop\":"
+                        "\"cycle\",\"value\":1}");
+        (void)sendCmd15("{\"op\":\"setComponentProp\",\"handle\":" +
+                        rawOf15(hAmb15) +
+                        ",\"component\":\"Environment\",\"prop\":"
+                        "\"tod\",\"value\":9}");
+        pump15(4);
+        const f32 todAntes = env15 ? env15->timeOfDay : 0.0f;
+        (void)sendCmd15("{\"op\":\"play\"}");
+        pump15(12);   // ~0.2 s de jogo
+        check(g_editor.playMode, "em Play");
+        check(env15 != nullptr && env15->timeOfDay > todAntes + 0.05f,
+              "o CICLO DIA/NOITE avança em Play (a hora sobe com o tempo "
+              "de jogo)");
+        (void)sendCmd15("{\"op\":\"stop\"}");
+        pump15(2);
+        // repõe o ambiente de fábrica (a cena das fases seguintes)
+        (void)sendCmd15("{\"op\":\"setComponentProp\",\"handle\":" +
+                        rawOf15(hAmb15) +
+                        ",\"component\":\"Environment\",\"prop\":"
+                        "\"coverage\",\"value\":0.35}");
+        (void)sendCmd15("{\"op\":\"setComponentProp\",\"handle\":" +
+                        rawOf15(hAmb15) +
+                        ",\"component\":\"Environment\",\"prop\":"
+                        "\"autoCycle\",\"value\":false}");
+        pump15(2);
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

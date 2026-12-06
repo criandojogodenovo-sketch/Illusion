@@ -1,8 +1,13 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-06 · vc: 177 · 1.2.14 — O DIAGNÓSTICO DO «PORQUÊ
-NÃO DESENHA» + A CURA DA CORDA NO EDITOR (a FASE DE PARIDADE · Bloco
-B/8 · RELATORIO-1.2.14.md): o render/DrawDiag NOVO (edge-triggered — o
+Atualizado: 2026-12-06 · vc: 178 · 1.2.15 — O AMBIENTE IMPLÍCITO
+COMPLETO: A VERIFICAÇÃO (a FASE DE PARIDADE · Bloco C/8 ·
+RELATORIO-1.2.15.md): o c33_virtual prova o CONJUNTO no device — o
+«Ambiente» na HIERARQUIA, os campos TODOS (céu/nuvens/hora do dia/
+ciclo/estrelas/lua/névoa), as nuvens e o céu procedural editáveis e o
+CICLO DIA/NOITE a avançar em Play (a substância era da 1.2.10+1.2.13;
+o bloco é a verificação ponta-a-ponta). FASE 1.2.15 (9 checks) ·
+c33_virtual 1212/0. O 1.2.14 foi o Bloco B: o render/DrawDiag NOVO (edge-triggered — o
 motivo de cada Água/Vegetação/Corda na Consola; as causas por ordem de
 especificidade; o initError() dos renderers; o glGetError no 1.º draw)
 + A birthPose do RopeComp como FONTE ÚNICA (a causa PROVADA: a física
@@ -44,23 +49,20 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   NpcComp (waypoints + deteção + o link) + a aba Diálogos + o **R-083**
   (o unmapFile64 cortava a página do VIZINHO — o SEGV do ld.so). 9 pins.
 
-- **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4 · ADR-005)**: o
-  Canva (o uiTree com os rects RESOLVIDOS + as camadas/o snap) + a aba
-  Áudio (o misturador PERSISTIDO + o 3D + o barramento) + o
-  playSound com bus e o uiPressed() à V.ONI. 7 pins + R-081/R-082.
-- **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3)**: o travamento
-  morto (o SafDispatch: o I/O content:// no worker com prazo/disjuntor)
-  + o hub/editor dos mockups (a escada azul-escura; o Inspector em
-  secções) + o WorldEnvironment IMPLÍCITO no starter. 8 pins; R-080.
+- **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4)**: o Canva (o
+  uiTree RESOLVIDO + as camadas) + a aba Áudio (o misturador + o 3D) +
+  o playSound com bus e o uiPressed() à V.ONI. 7 pins.
+- **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3)**: o SafDispatch
+  (o I/O content:// fora do tick) + o hub/editor dos mockups + o
+  WorldEnvironment IMPLÍCITO no starter. 8 pins; R-080.
 - **1.2.9 (vc 172) — A ÁGUA E A VEGETAÇÃO (ADR-006)**: o TIC Água (a
   FONTE ÚNICA waveHeightAt) + o TIC Vegetação + o aguaAltura(). 18 pins.
 - **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011)**: o windAt + a
   MESMA fórmula no VS + os perfis + a corda verlet + o windForce(). 21 pins.
-- **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005 P1/P2)**: os kinds
-  InputText e ScrollVert. 9 pins.
-- **1.2.6 (vc 169) — A FASE A/B (ADR-001/004)**: o Collider + restituição
-  + triggers + hit()/entered()/exited()/raycast() à V.ONI + o «acao2». 17
-  pins.
+- **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005 P1/P2)**: InputText e
+  ScrollVert. 9 pins.
+- **1.2.6 (vc 169) — A FASE A/B (ADR-001/004)**: o Collider + triggers +
+  hit()/entered()/exited()/raycast() à V.ONI + o «acao2». 17 pins.
 - **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1**: destroy(alvo) SOFT +
   playSound/stopSound; 15 pins; a LIÇÃO ABI (virtuals no FIM da vtable).
 

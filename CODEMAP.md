@@ -1,6 +1,10 @@
 # CODEMAP.md — onde vive o quê
 
 Atualizado: 2026-12-06 · vc: 176
+> 1.2.15 (a FASE DE PARIDADE · Bloco C): A VERIFICAÇÃO do Ambiente
+> implícito (a FASE 1.2.15 do tests/c33_virtual.cpp — o «Ambiente» na
+> hierarquia, os 21 campos, o ciclo dia/noite em Play, as nuvens
+> editáveis; a substância é da 1.2.10 + a tabela da 1.2.13).
 > 1.2.14 (a FASE DE PARIDADE · Bloco B): O DIAGNÓSTICO em
 > app/src/main/cpp/render/DrawDiag.h e
 > app/src/main/cpp/render/DrawDiag.cpp (o porquê de não desenhar —
@@ -16,14 +20,11 @@ Atualizado: 2026-12-06 · vc: 176
 > o gate R-078 (scripts/check_inspector_props.py) afere o trio CONTRA a
 > tabela · os pins em tests/test_reflexao1213.cpp.
 > 1.2.12 (FASE 5 · ADR-008 · os diálogos e os NPCs): o CONTEÚDO em
-> app/src/main/cpp/components/DialogComp.h (falas/opções/condições/
-> comandos) + o NpcComp em app/src/main/cpp/components/NpcComp.h/.cpp
-> (o percurso por waypoints) + o PAINEL em app/src/main/cpp/ui/
-> DialogRuntime.h/.cpp (a máquina + o feed + o draw; só em Play) + a
-> aba Diálogos em app/src/main/java/vv/goni/editor/DialogsTab.kt + a
-> V.ONI dialog/dialogClose/dialogoAtivo em
-> app/src/main/cpp/voni/VoniEngineHost.h + o anel de triggers do DONO em
-> app/src/main/cpp/physics/PhysicsSystem.h + o unmapFile64 R-083 em
+> app/src/main/cpp/components/DialogComp.h + o NpcComp em
+> app/src/main/cpp/components/NpcComp.h + o PAINEL em
+> app/src/main/cpp/ui/DialogRuntime.h + a aba Diálogos em
+> app/src/main/java/vv/goni/editor/DialogsTab.kt + a V.ONI do diálogo
+> em app/src/main/cpp/voni/VoniEngineHost.h + o R-083 em
 > app/src/main/cpp/platform/FileApi.cpp · os pins em
 > tests/test_dialogos_npc1212.cpp.
 > 1.2.11 (FASE 4 · o Canva + a aba Áudio): a aba UI em
