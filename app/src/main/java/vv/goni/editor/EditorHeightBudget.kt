@@ -26,7 +26,7 @@ internal fun dockClamp(bodyDp: Float, screenDp: Float): ClosedFloatingPointRange
 // flutuantes que tapam a viewport); o enum fica só com as janelas que
 // PRECISAM de altura quase inteira — a Animação expandida (a timeline
 // pede espaço) e o Inspector aberto (o «expandir» do painel dokado).
-enum class WorkspaceWindow { NONE, ANIMATION, INSPECTOR }
+enum class WorkspaceWindow { NONE, ANIMATION, INSPECTOR, AUDIO }
 
 /** Physical pixels after safe insets. Round the cap down and the viewport floor up. */
 internal fun editorHeightBudget(
@@ -63,5 +63,9 @@ internal fun workspaceSize(
         WorkspaceWindow.NONE -> WorkspaceSize(0f, 0f)
         WorkspaceWindow.ANIMATION -> WorkspaceSize(minOf(900f, w * .92f), maxH)
         WorkspaceWindow.INSPECTOR -> WorkspaceSize(minOf(720f, w * .92f), maxH)
+        // 1.2.23 (Bloco D · o print do dono 1.2.19: «o áudio sem janela
+        // própria»): a janela do ÁUDIO (o MESMO corpo da aba do dock em
+        // GRANDE — o import/pré-escuta/mixer com o espaço que o dock não dá)
+        WorkspaceWindow.AUDIO -> WorkspaceSize(minOf(900f, w * .92f), maxH)
     }
 }

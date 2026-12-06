@@ -89,6 +89,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import vv.goni.hub.HubIconButton
 
 /** O MODELO DE MEDIDA 1.2.1 — os números do briefing, num sítio só. */
 object EditorMeasure {
@@ -502,6 +503,8 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                     // 1.2.17 (Bloco E) — a aba Assets abre os scripts no
                     // workspace (o MESMO wiring da janela flutuante antiga)
                     scripts = scripts,
+                    // 1.2.23 (Bloco D) — a janela de áudio (o expandir da aba)
+                    onAudioWindow = { layout.window = WorkspaceWindow.AUDIO },
                 )
 
                 // a BARRA DE ESTADO (a barra inferior fina do briefing)
@@ -686,6 +689,8 @@ private fun EditorBottomDock(
     // 1.2.17 (Bloco E): o estado do editor de script — a aba Assets abre
     // os .voni no workspace (o MESMO wiring da janela flutuante antiga)
     scripts: ScriptWorkspaceState,
+    // 1.2.23 (Bloco D): abre a JANELA de áudio (o MESMO corpo em grande)
+    onAudioWindow: () -> Unit,
 ) {
     // 1.2.21 (Bloco B · o print do dono 1.2.19: «Animação/Assets/Áudio
     // mostram 1-2 linhas»): o CLAMP vive na dockClamp (EditorHeightBudget
@@ -763,7 +768,29 @@ private fun EditorBottomDock(
                         // 4 — a ÁUDIO da 1.2.11 (FASE 4: clipes + import +
                         // pré-escuta + misturador + 3D — o corpo faz o seu
                         // scroll na altura AJUSTÁVEL da 1.2.16)
-                        4 -> AudioTabBody(snap, Modifier.fillMaxSize())
+                        // 1.2.23 (Bloco D · o print «o áudio sem janela
+                        // própria»): o botão ABRIR JANELA (o MESMO corpo
+                        // em GRANDE — o molde do «expandir» do Inspector)
+                        4 -> Column(Modifier.fillMaxSize()) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "clipes · misturador · 3D",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = IllusionTokens.textSecondary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HubIconButton(
+                                    IllusionIcons.resize, "Abrir a janela de áudio",
+                                    onClick = { runCatching(onAudioWindow) },
+                                )
+                            }
+                            AudioTabBody(snap, Modifier.weight(1f).fillMaxWidth())
+                        }
                         // 5 — os DIÁLOGOS da 1.2.12 (FASE 5: as falas/opções
                         // do diálogo selecionado + os waypoints e o link do
                         // NPC — o padrão da aba Áudio)

@@ -8,6 +8,32 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.23] — a janela de áudio: o MESMO corpo em GRANDE (o Bloco D dos prints 1.2.19)
+
+**Identidade da build: versionCode 186 · versionName '1.2.23'** (o gate
+R-015 afere o par). O **Bloco D da fase dos prints do C33 1.2.19** (o
+pedido: «o áudio sem janela própria» — a ala do dock mostrava os clipes
+espremidos na altura ~35% do corpo). (1) **O COMPONENTE JÁ VIVIA NO
+INSPECTOR** (a verificação honesta do print): o `AudioPlayer` está na
+tabela de reflexão desde a 1.2.13 (clip · volume · pitch · loop ·
+autoplay · posicional · raio interno/externo · barramento — o R-078
+afere o trio publicação↔escrita↔serializer; a FASE do c33_virtual
+confirma a ESCOLHA do barramento no Inspector) — o que FALTAVA era a
+JANELA. (2) **A JANELA DE ÁUDIO**: o `WorkspaceWindow.AUDIO` NOVO no
+enum (a MESMA medida da Animação: `min(900, 92%)` × `maxH` — o
+orçamento partilhado da `workspaceSize`) + o botão de ABRIR (o ícone
+resize · a dica «Abrir a janela de áudio») na cabeceira da aba Áudio do
+dock + a janela flutuante com o MESMO `AudioTabBody` em GRANDE (clipes
+· import · pré-escuta · misturador · 3D — zero lógica nova, o corpo
+faz o scroll no espaço que o dock não dá) e a cabeça com o fecho.
+(3) **PROVAS**: o `EditorHeightBudgetTest` (JVM, no CI pelo
+`test_overlay_diag.sh`) — o AUDIO entra nos DOIS loops do enum (a
+altura 288f no C33 · os limites em combinações arbitrárias) + o pin da
+largura `500..900`; o comentário desatualizado «as duas que ficaram»
+corrigido (Animação, Inspector e Áudio); a varredura de IMPORTS da
+lição 1.2.22 cumpre-se (todos os símbolos do diff conferidos — o
+`HubIconButton` importado · os ícones/tokens do MESMO pacote).
+
 ## [ILLUSION-1.2.22] — os widgets de valor + o canva do dono: Slider, Toggle e Barra de vida ENTRAM (o Bloco C dos prints 1.2.19)
 
 **Identidade da build: versionCode 185 · versionName '1.2.22'** (o gate

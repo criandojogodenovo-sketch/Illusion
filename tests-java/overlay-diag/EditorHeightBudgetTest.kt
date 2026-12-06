@@ -53,9 +53,13 @@ internal fun exerciseHeightBudget() {
     }
     check(workspaceSize(WorkspaceWindow.INSPECTOR, c33).width > 500f)
     check(workspaceSize(WorkspaceWindow.ANIMATION, c33).width in 500f..800f)
+    // 1.2.23 (Bloco D · o print 1.2.19 «o áudio sem janela própria»): a
+    // janela de ÁUDIO — o MESMO corpo da aba do dock em GRANDE (a MESMA
+    // medida da Animação; no C33 736dp de largura útil)
+    check(workspaceSize(WorkspaceWindow.AUDIO, c33).width in 500f..900f)
     // 1.2.17 (Bloco E): o Assets e a Consola SAÍRAM das janelas flutuantes
     // — vivem no DOCK INFERIOR (o enum não os lista MAIS; o checape do loop
-    // acima cobre as duas que ficaram: Animação e Inspector)
+    // acima cobre as que ficaram: Animação, Inspector e Áudio)
     for (w in 0..1000 step 25) for (h in 0..500 step 10) for (window in WorkspaceWindow.entries) {
         val measured = workspaceSize(window, WorkspaceSize(w.toFloat(), h.toFloat()))
         check(measured.width in 0f..w.toFloat() && measured.height in 0f..h.toFloat())

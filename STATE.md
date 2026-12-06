@@ -1,8 +1,8 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-07 · vc: 185 · 1.2.22 — OS WIDGETS DE VALOR + O
-CANVA DO DONO (Bloco C/6 dos prints 1.2.19 · RELATORIO-1.2.22.md); a
-fila: D áudio · E nomes EN · F alinhamento + o adendo V.ONI.
+Atualizado: 2026-12-07 · vc: 186 · 1.2.23 — A JANELA DE ÁUDIO (Bloco
+D/6 dos prints 1.2.19 · RELATORIO-1.2.23.md); a fila: E nomes EN ·
+F alinhamento + o adendo V.ONI.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -10,6 +10,13 @@ fila: D áudio · E nomes EN · F alinhamento + o adendo V.ONI.
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
+
+- **1.2.23 (vc 186) — A JANELA DE ÁUDIO (Bloco D)**: o enum ganha a
+  WorkspaceWindow.AUDIO (a MESMA medida da Animação) + o botão de
+  abrir na cabeceira da aba Áudio + a janela com o MESMO AudioTabBody
+  em GRANDE (clipes/import/pré-escuta/mixer/3D); o componente no
+  Inspector JÁ vivia da tabela 1.2.13 (o print era da janela); pin no
+  EditorHeightBudgetTest (a largura 500..900 no C33).
 
 - **1.2.22 (vc 185) — OS WIDGETS DE VALOR + O CANVA (Bloco C)**: o
   Slider/Toggle/BarraDeVida (kinds 11..13 · vmin/vmax/value NO FIM da
@@ -28,22 +35,16 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   próprio) · os rótulos dos separadores numa linha. 100% Compose.
 
 - **1.2.20 (vc 183) — O NASCIMENTO À FRENTE + O CORPO DO NPC + A LINHA
-  POSITIVA (Bloco A dos prints 1.2.19)**: o `birthPos` no
-  `createTicFromPreset` (o XZ do alvo da órbita, no snap; nullptr = a
-  origem byte a byte), o NPC ganha o MeshRenderer do cubo e o
-  `reportDrawn` loga o par honesto (draws/vértices/pos/escala × o
-  motivo) na Consola; a lição R-076 (`highp int` no FS) colada nos
-  shaders que faltavam. 4 pins + FASE 1.2.20.
+  POSITIVA (Bloco A)**: o `birthPos` no `createTicFromPreset` (o XZ do
+  alvo no snap), o NPC ganha o MeshRenderer do cubo e o `reportDrawn`
+  loga o par honesto (draws/vértices/pos/escala × motivo); a lição
+  R-076 (`highp int` no FS) colada. 4 pins + FASE 1.2.20.
 
 - **1.2.19 (vc 182) — O PICKER DE ASSETS + O HEIGHTMAP (Bloco G)**: a
-  prop `t` ganha o picker da ENGINE + o op assetAssign (applyAssetPick:
-  bind + fit + slots + undo) e o terrainHeightmap (bilinear + amp; o
-  undo pela pilha da escultura). 4 pins + M-Ga/M-Gb + FASE 1.2.19;
-  LIÇÕES: o KDoc aninhado REPETIDO, o storage do harness e o FIX CI
-  dos IMPORTS Compose (LocalContext/LaunchedEffect sem import no
-  AnimationWorkspace da 1.2.16 — o kotlinc local sem classpath
-  chama-lhe RUÍDO; os usos androidx NOVOS conferem-se ANTES do push;
-  as tags 1.2.16–1.2.18 saem SEM APK).
+  prop `t` ganha o picker da ENGINE + o op assetAssign (bind + fit +
+  slots + undo) e o terrainHeightmap (bilinear + amp; o undo pela
+  escultura). 4 pins + FASE 1.2.19; LIÇÕES: o KDoc aninhado e os
+  IMPORTS Compose em falta (as tags 1.2.16–1.2.18 saem SEM APK).
 
 - **1.2.18 (vc 181) — O SELETOR DE COR (Bloco F)**: as props hex ganham
   o seletor compacto (a amostra + o hex + os 4 sliders; o commit no fim
@@ -94,11 +95,10 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   playSound/stopSound; 15 pins; a LIÇÃO ABI (virtuals no FIM da vtable).
 
 - **1.2.4.x (vc 163..167) — A INTEGRAÇÃO E AS REPARAÇÕES**: a
-  INTEGRAÇÃO 1.2.4 FECHADA (RELATORIO-1.2.4.md; f4 → terreno →
-  rendering → docs F0, o CI VERDE entre merges) · 1.2.4.1 o registo
+  INTEGRAÇÃO 1.2.4 FECHADA (RELATORIO-1.2.4.md) · 1.2.4.1 o registo
   CORRIGIDO · 1.2.4.2 o «Criar TIC» no host do gémeo (R-077) · 1.2.4.3
-  a vigia GoniPerf + o gate R-078 · 1.2.4.4 o stress ×200 + o TIC zumbi
-  (R-079). **AGUARDA o C33.**
+  a vigia GoniPerf + o gate R-078 · 1.2.4.4 o stress ×200 + o TIC
+  zumbi (R-079). **AGUARDA o C33.**
 
 - **TERRENO T1..T4 — O TIC DE TERRENO COMPLETO (RELATORIO-TERRENO.md)**:
   heightmap em CHUNKS com LOD · a ESCULTURA · o splat 4 camadas · o
@@ -282,9 +282,8 @@ Commits puramente documentais não são afetados.
 - `docs/RELATORIO-0.12-{QoL,X-CAMRIG,X-ABERTURA,E,D,C,B,A}*.md` — os
   relatórios das campanhas 0.12 (os pins e as mutações coladas em cada
   um; o índice denso vive no §1/§2).
-- `tests/bench_ram_curve.cpp` (alvo `bench_ram`, GONI_BENCH_RAM OFF) —
-  a curva 50k…12,3M do A-4 · `scripts/y0_gen_icons.py` — os PNGs do
-  launcher (o threshold documentado lá dentro).
+- `tests/bench_ram_curve.cpp` (alvo `bench_ram`) — a curva 50k…12,3M
+  do A-4 · `scripts/y0_gen_icons.py` — os PNGs do launcher.
 - `docs/arquivo/` — os relatórios FECHADOS (71; o RELATORIO-0.9.6.md
   fica fora — âncora do gate R-015; a 0.11-T-FIX também — Perna 2
   adiada) · `docs/TEMPLATE_PROMPT.md` · `VONI_referencia.md` ·

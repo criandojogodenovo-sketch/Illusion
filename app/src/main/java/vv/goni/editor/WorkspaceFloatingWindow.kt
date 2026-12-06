@@ -56,6 +56,21 @@ internal fun WorkspaceFloatingWindow(
             if (window == WorkspaceWindow.INSPECTOR) {
                 InspectorPanel(snap, Modifier.fillMaxSize(), onCollapse = close, scripts = scripts,
                     onAnimation = onAnimation)
+            } else if (window == WorkspaceWindow.AUDIO) {
+                // 1.2.23 (Bloco D · o print 1.2.19 «o áudio sem janela
+                // própria»): o MESMO corpo da aba do dock em GRANDE — o
+                // import/pré-escuta/mixer com o espaço que o dock não dá
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp).background(IllusionTokens.glass),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Áudio", Modifier.weight(1f).padding(start = 14.dp),
+                            style = MaterialTheme.typography.titleSmall, color = IllusionTokens.textPrimary)
+                        HubIconButton(IllusionIcons.close, "Fechar Áudio", onClick = close)
+                    }
+                    AudioTabBody(snap, Modifier.weight(1f).fillMaxWidth())
+                }
             } else {
                 // a ANIMAÇÃO expandida: o cabeçalho com o fecho + a timeline
                 Column(Modifier.fillMaxSize()) {
