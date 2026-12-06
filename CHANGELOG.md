@@ -8,6 +8,47 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.22] — os widgets de valor + o canva do dono: Slider, Toggle e Barra de vida ENTRAM (o Bloco C dos prints 1.2.19)
+
+**Identidade da build: versionCode 185 · versionName '1.2.22'** (o gate
+R-015 afere o par). O **Bloco C da fase dos prints do C33 1.2.19** (o
+pedido: «Slider, Toggle, Barra de vida: em breve» + «os botões
+Renomear/Duplicar/Apagar dobram em 3 linhas» + «sem controlos de
+escala/rotação» + «não dá para editar o texto da label, só o nome da
+camada»). (1) **OS WIDGETS DE VALOR (a engine)**: os kinds
+Slider/Toggle/HealthBar NO FIM das enums (UiElement 11..13 · Control
+12..14 — a ABI da casa; o mapeamento EXPLÍCITO no setKind) + o payload
+`vmin/vmax/value` NO FIM do struct (só serializa != default — os .goni
+antigos byte a byte) + o DRAW em QUADS da casa (o trilho/a pill/a barra
+com a BRASA do tema — zero shaders novos) + o PLAY: o
+`feedValueWidgets` NOVO (o slider arrasta com o valor =
+vmin+fração×span CLAMPada; o toggle alterna no RELEASE NO MESMO TIC — o
+protocolo do botão; o z-order pelo hitTestUiTree: um toggle/botão POR
+CIMA de um slider recebe o toque — o topo ganha) + os props
+vmin/vmax/valor na TABELA de reflexão (28→31 · o R-078 com os três
+troços ligados). (2) **O CANVA (a aba UI)**: a PALETA ganha os TRÊS (a
+fila «em breve» MORRE) + a secção PROPRIEDADES do selecionado (os
+numéricos x/y/w/h/rot + vmin/vmax/valor + O TEXTO editável — o print do
+dono morre) + a PEGA DE ROTAÇÃO no canvas (o círculo acima do
+topo-centro; o corpo GIRA desenhado com o MESMO pivô da engine) + os
+botões da camada em ÍCONES (rename/copy/trash — UMA linha de 40dp, o
+rótulo no contentDescription) + A CURA do bug latente do hit-test (o
+ox/oy do centrado do palco era IGNORADO — os toques caíam deslocados
+quando o palco não enche a largura). (3) **PROVAS**: 5 pins NOVOS
+(test_widgets1222.cpp: os kinds/espelho/nomes/defaults · o serializer
+com o round-trip e o byte-a-byte · o slider em Play (o drag, o clamp, o
+span-zero, o fora) · o toggle (o ciclo 0↔1, o dedo-que-sai NÃO dispara)
+· o draw dos três com os QUADS EXATOS da brasa) · a FASE 1.2.22 do
+c33_virtual (24 checks: a criação pela bridge com os rects default · as
+props pela tabela (vmax=2/valor=0.75 escrevem E lêem) · o .goni
+transporta e REABRE · o drag do slider em Play escreve 1.5 · o tap do
+toggle liga/desliga · a limpeza) · suite 1520 (1519 OK + a ambiental de
+sempre) · c33_virtual 1286/0 · TODOS os gates VERDES (docs_lint ·
+docs_lint_state · R-078 151 · gmesh · ui_vocab · theme_hex · hierarchy
+· D20 · jni_parity · projects_ui · overlay ×2 · reload · glyph ·
+check_main · link_parity · scope · release-identity 1.2.22/185) ·
+docs/RELATORIO-1.2.22.md.
+
 ## [ILLUSION-1.2.21] — o layout do C33: a toolbar recolhível + o dock que cabe (o Bloco B dos prints 1.2.19)
 
 **Identidade da build: versionCode 184 · versionName '1.2.21'** (o gate

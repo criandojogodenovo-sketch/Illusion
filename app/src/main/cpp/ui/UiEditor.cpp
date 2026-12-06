@@ -2133,9 +2133,10 @@ void seedPosFromSelection(const Scene& scene, const EditorState& st,
 // recusou (o chamador toast).
 bool uiAddTreeElement(Scene& scene, EditorState& st, u32 kind, f32 sw,
                       f32 sh) {
-    if (kind > 10) {
+    if (kind > 13) {
         return false;   // 0..3 base; 4..6 compostos; 7..8 containers;
                         // 9..10 = InputText/ScrollVert (1.2.7 — ADR-005)
+                        // 11..13 = Slider/Toggle/HealthBar (1.2.22 — Bloco C)
     }
     const Handle root = ensureUiRoot(scene, st);
     const Tic* rt = scene.get(root);
@@ -2146,9 +2147,13 @@ bool uiAddTreeElement(Scene& scene, EditorState& st, u32 kind, f32 sw,
     // 1.2.7: o Control::Kind DIVERGE do UiElement::Kind a partir do 9 (o
     // Joystick=9 do Control não existe no UiElement) — o mapeamento é
     // EXPLÍCITO (o cast silencioso trocava InputText↔ScrollVert)
+    // 1.2.22: os widgets de valor também (11..13 → 12..14)
     const Control::Kind ck = k == UiElement::Kind::InputText
         ? Control::Kind::InputText
         : k == UiElement::Kind::ScrollVert ? Control::Kind::ScrollVert
+        : k == UiElement::Kind::Slider    ? Control::Kind::Slider
+        : k == UiElement::Kind::Toggle    ? Control::Kind::Toggle
+        : k == UiElement::Kind::HealthBar ? Control::Kind::HealthBar
                                            : static_cast<Control::Kind>(kind);
     const Handle h = scene.create(
         uniqueNewTicName(scene, uiElementKindName(k)),

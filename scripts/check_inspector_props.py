@@ -156,6 +156,9 @@ TABLE = {
         'alvo': 'target', 'param': 'param', 'stretch': 'stretch',
         'ml': 'ml', 'mt': 'mt', 'mr': 'mr', 'mb': 'mb',
         'px': 'px', 'py': 'py', 'op': 'op',
+        # 1.2.22 (Bloco C): o payload dos widgets de valor (slider/toggle/
+        # healthbar — vmin/vmax/valor; as chaves do appendUiElementJson)
+        'vmin': 'vmin', 'vmax': 'vmax', 'valor': 'valor',
     }),
 }
 

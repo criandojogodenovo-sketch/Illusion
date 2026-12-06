@@ -48,6 +48,13 @@ struct UiElement {
         // 0..8 intactos; builds antigas ignoram-nos — forward-compat):
         InputText  = 9,   // campo de escrita (teclado in-app em Play)
         ScrollVert = 10,  // viewport de conteúdo longo (filhos + drag)
+        // 1.2.22 (Bloco C · os «em breve» do print do dono 1.2.19): os
+        // widgets de valor — o Slider (intervalo + botão arrastável), o
+        // Toggle (o interruptor on/off) e a BarraDeVida (a fração 0..1).
+        // NO FIM do enum (os ids 0..10 intactos; builds antigas ignoram).
+        Slider    = 11,   // trilho + botão (vmin..vmax · value)
+        Toggle    = 12,   // interruptor (value 0/1)
+        HealthBar = 13,   // barra de vida (value 0..1)
     };
 
     // âncoras (0.7.0) — como o elemento se comporta quando a resolução muda
@@ -115,6 +122,16 @@ struct UiElement {
                             // documentada; filhos continuam axis-aligned)
 
     bool visible = true;
+
+    // 1.2.22 (Bloco C — os widgets de valor do print do dono 1.2.19): o
+    // payload do Slider/Toggle/BarraDeVida. NO FIM do struct (a regra da
+    // casa) e só serializam != default (byte a byte nos .goni antigos):
+    //   Slider:     vmin..vmax o intervalo · value a posição do botão
+    //   Toggle:     value 0/1 (desligado/ligado)
+    //   BarraDeVida: value 0..1 (a fração prenchida — 1 = cheia)
+    f32 vmin = 0.0f;
+    f32 vmax = 1.0f;
+    f32 value = 0.0f;
 };
 
 // nome canônico do tipo de elemento (serializer + labels do editor)
@@ -131,6 +148,9 @@ inline const char* uiElementKindName(UiElement::Kind k) {
         case UiElement::Kind::HBox:    return "hbox";
         case UiElement::Kind::InputText:  return "inputtext";
         case UiElement::Kind::ScrollVert: return "scrollv";
+        case UiElement::Kind::Slider:     return "slider";
+        case UiElement::Kind::Toggle:     return "toggle";
+        case UiElement::Kind::HealthBar:  return "healthbar";
     }
     return "?";
 }

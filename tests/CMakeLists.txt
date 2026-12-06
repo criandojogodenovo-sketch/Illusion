@@ -141,6 +141,7 @@ add_executable(test_core
         # teclado in-app + onInput + prop texto) e o ScrollVert (conteúdo
         # 3× + drag/tap + hit clipado)
         test_widgets127.cpp
+        test_widgets1222.cpp
         # 1.2.8 (ADR-011): o vento como CAMPO — windAt(pos,t) puro (zeros ==
         # global EXATO; envolvente da rajada; ruído determinístico que viaja
         # com o vento; módulo nunca negativo; serializer não-default)

@@ -55,10 +55,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
@@ -75,11 +77,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -111,9 +118,17 @@ private val PaletteMain = listOf(
     PaletteItem("Artigo", "article"),
     PaletteItem("Campo de texto", "inputtext"),
     PaletteItem("Scroll", "scrollv"),
+    // 1.2.22 (Bloco C · os «em breve» do print 1.2.19): os widgets de
+    // VALOR entram NA PRÁTICA (kinds 11..13 da engine — slider/toggle/
+    // healthbar; o Inspector publica vmin/vmax/valor pela tabela R-078)
+    PaletteItem("Slider", "slider"),
+    PaletteItem("Toggle", "toggle"),
+    PaletteItem("Barra de vida", "healthbar"),
 )
 
-private val PaletteSoon = listOf("Slider", "Toggle", "Barra de vida")
+// 1.2.22 (Bloco C): a fila «EM BREVE» morre — os TRÊS widgets entraram;
+// a lista fica VAZIA (o bloco que a desenha trata o vazio — nada mentiroso)
+private val PaletteSoon = listOf<String>()
 
 // a COR do glifo por kind (a identidade visual do canvas — TODAS em
 // tokens do IllusionTheme, a lei das cores da casa; nomes curtos)
@@ -123,6 +138,8 @@ private fun kindColor(kind: String): Color = when (kind) {
     "image", "menu", "card" -> IllusionTokens.textSecondary
     "panel" -> IllusionTokens.border
     "inputtext", "scrollv" -> IllusionTokens.electricAccent.copy(alpha = .55f)
+    // 1.2.22 (Bloco C): os widgets de valor — a BRASA da família do joystick
+    "slider", "toggle", "healthbar" -> IllusionTokens.canvaButton
     "joystick" -> IllusionTokens.canvaJoystick
     "botao" -> IllusionTokens.canvaAction
     else -> IllusionTokens.textSecondary
@@ -141,6 +158,10 @@ private fun kindGlyph(kind: String): String = when (kind) {
     "article" -> "≡"
     "inputtext" -> "▁"
     "scrollv" -> "↕"
+    // 1.2.22 (Bloco C): os widgets de valor
+    "slider" -> "⬌"
+    "toggle" -> "◑"
+    "healthbar" -> "▤"
     "botao" -> "◯"
     else -> "·"
 }
@@ -303,12 +324,17 @@ private fun CanvaBody(snap: EditorSnapshot, onDismiss: () -> Unit) {
                         EditorClient.send("uiAddElement", "kind" to item.kind)
                     }
                 }
-                Text(
-                    "EM BREVE",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = IllusionTokens.textSecondary,
-                    modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp),
-                )
+                // 1.2.22 (Bloco C): a fila «EM BREVE» morre com os TRÊS
+                // widgets ENTRADOS — a cabeça só desenha se ALGO for em
+                // breve (a lista vazia não mente)
+                if (PaletteSoon.isNotEmpty()) {
+                    Text(
+                        "EM BREVE",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = IllusionTokens.textSecondary,
+                        modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp),
+                    )
+                }
                 PaletteSoon.forEach { label ->
                     Row(
                         Modifier
@@ -411,15 +437,32 @@ private fun CanvaCanvas(
     val scale = if (stageW > 0f && stageH > 0f && canvasW > 0f && canvasH > 0f) {
         minOf(canvasW / stageW, canvasH / stageH)
     } else 1f
+    // 1.2.22 (Bloco C): o CENTRO do palco sai do draw — o hit-test e o
+    // desenho partilham a MESMA origem (o bug latente: o hit ignorava o
+    // ox/oy do centrado e os toques caíam DESLOCADOS nos ecrãs onde o
+    // palco não enche a largura; os handles precisam de coords exatas)
+    val ox = if (canvasW > 0f && stageW > 0f) (canvasW - stageW * scale) / 2f else 0f
+    val oy = if (canvasH > 0f && stageH > 0f) (canvasH - stageH * scale) / 2f else 0f
 
     // o arrasto em curso (o item + o modo: move ou resize de canto)
     var dragItem by remember { mutableStateOf<UiTreeItem?>(null) }
     var dragResize by remember { mutableStateOf(false) }
     var dragStart by remember { mutableStateOf(Offset.Zero) }
     var dragOrig by remember { mutableStateOf(listOf(0f, 0f, 0f, 0f)) }
+    // 1.2.22 (Bloco C · o print «sem controlos de escala/rotação»): a
+    // ROTAÇÃO — a pega é o CÍRCULO acima do topo-centro da SELEÇÃO; o
+    // arrasto escreve o ANGULO dedo↔centro no `rot` (graus, −180..180)
+    var dragRotate by remember { mutableStateOf(false) }
+    var dragRotBase by remember { mutableStateOf(0f) }   // o ângulo INICIAL dedo↔centro
+    var dragRotOrig by remember { mutableStateOf(0f) }   // o rot ORIGINAL do item
 
-    fun stageToLocal(it: UiTreeItem) = Offset(it.x * scale, it.y * scale)
+    fun stageToLocal(it: UiTreeItem) = Offset(ox + it.x * scale, oy + it.y * scale)
     fun localToStage(dx: Float) = dx / scale
+    fun centroLocal(it: UiTreeItem) =
+        Offset(ox + (it.x + it.w / 2f) * scale, oy + (it.h / 2f + it.y) * scale)
+    fun pegaRotacaoLocal(it: UiTreeItem) =
+        Offset(centroLocal(it).x,
+               oy + it.y * scale - with(density) { 18.dp.toPx() })
 
     fun hit(x: Float, y: Float): UiTreeItem? {
         // TOPO GANHA (o MESMO contrato do hitTestUiTree): procura do fim
@@ -507,9 +550,33 @@ private fun CanvaCanvas(
                         }
                     }
                 }
-                .pointerInput(tree, scale, snapOn) {
+                .pointerInput(tree, scale, snapOn, selected, ox, oy) {
                     detectDragGestures(
                         onDragStart = { pos ->
+                            // 1.2.22 (Bloco C): A PEGA DE ROTAÇÃO primeiro —
+                            // o círculo acima do topo-centro da SELEÇÃO
+                            // (alvo ~28dp; os joystick/botao seguem SEM
+                            // rotação — o layout deles é DERIVADO)
+                            val sel = tree?.items?.firstOrNull {
+                                it.handle == selected && it.visible
+                            }
+                            if (sel != null && sel.kind != "joystick" &&
+                                sel.kind != "botao") {
+                                val hp = pegaRotacaoLocal(sel)
+                                val dx = pos.x - hp.x
+                                val dy = pos.y - hp.y
+                                val alvo = with(density) { 16.dp.toPx() }
+                                if (dx * dx + dy * dy <= alvo * alvo) {
+                                    dragRotate = true
+                                    dragItem = sel
+                                    dragRotOrig = sel.rot
+                                    val c = centroLocal(sel)
+                                    dragRotBase = kotlin.math.atan2(
+                                        pos.y - c.y, pos.x - c.x) *
+                                        180f / Math.PI.toFloat()
+                                    return@detectDragGestures
+                                }
+                            }
                             val it = runCatching { hit(pos.x, pos.y) }.getOrNull()
                             dragItem = it
                             dragResize = false
@@ -530,6 +597,19 @@ private fun CanvaCanvas(
                     ) { change, amount ->
                         change.consume()
                         val it = dragItem ?: return@detectDragGestures
+                        // 1.2.22: o RODAR — o ângulo dedo↔centro + o ORIGINAL
+                        if (dragRotate) {
+                            val c = centroLocal(it)
+                            val ang = kotlin.math.atan2(
+                                change.position.y - c.y,
+                                change.position.x - c.x) * 180f / Math.PI.toFloat()
+                            var rot = dragRotOrig + (ang - dragRotBase)
+                            while (rot > 180f) rot -= 360f
+                            while (rot < -180f) rot += 360f
+                            EditorClient.setComponentProp(
+                                it.handle, "Control", "rot", rot)
+                            return@detectDragGestures
+                        }
                         if (dragResize) {
                             commitResize(it, change.position.x - dragStart.x,
                                 change.position.y - dragStart.y)
@@ -565,17 +645,19 @@ private fun CanvaCanvas(
                 val p = Offset(ox + it.x * scale, oy + it.y * scale)
                 val s = Size(it.w * scale, it.h * scale)
                 val isSel = it.handle == selected
-                // o corpo: a cor do kind (o painel translúcido nos vidros)
-                drawRect(
-                    kindColor(it.kind).copy(
-                        alpha = if (it.kind == "panel") 0.30f else 0.16f),
-                    topLeft = p, size = s,
-                )
-                drawRect(
-                    kindColor(it.kind).copy(alpha = .8f),
-                    topLeft = p, size = s,
-                    style = Stroke(width = with(density) { 1.dp.toPx() }),
-                )
+                // 1.2.22 (Bloco C · o print «a rotação não aparece no
+                // canva»): o corpo GIRA à volta do centro (o MESMO pivô do
+                // drawElement da engine — os handles ficam DE FORA)
+                if (it.rot != 0f && it.kind != "joystick" && it.kind != "botao") {
+                    rotate(
+                        degrees = it.rot,
+                        pivot = Offset(p.x + s.width / 2f, p.y + s.height / 2f),
+                    ) {
+                        drawCorpoItem(it, p, s, density)
+                    }
+                } else {
+                    drawCorpoItem(it, p, s, density)
+                }
                 // a MARCA (o traço do kind) no canto do item
                 drawItemMark(it, p)
                 // a SELEÇÃO: a moldura elétrica + os 2 cantos de resize
@@ -591,6 +673,30 @@ private fun CanvaCanvas(
                         topLeft = Offset(p.x + s.width - hs, p.y + s.height - hs),
                         size = Size(hs, hs),
                     )
+                    // 1.2.22 (Bloco C · o print «sem controlos de
+                    // escala/rotação»): A PEGA DE ROTAÇÃO — o círculo com o
+                    // ponto, 18dp acima do topo-centro (o MESMO sítio do
+                    // hit-test; a linha liga ao corpo) + o RÓTULO do ângulo
+                    if (it.kind != "joystick" && it.kind != "botao") {
+                        val cx = p.x + s.width / 2f
+                        val topY = p.y
+                        val hy = topY - with(density) { 18.dp.toPx() }
+                        drawLine(
+                            IllusionTokens.electricAccent,
+                            Offset(cx, topY), Offset(cx, hy),
+                            strokeWidth = with(density) { 2.dp.toPx() },
+                        )
+                        drawCircle(
+                            IllusionTokens.electricAccent,
+                            radius = with(density) { 7.dp.toPx() },
+                            center = Offset(cx, hy),
+                        )
+                        drawCircle(
+                            IllusionTokens.bg,
+                            radius = with(density) { 3.dp.toPx() },
+                            center = Offset(cx, hy),
+                        )
+                    }
                 }
             }
         }
@@ -615,6 +721,27 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawItemMark(
         kindColor(it.kind),
         topLeft = p,
         size = Size(2.dp.toPx(), 10.dp.toPx()),
+    )
+}
+
+/** 1.2.22 (Bloco C): o CORPO do item (o rect translúcido + a moldura na cor
+ * do kind) — desenhado DENTRO do rotate quando o elem tem rotação (o pivô
+ * é o centro, o MESMO do drawElement da engine). */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCorpoItem(
+    it: UiTreeItem,
+    p: Offset,
+    s: Size,
+    density: androidx.compose.ui.unit.Density,
+) {
+    drawRect(
+        kindColor(it.kind).copy(
+            alpha = if (it.kind == "panel") 0.30f else 0.16f),
+        topLeft = p, size = s,
+    )
+    drawRect(
+        kindColor(it.kind).copy(alpha = .8f),
+        topLeft = p, size = s,
+        style = Stroke(width = with(density) { 1.dp.toPx() }),
     )
 }
 
@@ -738,31 +865,178 @@ private fun LayersRail(
             var rename by remember(selected) {
                 mutableStateOf(tree?.items?.firstOrNull { it.handle == selected }?.name ?: "")
             }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                OutlinedTextField(
-                    value = rename,
-                    onValueChange = { rename = it.take(28) },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    placeholder = { Text("nome", style = MaterialTheme.typography.bodySmall) },
-                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 40.dp),
+            // 1.2.22 (Bloco C): as PROPRIEDADES do selecionado — o espelho
+            // do ESPETRO publicado (o Control do TIC; os numéricos de
+            // SEMPRE + o TEXTO editável — o print do dono «não dá para
+            // editar o texto da label, só o nome da camada» morre AQUI)
+            val props = controlPropsOf(snap, selected)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                CanvaField(
+                    "nome", rename,
+                    onChange = { rename = it.take(28) },
+                    onCommit = {
+                        EditorClient.send("renameTic",
+                            "handle" to selected, "name" to rename)
+                    },
                 )
+                // 1.2.22 (Bloco C · o print «Renomear/Duplicar/Apagar dobram
+                // em 3 linhas»): os ÍCONES de sempre (rename/copy/trash) —
+                // UMA linha, 40dp cada, o rótulo no contentDescription
                 Row(
                     Modifier.fillMaxWidth().padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    CanvaTextButton("Renomear", modifier = Modifier.weight(1f)) {
-                        EditorClient.send("renameTic", "handle" to selected, "name" to rename)
+                    CanvaIconButton(IllusionIcons.rename, "renomear",
+                        Modifier.weight(1f)) {
+                        EditorClient.send("renameTic",
+                            "handle" to selected, "name" to rename)
                     }
-                    CanvaTextButton("Duplicar", modifier = Modifier.weight(1f)) {
+                    CanvaIconButton(IllusionIcons.copy, "duplicar",
+                        Modifier.weight(1f)) {
                         EditorClient.send("duplicateTic", "handle" to selected)
                     }
-                    CanvaTextButton("Apagar", modifier = Modifier.weight(1f)) {
+                    CanvaIconButton(IllusionIcons.trash, "apagar",
+                        Modifier.weight(1f)) {
                         EditorClient.send("deleteTic", "handle" to selected)
+                    }
+                }
+                // ---- as PROPRIEDADES (x/y/w/h/rot + o texto + o valor) ----
+                if (props != null) {
+                    Text(
+                        "PROPRIEDADES",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = IllusionTokens.textSecondary,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                    )
+                    props.forEach { p ->
+                        if (!p.writable) return@forEach
+                        val numCampo = p.type == "n" &&
+                            p.id in kCanvaNumProps
+                        val txtCampo = p.type == "s" && p.id == "texto"
+                        if (!numCampo && !txtCampo) return@forEach
+                        CanvaField(
+                            if (p.id == "valor") p.key else p.id,
+                            p.value,
+                            numeric = numCampo,
+                            onCommit = { novo ->
+                                if (numCampo) {
+                                    novo.toFloatOrNull()?.let { v ->
+                                        EditorClient.setComponentProp(
+                                            selected, "Control", p.id,
+                                            v.coerceIn(p.min.toFloat(), p.max.toFloat()))
+                                    }
+                                } else {
+                                    EditorClient.setComponentProp(
+                                        selected, "Control", p.id, novo)
+                                }
+                            },
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+/** 1.2.22 (Bloco C): os campos numéricos do Canva (x/y/w/h/rot + o payload
+ * dos widgets — vmin/vmax/valor; o «valor» usa a CHAVE PT para não colidir
+ * com o id no rótulo). */
+private val kCanvaNumProps = setOf("x", "y", "w", "h", "rot", "vmin", "vmax", "valor")
+
+/** 1.2.22 (Bloco C): o campo COMPACTO do Canva — o rótulo à esquerda + o
+ * BasicTextField no vidro (o molde da pesquisa do hub 1.2.21: NADA se
+ * corta em 36dp; o commit no DONE do teclado — nunca um spam por tecla). */
+@Composable
+private fun CanvaField(
+    label: String,
+    value: String,
+    numeric: Boolean = false,
+    onChange: (String) -> Unit = {},
+    onCommit: (String) -> Unit,
+) {
+    var txt by remember(value) { mutableStateOf(value) }
+    val focus = LocalFocusManager.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = IllusionTokens.textSecondary,
+            modifier = Modifier.width(52.dp),
+            maxLines = 1,
+        )
+        Box(
+            Modifier
+                .weight(1f)
+                .height(36.dp)
+                .clip(RoundedCornerShape(IllusionDims.cornerSm))
+                .background(IllusionTokens.panelAlt)
+                .border(IllusionDims.hairline, IllusionTokens.hairline,
+                    RoundedCornerShape(IllusionDims.cornerSm)),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            BasicTextField(
+                value = txt,
+                onValueChange = {
+                    txt = it
+                    onChange(it)
+                },
+                textStyle = MaterialTheme.typography.bodySmall.copy(
+                    color = IllusionTokens.textPrimary),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Done,
+                    keyboardType = if (numeric) KeyboardType.Number
+                    else KeyboardType.Text,
+                ),
+                keyboardActions = KeyboardActions(onDone = {
+                    onCommit(txt)
+                    focus.clearFocus()
+                }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+            )
+        }
+    }
+}
+
+/** 1.2.22 (Bloco C): o botão de ÍCONE do Canva (≥40dp de alvo; o rótulo
+ * vive no contentDescription — o print «os botões dobram em 3 linhas»). */
+@Composable
+private fun CanvaIconButton(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .background(IllusionTokens.panelAlt, RoundedCornerShape(IllusionDims.cornerSm))
+            .border(IllusionDims.hairline, IllusionTokens.hairline,
+                RoundedCornerShape(IllusionDims.cornerSm))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                runCatching(onClick)
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = IllusionTokens.textPrimary,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

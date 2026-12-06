@@ -551,6 +551,12 @@ icons::Icon hierIconFor(const Tic& t) {
             case Control::Kind::Joystick: return icons::Icon::Person;
             case Control::Kind::Panel:
             case Control::Kind::Card:     return icons::Icon::Box;
+            // 1.2.22 (Bloco C · os widgets de valor): o CONJUNTO existente
+            // (zero glifos novos — o slider/toggle como o SORT da escala, a
+            // barra como o BOX do painel; o vocabulário está no CODEMAP)
+            case Control::Kind::Slider:    return icons::Icon::Sort;
+            case Control::Kind::Toggle:    return icons::Icon::Cursor;
+            case Control::Kind::HealthBar: return icons::Icon::Box;
         }
         return icons::Icon::Box;
     }

@@ -67,6 +67,12 @@ public:
         // 0..9 intactos; o registry do ComponentStore não muda):
         InputText  = 10,   // campo de escrita (teclado in-app em Play)
         ScrollVert = 11,   // viewport de conteúdo longo (filhos + drag)
+        // 1.2.22 (Bloco C · os «em breve» do print do dono 1.2.19): os
+        // widgets de VALOR — NO FIM (os ids 0..11 intactos; builds
+        // antigas ignoram-nos — forward-compat):
+        Slider    = 12,   // trilho + botão arrastável (vmin..vmax · value)
+        Toggle    = 13,   // interruptor on/off (value 0/1)
+        HealthBar = 14,   // barra de vida (value 0..1)
     };
 
     // ---- a base 2D (o que TODOS os elementos partilham) ---------------------
@@ -119,10 +125,17 @@ public:
         if (k != Kind::Joystick) {
             // 0..8: cast direto (os valores COINCIDEM — o cast de sempre);
             // 1.2.7: InputText/ScrollVert divergem — o mapeamento EXPLÍCITO
+            // 1.2.22: Slider/Toggle/HealthBar também (12..14 → 11..13)
             if (k == Kind::InputText) {
                 elem.kind = UiElement::Kind::InputText;
             } else if (k == Kind::ScrollVert) {
                 elem.kind = UiElement::Kind::ScrollVert;
+            } else if (k == Kind::Slider) {
+                elem.kind = UiElement::Kind::Slider;
+            } else if (k == Kind::Toggle) {
+                elem.kind = UiElement::Kind::Toggle;
+            } else if (k == Kind::HealthBar) {
+                elem.kind = UiElement::Kind::HealthBar;
             } else {
                 elem.kind = static_cast<UiElement::Kind>(k);   // espelho p/ o draw
             }
@@ -178,6 +191,15 @@ inline const char* controlKindName(Control::Kind k) {
     if (k == Control::Kind::ScrollVert) {
         return "scrollv";
     }
+    if (k == Control::Kind::Slider) {
+        return "slider";
+    }
+    if (k == Control::Kind::Toggle) {
+        return "toggle";
+    }
+    if (k == Control::Kind::HealthBar) {
+        return "healthbar";
+    }
     return uiElementKindName(static_cast<UiElement::Kind>(k));
 }
 inline Control::Kind controlKindFromName(const std::string& n) {
@@ -189,6 +211,15 @@ inline Control::Kind controlKindFromName(const std::string& n) {
     }
     if (n == "scrollv") {
         return Control::Kind::ScrollVert;
+    }
+    if (n == "slider") {
+        return Control::Kind::Slider;
+    }
+    if (n == "toggle") {
+        return Control::Kind::Toggle;
+    }
+    if (n == "healthbar") {
+        return Control::Kind::HealthBar;
     }
     // os nomes do UiElement (0.7.0..0.7.4) na ordem do enum
     if (n == "panel")   return Control::Kind::Panel;

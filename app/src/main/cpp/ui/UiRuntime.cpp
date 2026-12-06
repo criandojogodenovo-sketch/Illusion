@@ -372,6 +372,10 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
     }
     const f32 line[4] = {theme::LINE[0], theme::LINE[1], theme::LINE[2], 1.0f};
     const f32 text[4] = {theme::TEXT[0], theme::TEXT[1], theme::TEXT[2], 1.0f};
+    // 1.2.22 (Bloco C): A BRASA (#FF5A1F — o preenchimento dos widgets de
+    // valor; o MESMO token do tema — zero hex novo, a lei das cores)
+    const f32 brasa[4] = {theme::kTheme.accent[0], theme::kTheme.accent[1],
+                          theme::kTheme.accent[2], 1.0f};
     // 0.7.4 — ESCALA DO CONTEXTO (paridade editor↔Play): no viewport 2D o
     // rect chega ESCALADO e TODOS os insetes/espessuras constantes deste
     // desenho escalam com ele (10*k, 20*k, molduras*k...) — o mini-canvas é
@@ -621,6 +625,76 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
                 uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
             }
             break;
+
+        // 1.2.22 (Bloco C · os «em breve» do print do dono 1.2.19): os
+        // widgets de VALOR — desenhados com os QUADS da casa (panel/frame):
+        // nada de shaders novos, o orçamento do C33 manda.
+        case UiElement::Kind::Slider: {
+            // o TRILHO: a faixa central (h/4) + o BOTÃO quadrado (h/2) na
+            // posição do valor — a fração (value−vmin)/(vmax−vmin) clampada
+            // (o vmax<=vmin degrada a 0 — a defesa honesta, nunca NaN)
+            uictx.panel(r.x, r.y, r.w, r.h, e.color);
+            uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
+            const f32 span = e.vmax - e.vmin;
+            const f32 frac = span > 0.0001f
+                ? (e.value - e.vmin) / span
+                : 0.0f;
+            const f32 f = frac < 0.0f ? 0.0f : (frac > 1.0f ? 1.0f : frac);
+            const f32 cy = r.y + r.h * 0.5f;
+            const f32 trackH = r.h * 0.25f;
+            const f32 fillW = (r.w - 8.0f * k) * f;
+            // o trilho CHEIO (a parte percorrida — a brasa) e o VAZIO (LINE)
+            uictx.panel(r.x + 4.0f * k, cy - trackH * 0.5f, fillW, trackH,
+                        brasa);
+            uictx.panel(r.x + 4.0f * k + fillW, cy - trackH * 0.5f,
+                        (r.w - 8.0f * k) - fillW, trackH, line);
+            // o BOTÃO: um quadrado h/2 centrado na posição (a moldura TEXT)
+            const f32 knobS = r.h * 0.5f;
+            const f32 knobX = r.x + 4.0f * k + fillW - knobS * 0.5f;
+            uictx.panel(knobX, cy - knobS * 0.5f, knobS, knobS, text);
+            uictx.frame(knobX, cy - knobS * 0.5f, knobS, knobS, 1.0f * k,
+                        line);
+            break;
+        }
+
+        case UiElement::Kind::Toggle: {
+            // o INTERRUPTOR: a pill (h) dividida em duas metades — o
+            // «trilho» ON/OFF (a brasa quando value>0.5, LINE quando off) +
+            // o BOTÃO REDONDO (h−8px) na metade corrente (redondo = o panel
+            // com cantos… a casa desenha QUADRADOS: o botão é um quadrado
+            // h−8 com a moldura — a linguagem mono do SDF da casa)
+            uictx.panel(r.x, r.y, r.w, r.h, e.color);
+            uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
+            const bool on = e.value > 0.5f;
+            const f32 halfW = r.w * 0.5f;
+            uictx.panel(r.x + 2.0f * k, r.y + 2.0f * k,
+                        halfW - 2.0f * k, r.h - 4.0f * k,
+                        on ? brasa : line);
+            const f32 knobS = r.h - 8.0f * k;
+            const f32 knobX = on ? r.x + r.w - knobS - 4.0f * k
+                                 : r.x + 4.0f * k;
+            uictx.panel(knobX, r.y + (r.h - knobS) * 0.5f, knobS, knobS,
+                        text);
+            uictx.frame(knobX, r.y + (r.h - knobS) * 0.5f, knobS, knobS,
+                        1.0f * k, line);
+            break;
+        }
+
+        case UiElement::Kind::HealthBar: {
+            // a BARRA: a moldura LINE + o preenchimento pela fração 0..1
+            // (a brasa; clampada — a defesa honesta) — o formato clássico
+            // do HUD (o valor escreve-se por V.ONI/Inspector em Play)
+            uictx.panel(r.x, r.y, r.w, r.h, e.color);
+            uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
+            const f32 frac = e.value < 0.0f ? 0.0f
+                : (e.value > 1.0f ? 1.0f : e.value);
+            const f32 fillW = (r.w - 4.0f * k) * frac;
+            if (fillW > 0.0f) {
+                uictx.panel(r.x + 2.0f * k, r.y + 2.0f * k, fillW,
+                            r.h - 4.0f * k, brasa);
+            }
+            break;
+        }
     }
 
     if (sel) {
@@ -1003,6 +1077,16 @@ CanvasHit hitTestUiTree(const Scene& scene, f32 x, f32 y, f32 sw, f32 sh,
             hit.menuItem = -1;
         } else if (e.kind == UiElement::Kind::InputText) {
             // 1.2.7 (ADR-005 P1): o campo da ÁRVORE foca com o toque
+            hit.valid = true;
+            hit.tic = v.tics[i];
+            hit.element = static_cast<i32>(i);
+            hit.menuItem = -1;
+        } else if (e.kind == UiElement::Kind::Slider ||
+                   e.kind == UiElement::Kind::Toggle) {
+            // 1.2.22 (Bloco C · os widgets de valor): o slider/toggle da
+            // árvore respondem ao toque (o feed deles arma/alterna; a
+            // inclusão aqui impede que o hit passe ATRAVÉS deles ao que
+            // estiver por baixo — o MESMO contrato do botão)
             hit.valid = true;
             hit.tic = v.tics[i];
             hit.element = static_cast<i32>(i);

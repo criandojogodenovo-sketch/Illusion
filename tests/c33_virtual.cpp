@@ -12650,6 +12650,323 @@ int main() {
         }
     }
 
+    // FASE 1.2.22 — OS WIDGETS DE VALOR: o Slider, o Toggle e a Barra de
+    // vida ENTRAM (o print do dono 1.2.19: «Slider, Toggle, Barra de vida:
+    // em breve»); a criação pela porta da bridge (o uiAddElement), as
+    // props pela tabela de reflexão (vmin/vmax/valor — o R-078), o PLAY
+    // (o drag do slider escreve o valor · o tap do toggle alterna) e o
+    // serializer (o payload viaja SÓ quando != default).
+    // ======================================================================
+    fase("FASE 1.2.22 — os widgets de valor: slider + toggle + barra de vida");
+    {
+        auto sendCmd22 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump22 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        // lê o item i do uiTree (kind + rect) do snapshot
+        auto uiTreeItem22 = [](size_t idx, std::string& kind, f32& x,
+                               f32& y, f32& w, f32& h) -> bool {
+            const std::string s = bridge::snapshotCopy();
+            Json j;
+            if (s.empty() || !Json::parse(s.c_str(), s.size(), j)) return false;
+            const Json* t = j.find("uiTree");
+            if (!t) return false;
+            const Json* items = t->find("items");
+            if (!items || items->type != Json::Type::Array) return false;
+            if (idx >= items->items.size()) return false;
+            const Json& it = items->items[idx];
+            const Json* jk = it.find("kind");
+            const Json* jx = it.find("x");
+            const Json* jy = it.find("y");
+            const Json* jw = it.find("w");
+            const Json* jh = it.find("ht");
+            if (!jk || !jx || !jy || !jw || !jh) return false;
+            kind = jk->string;
+            x = static_cast<f32>(jx->number);
+            y = static_cast<f32>(jy->number);
+            w = static_cast<f32>(jw->number);
+            h = static_cast<f32>(jh->number);
+            return true;
+        };
+        // lê uma prop numérica do Control do handle no snapshot (o R-078)
+        auto propNum22 = [](u64 raw, const char* propId, f32& out) -> bool {
+            const std::string s = bridge::snapshotCopy();
+            Json j;
+            if (s.empty() || !Json::parse(s.c_str(), s.size(), j)) return false;
+            const Json* insp = j.find("inspector");
+            if (!insp) return false;
+            const Json* comps = insp->find("components");
+            if (!comps || comps->type != Json::Type::Array) return false;
+            for (const Json& c : comps->items) {
+                const Json* cn = c.find("name");
+                if (!cn || cn->string != "Control") continue;
+                const Json* props = c.find("props");
+                if (!props || props->type != Json::Type::Array) return false;
+                for (const Json& p : props->items) {
+                    const Json* pid = p.find("id");
+                    const Json* pv = p.find("v");
+                    if (pid && pv && pid->string == propId) {
+                        out = static_cast<f32>(std::atof(pv->string.c_str()));
+                        return true;
+                    }
+                }
+            }
+            return false;
+        };
+        if (g_editor.playMode) {
+            (void)sendCmd22("{\"op\":\"stop\"}");
+            pump22(2);
+        }
+
+        passo("a criação: os TRÊS nascem pela porta da bridge");
+        (void)sendCmd22("{\"op\":\"uiAddElement\",\"kind\":\"slider\"}");
+        pump22(3);
+        (void)sendCmd22("{\"op\":\"uiAddElement\",\"kind\":\"toggle\"}");
+        pump22(3);
+        (void)sendCmd22("{\"op\":\"uiAddElement\",\"kind\":\"healthbar\"}");
+        pump22(3);
+        // procura POR KIND no uiTree (as fases anteriores deixam elementos
+        // — os índices NÃO são dos widgets novos)
+        auto uiTreeAcha22 = [](const char* kind, f32& x, f32& y, f32& w,
+                               f32& h) -> bool {
+            const std::string s = bridge::snapshotCopy();
+            Json j;
+            if (s.empty() || !Json::parse(s.c_str(), s.size(), j)) return false;
+            const Json* t = j.find("uiTree");
+            if (!t) return false;
+            const Json* items = t->find("items");
+            if (!items || items->type != Json::Type::Array) return false;
+            for (const Json& it : items->items) {
+                const Json* jk = it.find("kind");
+                if (!jk || jk->string != kind) continue;
+                const Json* jx = it.find("x");
+                const Json* jy = it.find("y");
+                const Json* jw = it.find("w");
+                const Json* jh = it.find("ht");
+                if (!jx || !jy || !jw || !jh) return false;
+                x = static_cast<f32>(jx->number);
+                y = static_cast<f32>(jy->number);
+                w = static_cast<f32>(jw->number);
+                h = static_cast<f32>(jh->number);
+                return true;
+            }
+            return false;
+        };
+        f32 sx = 0, sy = 0, sw = 0, sh = 0;
+        check(uiTreeAcha22("slider", sx, sy, sw, sh),
+              "o slider nasce (o uiTree publica o kind «slider»)");
+        check(nearEqF(sw, 320.0f, 1.0f) && nearEqF(sh, 48.0f, 1.0f),
+              "o rect default do slider (320×48 — a FONTE ÚNICA do UiCanvas)");
+        f32 tx = 0, ty = 0, tw = 0, th = 0;
+        check(uiTreeAcha22("toggle", tx, ty, tw, th),
+              "o toggle nasce (o kind «toggle»)");
+        check(nearEqF(tw, 96.0f, 1.0f) && nearEqF(th, 48.0f, 1.0f),
+              "o rect default do toggle (96×48)");
+        f32 vx = 0, vy = 0, vw = 0, vh = 0;
+        check(uiTreeAcha22("healthbar", vx, vy, vw, vh),
+              "a barra de vida nasce (o kind «healthbar»)");
+        check(nearEqF(vw, 280.0f, 1.0f) && nearEqF(vh, 36.0f, 1.0f),
+              "o rect default da barra (280×36)");
+
+        passo("as PROPS pela tabela de reflexão (vmin/vmax/valor — o R-078)");
+        // o SELECIONADO é a barra (a última criada): as props do Control
+        {
+            ui::UiTreeView tv22;
+            check(ui::collectUiTree(g_scene, g_ui.screenWidth(), g_ui.screenHeight(),
+                                    g_ui.safeArea(), tv22, false) &&
+                      tv22.count() >= 3,
+                  "a árvore tem os TRÊS widgets");
+            // o SLIDER pela árvore (por KIND — o índice não é dele)
+            const Tic* slTic = nullptr;
+            for (size_t i = 0; i < tv22.count() && !slTic; ++i) {
+                const Tic* t = g_scene.get(tv22.tics[i]);
+                const Control* c =
+                    t ? t->getComponent<Control>() : nullptr;
+                if (c && c->kind() == Control::Kind::Slider) {
+                    slTic = t;
+                }
+            }
+            check(slTic != nullptr, "o TIC do slider existe");
+            if (slTic) {
+                const u64 raw =
+                    (static_cast<u64>(slTic->handle.generation) << 32) |
+                    slTic->handle.index;
+                char cmd[200];
+                std::snprintf(cmd, sizeof(cmd),
+                              "{\"op\":\"setComponentProp\",\"handle\":%llu,"
+                              "\"component\":\"Control\",\"prop\":\"vmax\","
+                              "\"value\":2}",
+                              static_cast<unsigned long long>(raw));
+                (void)sendCmd22(cmd);
+                pump22(2);
+                std::snprintf(cmd, sizeof(cmd),
+                              "{\"op\":\"setComponentProp\",\"handle\":%llu,"
+                              "\"component\":\"Control\",\"prop\":\"valor\","
+                              "\"value\":0.75}",
+                              static_cast<unsigned long long>(raw));
+                (void)sendCmd22(cmd);
+                pump22(3);
+                // a leitura pelas PROPS do snapshot (o espelho do R-078):
+                // o SELECT no slider faz o inspector publicar AS props dele
+                std::snprintf(cmd, sizeof(cmd),
+                              "{\"op\":\"select\",\"handle\":%llu}",
+                              static_cast<unsigned long long>(raw));
+                (void)sendCmd22(cmd);
+                pump22(2);
+                f32 vmaxL = -1.0f, valorL = -1.0f;
+                check(propNum22(raw, "vmax", vmaxL) && nearEqF(vmaxL, 2.0f, 0.01f),
+                      "a prop «vmax» lê 2.0 pelo snapshot (a tabela publicou)");
+                check(propNum22(raw, "valor", valorL) &&
+                          nearEqF(valorL, 0.75f, 0.01f),
+                      "a prop «valor» lê 0.75 (a escrita da bridge CHEGOU)");
+                // o serializer: o payload viaja SÓ quando != default
+                const std::string txt22 = SceneSerializer::dump(g_scene);
+                check(txt22.find("\"kind\":\"slider\"") != std::string::npos,
+                      "o .goni transporta o kind slider");
+                check(txt22.find("\"vmax\":2") != std::string::npos &&
+                          txt22.find("\"valor\":0.75") !=
+                              std::string::npos,
+                      "o payload viaja (vmax/valor — as chaves novas)");
+                Scene s22r;
+                SceneSerializer::LoadCtx ctx22;
+                check(SceneSerializer::loadText(s22r, txt22, ctx22),
+                      "o .goni com os widgets REABRE");
+                const Tic* slR = nullptr;
+                s22r.forEachActive([&](const Tic& t) {
+                    if (slR) return;
+                    const Control* c = t.getComponent<Control>();
+                    if (c && c->kind() == Control::Kind::Slider) {
+                        slR = s22r.get(t.handle);
+                    }
+                });
+                const Control* cR =
+                    slR ? slR->getComponent<Control>() : nullptr;
+                check(cR != nullptr && cR->kind() == Control::Kind::Slider &&
+                          nearEqF(cR->elem.vmax, 2.0f, 0.01f) &&
+                          nearEqF(cR->elem.value, 0.75f, 0.01f),
+                      "o round-trip devolve o slider COM o payload");
+            }
+        }
+
+        passo("o PLAY: o drag do slider escreve · o tap do toggle alterna");
+        (void)sendCmd22("{\"op\":\"play\"}");
+        pump22(3);
+        check(g_editor.playMode, "em Play");
+        {
+            ui::UiTreeView tv22;
+            check(ui::collectUiTree(g_scene, g_ui.screenWidth(), g_ui.screenHeight(),
+                                    g_ui.safeArea(), tv22, true) &&
+                      tv22.count() >= 3,
+                  "a árvore em Play tem os TRÊS (o respectTicVisibility)");
+            Tic* slTic = nullptr;
+            Tic* tgTic = nullptr;
+            for (size_t i = 0; i < tv22.count(); ++i) {
+                Tic* t = g_scene.get(tv22.tics[i]);
+                Control* c = t ? t->getComponent<Control>() : nullptr;
+                if (!c) continue;
+                if (!slTic && c->kind() == Control::Kind::Slider) {
+                    slTic = t;
+                } else if (!tgTic && c->kind() == Control::Kind::Toggle) {
+                    tgTic = t;
+                }
+            }
+            if (slTic && tgTic) {
+                Control* sl = slTic->getComponent<Control>();
+                Control* tg = tgTic->getComponent<Control>();
+                check(sl != nullptr && tg != nullptr,
+                      "os Controls existem em Play");
+                if (sl && tg) {
+                    // o rect RESOLVIDO do slider (o resolver de sempre)
+                    std::vector<ui::CanvasLayout> L22(
+                        tv22.canvas.elements.size());
+                    ui::resolveCanvasLayout(tv22.canvas, g_ui.screenWidth(), g_ui.screenHeight(),
+                                            g_ui.safeArea(), L22.data(),
+                                            static_cast<u32>(
+                                                tv22.canvas.elements.size()));
+                    // o ÍNDICE do slider/toggle na árvore (o layout é
+                    // posicional — acha pela POSIÇÃO do TIC achado)
+                    i32 idxSl = -1, idxTg = -1;
+                    for (size_t i = 0; i < tv22.count(); ++i) {
+                        if (tv22.tics[i] == slTic->handle) {
+                            idxSl = static_cast<i32>(i);
+                        }
+                        if (tv22.tics[i] == tgTic->handle) {
+                            idxTg = static_cast<i32>(i);
+                        }
+                    }
+                    const bool idxOk = idxSl >= 0 && idxTg >= 0;
+                    check(idxOk,
+                          "os ÍNDICES dos widgets na árvore (o layout)");
+                    if (idxOk) {
+                        const UiRect& sr =
+                            L22[static_cast<size_t>(idxSl)].rect;
+                        // o DRAG: press no 25% → move ao 75% → release (o
+                        // valor escreve pela FRAÇÃO do dedo no rect)
+                        g_input.injectDown(0, sr.x + sr.w * 0.25f,
+                                           sr.y + sr.h * 0.5f);
+                        frame();
+                        g_input.injectMove(0, sr.x + sr.w * 0.75f,
+                                           sr.y + sr.h * 0.5f);
+                        frame();
+                        g_input.injectUp(0);
+                        frame();
+                        check(nearEqF(sl->elem.value, 1.5f, 0.05f),
+                              "o drag do slider escreveu 1.5 (75% de 0..2 "
+                              "— o caminho REAL do feedValueWidgets)");
+                        // o TOGGLE: o tap alterna 0→1 (o protocolo do botão)
+                        check(nearEqF(tg->elem.value, 0.0f, 0.001f),
+                              "o toggle nasce desligado (0)");
+                        const UiRect& tr =
+                            L22[static_cast<size_t>(idxTg)].rect;
+                        tap(tr.x + tr.w * 0.5f, tr.y + tr.h * 0.5f);
+                        pump22(2);
+                        check(nearEqF(tg->elem.value, 1.0f, 0.001f),
+                              "o tap no toggle LIGOU (1 — o release no "
+                              "MESMO TIC alterna)");
+                        tap(tr.x + tr.w * 0.5f, tr.y + tr.h * 0.5f);
+                        pump22(2);
+                        check(nearEqF(tg->elem.value, 0.0f, 0.001f),
+                              "o 2.º tap DESLIGOU (o ciclo 0↔1)");
+                    }
+                }
+            }
+        }
+        (void)sendCmd22("{\"op\":\"stop\"}");
+        pump22(2);
+        check(!g_editor.playMode, "fora do Play (a cena limpa para o fim)");
+
+        passo("a limpeza: os widgets saem (a cena fica como era)");
+        {
+            ui::UiTreeView tv22;
+            if (ui::collectUiTree(g_scene, g_ui.screenWidth(), g_ui.screenHeight(),
+                                  g_ui.safeArea(), tv22, false) &&
+                tv22.count() >= 3) {
+                for (size_t i = 0; i < tv22.count(); ++i) {
+                    const u64 raw = (static_cast<u64>(
+                                         tv22.tics[i].generation)
+                                     << 32) |
+                                    tv22.tics[i].index;
+                    char cmd[160];
+                    std::snprintf(cmd, sizeof(cmd),
+                                  "{\"op\":\"deleteTic\",\"handle\":%llu}",
+                                  static_cast<unsigned long long>(raw));
+                    (void)sendCmd22(cmd);
+                    pump22(1);
+                }
+            }
+            ui::UiTreeView tv23;
+            check(!ui::collectUiTree(g_scene, g_ui.screenWidth(), g_ui.screenHeight(),
+                                     g_ui.safeArea(), tv23, false) ||
+                      tv23.count() == 0,
+                  "a árvore volta VAZIA (os widgets saíram)");
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

@@ -91,5 +91,31 @@ u32 feedScrollDrag(Scene& scene, const InputState& in, ScrollDrag& drag,
                    f32 sw, f32 sh, const safe::Insets& ins,
                    const UiActionCtx& ctx, u32 preClaimed = 0);
 
+// ---- Slider/Toggle (1.2.22 · Bloco C — os widgets de VALOR) ---------------
+
+// o estado do gesto (UM dedo por vez — o molde do ScrollDrag): o SLIDER
+// arrasta (o move escreve elem.value pela fração do rect no ecrã) e o
+// TOGGLE alterna no RELEASE (o protocolo press→release do botão de sempre)
+struct ValueWidgetDrag {
+    Handle tic{};             // o TIC do Control Slider em drag
+    u32   slot = 0;           // o slot do dedo dono
+    bool  armed = false;      // um drag de slider em curso
+    UiRect rect{};            // o rect do slider (cache — o drag continua fora)
+    // o TOGGLE armado no press (o flip acontece no release do MESMO TIC)
+    Handle toggleTic{};       // o TIC do Control Toggle armado
+    u32   toggleSlot = 0;     // o slot do dedo do toggle
+    bool  toggleArmed = false;
+};
+
+// alimenta os widgets de valor em Play: press num Slider ARMA o drag (o
+// slot é RECLAMADO — o dedo não vai ao joystick) e o move escreve
+// elem.value = vmin + fração×(vmax−vmin) CLAMPADA (a fonte da verdade);
+// press num Toggle ARMA-o e o RELEASE NO MESMO TIC alterna elem.value
+// 0↔1 (o protocolo do botão — nada dispara se o dedo sair). Devolve a
+// máscara de slots reclamados. `preClaimed` = o teclado/scroll/etc.
+u32 feedValueWidgets(Scene& scene, const InputState& in,
+                     ValueWidgetDrag& drag, f32 sw, f32 sh,
+                     const safe::Insets& ins, u32 preClaimed = 0);
+
 } // namespace ui
 } // namespace vv

@@ -29,6 +29,12 @@ void defaultSize(UiElement::Kind k, f32& w, f32& h) {
         // pode ser 3×; o eixo de conteúdo NÃO é auto-ajustado aqui)
         case UiElement::Kind::InputText:  w = 280.0f; h = 52.0f;  break;
         case UiElement::Kind::ScrollVert: w = 300.0f; h = 220.0f; break;
+        // 1.2.22 (Bloco C · os widgets de valor do print 1.2.19): o
+        // slider HORIZONTAL (trilho + botão), o interruptor COMPACTO e a
+        // barra de vida (o formato clássico do HUD)
+        case UiElement::Kind::Slider:    w = 320.0f; h = 48.0f;  break;
+        case UiElement::Kind::Toggle:    w = 96.0f;  h = 48.0f;  break;
+        case UiElement::Kind::HealthBar: w = 280.0f; h = 36.0f;  break;
     }
 }
 
@@ -51,6 +57,13 @@ void defaultColor(UiElement::Kind k, f32 out[4]) {
         // são do drawElement); o viewport do scroll como os containers
         case UiElement::Kind::InputText:
         case UiElement::Kind::ScrollVert:
+            out[0] = 0.1176f; out[1] = 0.1176f; out[2] = 0.1176f; out[3] = 1.0f;  // PANEL
+            break;
+        // 1.2.22: os widgets de valor — o trilho/pill PANEL escuro (o
+        // botão/preenchimento são do drawElement com o ACENTO elétrico)
+        case UiElement::Kind::Slider:
+        case UiElement::Kind::Toggle:
+        case UiElement::Kind::HealthBar:
             out[0] = 0.1176f; out[1] = 0.1176f; out[2] = 0.1176f; out[3] = 1.0f;  // PANEL
             break;
         case UiElement::Kind::Label:

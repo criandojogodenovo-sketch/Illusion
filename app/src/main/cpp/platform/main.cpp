@@ -1931,6 +1931,8 @@ std::vector<std::string> g_uiPresses;
 // VIVO pelo hook onInput do Control) e o drag dos ScrollVert (a máquina
 // pura do ScrollMath; o valor vive em elem.scroll)
 ui::ScrollDrag g_playScroll;
+// 1.2.22 (Bloco C): o gesto dos widgets de VALOR (slider/toggle) em Play
+ui::ValueWidgetDrag g_playValue;
 Handle          g_playInputTic;    // o TIC do campo focado (invalid = nenhum)
 std::string     g_playInputLast;   // o último texto ACEITE (a resincronização)
 
@@ -2033,6 +2035,12 @@ u32 feedCanvasPlay(f32 w, f32 h, u32 preClaimed) {
     claimed |= ui::feedScrollDrag(g_scene, g_input, g_playScroll, w, h,
                                   g_ui.safeArea(), makeUiActionCtx(),
                                   preClaimed);
+    // 1.2.22 (Bloco C · os widgets de valor): o slider/toggle reclamam o
+    // dedo DEPOIS do scroll (o viewport continua o dono do gesto dele) e
+    // ANTES dos botões (um slider nunca dispara a ação declarativa)
+    claimed |= ui::feedValueWidgets(g_scene, g_input, g_playValue, w, h,
+                                    g_ui.safeArea(),
+                                    claimed & ~preClaimed);
     for (u32 s = 0; s < kMaxPointerSlots; ++s) {
         if (!g_input.pressed(s) || (claimed & (1u << s))) {
             continue;
@@ -6564,6 +6572,7 @@ void enterPlayMode() {
     g_playUi.armed = false;   // 0.7.0: nenhum on-click armado atravessa a transição
     closePlayInputText();   // 1.2.7: nenhum foco atravessa a transição
     g_playScroll = ui::ScrollDrag{};   // ...nem um drag de scroll a meio
+    g_playValue = ui::ValueWidgetDrag{};   // 1.2.22: ...nem um slider/toggle
     // 0.8.0 (F7): o preview da timeline MORRE na transição (restaura a pose
     // de editor ANTES do snapshot — o play de jogo captura a pose limpa)
     timeline::stopPreview(g_scene, g_timeline.previewTic, g_timeline);
@@ -6660,6 +6669,7 @@ void leavePlayMode() {
     g_editor.paused = false;   // FASE UI B: sair do play descongela o mundo
     closePlayInputText();   // 1.2.7: o foco/teclado morrem com o Play
     g_playScroll = ui::ScrollDrag{};   // ...e o drag de scroll com ele
+    g_playValue = ui::ValueWidgetDrag{};   // 1.2.22: ...e o gesto de valor
     g_uiPresses.clear();   // 1.2.11: os presses não sobrevivem ao Play
     dialogCloseAll();   // 1.2.12: o painel de diálogo e as vozes das escolhas morrem com o Play
     audioLeavePlay();   // 0.8.11: o sandbox de áudio também morre
@@ -12441,7 +12451,8 @@ static void installEditorBridgeHost() {
             ok = editor::uiAddTreeJoystick(g_scene, g_editor);
         } else {
             // o nome canónico do ELEMENTO (o vocabulário do .goni) → o
-            // kind 0..10 do uiAddTreeElement (Panel..ScrollVert)
+            // kind 0..13 do uiAddTreeElement (Panel..ScrollVert + os
+            // widgets de valor 1.2.22: slider/toggle/healthbar)
             u32 elemKind = 0;
             bool known = true;
             if (k == "panel") elemKind = 0;
@@ -12455,6 +12466,10 @@ static void installEditorBridgeHost() {
             else if (k == "hbox") elemKind = 8;
             else if (k == "inputtext") elemKind = 9;
             else if (k == "scrollv") elemKind = 10;
+            // 1.2.22 (Bloco C · os widgets de valor)
+            else if (k == "slider") elemKind = 11;
+            else if (k == "toggle") elemKind = 12;
+            else if (k == "healthbar") elemKind = 13;
             else known = false;
             ok = known && editor::uiAddTreeElement(g_scene, g_editor, elemKind,
                                                sw, sh);

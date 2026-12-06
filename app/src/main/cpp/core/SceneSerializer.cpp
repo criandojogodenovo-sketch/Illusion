@@ -395,6 +395,18 @@ void appendUiElementJson(Json& je, const UiElement& e) {
     if (e.scroll != 0.0f) {
         je.addMember("scroll", Json::makeNumber(e.scroll));
     }
+    // 1.2.22 (Bloco C · os widgets de valor): o payload do
+    // Slider/Toggle/BarraDeVida — SÓ quando != default (a política de
+    // sempre; os .goni antigos ficam byte a byte)
+    if (e.vmin != 0.0f) {
+        je.addMember("vmin", Json::makeNumber(e.vmin));
+    }
+    if (e.vmax != 1.0f) {
+        je.addMember("vmax", Json::makeNumber(e.vmax));
+    }
+    if (e.value != 0.0f) {
+        je.addMember("valor", Json::makeNumber(e.value));
+    }
 }
 
 // 0.7.0 — UiCanvas: elementos de UI criável (kind/nome/texto/rect/cor/
@@ -1186,6 +1198,12 @@ void fillUiElementJson(UiElement& e, const Json& je) {
         j && j->type == Json::Type::Number) {
         e.scroll = static_cast<f32>(j->number);
     }
+    // 1.2.22 (Bloco C · os widgets de valor): o payload do
+    // Slider/Toggle/BarraDeVida — ausentes = defaults (os .goni de sempre
+    // ficam byte a byte; os campos só viajam quando != default)
+    e.vmin  = readF("vmin", 0.0f);
+    e.vmax  = readF("vmax", 1.0f);
+    e.value = readF("valor", 0.0f);
 }
 
 // 0.7.0 — UiCanvas: reconstrói os elementos do .goni. Campos ausentes =
@@ -1218,6 +1236,10 @@ void fillUiCanvas(UiCanvas* canvas, const Json& comp) {
             // Control da árvore os usa — o leitor partilhado é o MESMO)
             else if (kind == "inputtext")   e.kind = UiElement::Kind::InputText;
             else if (kind == "scrollv")     e.kind = UiElement::Kind::ScrollVert;
+            // 1.2.22 (Bloco C): os widgets de valor
+            else if (kind == "slider")      e.kind = UiElement::Kind::Slider;
+            else if (kind == "toggle")      e.kind = UiElement::Kind::Toggle;
+            else if (kind == "healthbar")   e.kind = UiElement::Kind::HealthBar;
             else {
                 continue;   // kind desconhecido — ignora (forward-compat)
             }

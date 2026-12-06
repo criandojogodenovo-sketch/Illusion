@@ -1,9 +1,8 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-07 · vc: 184 · 1.2.21 — O LAYOUT DO C33: A TOOLBAR
-RECOLHÍVEL + O DOCK QUE CABE (Bloco B/6 dos prints 1.2.19 ·
-RELATORIO-1.2.21.md); a fila: C aba UI · D áudio · E nomes EN ·
-F alinhamento + o adendo V.ONI.
+Atualizado: 2026-12-07 · vc: 185 · 1.2.22 — OS WIDGETS DE VALOR + O
+CANVA DO DONO (Bloco C/6 dos prints 1.2.19 · RELATORIO-1.2.22.md); a
+fila: D áudio · E nomes EN · F alinhamento + o adendo V.ONI.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -11,6 +10,13 @@ F alinhamento + o adendo V.ONI.
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
+
+- **1.2.22 (vc 185) — OS WIDGETS DE VALOR + O CANVA (Bloco C)**: o
+  Slider/Toggle/BarraDeVida (kinds 11..13 · vmin/vmax/value NO FIM da
+  ABI · o draw em quads · o Play com o z-order do hitTestUiTree) + as
+  props pela tabela (28→31 · o R-078) + o Canva com as PROPRIEDADES (o
+  texto editável, os numéricos, a pega de ROTAÇÃO e o bug do ox/oy) +
+  os botões da camada em ÍCONES. 5 pins + FASE 1.2.22.
 
 - **1.2.21 (vc 184) — O LAYOUT DO C33 (Bloco B dos prints 1.2.19)**: a
   toolbar do viewport COMPACTA (50→44dp) e RECOLHÍVEL (o chevron; o

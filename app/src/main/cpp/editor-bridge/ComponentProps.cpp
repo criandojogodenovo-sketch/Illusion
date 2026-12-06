@@ -1334,6 +1334,14 @@ bool ctlIsButton(const void* c) {
 bool ctlIsScroll(const void* c) {
     return elemOf(c).kind == UiElement::Kind::ScrollVert;
 }
+// 1.2.22 (Bloco C): os widgets de VALOR (slider/toggle/healthbar) — as
+// props vmin/vmax/valor só fazem sentido NELES (a tabela publica com o
+// guard: o Inspector esconde nos outros kinds)
+bool ctlIsValueWidget(const void* c) {
+    const UiElement::Kind k = elemOf(c).kind;
+    return k == UiElement::Kind::Slider || k == UiElement::Kind::Toggle ||
+           k == UiElement::Kind::HealthBar;
+}
 bool ctlStretchOn(const void* c) {
     const Control* ct = static_cast<const Control*>(c);
     return ct->kind() != Control::Kind::Joystick && ct->stretch;
@@ -1624,6 +1632,36 @@ const PropDesc kControl[] = {
             return true;
         },
         0.0, 100000.0, 4.0, true, ctlIsScroll),
+    // 1.2.22 (Bloco C · os widgets de valor): o payload do
+    // Slider/Toggle/BarraDeVida — a MESMA tabela publica E escreve (o
+    // contrato R-078: os três troços — tabela/bridge/serializer — ligados)
+    num("vmin", "mínimo",
+        [](const void* c) -> Json { return pstr(fmtNum(elemOf(c).vmin)); },
+        [](void* c, const Json& v) -> bool {
+            if (v.type != Json::Type::Number) return false;
+            static_cast<Control*>(c)->elem.vmin =
+                static_cast<f32>(std::clamp(v.number, -100000.0, 100000.0));
+            return true;
+        },
+        -100000.0, 100000.0, 0.5, true, ctlIsValueWidget),
+    num("vmax", "máximo",
+        [](const void* c) -> Json { return pstr(fmtNum(elemOf(c).vmax)); },
+        [](void* c, const Json& v) -> bool {
+            if (v.type != Json::Type::Number) return false;
+            static_cast<Control*>(c)->elem.vmax =
+                static_cast<f32>(std::clamp(v.number, -100000.0, 100000.0));
+            return true;
+        },
+        -100000.0, 100000.0, 0.5, true, ctlIsValueWidget),
+    num("valor", "valor",
+        [](const void* c) -> Json { return pstr(fmtNum(elemOf(c).value)); },
+        [](void* c, const Json& v) -> bool {
+            if (v.type != Json::Type::Number) return false;
+            static_cast<Control*>(c)->elem.value =
+                static_cast<f32>(std::clamp(v.number, -100000.0, 100000.0));
+            return true;
+        },
+        -100000.0, 100000.0, 0.05, true, ctlIsValueWidget),
 };
 
 // ---------------------------------------------------------------------------
@@ -1677,7 +1715,7 @@ const CompDesc kAllComps[] = {
      nullptr, nullptr},
     {"Skeleton", "Esqueleto (import)", kSkeleton, 1, nullptr, nullptr,
      nullptr},
-    {"Control", "", kControl, 28, nullptr, controlLabel, nullptr},
+    {"Control", "", kControl, 31, nullptr, controlLabel, nullptr},
     {"UIRoot", "Raiz de UI", kUIRoot, 1, nullptr, nullptr, nullptr},
 };
 
@@ -1696,7 +1734,7 @@ static_assert(sizeof(kParticleEmitter) / sizeof(PropDesc) == 11, "Particles");
 static_assert(sizeof(kEnvironment) / sizeof(PropDesc) == 21, "Environment");
 static_assert(sizeof(kTerrenoComp) / sizeof(PropDesc) == 12, "Terreno");
 static_assert(sizeof(kTouchControls) / sizeof(PropDesc) == 8, "Touch");
-static_assert(sizeof(kControl) / sizeof(PropDesc) == 28, "Control");
+static_assert(sizeof(kControl) / sizeof(PropDesc) == 31, "Control");
 
 } // namespace
 
