@@ -1,11 +1,9 @@
 # STATE.md — estado do projeto
 
 Atualizado: 2026-12-06 · vc: 182 · 1.2.19 — O PICKER DE ASSETS + O
-HEIGHTMAP (a FASE DE PARIDADE · Bloco G/8 · RELATORIO-1.2.19.md): a
-prop de asset ganha o PICKER com a lista da ENGINE (o objeto aditivo
-"assets") e a atribuição pela FONTE ÚNICA (applyAssetPick: bind + fit +
-slots + undo); o TerrenoComp ganha o heightmap PNG (bilinear; o undo
-pela pilha da escultura). A paridade FECHOU: o H é o ADR-012 (PROPOSTA).
+HEIGHTMAP (Bloco G/8 · RELATORIO-1.2.19.md) + o FIX CI dos 2 imports
+Compose em falta (a 1.ª build de APK verde com os blocos D–H); a
+paridade FECHOU: o H é o ADR-012 (PROPOSTA).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -15,12 +13,14 @@ pela pilha da escultura). A paridade FECHOU: o H é o ADR-012 (PROPOSTA).
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
 - **1.2.19 (vc 182) — O PICKER DE ASSETS + O HEIGHTMAP (Bloco G)**: a
-  prop `t` ganha o picker com o catálogo da ENGINE (o objeto "assets"
-  aditivo) + o op assetAssign pela FONTE ÚNICA (applyAssetPick: bind +
-  fit + slots + undo); o TerrenoComp ganha o terrainHeightmap (bilinear
-  + amp; o undo pela pilha da escultura — o TicSnap não captura flat).
-  4 pins + M-Ga/M-Gb + FASE 1.2.19; LIÇÕES: o KDoc aninhado REPETIDO
-  (curado no kotlinc) e o storage do harness (nascem COM o storage).
+  prop `t` ganha o picker da ENGINE + o op assetAssign (applyAssetPick:
+  bind + fit + slots + undo) e o terrainHeightmap (bilinear + amp; o
+  undo pela pilha da escultura). 4 pins + M-Ga/M-Gb + FASE 1.2.19;
+  LIÇÕES: o KDoc aninhado REPETIDO, o storage do harness e o FIX CI
+  dos IMPORTS Compose (LocalContext/LaunchedEffect sem import no
+  AnimationWorkspace da 1.2.16 — o kotlinc local sem classpath
+  chama-lhe RUÍDO; os usos androidx NOVOS conferem-se ANTES do push;
+  as tags 1.2.16–1.2.18 saem SEM APK).
 
 - **1.2.18 (vc 181) — O SELETOR DE COR (Bloco F)**: as props hex ganham
   o seletor compacto (a amostra + o hex + os 4 sliders; o commit no fim
