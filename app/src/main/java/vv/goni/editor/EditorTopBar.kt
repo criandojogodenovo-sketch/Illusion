@@ -90,6 +90,14 @@ fun EditorTopBar(
         layout.window = if (layout.window == window) WorkspaceWindow.NONE else window
     }
 
+    // 1.2.17 (Bloco E · a fase de paridade): o toggle do SEPARADOR DO DOCK
+    // INFERIOR — o Assets e a Consola vivem LÁ (a janela flutuante que
+    // TAPAVA a viewport morreu; tocar no ativo RECOLHE o dock)
+    fun dockTab(index: Int): Boolean = layout.bottomDockTab == index
+    fun toggleDock(index: Int) {
+        layout.bottomDockTab = if (dockTab(index)) -1 else index
+    }
+
     val projects = TopBarAction(IllusionIcons.home, "projetos", IllusionTokens.textPrimary, onClick = onExitEditor)
     // Os painéis principais, guardar e Assets têm prioridade sobre o histórico.
     val actions = listOf(
@@ -107,8 +115,10 @@ fun EditorTopBar(
         TopBarAction(IllusionIcons.script, "editor de script", onClick = onScriptEditor),
         // 1.2.11 (FASE 4) — o CANVA: a aba UI estilo Canva (janela própria)
         TopBarAction(IllusionIcons.gridView, "editor de UI", onClick = onUiEditor),
-        TopBarAction(IllusionIcons.assets, "assets", activeTint(layout.window == WorkspaceWindow.ASSETS)) {
-            toggleWindow(WorkspaceWindow.ASSETS)
+        // 1.2.17 (Bloco E): o Assets é o 7.º SEPARADOR do dock inferior
+        // (recursos do projeto ao alcance de um toque — SEM tapar a viewport)
+        TopBarAction(IllusionIcons.assets, "assets", activeTint(dockTab(6))) {
+            toggleDock(6)
         },
         TopBarAction(IllusionIcons.settings, "definições", onClick = { runCatching(onSettings) }),
         projects,
@@ -121,11 +131,17 @@ fun EditorTopBar(
     )
     // Estas ferramentas ficam no menu mesmo quando há largura para todos os atalhos.
     val secondary = listOf(
-        TopBarAction(IllusionIcons.console, "consola", activeTint(layout.window == WorkspaceWindow.CONSOLE)) {
-            toggleWindow(WorkspaceWindow.CONSOLE)
+        // 1.2.17 (Bloco E): a Consola é o 1.º SEPARADOR do dock inferior
+        // (o print do dono 1.2.9 «a Consola tapa o jogo» morre no dock)
+        TopBarAction(IllusionIcons.console, "consola", activeTint(dockTab(0))) {
+            toggleDock(0)
         },
-        TopBarAction(IllusionIcons.timeline, "animação", activeTint(layout.window == WorkspaceWindow.ANIMATION)) {
-            toggleWindow(WorkspaceWindow.ANIMATION)
+        // 1.2.17 (Bloco E): a Animação pela barra nasce COMPACTA no dock
+        // (o 4.º separador — o print do dono 1.2.9 «ocupa o ecrã todo»
+        // morre no clamp de 50% da 1.2.16); a janela GRANDE continua no
+        // «Abrir timeline» do Inspector (o caminho expandido de sempre)
+        TopBarAction(IllusionIcons.timeline, "animação", activeTint(dockTab(3))) {
+            toggleDock(3)
         },
         TopBarAction(IllusionIcons.classicUi, "UI clássica C++", onClick = onClassicUi),
     )

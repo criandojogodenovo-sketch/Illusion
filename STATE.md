@@ -1,15 +1,15 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-06 · vc: 179 · 1.2.16 — O IMPORT DA ANIMAÇÃO + O
-DOCK REDIMENSIONÁVEL (a FASE DE PARIDADE · Bloco D/8 ·
-RELATORIO-1.2.16.md): o botão «Importar…» da timeline manda o .gm irmão
-do glb/fbx ao TIC selecionado pelo op animAttachGm da bridge (o MESMO
-attachGAnim da F3: retargeting POR NOME; o AnimationPlayer nasce se
-faltar; o eco traz a contagem clips/unmapped) + a HDragHandle do dock
-(estilo Godot: o clamp por separador — a Animação até 50% do corpo, os
-outros ~35%; a viewport nunca perde a metade). 4 pins + M-Ia/M-Ib +
-FASE 1.2.16 do c33_virtual (1226/0). A paridade segue: E (o dock
-Consola/Assets) · F (o seletor de cor) · G (a malha e o terreno) · H.
+Atualizado: 2026-12-06 · vc: 180 · 1.2.17 — O DOCK CONSOLA/ASSETS (a
+FASE DE PARIDADE · Bloco E/8 · RELATORIO-1.2.17.md): o Assets é o 7.º
+separador do dock inferior (o MESMO AssetsPanel, os .voni abrem no
+workspace) e as janelas flutuantes de Assets/Consola MORREM (o enum
+WorkspaceWindow fica Animação/Inspector) — os botões da barra de topo
+ligam SEPARADORES do dock (assets/consola/animação compacta), nunca
+mais um modal com scrim sobre a viewport (o clamp ~35% da 1.2.16 é
+deles). O EditorHeightBudgetTest + os gates aferram (sem pins C++ —
+camada Compose). A paridade segue: F (o seletor de cor) · G (a malha
+e o terreno) · H (o ADR da chuva).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -18,6 +18,14 @@ Consola/Assets) · F (o seletor de cor) · G (a malha e o terreno) · H.
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
+
+- **1.2.17 (vc 180) — O DOCK CONSOLA/ASSETS (Bloco E)**: o Assets é o
+  7.º separador do dock inferior (o MESMO AssetsPanel; os .voni abrem
+  no workspace) e as janelas flutuantes de Assets/Consola MORREM (o
+  enum fica NONE·ANIMATION·INSPECTOR — o «Abrir timeline» do Inspector
+  continua a dar a Animação grande) — os botões «assets/consola/
+  animação» da barra LIGAM separadores do dock (o clamp ~35% herdado).
+  Sem pins C++ (camada Compose): o EditorHeightBudgetTest + os gates.
 
 - **1.2.16 (vc 179) — O IMPORT DA ANIMAÇÃO + O DOCK REDIMENSIONÁVEL
   (Bloco D)**: o op animAttachGm da bridge anexa o .gm ao TIC
@@ -34,28 +42,23 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   avançar em Play (a substância era da 1.2.10+1.2.13). 9 checks.
 
 - **1.2.14 (vc 177) — O DIAGNÓSTICO DO «PORQUÊ NÃO DESENHA» + A CORDA
-  NO EDITOR (Bloco B)**: o DrawDiag (o motivo de cada TIC especial na
-  Consola, edge-triggered) + a birthPose da corda como FONTE ÚNICA + o
-  áudio sem clip diz porquê. 5 pins + M-Da/M-Db + a FASE 1.2.14.
+  NO EDITOR (Bloco B)**: o DrawDiag edge-triggered na Consola + a
+  birthPose da corda como FONTE ÚNICA. 5 pins + M-Da/M-Db + FASE 1.2.14.
 
 - **1.2.13 (vc 176) — A TABELA DE REFLEXÃO DO INSPECTOR (Bloco A)**:
   o ComponentProps.h/.cpp NOVO — publicar E escrever pela MESMA tabela
   (23 componentes · 148 campos); o gate R-078 afere contra ela. 5 pins
-  + M-Ra/M-Rb; a LIÇÃO do KDoc aninhado. A fila da paridade: E (o dock
-  Consola/Assets) · F (o seletor de cor) · G (a malha e o terreno) · H
-  (o ADR da chuva).
+  + M-Ra/M-Rb; a LIÇÃO do KDoc aninhado.
 
 - **1.2.12 (vc 175) — OS DIÁLOGOS E OS NPCs (FASE 5 · ADR-008)**: o
-  DialogComp (falas/opções/condições/comandos) + o painel em Play + o
-  NpcComp (waypoints + deteção + o link) + a aba Diálogos + o **R-083**
-  (o unmapFile64 cortava a página do VIZINHO — o SEGV do ld.so). 9 pins.
+  DialogComp + o painel em Play + o NpcComp + a aba Diálogos + o
+  **R-083** (o unmapFile64 cortava a página do VIZINHO). 9 pins.
 
 - **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4)**: o Canva (o
-  uiTree RESOLVIDO + as camadas) + a aba Áudio (o misturador + o 3D) +
-  o playSound com bus e o uiPressed() à V.ONI. 7 pins.
-- **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3)**: o SafDispatch
-  (o I/O content:// fora do tick) + o hub/editor dos mockups + o
-  WorldEnvironment IMPLÍCITO no starter. 8 pins; R-080.
+  uiTree RESOLVIDO + as camadas) + a aba Áudio + o playSound com bus
+  e o uiPressed() à V.ONI. 7 pins.
+- **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3)**: o SafDispatch +
+  o hub/editor dos mockups + o WorldEnvironment IMPLÍCITO. 8 pins; R-080.
 - **1.2.9 (vc 172) — A ÁGUA E A VEGETAÇÃO (ADR-006)**: o TIC Água (a
   FONTE ÚNICA waveHeightAt) + o TIC Vegetação + o aguaAltura(). 18 pins.
 - **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011)**: o windAt + a
@@ -197,13 +200,11 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 ## §3 O que está PENDENTE (por ordem)
 
 1. **A FASE DE PARIDADE E REPARAÇÃO do dono (os prints do C33 1.2.9)**
-   — o Bloco A (1.2.13) FECHOU o Inspector genérico; a fila: B o
-   diagnóstico dos que não desenham (Água/Vegetação/Corda/Áudio + o
-   motivo na Consola) · C o Ambiente implícito editável (verificar a
-   1.2.10) · D a Animação (dock redimensionável + importar) · E o dock
-   Consola/Assets (~35%) · F o seletor de cor · G a malha importada no
-   Player/NPC/Rigid/Static + o heightmap PNG · H o ADR da chuva
-   (SÓ PROPOSTA — colisão por emissor/poças/acumulação).
+   — A..E FECHADOS (A o Inspector genérico · B o diagnóstico dos que
+   não desenham · C o Ambiente implícito · D a Animação + import · E o
+   dock Consola/Assets); a fila: F o seletor de cor · G a malha
+   importada no Player/NPC/Rigid/Static + o heightmap PNG · H o ADR da
+   chuva (SÓ PROPOSTA — colisão por emissor/poças/acumulação).
 2. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
    RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md; o pin
    C33 (§1) entra no §3 do fecho.

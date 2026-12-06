@@ -478,6 +478,9 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                     // clamp por separador NASCE dele (a Animação até 50%,
                     // os outros ~35% — a viewport nunca perde a metade)
                     bodyDp = with(density) { budget.viewport.toDp() }.value,
+                    // 1.2.17 (Bloco E) — a aba Assets abre os scripts no
+                    // workspace (o MESMO wiring da janela flutuante antiga)
+                    scripts = scripts,
                 )
 
                 // a BARRA DE ESTADO (a barra inferior fina do briefing)
@@ -618,7 +621,8 @@ private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Mo
 
 // ---------------------------------------------------------------------------
 // 1.2.10 (FASE 3.2) — O PAINEL INFERIOR DO MOCKUP DO DONO: os separadores
-// (Consola · Definições do Projeto · Desempenho · Animação) RECOLHÍVEIS.
+// (Consola · Definições do Projeto · Desempenho · Animação · Áudio ·
+// Diálogos · Assets) RECOLHÍVEIS.
 // Recolhido = SÓ a fila de separadores (peek de dockPeek/30dp sobre
 // panelAlt com o traço fino hairlineSoft NO TOPO); aberto = a fila + o
 // corpo (dockOpen/188dp por defeito no painel dokado PanelShell, os
@@ -631,11 +635,17 @@ private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Mo
 // separador preserva a viewport — a Animação até 50% do corpo (a
 // timeline pede espaço), os outros ~35%; o chão de 96dp = a fila (30)
 // + conteúdo útil; a altura SOBREVIVE à rotação (saveable).
+// 1.2.17 (Bloco E · a fase de paridade) — O ASSETS ENTRA NO DOCK (o 7.º
+// separador): a janela flutuante que TAPAVA a viewport morreu — o browser
+// de recursos vive DOKADO como a Consola (o print do dono 1.2.9 «a
+// Consola/Assets tapam o jogo» morre no dock recolhível).
 // ---------------------------------------------------------------------------
 /** os separadores do dock (a ORDEM é o contrato do `bottomDockTab`; o 4
  * é a ÁUDIO da 1.2.11 — a aba de áudio da FASE 4 do dono; o 5 é a
- * DIÁLOGOS da 1.2.12 — a FASE 5). */
-private val DockTabs = listOf("Consola", "Definições do Projeto", "Desempenho", "Animação", "Áudio", "Diálogos")
+ * DIÁLOGOS da 1.2.12 — a FASE 5; o 6 é o ASSETS da 1.2.17 — o Bloco E
+ * da fase de paridade: o browser de recursos como separador DOCKADO,
+ * nunca mais a janela flutuante que tapava a viewport). */
+private val DockTabs = listOf("Consola", "Definições do Projeto", "Desempenho", "Animação", "Áudio", "Diálogos", "Assets")
 
 @Composable
 private fun EditorBottomDock(
@@ -648,6 +658,9 @@ private fun EditorBottomDock(
     heightDp: Float,
     onHeightDp: (Float) -> Unit,
     bodyDp: Float,
+    // 1.2.17 (Bloco E): o estado do editor de script — a aba Assets abre
+    // os .voni no workspace (o MESMO wiring da janela flutuante antiga)
+    scripts: ScriptWorkspaceState,
 ) {
     // o CLAMP por separador: a Animação (3) come até 50% do corpo; os
     // outros ~35%; o CHÃO de 96dp garante a fila + conteúdo útil (nunca
@@ -726,7 +739,23 @@ private fun EditorBottomDock(
                         // 5 — os DIÁLOGOS da 1.2.12 (FASE 5: as falas/opções
                         // do diálogo selecionado + os waypoints e o link do
                         // NPC — o padrão da aba Áudio)
-                        else -> DialogsTabBody(snap, Modifier.fillMaxSize())
+                        5 -> DialogsTabBody(snap, Modifier.fillMaxSize())
+                        // 6 — o ASSETS da 1.2.17 (Bloco E: o browser de
+                        // recursos DOCKADO — a altura segue o clamp ~35% dos
+                        // «outros» separadores; o conteúdo faz o SEU scroll)
+                        else -> AssetsPanel(
+                            snap, Modifier.fillMaxSize(),
+                            onChooseScript = { dir ->
+                                if (!scripts.busy) {
+                                    runCatching { scripts.choose(dir = dir) }
+                                }
+                            },
+                            onOpenScript = { rel ->
+                                if (!scripts.busy) {
+                                    runCatching { scripts.openFile(rel) }
+                                }
+                            },
+                        )
                     }
                 }
             }

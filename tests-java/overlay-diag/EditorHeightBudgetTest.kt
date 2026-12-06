@@ -22,12 +22,13 @@ internal fun exerciseHeightBudget() {
         check(kotlin.math.abs(normal.height - 288f) < .01f)
     }
     check(workspaceSize(WorkspaceWindow.INSPECTOR, c33).width > 500f)
-    check(workspaceSize(WorkspaceWindow.ASSETS, c33, WorkspaceSize(0f, 0f)) == WorkspaceSize(320f, 220f))
-    val oversize = workspaceSize(WorkspaceWindow.ASSETS, c33, WorkspaceSize(900f, 900f))
-    check(oversize.width < c33.width && kotlin.math.abs(oversize.height - 288f) < .01f)
+    check(workspaceSize(WorkspaceWindow.ANIMATION, c33).width in 500f..800f)
+    // 1.2.17 (Bloco E): o Assets e a Consola SAÍRAM das janelas flutuantes
+    // — vivem no DOCK INFERIOR (o enum não os lista MAIS; o checape do loop
+    // acima cobre as duas que ficaram: Animação e Inspector)
     for (w in 0..1000 step 25) for (h in 0..500 step 10) for (window in WorkspaceWindow.entries) {
         val measured = workspaceSize(window, WorkspaceSize(w.toFloat(), h.toFloat()))
         check(measured.width in 0f..w.toFloat() && measured.height in 0f..h.toFloat())
     }
-    println("Altura: viewport independente, janelas no limite e Assets redimensionável")
+    println("Altura: viewport independente, janelas no limite e o Assets/Consola no dock")
 }

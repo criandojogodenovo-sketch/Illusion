@@ -2,7 +2,12 @@ package vv.goni.editor
 
 internal data class EditorHeightBudget(val toolbar: Int, val status: Int, val viewport: Int)
 
-enum class WorkspaceWindow { NONE, ASSETS, CONSOLE, ANIMATION, INSPECTOR }
+// 1.2.17 (Bloco E · a fase de paridade): o Assets e a Consola VIVEM NO
+// DOCK INFERIOR (os separadores do EditorOverlay — nunca mais janelas
+// flutuantes que tapam a viewport); o enum fica só com as janelas que
+// PRECISAM de altura quase inteira — a Animação expandida (a timeline
+// pede espaço) e o Inspector aberto (o «expandir» do painel dokado).
+enum class WorkspaceWindow { NONE, ANIMATION, INSPECTOR }
 
 /** Physical pixels after safe insets. Round the cap down and the viewport floor up. */
 internal fun editorHeightBudget(
@@ -31,20 +36,13 @@ internal fun editorFloatingBounds(useful: Int, toolbar: Int): EditorFloatingBoun
 
 /** Window dimensions in dp. These never participate in the viewport budget. */
 internal fun workspaceSize(
-    window: WorkspaceWindow, available: WorkspaceSize, assetRequested: WorkspaceSize? = null,
+    window: WorkspaceWindow, available: WorkspaceSize,
 ): WorkspaceSize {
     val w = available.width.coerceAtLeast(0f)
     val maxH = available.height.coerceAtLeast(0f) * (FLOATING_HEIGHT_PERCENT / 100f)
     return when (window) {
         WorkspaceWindow.NONE -> WorkspaceSize(0f, 0f)
-        WorkspaceWindow.ASSETS -> {
-            val maxW = minOf(1120f, w * .96f)
-            WorkspaceSize(
-                (assetRequested?.width ?: minOf(960f, w * .92f)).coerceIn(minOf(320f, maxW), maxW),
-                (assetRequested?.height ?: maxH).coerceIn(minOf(220f, maxH), maxH),
-            )
-        }
-        WorkspaceWindow.CONSOLE, WorkspaceWindow.ANIMATION -> WorkspaceSize(minOf(900f, w * .92f), maxH)
+        WorkspaceWindow.ANIMATION -> WorkspaceSize(minOf(900f, w * .92f), maxH)
         WorkspaceWindow.INSPECTOR -> WorkspaceSize(minOf(720f, w * .92f), maxH)
     }
 }
