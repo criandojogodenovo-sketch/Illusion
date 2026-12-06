@@ -16,7 +16,9 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   ABI · o draw em quads · o Play com o z-order do hitTestUiTree) + as
   props pela tabela (28→31 · o R-078) + o Canva com as PROPRIEDADES (o
   texto editável, os numéricos, a pega de ROTAÇÃO e o bug do ox/oy) +
-  os botões da camada em ÍCONES. 5 pins + FASE 1.2.22.
+  os botões da camada em ÍCONES. 5 pins + FASE 1.2.22; LIÇÃO: o import
+  do clip em falta (a varredura pré-push agora varre TODOS os
+  símbolos-compose do diff, não só os que SOAM novos).
 
 - **1.2.21 (vc 184) — O LAYOUT DO C33 (Bloco B dos prints 1.2.19)**: a
   toolbar do viewport COMPACTA (50→44dp) e RECOLHÍVEL (o chevron; o
