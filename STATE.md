@@ -1,15 +1,12 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-06 · vc: 180 · 1.2.17 — O DOCK CONSOLA/ASSETS (a
-FASE DE PARIDADE · Bloco E/8 · RELATORIO-1.2.17.md): o Assets é o 7.º
-separador do dock inferior (o MESMO AssetsPanel, os .voni abrem no
-workspace) e as janelas flutuantes de Assets/Consola MORREM (o enum
-WorkspaceWindow fica Animação/Inspector) — os botões da barra de topo
-ligam SEPARADORES do dock (assets/consola/animação compacta), nunca
-mais um modal com scrim sobre a viewport (o clamp ~35% da 1.2.16 é
-deles). O EditorHeightBudgetTest + os gates aferram (sem pins C++ —
-camada Compose). A paridade segue: F (o seletor de cor) · G (a malha
-e o terreno) · H (o ADR da chuva).
+Atualizado: 2026-12-06 · vc: 181 · 1.2.18 — O SELETOR DE COR (a
+FASE DE PARIDADE · Bloco F/8 · RELATORIO-1.2.18.md): toda a prop hex
+da tabela de reflexão desenha o SELETOR COMPACTO (a amostra 28dp + o
+hex num campo só + os sliders Matiz/Saturação/Luminosidade/Opacidade —
+os 4 campos RGBA gigantes do print do dono morrem); a matemática vive
+no ColorMath.kt PURO com pins que CORREM no CI; o commit só no fim do
+arrasto. A paridade segue: G (a malha e o terreno) · H (o ADR da chuva).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -19,22 +16,24 @@ e o terreno) · H (o ADR da chuva).
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.2.18 (vc 181) — O SELETOR DE COR (Bloco F)**: as props hex ganham
+  o seletor compacto (a amostra + o hex + os 4 sliders; o commit no fim
+  do arrasto, o tamanho honra vec3/vec4) — a matemática no ColorMath.kt
+  PURO com pins que CORREM no CI (test_overlay_diag); a bridge
+  INTOCADA (o contrato do vetor é o de sempre).
+
 - **1.2.17 (vc 180) — O DOCK CONSOLA/ASSETS (Bloco E)**: o Assets é o
-  7.º separador do dock inferior (o MESMO AssetsPanel; os .voni abrem
-  no workspace) e as janelas flutuantes de Assets/Consola MORREM (o
-  enum fica NONE·ANIMATION·INSPECTOR — o «Abrir timeline» do Inspector
-  continua a dar a Animação grande) — os botões «assets/consola/
-  animação» da barra LIGAM separadores do dock (o clamp ~35% herdado).
-  Sem pins C++ (camada Compose): o EditorHeightBudgetTest + os gates.
+  7.º separador do dock (o MESMO AssetsPanel; os .voni abrem no
+  workspace) e as janelas flutuantes de Assets/Consola MORREM (o enum
+  fica NONE·ANIMATION·INSPECTOR) — os botões da barra LIGAM separadores
+  do dock (o clamp ~35% herdado); sem pins C++ (o gate aferra a
+  estrutura + o EditorHeightBudgetTest).
 
 - **1.2.16 (vc 179) — O IMPORT DA ANIMAÇÃO + O DOCK REDIMENSIONÁVEL
-  (Bloco D)**: o op animAttachGm da bridge anexa o .gm ao TIC
-  SELECIONADO (o attachGAnim da F3 — retargeting POR NOME; o player
-  nasce se faltar; o eco com a contagem; as recusas honestas — o
-  re-import diz «duplicados») + o botão «Importar…» da timeline (o
-  seletor → o fsImport → o attach) + a HDragHandle do dock inferior
-  (a altura sobrevive à rotação; o clamp: Animação 50%, outros 35%).
-  4 pins + M-Ia/M-Ib + a FASE 1.2.16 do c33_virtual (14 checks).
+  (Bloco D)**: o op animAttachGm anexa o .gm ao TIC SELECIONADO (o
+  attachGAnim da F3 — retargeting POR NOME; o eco com a contagem; as
+  recusas honestas) + o botão «Importar…» + a HDragHandle do dock
+  (clamp: Animação 50%, outros 35%). 4 pins + M-Ia/M-Ib + FASE 1.2.16.
 
 - **1.2.15 (vc 178) — O AMBIENTE IMPLÍCITO: A VERIFICAÇÃO (Bloco C)**:
   a FASE 1.2.15 prova o CONJUNTO no device — o «Ambiente» na
@@ -200,9 +199,9 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 ## §3 O que está PENDENTE (por ordem)
 
 1. **A FASE DE PARIDADE E REPARAÇÃO do dono (os prints do C33 1.2.9)**
-   — A..E FECHADOS (A o Inspector genérico · B o diagnóstico dos que
+   — A..F FECHADOS (A o Inspector genérico · B o diagnóstico dos que
    não desenham · C o Ambiente implícito · D a Animação + import · E o
-   dock Consola/Assets); a fila: F o seletor de cor · G a malha
+   dock Consola/Assets · F o seletor de cor); a fila: G a malha
    importada no Player/NPC/Rigid/Static + o heightmap PNG · H o ADR da
    chuva (SÓ PROPOSTA — colisão por emissor/poças/acumulação).
 2. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,

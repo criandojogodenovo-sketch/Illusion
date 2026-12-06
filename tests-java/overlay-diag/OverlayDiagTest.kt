@@ -48,5 +48,6 @@ fun main() {
     exerciseHeightBudget()
     exerciseTouchTracker()
     exerciseEditorListIdentity()
+    exerciseColorMath()   // 1.2.18 (Bloco F): a matemática do seletor de cor
     println("OverlayDiag: 11 funções emitiram; falhas injetadas não escaparam")
 }

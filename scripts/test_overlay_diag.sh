@@ -14,5 +14,6 @@ fi
     app/src/main/java/vv/goni/editor/EditorHeightBudget.kt \
     app/src/main/java/vv/goni/editor/ViewportTouchTracker.kt \
     app/src/main/java/vv/goni/editor/EditorListIdentity.kt \
+    app/src/main/java/vv/goni/editor/ColorMath.kt \
     tests-java/overlay-diag/*.kt -include-runtime -d "$tmp/test.jar"
 java -jar "$tmp/test.jar"

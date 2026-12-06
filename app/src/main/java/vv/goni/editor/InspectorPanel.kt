@@ -26,11 +26,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +46,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,7 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -582,6 +586,7 @@ private fun InspectorField(
     keyboardType: KeyboardType = KeyboardType.Text,
     invalid: Boolean = false,
     onApply: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
         value = value,
@@ -589,7 +594,7 @@ private fun InspectorField(
         isError = invalid,
         textStyle = MaterialTheme.typography.bodySmall,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .semantics { contentDescription = label },
     )
@@ -637,27 +642,18 @@ private fun NumField(
 /** O commit viaja com o vetor inteiro (o contrato do setComponentProp). */
 @Composable
 private fun ArrayField(prop: PropInfo, linearRgb: Boolean, commit: (Any) -> Boolean) {
-    val nums = prop.numbers()
+    // 1.2.18 (Bloco F · a fase de paridade): a prop HEX é O SELETOR DE COR —
+    // a amostra + os sliders Matiz/Saturação/Luminosidade/Opacidade + o hex
+    // compacto (os 4 campos RGBA de largura inteira do print do dono «os
+    // campos de cor são GIGANTES» morrem aqui)
+    if (prop.hex && prop.numbers().size >= 3) {
+        ColorField(prop, linearRgb, commit)
+        return
+    }
     val original = remember(prop.value) { prop.value.split(",").map(String::trim) }
     var texts by remember(original) { mutableStateOf(original) }
     var edited by remember(original) { mutableStateOf(false) }
 
-    // o chip da cor (as props hex — o swatch do valor atual)
-    if (prop.hex && nums.size >= 3) {
-        val color = Color(
-            nums[0].coerceIn(0.0, 1.0).toFloat(),
-            nums[1].coerceIn(0.0, 1.0).toFloat(),
-            nums[2].coerceIn(0.0, 1.0).toFloat(),
-            if (nums.size > 3) nums[3].coerceIn(0.0, 1.0).toFloat() else 1f,
-            colorSpace = if (linearRgb) ColorSpaces.LinearSrgb else ColorSpaces.Srgb,
-        )
-        Box(
-            Modifier
-                .size(15.dp)
-                .clip(CircleShape)
-                .background(color.convert(ColorSpaces.Srgb)),
-        )
-    }
     texts.forEachIndexed { i, text ->
         val axis = (if (prop.hex) "RGBA" else "XYZW").getOrNull(i)?.toString() ?: "${i + 1}"
         key(i) {
@@ -681,6 +677,197 @@ private fun ArrayField(prop: PropInfo, linearRgb: Boolean, commit: (Any) -> Bool
                 if (commit(values.map { it.coerceIn(prop.min, prop.max) })) edited = false
             })
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 1.2.18 (Bloco F) — O SELETOR DE COR COMPACTO: a amostra grande + o hex
+// num campo só + os 4 sliders (o ESPAÇO dos sliders é o sRGB de EXIBIÇÃO;
+// a prop `linear` diz que a ENGINE guarda LINEAR — a ponte vive no ColorMath
+// com a curva sRGB exata). O commit viaja SÓ no fim do arrasto/Apply (o
+// molde do PropSlider da aba Áudio — nunca um spam à bridge por frame).
+// ---------------------------------------------------------------------------
+
+/** o estado do seletor: o HSL + o alfa no espaço de EXIBIÇÃO (sRGB). */
+private data class ColorPick(val h: Float, val s: Float, val l: Float, val a: Float)
+
+/** os bytes sRGB de exibição duma prop (a ponte linear→sRGB quando calha). */
+private fun displayOf(nums: List<Double>, linear: Boolean): FloatArray = floatArrayOf(
+    (if (linear) linearToSrgb(nums.getOrElse(0) { 1.0 }.toFloat())
+     else nums.getOrElse(0) { 1.0 }.toFloat()).coerceIn(0f, 1f),
+    (if (linear) linearToSrgb(nums.getOrElse(1) { 1.0 }.toFloat())
+     else nums.getOrElse(1) { 1.0 }.toFloat()).coerceIn(0f, 1f),
+    (if (linear) linearToSrgb(nums.getOrElse(2) { 1.0 }.toFloat())
+     else nums.getOrElse(2) { 1.0 }.toFloat()).coerceIn(0f, 1f),
+)
+
+@Composable
+private fun ColorField(prop: PropInfo, linearRgb: Boolean, commit: (Any) -> Boolean) {
+    val nums = prop.numbers()
+    // o alfa existe quando o VALOR publica 4 componentes (a tabela da
+    // bridge lê vec3/vec4 SEMPRE completos — o tamanho é autoritativo)
+    val hasAlpha = nums.size > 3
+    var pick by remember(prop.value) {
+        val d = displayOf(nums, linearRgb)
+        val hsl = rgbToHsl(d[0], d[1], d[2])
+        val a = nums.getOrElse(3) { 1.0 }.toFloat().coerceIn(0f, 1f)
+        mutableStateOf(ColorPick(hsl[0], hsl[1], hsl[2], a))
+    }
+    var hexText by remember(prop.value) {
+        val d = displayOf(nums, linearRgb)
+        mutableStateOf(formatHexColor(d[0], d[1], d[2],
+            nums.getOrElse(3) { 1.0 }.toFloat().coerceIn(0f, 1f)))
+    }
+    var hexEdited by remember(prop.value) { mutableStateOf(false) }
+    var hexInvalid by remember(prop.value) { mutableStateOf(false) }
+
+    // o vetor do COMMIT de um pick (a engine guarda LINEAR quando a prop
+    // diz; o tamanho honra o da prop — 3 sem alfa, 4 com) — PURO para o
+    // callback ler o estado VIVO na hora do commit
+    fun engineValuesOf(p: ColorPick): List<Double> {
+        val rgbNow = hslToRgb(p.h, p.s, p.l)
+        val base: List<Double> = if (linearRgb) {
+            rgbNow.map { srgbToLinear(it).toDouble() }
+        } else {
+            rgbNow.map { it.toDouble() }
+        }
+        return if (hasAlpha) base + p.a.toDouble() else base
+    }
+    fun commitPick() {
+        runCatching { commit(engineValuesOf(pick)) }
+    }
+    fun hexOf(p: ColorPick): String {
+        val r = hslToRgb(p.h, p.s, p.l)
+        return formatHexColor(r[0], r[1], r[2], if (hasAlpha) p.a else 1f)
+    }
+
+    // a cor de EXIBIÇÃO corrente (sRGB — o que a amostra mostra)
+    val rgb = hslToRgb(pick.h, pick.s, pick.l)
+    val display = Color(rgb[0], rgb[1], rgb[2], if (hasAlpha) pick.a else 1f)
+    // o MATIZ puro (a faixa do slider «caminha o arco-íris»)
+    val hue = hslToRgb(pick.h, 1f, 0.5f)
+
+    Column(Modifier.fillMaxWidth()) {
+        // a AMOSTRA + o HEX compacto (uma linha — o print «campos enormes»)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(display)
+                    .semantics { contentDescription = "cor ${prop.key}" },
+            )
+            Spacer(Modifier.width(8.dp))
+            InspectorField(
+                label = "hex ${prop.key}",
+                value = hexText,
+                onValueChange = { v ->
+                    hexText = v
+                    hexEdited = v.trim() != hexOf(pick)
+                    hexInvalid = false
+                },
+                keyboardType = KeyboardType.Text,
+                invalid = hexInvalid,
+                onApply = if (hexEdited) {
+                    {
+                        val p = parseHexColor(hexText)
+                        if (p == null) {
+                            hexInvalid = true
+                        } else {
+                            hexInvalid = false
+                            hexEdited = false
+                            val hsl = rgbToHsl(p[0], p[1], p[2])
+                            pick = ColorPick(hsl[0], hsl[1], hsl[2], p[3])
+                            hexText = formatHexColor(p[0], p[1], p[2], p[3])
+                            commitPick()
+                        }
+                    }
+                } else null,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (hexInvalid) {
+            Text(
+                "Hex inválido — usa #RRGGBB ou #RRGGBBAA.",
+                style = MaterialTheme.typography.labelSmall,
+                color = IllusionTokens.warn,
+            )
+        }
+        // os 4 SLIDERS (o commit SÓ no fim do arrasto — o molde do
+        // PropSlider da aba Áudio; nunca um spam à bridge por frame)
+        ColorSliderRow("Matiz", pick.h, 0f..360f, "%.0f°",
+            track = Color(hue[0], hue[1], hue[2]), onDone = { commitPick() }) { v ->
+            pick = pick.copy(h = v)
+            hexText = hexOf(pick)
+            hexEdited = false
+        }
+        ColorSliderRow("Saturação", pick.s, 0f..1f, "%.0f%%",
+            track = display, onDone = { commitPick() }) { v ->
+            pick = pick.copy(s = v)
+            hexText = hexOf(pick)
+            hexEdited = false
+        }
+        ColorSliderRow("Luminosidade", pick.l, 0f..1f, "%.0f%%",
+            track = display, onDone = { commitPick() }) { v ->
+            pick = pick.copy(l = v)
+            hexText = hexOf(pick)
+            hexEdited = false
+        }
+        if (hasAlpha) {
+            ColorSliderRow("Opacidade", pick.a, 0f..1f, "%.0f%%",
+                track = display, onDone = { commitPick() }) { v ->
+                pick = pick.copy(a = v)
+                hexText = hexOf(pick)
+                hexEdited = false
+            }
+        }
+    }
+}
+
+/** uma linha do seletor: o rótulo fixo + o slider + o valor (o commit no
+ * fim do arrasto vive NO CHAMADOR — o onDone; a lambda FINAL é o onChange). */
+@Composable
+private fun ColorSliderRow(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    fmt: String,
+    track: Color,
+    onDone: () -> Unit,
+    onChange: (Float) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = IllusionTokens.textSecondary,
+            modifier = Modifier.width(76.dp),
+        )
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = { v -> runCatching { onChange(v) } },
+            onValueChangeFinished = { runCatching(onDone) },
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                activeTrackColor = track,
+                inactiveTrackColor = IllusionTokens.panelAlt,
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 32.dp),
+        )
+        Text(
+            String.format(Locale.ROOT, fmt, value),
+            style = MaterialTheme.typography.labelSmall,
+            color = IllusionTokens.textPrimary,
+            modifier = Modifier.width(40.dp),
+        )
     }
 }
 
