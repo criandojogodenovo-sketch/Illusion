@@ -2,6 +2,25 @@ package vv.goni.editor
 
 internal data class EditorHeightBudget(val toolbar: Int, val status: Int, val viewport: Int)
 
+/** 1.2.21 (Bloco B · o print do C33 1.2.19: «Animação/Assets/Áudio
+ * mostram 1-2 linhas»): o CLAMP da altura do DOCK inferior (a pega e a
+ * altura aplicada consomem ESTA função — a MESMA fonte).
+ *
+ * O TETO: 50% do CORPO para TODOS os separadores (a viewport fica SEMPRE
+ * com ≥50% do corpo — o invariante da 1.2.16; os «outros» separadores
+ * ganham o que a Animação já tinha: o teto antigo ~35% do corpo dava
+ * ~102dp no C33 ≈ 1-2 linhas de conteúdo com a fila+pega a comer 40dp).
+ *
+ * O CHÃO: ≥35% do ECRÃ ÚTIL (no C33 ≈ 126dp ≈ 4+ linhas; o piso de 96dp
+ * de sempre sobrevive nos ecrãs baixos) — mas NUNCA acima do TETO: nos
+ * ecrãs MUITO baixos o chão CEDE ao invariante da viewport (o espaço 3D
+ * é sagrado, a regra da casa). */
+internal fun dockClamp(bodyDp: Float, screenDp: Float): ClosedFloatingPointRange<Float> {
+    val max = bodyDp * 0.50f
+    val min = maxOf(96f, screenDp * 0.35f).coerceAtMost(max)
+    return min..max
+}
+
 // 1.2.17 (Bloco E · a fase de paridade): o Assets e a Consola VIVEM NO
 // DOCK INFERIOR (os separadores do EditorOverlay — nunca mais janelas
 // flutuantes que tapam a viewport); o enum fica só com as janelas que

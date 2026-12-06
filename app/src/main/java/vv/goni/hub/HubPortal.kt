@@ -30,12 +30,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -298,35 +298,50 @@ private fun HubNavButton(
     }
 }
 
-/** A PESQUISA da lista (o campo compacto de 40dp com «Pesquisar projetos…»). */
+/** A PESQUISA da lista (o campo compacto de 40dp com «Pesquisar projetos…»
+ * — 1.2.21 (Bloco B · o print do C33 1.2.19: «o texto da pesquisa fica
+ * cortado»): o OutlinedTextField MATERIAL em 40dp RECADAVA o texto (o
+ * mínimo interno do componente é ~56dp — o placeholder saía CORTADO ao
+ * meio); o campo COMPACTO da casa: o BasicTextField com a decoração
+ * PRÓPRIA (a lupa + o placeholder + o vidro) — 40dp SEM corte). */
 @Composable
 internal fun HubSearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
-    OutlinedTextField(
-        value = query,
-        onValueChange = {
-            hubAttempt("pesquisar projetos") { onQuery(it) }.onFailure { hubFailure(context) }
-        },
-        modifier = modifier.height(40.dp),
-        textStyle = MaterialTheme.typography.labelLarge.copy(color = Tokens.textPrimary),
-        placeholder = {
-            Text(
-                "Pesquisar projetos…",
-                style = MaterialTheme.typography.labelLarge,
-                color = Tokens.textSecondary,
-                maxLines = 1,
-                softWrap = false,
+    Row(
+        modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(IllusionDims.cornerSm))
+            .background(Tokens.glass)
+            .border(1.dp, Tokens.glassBorder, RoundedCornerShape(IllusionDims.cornerSm))
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(IllusionIcons.search, "pesquisar", tint = Tokens.textSecondary)
+        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) {
+                Text(
+                    "Pesquisar projetos…",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Tokens.textSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = {
+                    hubAttempt("pesquisar projetos") { onQuery(it) }.onFailure { hubFailure(context) }
+                },
+                textStyle = MaterialTheme.typography.labelLarge.copy(color = Tokens.textPrimary),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                modifier = Modifier.fillMaxWidth(),
             )
-        },
-        singleLine = true,
-        shape = RoundedCornerShape(IllusionDims.cornerSm),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-        // 1.2.10 (fix CI): o OutlinedTextField NÃO tem contentPadding (era do
-        // BasicTextField — «no candidate applicable»); o padding vem do
-        // textStyle/shape do componente
-    )
+        }
+    }
 }
 
 internal fun Modifier.hubGlass(strong: Boolean = false, selected: Boolean = false): Modifier {

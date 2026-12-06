@@ -1,9 +1,9 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-07 · vc: 183 · 1.2.20 — O NASCIMENTO À FRENTE
-DA CÂMERA + O CORPO DO NPC + A LINHA POSITIVA (Bloco A/6 dos prints
-1.2.19 · RELATORIO-1.2.20.md); a fila: B layout · C aba UI · D áudio
-· E nomes EN · F alinhamento + o adendo V.ONI.
+Atualizado: 2026-12-07 · vc: 184 · 1.2.21 — O LAYOUT DO C33: A TOOLBAR
+RECOLHÍVEL + O DOCK QUE CABE (Bloco B/6 dos prints 1.2.19 ·
+RELATORIO-1.2.21.md); a fila: C aba UI · D áudio · E nomes EN ·
+F alinhamento + o adendo V.ONI.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -11,6 +11,13 @@ DA CÂMERA + O CORPO DO NPC + A LINHA POSITIVA (Bloco A/6 dos prints
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
+
+- **1.2.21 (vc 184) — O LAYOUT DO C33 (Bloco B dos prints 1.2.19)**: a
+  toolbar do viewport COMPACTA (50→44dp) e RECOLHÍVEL (o chevron; o
+  estado no layout) · a `dockClamp` PURA (chão ≥35% do ecrã útil · teto
+  50% do corpo para TODOS — no C33 126..146dp, o print «1-2 linhas»
+  morre; pins no gate) · a pesquisa do hub sem corte (BasicTextField
+  próprio) · os rótulos dos separadores numa linha. 100% Compose.
 
 - **1.2.20 (vc 183) — O NASCIMENTO À FRENTE + O CORPO DO NPC + A LINHA
   POSITIVA (Bloco A dos prints 1.2.19)**: o `birthPos` no

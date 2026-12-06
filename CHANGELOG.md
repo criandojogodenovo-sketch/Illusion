@@ -8,6 +8,32 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.21] — o layout do C33: a toolbar recolhível + o dock que cabe (o Bloco B dos prints 1.2.19)
+
+**Identidade da build: versionCode 184 · versionName '1.2.21'** (o gate
+R-015 afere o par). O **Bloco B da fase dos prints do C33 1.2.19** (o
+pedido: «a barra de topo e a toolbar do viewport são altas; o fundo da
+viewport fica cortado; Animação/Assets/Áudio mostram 1-2 linhas; o texto
+da pesquisa do hub fica cortado»). (1) **A TOOLBAR DO VIEWPORT COMPACTA
+E RECOLHÍVEL**: os paddings descem (50→44dp; os alvos de 40dp seguem) e
+o chevron DOBRA a fila numa pílula de um botão (o estado saveable no
+`EditorLayoutState.viewportToolsOpen` NOVO — o alto da viewport volta ao
+dono); a barra de topo JÁ cumpre o ≤48dp (46dp, aferido). (2) **O DOCK
+QUE CABE**: a `dockClamp(bodyDp, screenDp)` PURA NOVA (EditorHeightBudget)
+— o TETO 50% do corpo PARA TODOS os separadores (o antigo ~35% do corpo
+dava ~102dp no C33 e a fila+pega comiam 40dp → 1-2 LINHAS de conteúdo,
+o print) e o CHÃO ≥35% do ECRÃ ÚTIL (no C33 126dp ≈ 4+ linhas; cede ao
+invariante da viewport nos ecrãs muito baixos); pins NOVOS no
+EditorHeightBudgetTest (o caso C33 exato 126..146dp · a gama real · as
+defesas arbitrárias). (3) **A PESQUISA DO HUB SEM CORTE**: o
+OutlinedTextField MATERIAL em 40dp recadava o texto (o mínimo interno
+~56dp) — o campo COMPACTO da casa (o BasicTextField + a lupa + o
+placeholder + o vidro próprios). (4) **SEM RÓTULOS DOBRADOS**: o
+MiniTabRow com maxLines=1. 100% camada Compose (o molde da 1.2.17 —
+zero pins C++; a suite 1.2.20 intacta) · o kotlinc local: o diff do
+CONJUNTO de erros SÓ a troca dos ruídos do classpath (BasicTextField↔
+OutlinedTextField) · TODOS os gates VERDES · docs/RELATORIO-1.2.21.md.
+
 ## [ILLUSION-1.2.20] — o nascimento à frente da câmara + o corpo do NPC + a linha positiva (o Bloco A dos prints 1.2.19)
 
 **Identidade da build: versionCode 183 · versionName '1.2.20'** (o gate

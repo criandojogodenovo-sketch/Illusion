@@ -201,6 +201,10 @@ class EditorLayoutState(
     inspWidth: androidx.compose.runtime.MutableFloatState,
     bottomDockTab: androidx.compose.runtime.MutableState<Int>,
     dockHeightDp: androidx.compose.runtime.MutableFloatState,
+    // 1.2.21 (Bloco B · o print 1.2.19: «a toolbar do viewport é alta»):
+    // a fila de ferramentas RECOLHÍVEL (o chevron da própria fila; o
+    // default é ABERTA — o dono dobra quando quer o alto da viewport)
+    viewportToolsOpen: androidx.compose.runtime.MutableState<Boolean>,
 ) {
     var hierarchyOpen by hierarchyOpen
     var inspectorOpen by inspectorOpen
@@ -218,6 +222,9 @@ class EditorLayoutState(
     // clamp por separador vive no EditorBottomDock: a Animação até 50%
     // do corpo, os outros ~35%)
     var dockHeightDp by dockHeightDp
+
+    // 1.2.21 (Bloco B) — a toolbar do viewport RECOLHÍVEL (o chevron)
+    var viewportToolsOpen by viewportToolsOpen
 
     companion object {
         /**
@@ -245,6 +252,11 @@ class EditorLayoutState(
                 // da casa; a pega ajusta e SOBREVIVE à rotação)
                 androidx.compose.runtime.saveable.rememberSaveable {
                     mutableFloatStateOf(188f)
+                },
+                // 1.2.21 (Bloco B) — a toolbar do viewport nasce ABERTA (o
+                // chevron da própria fila dobra-a; saveable)
+                androidx.compose.runtime.saveable.rememberSaveable {
+                    mutableStateOf(true)
                 },
             )
         }
@@ -395,7 +407,13 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                         //    ferramentas flutuam na borda de CIMA do buraco
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             ViewportHole(activity, Modifier.fillMaxSize(), enabled = layout.window == WorkspaceWindow.NONE)
-                            ViewportToolbar(snap = snap)
+                            // 1.2.21 (Bloco B): a fila COMPACTA E RECOLHÍVEL
+                            // (o chevron dobra-a; o estado é do layout)
+                            ViewportToolbar(
+                                snap = snap,
+                                toolsOpen = layout.viewportToolsOpen,
+                                onToolsOpen = { layout.viewportToolsOpen = it },
+                            )
                         }
 
                         if (wide && layout.inspectorOpen) {
@@ -475,9 +493,12 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                     heightDp = layout.dockHeightDp,
                     onHeightDp = { layout.dockHeightDp = it },
                     // 1.2.16 — o CORPO inteiro (viewport+dock) em dp: o
-                    // clamp por separador NASCE dele (a Animação até 50%,
-                    // os outros ~35% — a viewport nunca perde a metade)
+                    // clamp por separador NASCE dele (1.2.21: TODOS os
+                    // separadores até 50% do corpo)
                     bodyDp = with(density) { budget.viewport.toDp() }.value,
+                    // 1.2.21 (Bloco B): o ECRÃ ÚTIL (dp) — o CHÃO ≥35% do
+                    // ecrã do dock aberto nasce daqui
+                    screenDp = maxH,
                     // 1.2.17 (Bloco E) — a aba Assets abre os scripts no
                     // workspace (o MESMO wiring da janela flutuante antiga)
                     scripts = scripts,
@@ -658,15 +679,22 @@ private fun EditorBottomDock(
     heightDp: Float,
     onHeightDp: (Float) -> Unit,
     bodyDp: Float,
+    // 1.2.21 (Bloco B): o ECRÃ ÚTIL inteiro (dp) — o CHÃO do dock aberto
+    // nasce DELE (≥35% do ecrã; o 96dp seco morria em 1-2 linhas de
+    // conteúdo no print do dono 1.2.19)
+    screenDp: Float,
     // 1.2.17 (Bloco E): o estado do editor de script — a aba Assets abre
     // os .voni no workspace (o MESMO wiring da janela flutuante antiga)
     scripts: ScriptWorkspaceState,
 ) {
-    // o CLAMP por separador: a Animação (3) come até 50% do corpo; os
-    // outros ~35%; o CHÃO de 96dp garante a fila + conteúdo útil (nunca
-    // um dock inútil de 2 linhas); o teto nunca deixa a viewport < 50%
-    val minDockDp = 96f
-    val maxDockDp = maxOf(minDockDp, bodyDp * (if (tab == 3) 0.50f else 0.35f))
+    // 1.2.21 (Bloco B · o print do dono 1.2.19: «Animação/Assets/Áudio
+    // mostram 1-2 linhas»): o CLAMP vive na dockClamp (EditorHeightBudget
+    // — a MESMA fonte que o EditorHeightBudgetTest aferra no CI): o CHÃO
+    // ≥35% do ECRÃ ÚTIL e o TETO 50% do corpo PARA TODOS os separadores
+    // (a viewport fica com ≥50% do corpo, o invariante de sempre)
+    val dockRange = dockClamp(bodyDp, screenDp)
+    val minDockDp = dockRange.start
+    val maxDockDp = dockRange.endInclusive
     val appliedDp = heightDp.coerceIn(minDockDp, maxDockDp)
     if (tab < 0) {
         // RECOLHIDO: a fila de separadores sozinha — o peek do mockup

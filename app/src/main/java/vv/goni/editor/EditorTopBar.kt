@@ -296,21 +296,61 @@ private fun TopBarOverflow(actions: List<TopBarAction>) {
  * traço inferior de 2dp — a coerência visual com o dock inferior).
  */
 @Composable
-fun ViewportToolbar(snap: EditorSnapshot) {
+fun ViewportToolbar(
+    snap: EditorSnapshot,
+    // 1.2.21 (Bloco B · o print do C33 1.2.19: «a toolbar do viewport é
+    // alta»): a fila fica COMPACTA (paddings 6/2→2/1dp) e RECOLHÍVEL — o
+    // chevron dobra-a numa pílula de UM botão; o estado sobrevive à
+    // rotação (o EditorLayoutState é o dono dele)
+    toolsOpen: Boolean = true,
+    onToolsOpen: (Boolean) -> Unit = {},
+) {
     // 1.2.10 — a camada GRELHA vem do snapshot novo da bridge
     // ("viewportLayers"; a bridge velha não a publica — ligada é o default
     // honesto da casa, lido com runCatching)
     val gridOn = runCatching { snap.viewportLayers?.grid }.getOrNull() ?: true
+    if (!toolsOpen) {
+        // 1.2.21 — RECOLHIDA: a pílula de UM botão (o chevron ABRE a fila;
+        // a viewport ganha o alto inteiro de volta)
+        Row(
+            Modifier
+                .padding(top = 2.dp)
+                .clip(RoundedCornerShape(IllusionDims.cornerMd))
+                .background(IllusionTokens.elevated.copy(alpha = 0.92f))
+                .padding(horizontal = 2.dp, vertical = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ViewportToolIcon(
+                IllusionIcons.chevronDown, "ferramentas (mostrar)",
+                active = false,
+            ) {
+                runCatching { onToolsOpen(true) }
+            }
+        }
+        return
+    }
     Row(
         Modifier
-            .padding(top = 6.dp)
+            // 1.2.21 (Bloco B): 6→2dp — a pílula encosta ao alto do buraco
+            .padding(top = 2.dp)
             .clip(RoundedCornerShape(IllusionDims.cornerMd))
             .background(IllusionTokens.elevated.copy(alpha = 0.92f))
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            // 1.2.21 (Bloco B): 4/2dp→3/1dp — COMPACTA sem perder os
+            // alvos de 40dp (a regra 1.2.10 segue)
+            .padding(horizontal = 3.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        // 1.2.21 (Bloco B) — o chevron que DOBRA a fila (o 1.º botão; o
+        // print do dono: a toolbar comia o alto da viewport)
+        ViewportToolIcon(
+            IllusionIcons.chevronRight, "ferramentas (recolher)",
+            active = false,
+        ) {
+            runCatching { onToolsOpen(false) }
+        }
+
         // play / pause / stop (os MESMOS modos da engine)
         PlayControls(snap)
 

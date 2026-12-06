@@ -203,6 +203,11 @@ fun MiniTabRow(
                         style = MaterialTheme.typography.labelMedium,
                         color = if (index == selected) IllusionTokens.electricAccent
                         else IllusionTokens.textSecondary,
+                        // 1.2.21 (Bloco B · «sem rótulos dobrados»): uma
+                        // linha SÓ — o separador tem 30dp e um rótulo que
+                        // dobra saía CORTADO (a fila faz o scroll na largura)
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .align(Alignment.Center)
                             .padding(horizontal = 10.dp),
