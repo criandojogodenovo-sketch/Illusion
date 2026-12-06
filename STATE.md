@@ -1,14 +1,15 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-06 · vc: 176 · 1.2.13 — A TABELA DE REFLEXÃO DO
-INSPECTOR (a FASE DE PARIDADE do dono · Bloco A/8 · RELATORIO-1.2.13.md):
-a publicação E a escrita das props nascem da MESMA tabela
-(editor-bridge/ComponentProps.h/.cpp — 23 componentes · 148 campos
-editáveis com leitura+escrita+metadados no mesmo sítio; os tipos
-número/bool/cor/vector/texto/ENUM/ASSET; as condições de visibilidade;
-o clima/tipo/perfil/projeção promovidos a ESCOLHAS) — a bridge PERCORRE
-a tabela e o R-078 afere o trio CONTRA ELA. 5 pins + FASE 1.2.13 do
-c33_virtual (os TICs dos prints publicam os campos no device).
+Atualizado: 2026-12-06 · vc: 177 · 1.2.14 — O DIAGNÓSTICO DO «PORQUÊ
+NÃO DESENHA» + A CURA DA CORDA NO EDITOR (a FASE DE PARIDADE · Bloco
+B/8 · RELATORIO-1.2.14.md): o render/DrawDiag NOVO (edge-triggered — o
+motivo de cada Água/Vegetação/Corda na Consola; as causas por ordem de
+especificidade; o initError() dos renderers; o glGetError no 1.º draw)
++ A birthPose do RopeComp como FONTE ÚNICA (a causa PROVADA: a física
+só avança em Play e o nascimento vivia lá dentro — o editor ficava SEM
+corda; agora nasce no draw) + o áudio sem clip diz porquê + os 31
+erros Kotlin latentes da 1.2.12 curados (o field() do DialogsTab). 5
+pins + FASE 1.2.14 do c33_virtual (1204/0).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -18,30 +19,30 @@ c33_virtual (os TICs dos prints publicam os campos no device).
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
-- **1.2.13 (vc 176) — A TABELA DE REFLEXÃO DO INSPECTOR (a FASE DE
-  PARIDADE · Bloco A/8)**: o `editor-bridge/ComponentProps.h/.cpp` NOVO
-  é a FONTE ÚNICA das props — publicar E escrever pela MESMA tabela
-  (23 componentes · 148 campos; os ENUMS type/shape/windp/projection/
-  weather com os ids canónicos; o ASSET 't'; o `linear` das cores; as
-  condições de visibilidade) — a bridge PERCORRE a tabela
-  (EditorBridge.cpp 3490→2493) e o gate R-078 afere o trio CONTRA ela.
-  5 pins (test_reflexao1213.cpp) + M-Ra/M-Rb coladas + a FASE 1.2.13 do
-  c33_virtual (1197/0). A LIÇÃO do CI: o KDoc «audio/*.gi» do 1.2.11
-  abria um comentário ANINHADO (Kotlin aninha comentários de bloco) —
-  «Unclosed comment» + 782 cascata; os .kt das fases 4-5 nunca tinham
-  ido ao kotlinc (o par de chaves corrigido; o kotlinc 2.0.21 local
-  confirma SEM cascata). A fila da paridade: B (o diagnóstico dos que
-  não desenham) · C (o Ambiente) · D (a Animação) · E (o dock
-  Consola/Assets) · F (o seletor de cor) · G (a malha importada e o
-  terreno) · H (o ADR da chuva).
+- **1.2.14 (vc 177) — O DIAGNÓSTICO DO «PORQUÊ NÃO DESENHA» + A CORDA
+  NO EDITOR (Bloco B)**: o `render/DrawDiag.h/.cpp` NOVO (o motivo de
+  cada TIC especial na Consola — edge-triggered; as causas por ordem de
+  especificidade; o initError() dos renderers; o glGetError do 1.º
+  draw) + a `birthPose` do RopeComp como FONTE ÚNICA (a física só avança
+  em Play e o nascimento vivia lá DENTRO — o editor ficava SEM corda: a
+  causa PROVADA do print) + o áudio autoplay-sem-clip diz porquê + os 31
+  erros Kotlin da 1.2.12 (o field() do DialogsTab). 5 pins +
+  M-Da/M-Db + a FASE 1.2.14 do c33_virtual.
+
+- **1.2.13 (vc 176) — A TABELA DE REFLEXÃO DO INSPECTOR (Bloco A)**:
+  o `editor-bridge/ComponentProps.h/.cpp` NOVO é a FONTE ÚNICA das
+  props — publicar E escrever pela MESMA tabela (23 componentes · 148
+  campos; os ENUMS; o ASSET 't'; o linear) — o gate R-078 afere o trio
+  CONTRA ela. 5 pins + M-Ra/M-Rb. A LIÇÃO do CI: o KDoc «audio/*.gi»
+  abria um comentário ANINHADO Kotlin (782 cascata — os .kt das fases
+  4-5 nunca tinham ido ao kotlinc). A fila da paridade: C (o Ambiente)
+  · D (a Animação) · E (o dock Consola/Assets) · F (o seletor de cor)
+  · G (a malha importada e o terreno) · H (o ADR da chuva).
 
 - **1.2.12 (vc 175) — OS DIÁLOGOS E OS NPCs (FASE 5 · ADR-008)**: o
-  DialogComp (falas com opções/condições/comandos V.ONI) + o painel em
-  Play (o feed que NÃO rouba o dedo do joystick) + o
-  dialog()/dialogClose()/dialogoAtivo() à V.ONI + o NpcComp (o percurso
-  por waypoints + a deteção pelos triggers + o link 1×/entrada) + a aba
-  Diálogos + o **R-083** (o unmapFile64 cortava a página do VIZINHO — o
-  SEGV do ld.so no 1.º throw do import; a M-83A colada). 9 pins.
+  DialogComp (falas/opções/condições/comandos) + o painel em Play + o
+  NpcComp (waypoints + deteção + o link) + a aba Diálogos + o **R-083**
+  (o unmapFile64 cortava a página do VIZINHO — o SEGV do ld.so). 9 pins.
 
 - **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4 · ADR-005)**: o
   Canva (o uiTree com os rects RESOLVIDOS + as camadas/o snap) + a aba
@@ -63,8 +64,8 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 - **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1**: destroy(alvo) SOFT +
   playSound/stopSound; 15 pins; a LIÇÃO ABI (virtuals no FIM da vtable).
 
-- **1.2.4.4 (vc 167) — O TRAVAMENTO**: o stress ×200 PROVOU o TIC ZUMBI
-  do redo; fix `snapIsTombstone` + o detector R-079. **AGUARDA o C33.**
+- **1.2.4.4 (vc 167) — O TRAVAMENTO**: o stress ×200 provou o TIC
+  zumbi; o fix + o detector R-079. **AGUARDA o C33.**
 
 - **1.2.4.3 (vc 166) — A VIGIA DO «COLAR»**: MEDIÇÃO (tag GoniPerf) + o
   gate R-078 + a secção Material do Inspector.
@@ -104,12 +105,9 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 - **ANIM-IMPORT F2 (vc 160) — FBX 7.x BINÁRIO E ASCII**: o subconjunto
   REAL no MESMO downstream do glTF. Pins ×9.
 
-- **1.2.3 (vc 160) — A CI VERDE NA PONTA DE SCRIPT + AS 10 CORREÇÕES
-  AUDITADAS (RELATORIO-1.2.3.md)**: a REPARAÇÃO CI (a32ed11) por rebase
-  (a run 35 prova a cura); a auditoria das 10 fecha com as dez
-  EXISTENTES e o «não quebrar»; o APK de teste é o artefacto assinado
-  do CI (160 > 159 > 158).
-  **NÃO VERIFICADO em ecrã real** (o C33 físico é do dono).
+- **1.2.3 (vc 160) — A CI VERDE + AS 10 CORREÇÕES AUDITADAS**: a
+  REPARAÇÃO CI por rebase (a run 35 prova a cura); o APK de teste é o
+  artefacto assinado do CI. **NÃO VERIFICADO em ecrã real**.
 
 - **REPARAÇÃO CI — a herança vermelha do merge 1.2.2 (vc 159; o detalhe
   nos RELATORIOS ANIM-IMPORT-F1 §6 e 1.2.3 §2)**: o CANCEL CEGO dos

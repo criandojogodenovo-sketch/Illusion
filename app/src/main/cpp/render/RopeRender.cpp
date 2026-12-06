@@ -59,6 +59,11 @@ bool RopeRender::init() {
     const u32 vs = compileShader(GL_VERTEX_SHADER, kVertexSrc);
     const u32 fs = compileShader(GL_FRAGMENT_SHADER, kFragmentSrc);
     if (!vs || !fs) {
+        // 1.2.14 (Bloco B): a causa viaja no renderer
+        std::snprintf(errBuf_, sizeof(errBuf_),
+                      "o shader da corda não compilou (%s — o detalhe está "
+                      "no engine.log)",
+                      !vs ? "vertex" : "fragment");
         return false;
     }
     prog_ = glCreateProgram();
@@ -73,6 +78,9 @@ bool RopeRender::init() {
         char log[512];
         glGetProgramInfoLog(prog_, sizeof(log), nullptr, log);
         LOGE("RopeRender: falha ao linkar programa: %s", log);
+        std::snprintf(errBuf_, sizeof(errBuf_),
+                      "o programa da corda não ligou (o detalhe está no "
+                      "engine.log)");
         return false;
     }
     locVP_ = glGetUniformLocation(prog_, "uVP");

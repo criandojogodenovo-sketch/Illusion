@@ -807,20 +807,10 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
             const Vec3 anchor{tr->world.m[12], tr->world.m[13],
                               tr->world.m[14]};
             if (!rc.init || static_cast<i32>(rc.pts.size()) != n) {
-                // (re)nascimento: esticada ao ALTO a partir do prego (a
-                // gravidade pende-a; o init morre na edição de segments)
-                rc.pts.assign(static_cast<size_t>(n), Vec3{});
-                rc.prev.assign(static_cast<size_t>(n), Vec3{});
-                const f32 sl0 = rc.segLen();
-                for (i32 i = 0; i < n; ++i) {
-                    rc.pts[static_cast<size_t>(i)] =
-                        Vec3{anchor.x,
-                             anchor.y - sl0 * static_cast<f32>(i),
-                             anchor.z};
-                    rc.prev[static_cast<size_t>(i)] =
-                        rc.pts[static_cast<size_t>(i)];
-                }
-                rc.init = true;
+                // (re)nascimento: a FONTE ÚNICA birthPose (1.2.14 — o
+                // editor desenha a MESMA pose sem física; o init morre na
+                // edição de segments)
+                rc.birthPose(anchor);
             }
             const f32 sl = rc.segLen();
             const f32 dt2 = dt * dt;

@@ -63,8 +63,11 @@ public:
     u32 segmentsOf(f32 halfX) const;   // a tesselação da meia-largura (8..64)
 
     bool ok() const { return vao_ != 0; }
+    // 1.2.14 (Bloco B): a CAUSA da init falhada (nullptr = saudável)
+    const char* initError() const { return errBuf_[0] ? errBuf_ : nullptr; }
 
 private:
+    char errBuf_[160] = {0};   // 1.2.14: a causa da init (vazio = saudável)
     u32 prog_ = 0;
     u32 vao_ = 0;
     u32 vbo_ = 0;        // os 65×65 vértices da grelha (unitária [-1,1]²)

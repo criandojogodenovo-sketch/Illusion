@@ -1,6 +1,13 @@
 # CODEMAP.md — onde vive o quê
 
 Atualizado: 2026-12-06 · vc: 176
+> 1.2.14 (a FASE DE PARIDADE · Bloco B): O DIAGNÓSTICO em
+> app/src/main/cpp/render/DrawDiag.h e
+> app/src/main/cpp/render/DrawDiag.cpp (o porquê de não desenhar —
+> edge-triggered na Consola) + a birthPose da corda em
+> app/src/main/cpp/components/RopeComp.h (a FONTE ÚNICA do nascimento:
+> o editor sem física TEM corda) + o initError() dos renderers
+> especiais · os pins em tests/test_drawdiag1214.cpp.
 > 1.2.13 (a FASE DE PARIDADE · Bloco A): A TABELA DE REFLEXÃO em
 > app/src/main/cpp/editor-bridge/ComponentProps.h e
 > app/src/main/cpp/editor-bridge/ComponentProps.cpp (a FONTE ÚNICA das
@@ -23,40 +30,29 @@ Atualizado: 2026-12-06 · vc: 176
 > app/src/main/java/vv/goni/editor/UiWorkspace.kt + a aba Áudio em
 > app/src/main/java/vv/goni/editor/AudioTab.kt · o misturador em
 > app/src/main/cpp/core/AudioEngine.h.
-> 1.2.10 (FASE 3 · estabilidade + visual): o I/O content:// FORA do tick
-> em app/src/main/cpp/platform/SafDispatch.h/.cpp (o worker «goni-io») ·
-> os pins em tests/test_saf_dispatch.cpp · os mockups em
+> 1.2.10 (FASE 3): o I/O content:// FORA do tick em
+> app/src/main/cpp/platform/SafDispatch.h/.cpp · os mockups em
 > app/src/main/java/vv/goni/editor/IllusionPanels.kt + o dock em
 > app/src/main/java/vv/goni/editor/EditorOverlay.kt + o hub em
 > app/src/main/java/vv/goni/hub/HubPortal.kt · o Ambiente implícito no
 > populateStarter (app/src/main/cpp/core/Project.cpp).
-> 1.2.9 (ADR-006): A ÁGUA em app/src/main/cpp/components/WaterComp.h (a
-> FONTE ÚNICA agua::waveHeightAt) + app/src/main/cpp/render/WaterRender.cpp
-> + app/src/main/cpp/render/WaterShader.h + A VEGETAÇÃO em
-> app/src/main/cpp/components/VegetationComp.h e
-> app/src/main/cpp/render/VegetationRender.cpp + o aguaAltura() à V.ONI ·
-> pins em tests/test_agua_veg129.cpp.
-> 1.2.8 (ADR-011 · o vento): o CAMPO vive em app/src/main/cpp/components/WindTIC.h (windAt puro + a réplica GLSL windFieldGL em app/src/main/cpp/render/ParticleShader.h) · os PERFIS na tabela kWindProfiles de app/src/main/cpp/components/BodyComp.h · a CORDA em app/src/main/cpp/components/RopeComp.h + app/src/main/cpp/render/RopeRender.cpp · pins em tests/test_vento128.cpp.
+> 1.2.9 (ADR-006): A ÁGUA em app/src/main/cpp/components/WaterComp.h +
+> app/src/main/cpp/render/WaterRender.cpp + A VEGETAÇÃO em
+> app/src/main/cpp/components/VegetationComp.h + o render em
+> app/src/main/cpp/render/VegetationRender.cpp · pins em
+> tests/test_agua_veg129.cpp.
+> 1.2.8 (ADR-011 · o vento): o CAMPO em app/src/main/cpp/components/WindTIC.h (a réplica GLSL em app/src/main/cpp/render/ParticleShader.h) · os PERFIS em app/src/main/cpp/components/BodyComp.h · a CORDA em app/src/main/cpp/components/RopeComp.h + app/src/main/cpp/render/RopeRender.cpp · pins em tests/test_vento128.cpp.
 
-> ANIM-IMPORT F4: 7 ações na
-> app/src/main/cpp/editor-bridge/AnimationBridge.cpp · a UI em
-> app/src/main/java/vv/goni/editor/AnimationWorkspace.kt (`compact`).
+> ANIM-IMPORT F4/F2/F1: a timeline em app/src/main/cpp/editor-bridge/AnimationBridge.cpp · a UI em app/src/main/java/vv/goni/editor/AnimationWorkspace.kt · o FBX (FbxImporter.cpp) · a PELE (GmeshV3Stream.cpp).
 
-> ANIM-IMPORT F2/F1: o FBX 7.x (FbxImporter.cpp + FbxInflate.cpp) · a
-> PELE no CONVERSOR STREAMING (GmeshV3Stream.cpp) + o REMAP dos JOINTS_0.
-
-> 1.2.1/1.2.0: A REPARAÇÃO DO OVERLAY — o MODELO DE MEDIDA (a UI
-> publica o rect do viewport pela bridge `viewportRect`).
+> 1.2.1/1.2.0: A REPARAÇÃO DO OVERLAY — o MODELO DE MEDIDA
+> (`viewportRect`).
 
 > 0.12-W-1: a FONTE ÚNICA WE→params (app/src/main/cpp/render/SkyRenderer.h) + a LUA/estrelas + `precision highp int;` no FS.
-> 0.12-V: a composição parent∘local tem FONTE ÚNICA no
-> app/src/main/cpp/core/TransformSystem.h; a fórmula do gizmo
-> dist·tan(fov/2)·k no app/src/main/cpp/ui/Gizmo.h.
-> 0.12-E: o SDF/vidro/fogo DORMENTES (app/src/main/cpp/ui/Sdf.h +
-> app/src/main/cpp/render/SdfBatch.h — ZERO chamadores). VIVEM os efeitos
-> 2.5D (app/src/main/cpp/ui/Noise2D.h) e o LOGO (Brand.h/.cpp).
-> Convenção de paths: TODOS os caminhos deste ficheiro são relativos à
-> RAIZ do repo (exemplo: o registo da linguagem vive em
+> 0.12-V: a composição parent∘local tem FONTE ÚNICA no app/src/main/cpp/core/TransformSystem.h; a fórmula do gizmo no app/src/main/cpp/ui/Gizmo.h.
+> 0.12-E: o SDF/vidro/fogo DORMENTES (app/src/main/cpp/ui/Sdf.h + app/src/main/cpp/render/SdfBatch.h — ZERO chamadores). VIVEM os 2.5D (app/src/main/cpp/ui/Noise2D.h) e o LOGO (Brand.h/.cpp).
+> Convenção de paths: TODOS os caminhos são relativos à RAIZ do repo
+> (exemplo: o registo da linguagem vive em
 > app/src/main/cpp/voni/VoniRegistry.cpp) — nunca relativo à pasta cpp/,
 > nunca só o nome da camada. O índice é ÍNDICE, não é a verdade — se
 > divergir do código, investiga, reporta, corrige. Nunca inventa.

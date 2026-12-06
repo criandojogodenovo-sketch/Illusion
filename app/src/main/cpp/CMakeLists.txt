@@ -161,6 +161,7 @@ add_library(goni_vv SHARED
         # StorageBridge.cpp chama; os DOIS CMakeLists têm-na)
         editor-bridge/EditorBridge.cpp
         editor-bridge/ComponentProps.cpp
+        render/DrawDiag.cpp
         editor-bridge/ScriptBridge.cpp
         editor-bridge/AnimationBridge.cpp
 

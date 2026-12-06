@@ -11729,6 +11729,116 @@ int main() {
               "escondidas)");
     }
 
+    // ======================================================================
+    // FASE 1.2.14 — O DIAGNÓSTICO DO «PORQUÊ NÃO DESENHA» (o Bloco B da
+    // fase de paridade: o print do dono «Água, Vegetação e Corda:
+    // aparecem na Hierarquia, NADA se vê» — e a Consola calava). O
+    // caminho INTEIRO pelo device: a CORDA NASCE NO EDITOR (a causa
+    // PROVADA: a física só avança em Play — o nascimento vivia DENTRO do
+    // tick; agora a birthPose desenha-a desde o 1.º frame), a ÁGUA com
+    // pegada ZERO DIZ PORQUÊ na Consola (o tail do snapshot) e a
+    // recuperação também viaja.
+    // ======================================================================
+    fase("FASE 1.2.14 — o diagnóstico: a corda no editor e o porquê na Consola");
+    {
+        auto sendCmd14 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump14 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        auto rawOf14 = [](Handle h) -> std::string {
+            return std::to_string(
+                (static_cast<u64>(h.generation) << 32) | h.index);
+        };
+        // o TAIL DA CONSOLA (o caminho que o dock Consola lê — NÃO o
+        // snapshot inteiro: o catálogo também tem texto de UI)
+        auto consoleTem = [](const char* needle) -> bool {
+            const std::string s = bridge::snapshotCopy();
+            const size_t c = s.find("\"console\"");
+            if (c == std::string::npos) return false;
+            return s.find(needle, c) != std::string::npos;
+        };
+
+        passo("A CORDA NASCE NO EDITOR (sem física — a causa provada)");
+        if (g_editor.playMode) {
+            (void)sendCmd14("{\"op\":\"stop\"}");
+            pump14(2);
+        }
+        (void)sendCmd14("{\"op\":\"createTic\",\"preset\":\"Corda\"}");
+        pump14(4);
+        const Handle hCorda = g_scene.find("Corda");
+        const RopeComp* rc14 =
+            hCorda.valid()
+                ? g_scene.components().ropes().find(hCorda)
+                : nullptr;
+        check(hCorda.valid() && rc14 != nullptr,
+              "o TIC «Corda» nasceu (o print: «aparece na Hierarquia»)");
+        check(rc14 != nullptr && rc14->pts.size() >= 2 && rc14->init,
+              "a corda TEM GEOMETRIA no editor (a birthPose — ANTES o "
+              "editor ficava sem corda até ao 1.º Play: a física só avança "
+              "em Play e o nascimento vivia lá dentro)");
+        check(consoleTem("(Corda) NÃO desenha"),
+              "o motivo da corda viaja na Consola (no harness o renderer é "
+              "do stub — no device a linha só aparece se o shader falhar)");
+
+        passo("A ÁGUA DIZ PORQUÊ: a pegada zero na Consola");
+        (void)sendCmd14("{\"op\":\"createTic\",\"preset\":\"Agua\"}");
+        pump14(4);
+        const Handle hAgua14 = g_scene.find("Agua");
+        check(hAgua14.valid(), "o TIC «Agua» nasceu");
+        (void)sendCmd14("{\"op\":\"select\",\"handle\":" +
+                        rawOf14(hAgua14) + "}");
+        (void)sendCmd14("{\"op\":\"setTransform\",\"handle\":" +
+                        rawOf14(hAgua14) +
+                        ",\"field\":\"sx\",\"value\":0}");
+        (void)sendCmd14("{\"op\":\"setTransform\",\"handle\":" +
+                        rawOf14(hAgua14) +
+                        ",\"field\":\"sz\",\"value\":0}");
+        pump14(12);   // >100 ms: o snapshot (≤10 Hz) publica o tail NOVO
+        check(consoleTem("escala XZ do TIC) é ZERO"),
+              "a Consola mostra o MOTIVO da pegada ZERO (o print «nada "
+              "se vê» agora explica-se no próprio device)");
+        // a MUDANÇA de motivo: a escala volta e a linha NOVA diz o
+        // motivo SEGUINTE (no harness o renderer é do stub; no device a
+        // água simplesmente desenha e a linha diz «voltou a desenhar»)
+        (void)sendCmd14("{\"op\":\"setTransform\",\"handle\":" +
+                        rawOf14(hAgua14) +
+                        ",\"field\":\"sx\",\"value\":4}");
+        (void)sendCmd14("{\"op\":\"setTransform\",\"handle\":" +
+                        rawOf14(hAgua14) +
+                        ",\"field\":\"sz\",\"value\":4}");
+        pump14(12);
+        check(consoleTem("renderizador da água"),
+              "a MUDANÇA de motivo gera linha nova (a escala voltou — no "
+              "harness o motivo passa a ser o renderer do stub; no device "
+              "é a linha «voltou a desenhar»)");
+
+        passo("A VEGETAÇÃO INATIVA DIZ PORQUÊ (o campo «ativa» do Inspector)");
+        (void)sendCmd14("{\"op\":\"createTic\",\"preset\":\"Vegetacao\"}");
+        pump14(4);
+        const Handle hVeg14 = g_scene.find("Vegetacao");
+        (void)sendCmd14("{\"op\":\"select\",\"handle\":" + rawOf14(hVeg14) +
+                        "}");
+        (void)sendCmd14("{\"op\":\"setComponentProp\",\"handle\":" +
+                        rawOf14(hVeg14) +
+                        ",\"component\":\"VegetationComp\",\"prop\":"
+                        "\"active\",\"value\":false}");
+        pump14(12);
+        check(consoleTem("componente está inativo"),
+              "a vegetação inativa explica-se (o caminho da tabela 1.2.13 "
+              "+ o diagnóstico 1.2.14 — a linha diz O campo exato)");
+        // repõe (deixa a cena limpa)
+        (void)sendCmd14("{\"op\":\"setComponentProp\",\"handle\":" +
+                        rawOf14(hVeg14) +
+                        ",\"component\":\"VegetationComp\",\"prop\":"
+                        "\"active\",\"value\":true}");
+        pump14(2);
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

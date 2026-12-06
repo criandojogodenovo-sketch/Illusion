@@ -77,6 +77,28 @@ public:
         init = false;
     }
 
+    // 1.2.14 (Bloco B · a fase de paridade): A POSE DE NASCIMENTO como
+    // FUNÇÃO PURA — a FONTE ÚNICA partilhada pelo tick da física E pelo
+    // draw do editor (a física só avança em Play: SEM isto, a corda
+    // NUNCA desenhava no editor — o print do dono «aparece na
+    // Hierarquia, nada se vê»; com isto, o editor mostra a pose esticada
+    // ao alto desde o 1.º frame, honesta, e o Play pende-a como sempre).
+    // A física chama-A no (re)nascimento; o draw chama-A quando !init.
+    void birthPose(const Vec3& anchor) {
+        clampFields();
+        const i32 n = segments + 1;
+        pts.assign(static_cast<size_t>(n), Vec3{});
+        prev.assign(static_cast<size_t>(n), Vec3{});
+        const f32 sl0 = segLen();
+        for (i32 i = 0; i < n; ++i) {
+            pts[static_cast<size_t>(i)] =
+                Vec3{anchor.x, anchor.y - sl0 * static_cast<f32>(i),
+                     anchor.z};
+            prev[static_cast<size_t>(i)] = pts[static_cast<size_t>(i)];
+        }
+        init = true;
+    }
+
     // o nome canónico do componente (o serializer/Inspector)
     static const char* compName() { return "RopeComp"; }
 };

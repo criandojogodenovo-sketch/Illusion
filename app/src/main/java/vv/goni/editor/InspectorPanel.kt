@@ -505,7 +505,7 @@ private fun ComponentProperty(
             // 1.2.13 (a fase de paridade): o ASSET é UM CAMINHO — edita-se
             // como texto por ora (o PICKER dos importados chega no bloco da
             // malha/terreno; o placeholder «(sem)» é a leitura honesta)
-            prop.type == "t", prop.type == "s" -> {
+            prop.type == "t" || prop.type == "s" -> {
                 var text by remember(prop.value) { mutableStateOf(prop.value) }
                 InspectorField(
                     label = prop.key,

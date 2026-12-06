@@ -115,6 +115,7 @@ static const char* hostDir();
 #include "render/SkyRenderer.h"   // 0.12-Y (3.Y-D): o céu procedural
 #include "render/ParticleRenderer.h"  // 0.12-Y-F1: as partículas GPU
 #include "render/RopeRender.h"       // 1.2.8 (ADR-011): a corda por linha
+#include "render/DrawDiag.h"       // 1.2.14 (Bloco B): o porquê de não desenhar
 #include "render/WaterRender.h"      // 1.2.9 (ADR-006): a água (nível SIMPLES)
 #include "render/VegetationRender.h" // 1.2.9 (ADR-006): a vegetação instanciada
 #include "components/RopeComp.h"     // 1.2.8 (ADR-011): o RopeComp do TIC
@@ -2106,6 +2107,45 @@ u32 feedCanvasPlay(f32 w, f32 h, u32 preClaimed) {
     return claimed;
 }
 
+// ---------------------------------------------------------------------------
+// 1.2.14 (Bloco B · a fase de paridade) — O DIAGNÓSTICO DO «PORQUÊ NÃO
+// DESENHA». O print do dono: «Água, Vegetação e Corda aparecem na
+// Hierarquia, NADA se vê» — e a Consola calava. A filosofia R-078
+// aplicada ao render: o que não desenha, DIZ PORQUÊ (edge-triggered —
+// 1 linha quando o motivo nasce, 1 quando recupera; zero spam).
+// ---------------------------------------------------------------------------
+// a chave do diagnóstico (o raw do handle — o mesmo par do wire)
+inline u64 diagKeyOf(Handle h) {
+    return (static_cast<u64>(h.generation) << 32) | h.index;
+}
+// drena os erros GL pendentes (para não culpar o passe que vem a seguir
+// dos pecados do anterior — o glGetError CONSOME)
+inline void drainGlErrors() {
+    while (glGetError() != GL_NO_ERROR) {
+    }
+}
+// afere o 1.º draw de um renderer (1× por sessão): um erro GL AQUI é o
+// sinal do device (o custo é UM glGetError por renderer por SESSÃO)
+inline void firstDrawGlCheck(int slot, const char* quem) {
+    static bool done[3] = {false, false, false};
+    if (slot < 0 || slot >= 3 || done[slot]) {
+        return;
+    }
+    done[slot] = true;
+    const GLenum e = glGetError();
+    if (e != GL_NO_ERROR) {
+        elog::warn("draw: glGetError 0x%04x após o 1.º draw do passe da "
+                   "%s — o driver rejeitou o passe (reporte o modelo do "
+                   "GPU ao dono)",
+                   static_cast<unsigned>(e), quem);
+    }
+}
+// o motivo GLOBAL de um componente (o renderer morto afeta TODOS os
+// TICs — 1 linha na Consola, não N)
+inline void diagGlobal(const char* comp, const char* motivo) {
+    drawdiag::report(0, "(todas)", comp, motivo);
+}
+
 // desenha TODOS os canvases ativos e visíveis (UI por cima da cena)
 // 0.12-B: + a ÁRVORE de UI (UIRoot + filhos Control) — a UI nova;
 // os canvases legados (compat) desenham como sempre (vazios na prática:
@@ -3410,13 +3450,31 @@ void audioProbeRun() {
 void audioPlayerStart(Tic& t) {
     AudioPlayer* au = t.getComponent<AudioPlayer>();
     if (!au || !au->hasClip()) {
+        // 1.2.14 (Bloco B): o autoplay sem clip NUNCA mais é silêncio — a
+        // linha honesta na Consola (edge-triggered; a chave do TIC)
+        if (au != nullptr && au->autoplay) {
+            char motivo[160];
+            std::snprintf(motivo, sizeof(motivo),
+                          "autoplay ligado SEM clip (atribua um na aba "
+                          "Áudio ou no Inspector)");
+            drawdiag::report(diagKeyOf(t.handle), t.name.c_str(), "Áudio",
+                             motivo);
+        }
         return;
     }
     const GiClip* clip = audioClipFor(au->clipPath);
     if (!clip) {
         showToast("clip de áudio não encontrado");
+        char motivo[192];
+        std::snprintf(motivo, sizeof(motivo),
+                      "o clip «%s» não existe no projeto (importe-o na aba "
+                      "Áudio)",
+                      au->clipPath.c_str());
+        drawdiag::report(diagKeyOf(t.handle), t.name.c_str(), "Áudio",
+                         motivo);
         return;
     }
+    drawdiag::report(diagKeyOf(t.handle), t.name.c_str(), "Áudio", nullptr);
     // posicional: a posição VIVA do TIC (o listener é a câmara)
     Vec3 pos{0.0f, 0.0f, 0.0f};
     if (const Transform3D* tr = t.getComponent<Transform3D>()) {
@@ -8098,6 +8156,47 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
     // origem Y do TIC. O vento é o CAMPO do frame (windTicNow) com o
     // PERFIL do tipo («folha» p/ capim+arbusto, «árvore» p/ árvore — a
     // tabela kWindProfiles) e o RELÓGIO é o da FÍSICA (um vento só).
+    // 1.2.14 (Bloco B): O MOTIVO POR TIC da vegetação (a aferição é
+    // FORA do gate do renderer — o motivo não depende do shader)
+    {
+        char motivoVeg[224];
+        const auto& vegsD = comps.vegetations();
+        for (u32 i = 0; i < vegsD.size(); ++i) {
+            const Tic* vtD = g_scene.get(vegsD.owner(i));
+            const VegetationComp& vcD = vegsD.at(i);
+            const Transform3D* trD =
+                comps.transforms().find(vegsD.owner(i));
+            const char* motivo = nullptr;
+            if (!vtD || !vtD->active || !vtD->visible || !vcD.active ||
+                !trD) {
+                motivo = !vtD ? "o TIC já não existe na cena"
+                         : !vtD->active ? "o TIC está desativado"
+                         : !vtD->visible
+                             ? "o TIC está invisível (o olho da Hierarquia)"
+                         : !vcD.active
+                             ? "o componente está inativo (o campo «ativa» "
+                               "do Inspector)"
+                               : "sem Transform3D (a vegetação não sabe "
+                                 "onde plantar)";
+            } else if (veg::vegCount(vcD.density, vcD.radius) == 0) {
+                motivo = "densidade×raio dá 0 plantas (aumente a densidade "
+                         "ou o raio no Inspector)";
+            } else if (!g_veg.ok()) {
+                std::snprintf(motivoVeg, sizeof(motivoVeg), "%s",
+                              g_veg.initError()
+                                  ? g_veg.initError()
+                                  : "o renderizador da vegetação não "
+                                    "inicializou");
+                motivo = motivoVeg;
+            } else if (!showGeom) {
+                motivo = "a camada da geometria está desligada (o olho da "
+                         "toolbar)";
+            }
+            drawdiag::report(diagKeyOf(vegsD.owner(i)),
+                             vtD ? vtD->name.c_str() : "?", "Vegetação",
+                             motivo);
+        }
+    }
     if (g_veg.ok() && showGeom && comps.vegetations().size() > 0) {
         const auto& vegs = comps.vegetations();
         // os terrenos ativos p/ o plantio (o MESMO recolhimento da física)
@@ -8120,11 +8219,11 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
             const VegetationComp& vc = vegs.at(i);
             const Transform3D* tr = comps.transforms().find(vegs.owner(i));
             if (!vt || !vt->active || !vt->visible || !vc.active || !tr) {
-                continue;
+                continue;   // o motivo já foi reportado na aferição de cima
             }
             const u32 n = veg::vegCount(vc.density, vc.radius);
             if (n == 0) {
-                continue;
+                continue;   // idem (o motivo subiu)
             }
             const f32 oy = tr->world.m[13];   // a origem Y (sem terreno)
             struct Cb { std::vector<Terreno>* ts; f32 oy; };
@@ -8175,6 +8274,7 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
             vp2.windNoise[1] = windTicNow ? windTicNow->noiseSpeed : 0.0f;
             vp2.time = g_physics.windTime;
             st = st + g_veg.draw(vp2);
+            firstDrawGlCheck(1, "vegetação");
         }
     }
     // os blends colhidos (a ordem longe→perto DENTRO de cada TIC; a
@@ -8225,6 +8325,54 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
     // física e visual NUNCA divergem; fora do Play fica congelado, o
     // contrato declarado do windForce). Múltiplos TICs ordenam LONGE→PERTO
     // (a NORMA do passe — sem exceções à regra da casa).
+    // 1.2.14 (Bloco B): O MOTIVO POR TIC — a linha honesta na Consola. A
+    // AFERIÇÃO é FORA do gate do renderer (o motivo NÃO depende do
+    // shader; o draw sim): cada água diz O SEU motivo — o estado do TIC,
+    // a pegada, o renderer morto ou a camada desligada (a MAIS
+    // ESPECÍFICA ganha)
+    {
+        char motivoAgua[224];
+        const auto& wats = comps.waters();
+        for (u32 i = 0; i < wats.size(); ++i) {
+            const Tic* wt2 = g_scene.get(wats.owner(i));
+            const WaterComp* wc = &wats.at(i);
+            const Transform3D* tr = comps.transforms().find(wats.owner(i));
+            const char* motivo = nullptr;
+            if (!wt2 || !wt2->active || !wt2->visible || !wc->active ||
+                !tr) {
+                motivo = !wt2 ? "o TIC já não existe na cena"
+                         : !wt2->active ? "o TIC está desativado"
+                         : !wt2->visible
+                             ? "o TIC está invisível (o olho da Hierarquia)"
+                         : !wc->active
+                             ? "o componente está inativo (o campo «ativa» "
+                               "do Inspector)"
+                               : "sem Transform3D (a água não sabe onde ficar)";
+            } else {
+                const f32 halfX =
+                    tr->scale.x >= 0.0f ? tr->scale.x : -tr->scale.x;
+                const f32 halfZ =
+                    tr->scale.z >= 0.0f ? tr->scale.z : -tr->scale.z;
+                if (halfX <= 1e-4f || halfZ <= 1e-4f) {
+                    motivo = "a pegada (escala XZ do TIC) é ZERO — aumente "
+                             "a escala no Transform (a água ocupa |escala| "
+                             "XZ do TIC)";
+                } else if (!g_water.ok()) {
+                    std::snprintf(motivoAgua, sizeof(motivoAgua), "%s",
+                                  g_water.initError()
+                                      ? g_water.initError()
+                                      : "o renderizador da água não "
+                                        "inicializou");
+                    motivo = motivoAgua;
+                } else if (!showGeom) {
+                    motivo = "a camada da geometria está desligada (o olho "
+                             "da toolbar)";
+                }
+            }
+            drawdiag::report(diagKeyOf(wats.owner(i)),
+                             wt2 ? wt2->name.c_str() : "?", "Água", motivo);
+        }
+    }
     if (g_water.ok() && showGeom && comps.waters().size() > 0) {
         struct AguaPick { const WaterComp* wc; const Transform3D* tr; f32 z; };
         std::vector<AguaPick> aguasDraw;
@@ -8235,6 +8383,13 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
             const Transform3D* tr = comps.transforms().find(wats.owner(i));
             if (!wt2 || !wt2->active || !wt2->visible || !wc->active ||
                 !tr) {
+                continue;
+            }
+            const f32 halfX =
+                tr->scale.x >= 0.0f ? tr->scale.x : -tr->scale.x;
+            const f32 halfZ =
+                tr->scale.z >= 0.0f ? tr->scale.z : -tr->scale.z;
+            if (halfX <= 1e-4f || halfZ <= 1e-4f) {
                 continue;
             }
             // o z de NDC do centro (a ordem longe→perto — o MESMO critério
@@ -8282,7 +8437,9 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
             wp2.sunDir[0] = sunDirNow[0];
             wp2.sunDir[1] = sunDirNow[1];
             wp2.sunDir[2] = sunDirNow[2];
+            drainGlErrors();   // 1.2.14: os pecados de trás não são da água
             st = st + g_water.draw(wp2);
+            firstDrawGlCheck(0, "água");
         }
     }
 
@@ -8301,20 +8458,66 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
     // tapam-nas como a qualquer corpo; o âmbar da casa, SEM cor nova
     // fora do Theme). Sem física (editor): a corda desenha a pose do
     // último tick (a de nascimento é esticada ao alto — honesta).
+    // 1.2.14 (Bloco B): A CORDA — o NASCIMENTO e os MOTIVOS fora do gate
+    // do renderer (a geometria é do COMPONENTE; só o draw é do shader).
+    // A CAUSA PROVADA do print do dono: a física só avança em Play
+    // (g_physics.enabled = playMode) — o nascimento vivia DENTRO do tick,
+    // logo o editor ficava SEM corda até ao 1.º Play. AGORA a birthPose
+    // (a FONTE ÚNICA da física) nasce NO DRAW do editor: a corda esticada
+    // do prego desde o 1.º frame, honesta.
+    {
+        char motivoCorda[224];
+        auto& rpsN = g_scene.components().ropes();
+        for (u32 i = 0; i < rpsN.size(); ++i) {
+            const Tic* rtN = g_scene.get(rpsN.owner(i));
+            const Transform3D* rtrN =
+                comps.transforms().find(rpsN.owner(i));
+            const char* motivo = nullptr;
+            if (!rtN || !rtN->active || !rtN->visible) {
+                motivo = !rtN ? "o TIC já não existe na cena"
+                         : !rtN->active ? "o TIC está desativado"
+                                        : "o TIC está invisível (o olho da "
+                                          "Hierarquia)";
+            } else if (rtrN == nullptr) {
+                motivo = "sem Transform3D (a corda não sabe onde pendurar "
+                         "o prego)";
+            } else {
+                RopeComp& rcN = rpsN.at(i);
+                // o NASCIMENTO do editor (sem física): a pose da FONTE
+                // ÚNICA — a geometria EXISTE mesmo com o renderer morto
+                if (!rcN.init || rcN.pts.size() < 2) {
+                    rcN.birthPose(Vec3{rtrN->world.m[12], rtrN->world.m[13],
+                                       rtrN->world.m[14]});
+                }
+                if (!g_ropes.ok()) {
+                    std::snprintf(motivoCorda, sizeof(motivoCorda), "%s",
+                                  g_ropes.initError()
+                                      ? g_ropes.initError()
+                                      : "o renderizador da corda não "
+                                        "inicializou");
+                    motivo = motivoCorda;
+                }
+            }
+            drawdiag::report(diagKeyOf(rpsN.owner(i)),
+                             rtN ? rtN->name.c_str() : "?", "Corda", motivo);
+        }
+    }
     if (g_ropes.ok()) {
         const auto& rps = comps.ropes();
         for (u32 i = 0; i < rps.size(); ++i) {
             const Tic* rt = g_scene.get(rps.owner(i));
             if (!rt || !rt->active || !rt->visible) {
-                continue;
+                continue;   // o motivo já foi reportado na aferição
             }
             const RopeComp* rc = &rps.at(i);
-            if (!rc->init || rc->pts.size() < 2) {
-                continue;   // ainda sem física: nada para desenhar
+            if (rc->pts.size() < 2) {
+                continue;   // idem
             }
+            drainGlErrors();   // 1.2.14: os pecados de trás não são da corda
             g_ropes.draw(vp.m, rc->pts.data(),
                          static_cast<u32>(rc->pts.size()),
                          theme::kTheme.accent);
+            firstDrawGlCheck(2, "corda");
         }
     }
     gldbg::passBoundary("geometria", passIn, gldbg::capture());   // 0.12-Z F0

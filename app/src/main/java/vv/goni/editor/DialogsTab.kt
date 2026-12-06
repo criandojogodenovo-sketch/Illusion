@@ -279,9 +279,12 @@ private fun FalaFields(f: DialogFala, onDone: (DialogFala) -> Unit) {
     fun field(
         label: String,
         value: String,
-        onChange: (String) -> Unit,
         numeric: Boolean = false,
+        onChange: (String) -> Unit,
     ) {
+        // 1.2.14: o `numeric` ANTES do `onChange` — a LAMBDA FINAL liga ao
+        // onChange (o kotlinc da CI apanhou: a 1.2.12 nunca compilou os
+        // .kt — 30 erros «No value passed for parameter 'onChange'»)
         OutlinedTextField(
             value = value,
             onValueChange = onChange,

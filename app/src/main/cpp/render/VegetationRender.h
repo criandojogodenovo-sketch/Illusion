@@ -55,8 +55,11 @@ public:
 
     u32 vertexCount() const { return vertexCount_; }   // 4×count do último draw
     bool ok() const { return vao_ != 0; }
+    // 1.2.14 (Bloco B): a CAUSA da init falhada (nullptr = saudável)
+    const char* initError() const { return errBuf_[0] ? errBuf_ : nullptr; }
 
 private:
+    char errBuf_[160] = {0};   // 1.2.14: a causa da init (vazio = saudável)
     u32 prog_ = 0;
     u32 vao_ = 0;
     u32 vboCorner_ = 0;    // os 4 cantos do quad (divisor 0)

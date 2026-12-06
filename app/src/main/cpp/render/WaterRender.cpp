@@ -43,6 +43,12 @@ bool WaterRender::init() {
     const u32 vs = compileShader(GL_VERTEX_SHADER, agua::kVertexSrc);
     const u32 fs = compileShader(GL_FRAGMENT_SHADER, agua::kFragmentSrc);
     if (!vs || !fs) {
+        // 1.2.14 (Bloco B): a causa viaja no renderer (o detalhe do GL já
+        // foi ao engine.log pelo LOGE do compileShader)
+        std::snprintf(errBuf_, sizeof(errBuf_),
+                      "o shader da água não compilou (%s — o detalhe está "
+                      "no engine.log)",
+                      !vs ? "vertex" : "fragment");
         return false;
     }
     prog_ = glCreateProgram();
@@ -57,6 +63,9 @@ bool WaterRender::init() {
         char log[512];
         glGetProgramInfoLog(prog_, sizeof(log), nullptr, log);
         LOGE("WaterRender: falha ao linkar programa: %s", log);
+        std::snprintf(errBuf_, sizeof(errBuf_),
+                      "o programa da água não ligou (o detalhe está no "
+                      "engine.log)");
         return false;
     }
     locVP_ = glGetUniformLocation(prog_, "uVP");
