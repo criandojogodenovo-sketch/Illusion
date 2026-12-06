@@ -92,6 +92,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import vv.goni.hub.HubIconButton
+import androidx.compose.ui.draw.clip
 
 // ---------------------------------------------------------------------------
 // A PALETA — o vocabulário CANÓNICO do uiAddElement (a bridge recusa o que
