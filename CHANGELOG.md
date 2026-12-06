@@ -8,6 +8,46 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.25] — o adendo V.ONI: a reflexão — a linguagem lê e escreve a TABELA do Inspector (o Bloco F dos prints 1.2.19)
+
+**Identidade da build: versionCode 188 · versionName '1.2.25'** (o gate
+R-015 afere o par). O **Bloco F da fase dos prints do C33 1.2.19 + o
+adendo V.ONI**: a V.ONI é a linguagem ÚNICA — tudo o que o Inspector
+edita, o script lê e escreve PELA MESMA TABELA. (1) **A REFLEXÃO
+(editor-bridge/VoniReflect.h/.cpp NOVO)**: o `tic.COMPONENTE.campo` e
+o `tic.COMPONENTE.campo=valor` resolvem pela tabela `ComponentProps`
+(a fonte única da 1.2.13 — os nomes são os do registo: AguaComp,
+AudioPlayer, Control…; os campos os MESMOS ids do setComponentProp; a
+defesa é a do `pd.write` de sempre COM o `afterSet`; o
+`componentByName` MUDA-SE para a tabela — a bridge e a V.ONI partilham
+o MESMO caminho). Os TIPOS: Num→Num · Bool→Bool · Str/Choice/Asset→Txt
+(o id canónico) · Vec3→Vec3 (o `.x/.y/.z` da cadeia segue) ·
+**RGBA→Texto "r,g,b,a"** (a linguagem não tem Vec4 — um Vec3 MUDARIA o
+alfa em silêncio: RECUSADO). (2) **OS HOOKS (o padrão da casa)**: o
+`EngineHost` ganha `CompPropGet/SetFn` + `CompAttachFn` NO FIM do
+construtor (append-only); o `VoniSystem` ganha `setCompPropFns`/
+`setCompAttachFn`; o main instala os adaptadores + o `attachComponentToTic`
+(o NÚCLEO do attach EXTRAÍDO do op da bridge — UMA só defesa) +
+`markSnapshotDirty` (a UI vê no MESMO frame). (3) **O COMANDO
+`attach("tic", "Componente")`**: monta um componente pelo registo da
+engine (o attachable/requires do CompMeta; a recusa honesta ENSINA) —
+o virtual NO FIM da vtable (a lição ABI). (4) **O REGISTO**: as
+entradas «propriedades de componente» e «attach» NO FIM do kEntries
+com Docs — e a `VONI_referencia.md` + `llms-full.txt` REGENERADAS (a
+bijeção R-013 byte a byte). (5) **A AUDITORIA DO ALINHAMENTO** (o
+RELATORIO-1.2.25.md §1-§2): as DOIS tabelas — o que o C++ clássico tem
+que o Kotlin não tem (o achado: AS DOCS DA V.ONI com pesquisa são só
+do C++ — o próximo bloco com o CONTINUAR do dono) e a cobertura V.ONI
+da bridge (tudo verde menos o detach e o criar-elementos-de-UI —
+dívida declarada). (6) **PROVAS**: 7 pins NOVOS
+(test_voni_reflexao.cpp: a escrita/leitura Num · o Bool e a ESCOLHA ·
+o `.x` do Vec3 · o RGBA como Texto nos DOIS sentidos com o Vec3
+RECUSADO · os 4 erros que ensinam · o attach + o duplicado recusado ·
+o MESMO caminho da bridge com o afterSet (o clamp 5→2)) + a FASE
+1.2.25 do c33_virtual (3 checks pelo caminho REAL: em Play o script
+ESCREVE 0.5 · o attach MONTA · o bus lê «efeitos» pelo export) ·
+suite 1528 (1527 OK + a ambiental de sempre).
+
 ## [ILLUSION-1.2.24] — os nomes ingleses + os aliases históricos (o Bloco E dos prints 1.2.19)
 
 **Identidade da build: versionCode 187 · versionName '1.2.24'** (o gate

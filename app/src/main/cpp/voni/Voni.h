@@ -360,6 +360,18 @@ public:
         outName.clear();
         return false;
     }
+
+    // ---- 1.2.25 (o adendo V.ONI · Bloco F) — NO FIM (append-only) -------
+    // attach("tic", "Componente"): MONTA um componente no TIC (o MESMO
+    // núcleo do op attachComponent da bridge — o registo da engine decide,
+    // o attachable/requires do CompMeta; a recusa honesta ENSINA). O host
+    // velho diz o caminho.
+    virtual bool attachComponent(const std::string& ticName,
+                                 const std::string& comp, std::string& err) {
+        (void)ticName; (void)comp;
+        err = "attach(): indisponível neste hospedeiro";
+        return false;
+    }
 };
 
 // ---------------------------------------------------------------------------

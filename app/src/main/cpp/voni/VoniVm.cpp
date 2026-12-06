@@ -1570,6 +1570,33 @@ bool cmdDestroy(Vm& vm, const Stmt& s) {
     return true;
 }
 
+// 1.2.25 (o adendo V.ONI · Bloco F): attach("tic", "Componente") —
+// MONTA um componente no TIC (o MESMO núcleo do op attachComponent da
+// bridge: o registo da engine decide, o attachable/requires do CompMeta;
+// a recusa honesta ENSINA o caminho). Os nomes são os do registo
+// (AguaComp, AudioPlayer, Control… — os MESMOS do Inspector).
+bool cmdAttach(Vm& vm, const Stmt& s) {
+    if (!s.hasArgs || s.args.size() != 2) {
+        vm.fail(s.line, std::string("attach: escreve assim — ") +
+                        "attach(\"buzina\", \"AudioPlayer\") com o NOME " +
+                        "do TIC e o NOME do componente");
+    }
+    Value a = vm.eval(*s.args[0]);
+    const std::string alvo =
+        a.t == Type::Txt ? a.s : (a.t == Type::Tic ? a.tic : "");
+    Value c = vm.eval(*s.args[1]);
+    const std::string comp = c.t == Type::Txt ? c.s : "";
+    if (alvo.empty() || comp.empty()) {
+        vm.fail(s.line, std::string("attach: os DOIS argumentos são ") +
+                        "NOMES — attach(\"buzina\", \"AudioPlayer\")");
+    }
+    std::string err;
+    if (!vm.host.attachComponent(alvo, comp, err)) {
+        vm.fail(s.line, err);
+    }
+    return true;
+}
+
 // 1.2.5: playSound("audio/x.gi", volume?, loop?, bus?) — volume 0..1
 // (default 1), loop Bool (default false), bus "efeitos"|"musica"|
 // "interface" (default efeitos; 1.2.11 — o MISTURADOR do dono); a voz
@@ -1694,6 +1721,7 @@ static const CmdEntry kCommands[] = {
     {"stopSound",           &cmdStopSound},      // 1.2.5 (ADR-003)
     {"dialog",              &cmdDialog},         // 1.2.12 (ADR-008 P3)
     {"dialogClose",         &cmdDialogClose},    // 1.2.12 (ADR-008 P3)
+    {"attach",              &cmdAttach},         // 1.2.25 (adendo V.ONI)
 };
 
 void Vm::runCommand(const Stmt& s) {

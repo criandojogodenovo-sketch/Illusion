@@ -1,8 +1,8 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-07 · vc: 187 · 1.2.24 — OS NOMES INGLESES DOS
-TICS (Bloco E/6 dos prints 1.2.19 · RELATORIO-1.2.24.md); a fila: F
-alinhamento + o adendo V.ONI.
+Atualizado: 2026-12-07 · vc: 188 · 1.2.25 — O ADENDO V.ONI: A
+REFLEXÃO (Bloco F/6 dos prints 1.2.19 · RELATORIO-1.2.25.md); a fase
+dos prints A..F FECHADA — aguarda o dono no C33.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -10,6 +10,14 @@ alinhamento + o adendo V.ONI.
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
+
+- **1.2.25 (vc 188) — O ADENDO V.ONI: A REFLEXÃO (Bloco F)**: o
+  tic.COMPONENTE.campo lê e escreve pela MESMA TABELA do Inspector
+  (ComponentProps · a defesa do pd.write + afterSet; o RGBA como Texto
+  — o Vec3 recusado) + o attach("tic","Comp") pelo NÚCLEO da bridge +
+  as entradas NO FIM do registo com a referência REGENERADA; as
+  TABELAS de auditoria no RELATORIO §1-§2 (o achado: as Docs V.ONI
+  com pesquisa são só do C++). 7 pins + FASE 1.2.25.
 
 - **1.2.24 (vc 187) — OS NOMES INGLESES DOS TICS (Bloco E)**: os CINCO
   presets PT nascem EN (Terrain/Rope/Water/Vegetation/Dialog — kinds e
@@ -37,10 +45,9 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   do hub sem corte · os rótulos numa linha. 100% Compose.
 
 - **1.2.20 (vc 183) — O NASCIMENTO À FRENTE + O CORPO DO NPC + A LINHA
-  POSITIVA (Bloco A)**: o `birthPos` no `createTicFromPreset` (o XZ do
-  alvo no snap), o NPC ganha o MeshRenderer do cubo e o `reportDrawn`
-  loga o par honesto (draws/vértices/pos/escala × motivo); a lição
-  R-076 (`highp int` no FS) colada. 4 pins + FASE 1.2.20.
+  POSITIVA (Bloco A)**: o `birthPos` no `createTicFromPreset`, o NPC
+  ganha o MeshRenderer do cubo e o `reportDrawn` loga o par honesto;
+  a lição R-076 (`highp int` no FS) colada. 4 pins + FASE 1.2.20.
 
 - **1.2.19 (vc 182) — O PICKER DE ASSETS + O HEIGHTMAP (Bloco G)**: a
   prop `t` ganha o picker da ENGINE + o op assetAssign (bind + fit +
@@ -76,9 +83,8 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   DialogComp + o painel em Play + o NpcComp + a aba Diálogos + o
   **R-083** (o unmapFile64 cortava a página do VIZINHO). 9 pins.
 
-- **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4)**: o Canva (o
-  uiTree RESOLVIDO + as camadas) + a aba Áudio + o playSound com bus
-  e o uiPressed() à V.ONI. 7 pins.
+- **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4)**: o Canva + a
+  aba Áudio + o playSound com bus e o uiPressed(). 7 pins.
 - **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3)**: o SafDispatch +
   o hub/editor dos mockups + o WorldEnvironment IMPLÍCITO. 8 pins; R-080.
 - **1.2.9 (vc 172) — A ÁGUA E A VEGETAÇÃO (ADR-006)**: o TIC Água (a
@@ -126,25 +132,22 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 - **STAGE 1.2 (1.2.0, vc 141) — FECHADA**: o REPAIR DO WORKSPACE
   LANDSCAPE · o olho do hub · o ícone ILS.
 
-- **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a
-  PONTE 1.1.0 (CATÁLOGO pela ENGINE; EDIÇÃO com lista branca; undo/
-  redo/dirty; o BUG DA CÂMARA curado; pins ×7) · a IDENTIDADE «buraco
-  negro + olho» · o LAYOUT responsivo.
+- **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a PONTE
+  1.1.0 (catálogo pela ENGINE · edição · undo/redo · o bug da câmara)
+  · a IDENTIDADE «buraco negro + olho» · o LAYOUT responsivo.
 
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
   reconstruída em Compose (hub + overlay pela PONTE; o editor C++
-  INTACTO) · a ASSINATURA D-6 (keystore nova + secrets `VV_*`) · pins
-  ×13 · 12 gates VERDES · c33_virtual 1113/0.
+  INTACTO) · a ASSINATURA D-6 (secrets `VV_*`) · pins ×13 · 12 gates.
 - **ETAPA 0 — FECHADA (MIGRATION.md)**: o repo ativo é o `Illusion` (a origem `g.oni.vv` INTOCIDA, 5/5 ramos SHA-idênticos, fsck limpo) · a build VERDE no pin ubuntu-24.04 (o ubuntu-latest GCC 15.2 virava 2 testes FP — MIGRATION.md §3-a).
 
 ## §1 Onde estamos
 
 - 0.12-W-1 (vc 138) + 0.12-Z2 F0..F5 (vc 130..137) — FECHADAS: a
-  ARQUITETURA DO CÉU E DO CLIMA (o céu por defeito, o alvo por nome, o
-  ACHADO GPU mediump→highp — R-076) · o raster_z2 contra o driver GLES
-  real, o fuzzing + o ATLAS FANTASMA (R-070), o ciclo de vida (R-072),
-  o tom de chão (R-071), o P0 do uLifetime (R-073), os 9 bugs + a
-  CAIXA NEGRA, as GOLDEN IMAGES (R-074).
+  ARQUITETURA DO CÉU E DO CLIMA (o ACHADO GPU mediump→highp — R-076)
+  · o raster_z2 contra o driver GLES real + o ATLAS FANTASMA (R-070)
+  · o ciclo de vida (R-072) · o tom de chão (R-071) · o P0 do
+  uLifetime (R-073) · os 9 bugs + a CAIXA NEGRA · as GOLDEN (R-074).
 
 - **Campanha 0.12-Y-F2 (O CLIMA E O VENTO) — FECHADA (vc 124)**: o clima
   NÃO renderiza — CONFIGURA o ParticleEmitter do MESMO TIC (WindTIC ·
@@ -152,20 +155,18 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   no céu). pins ×5 + R-064.
 
 - **Campanha 0.12-V (OS 3 BUGS DO VIEWPORT 3D) — FECHADA (vc 123)**: o
-  TELEPORTE do arrasto · o GIZMO ancorado no local-as-world · o TAMANHO
-  variável — a FONTE ÚNICA composeWorld + a fórmula dist·tan(fov/2)·k.
-  pins ×4 + R-063 + M-V1/V2/V3.
+  TELEPORTE do arrasto · o GIZMO ancorado · o TAMANHO variável — a
+  FONTE ÚNICA composeWorld + a fórmula dist·tan(fov/2)·k. R-063.
 
 - **FASE UI A..J + 0.12-Y A..E/C-FIX/F1/F2 — FECHADAS (vc 106..124)**
-  (RELATORIO-FASE-UI.md + RELATORIO-0.12-Y-*.md — os tokens, as barras,
-  a hierarquia, o viewport, o inspector, o editor de código, as abas
-  Áudio/UI, a tela de projetos; o PBR, o céu, o dia/noite, as
-  partículas, o clima).
+  (os tokens, as barras, a hierarquia, o viewport, o inspector, o
+  editor de código, as abas Áudio/UI, a tela de projetos; o PBR, o
+  céu, o dia/noite, as partículas, o clima).
 - **0.12-QoL/X/U (vc 98–105) — FECHADAS**: o QoL (pins ×13 + R-056/57/58), a CÂMARA DE 3.ª PESSOA (o lookDelta a zerar; R-055) e o V.ONI BLOCO A (7 features, pins ×37 + R-052..54) — nos RELATORIO-0.12-{QoL,X-CAMRIG,U}*.md.
 - **0.12-E/D/C/B/A + 0.11-Y/CTX/W — FECHADAS (vc 76–97)**: o SDF 3D
-  abortado (E), o D-4 LOGO vivo com D-1..D-3 DORMENTES, o layout C, a
-  árvore de UI B, os bugs P0 A, os PNGs do Y, a CTX e a 0.11-W (o fecho
-  BLOCO B só por ordem do dono) — cada história no seu RELATORIO-*.md.
+  abortado (E), o D-4 LOGO vivo, o layout C, a árvore de UI B, os bugs
+  P0 A, os PNGs do Y, a CTX e a 0.11-W — cada história no seu
+  RELATORIO-*.md.
 
 ## §2 O que está FEITO
 
@@ -196,21 +197,24 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
 ## §3 O que está PENDENTE (por ordem)
 
-1. **A FASE DE PARIDADE E REPARAÇÃO do dono (os prints do C33 1.2.9)**
-   — A..H FECHADOS (A o Inspector genérico · B o diagnóstico · C o
-   Ambiente implícito · D a Animação + import · E o dock Consola/Assets
-   · F o seletor de cor · G a malha no Player + o heightmap · H o ADR
-   da chuva COMO PROPOSTA — docs/adr/ADR-012-chuva-colisao-pocas-
-   acumulacao.md: floorHeightAt + o molhado + a neve; implementa-se só
-   com o CONTINUAR do dono).
-2. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
+1. **A FASE DOS PRINTS do C33 1.2.19 — A..F FECHADOS (1.2.20..1.2.25,
+   as releases v1.2.20-C33..v1.2.25-C33)**: A o nascimento à frente · B
+   o layout · C os widgets de valor + o canva · D a janela de áudio ·
+   E os nomes EN + aliases · F a reflexão V.ONI + as tabelas — aguarda
+   o dono TESTAR no C33; a proposta colada: as DOCS V.ONI no Kotlin
+   (o achado da §1 do RELATORIO-1.2.25).
+2. **A FASE DE PARIDADE E REPARAÇÃO do dono (os prints do C33 1.2.9)**
+   — A..H FECHADOS (…· H o ADR-012 da chuva COMO PROPOSTA:
+   docs/adr/ADR-012-chuva-colisao-pocas-acumulacao.md — implementa-se
+   só com o CONTINUAR do dono).
+3. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
    RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md; o pin
    C33 (§1) entra no §3 do fecho.
-3. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR do dono** —
+4. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR do dono** —
    a 1.2.12 fechou a FASE 5 (os Diálogos + os NPCs, ADR-008); o gizmo
    dos colisores (ADIADO da 1.2.6), o input P2 (ADR-004) e os VEÍCULOS
    (ADR-008 P2) continuam na fila.
-4. **3 métricas qualitativas da CTX** fecham no relatório da campanha
+5. **3 métricas qualitativas da CTX** fecham no relatório da campanha
    SEGUINTE.
 
 ## §4 Decisões fechadas (NÃO REABRIR)
@@ -282,10 +286,9 @@ Commits puramente documentais não são afetados.
   um; o índice denso vive no §1/§2).
 - `tests/bench_ram_curve.cpp` (alvo `bench_ram`) — a curva 50k…12,3M
   do A-4 · `scripts/y0_gen_icons.py` — os PNGs do launcher.
-- `docs/arquivo/` — os relatórios FECHADOS (71; o RELATORIO-0.9.6.md
-  fica fora — âncora do gate R-015; a 0.11-T-FIX também — Perna 2
-  adiada) · `docs/TEMPLATE_PROMPT.md` · `VONI_referencia.md` ·
-  `ci/scope.txt` — os caminhos que uma campanha pode tocar.
+- `docs/arquivo/` — os relatórios FECHADOS (71; o RELATORIO-0.9.6.md e
+  a 0.11-T-FIX ficam fora) · `docs/TEMPLATE_PROMPT.md` ·
+  `VONI_referencia.md` · `ci/scope.txt` — os caminhos de uma campanha.
 ## §9 As 4 perguntas antes de qualquer trabalho
 
 1. §1 confirma que posso avançar? (a campanha/sub-fase em curso é a minha?)

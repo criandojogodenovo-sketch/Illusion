@@ -863,32 +863,9 @@ Json listDirJson(ProjectStorage& st, const std::string& relDir,
 // ---------------------------------------------------------------------------
 // o PONTEIRO do componente pelo nome do registo (o espelho do
 // hasComponentNamed — o MESMO nome do attach/detach/setComponentProp)
-void* componentByName(ComponentStore& cs, Handle h, const std::string& name) {
-    if (name == "MeshRenderer")      return cs.meshRenderers().find(h);
-    if (name == "Light")             return cs.lights().find(h);
-    if (name == "Camera")            return cs.cameras().find(h);
-    if (name == "BodyComp")          return cs.bodies().find(h);
-    if (name == "Collider")          return cs.colliders().find(h);
-    if (name == "RopeComp")          return cs.ropes().find(h);
-    if (name == "AguaComp")          return cs.waters().find(h);
-    if (name == "VegetationComp")    return cs.vegetations().find(h);
-    if (name == "DialogComp")        return cs.dialogs().find(h);
-    if (name == "NpcComp")           return cs.npcs().find(h);
-    if (name == "AnimationPlayer")   return cs.animators().find(h);
-    if (name == "Script")            return cs.scripts().find(h);
-    if (name == "AudioPlayer")       return cs.audioPlayers().find(h);
-    if (name == "ParticleEmitter")   return cs.particleEmitters().find(h);
-    if (name == "Environment")       return cs.environments().find(h);
-    if (name == "WindTIC")           return cs.winds().find(h);
-    if (name == "AmbientEnvironment") return cs.ambients().find(h);
-    if (name == "TerrenoComp")       return cs.terrains().find(h);
-    if (name == "InputMap")          return cs.inputMaps().find(h);
-    if (name == "TouchControls")     return cs.touchControls().find(h);
-    if (name == "Skeleton")          return cs.skeletons().find(h);
-    if (name == "Control")           return cs.controls().find(h);
-    if (name == "UIRoot")            return cs.uiRoots().find(h);
-    return nullptr;
-}
+// 1.2.25 (adendo V.ONI): o componentByName MUDOU-SE para o
+// ComponentProps (a fonte única da reflexão — a bridge e a V.ONI
+// chegam à instância pelo MESMO caminho); o include já o trás.
 
 bool setComponentPropValue(Scene& s, Tic& t, const std::string& comp,
                            const std::string& prop, const Json& value) {
@@ -937,31 +914,16 @@ bool hasComponentNamed(const Scene& s, Handle h, const std::string& name) {
 }
 
 // A Scene (e não o snapshot anterior) decide se o attach é válido.
+// (o NÚCLEO attachComponentToTic vive LÁ FORA do anonymous namespace —
+// declarado no EditorBridge.h para o hook da V.ONI; o attachComponentError
+// da bridge delega nele)
 const char* attachComponentError(const Host& host, const Json& cmd, Handle& h,
                                  const std::string& comp, std::string& detail) {
     if (!readHandle(cmd, "handle", h)) return "Identificador do TIC inválido.";
     if (!host.scene) return "Não há uma cena ativa.";
-    if (!host.scene->get(h)) return "O TIC já não existe na cena.";
-
-    auto& store = host.scene->components();
-    const i32 typeId = store.registry().find(comp.c_str());
-    if (typeId < 0) return "O componente não faz parte do registo da engine.";
-    const CompMeta* meta = compMetaOf(comp.c_str());
-    if (meta && !meta->attachable) {
-        return meta->reason ? meta->reason : "O componente não pode ser adicionado manualmente.";
-    }
-    if (hasComponentNamed(*host.scene, h, comp)) return "O TIC já tem este componente.";
-    if (meta && meta->requires && !hasComponentNamed(*host.scene, h, meta->requires)) {
-        const CompMeta* dep = compMetaOf(meta->requires);
-        detail = "Requer ";
-        detail += dep ? dep->label : meta->requires;
-        detail += " neste mesmo TIC. Adicione-o primeiro.";
-        return detail.c_str();
-    }
-    if (!store.registry().create(static_cast<u32>(typeId), store, h)) {
-        return "A engine não conseguiu criar o componente.";
-    }
-    return nullptr;
+    Tic* t = host.scene->get(h);
+    if (!t) return "O TIC já não existe na cena.";
+    return attachComponentToTic(*host.scene, *t, comp, detail);
 }
 
 void execAttachComponent(Shared& s, const Json& cmd) {
@@ -1965,6 +1927,46 @@ void execCommand(const Json& cmd) {
 }
 
 } // namespace
+
+// ---------------------------------------------------------------------------
+// 1.2.25 (o adendo V.ONI · Bloco F): o NÚCLEO do attach FORA do anonymous
+// namespace (declarado no EditorBridge.h — a V.ONI chega pelo hook que o
+// main instala no VoniSystem). O MESMO caminho do op de sempre: o registo
+// da engine decide · o attachable/requires do CompMeta · a recusa honesta.
+// ---------------------------------------------------------------------------
+void markSnapshotDirty() {
+    std::lock_guard<std::mutex> lk(g.mtx);
+    g.snapshotDirty = true;
+}
+
+const char* attachComponentToTic(Scene& scene, Tic& t,
+                                 const std::string& comp,
+                                 std::string& detail) {
+    auto& store = scene.components();
+    const i32 typeId = store.registry().find(comp.c_str());
+    if (typeId < 0) return "O componente não faz parte do registo da engine.";
+    const CompMeta* meta = compMetaOf(comp.c_str());
+    if (meta && !meta->attachable) {
+        return meta->reason ? meta->reason
+                            : "O componente não pode ser adicionado "
+                              "manualmente.";
+    }
+    if (hasComponentNamed(scene, t.handle, comp)) {
+        return "O TIC já tem este componente.";
+    }
+    if (meta && meta->requires &&
+        !hasComponentNamed(scene, t.handle, meta->requires)) {
+        const CompMeta* dep = compMetaOf(meta->requires);
+        detail = "Requer ";
+        detail += dep ? dep->label : meta->requires;
+        detail += " neste mesmo TIC. Adicione-o primeiro.";
+        return detail.c_str();
+    }
+    if (!store.registry().create(static_cast<u32>(typeId), store, t.handle)) {
+        return "A engine não conseguiu criar o componente.";
+    }
+    return nullptr;
+}
 
 // ---------------------------------------------------------------------------
 // API pública (o contrato vive no header)

@@ -123,6 +123,28 @@ public:
         dialogCloseFn_ = std::move(close);
         dialogStateFn_ = std::move(state);
     }
+    // 1.2.25 (o adendo V.ONI · Bloco F): o acesso reflexivo às props dos
+    // COMPONENTES pela MESMA TABELA do Inspector (ComponentProps) — o main
+    // instala os adaptadores da bridge (VoniReflect) e o attach; sem eles
+    // o tic.COMPONENTE.campo diz o caminho (o erro honesto de sempre)
+    void setCompPropFns(
+        std::function<bool(const std::string& ticName, const std::string& comp,
+                           const std::string& prop, voni::Value& out,
+                           std::string& err)>
+            get,
+        std::function<bool(const std::string& ticName, const std::string& comp,
+                           const std::string& prop, const voni::Value& v,
+                           std::string& err)>
+            set) {
+        compPropGetFn_ = std::move(get);
+        compPropSetFn_ = std::move(set);
+    }
+    void setCompAttachFn(
+        std::function<bool(const std::string& ticName,
+                           const std::string& comp, std::string& err)>
+            fn) {
+        compAttachFn_ = std::move(fn);
+    }
 
     // 1.2.12 (ADR-008 · FASE 5): a V.ONI AO SERVIÇO DO DIÁLOGO — avaliar
     // UMA EXPRESSÃO e correr COMANDOS no contexto de um TIC (as CONDIÇÕES
@@ -185,6 +207,14 @@ private:
         dialogOpenFn_;   // 1.2.12: dialog(nome)
     std::function<bool(std::string&)> dialogCloseFn_;   // 1.2.12: dialogClose
     std::function<bool(std::string&)> dialogStateFn_;   // 1.2.12: dialogoAtivo
+    std::function<bool(const std::string&, const std::string&,
+                       const std::string&, voni::Value&, std::string&)>
+        compPropGetFn_;   // 1.2.25: tic.COMP.campo (leitura)
+    std::function<bool(const std::string&, const std::string&,
+                       const std::string&, const voni::Value&, std::string&)>
+        compPropSetFn_;   // 1.2.25: tic.COMP.campo=valor
+    std::function<bool(const std::string&, const std::string&, std::string&)>
+        compAttachFn_;    // 1.2.25: attach("tic", "Componente")
 
     // erro fatal pendente (popError drena → main: engine.log/toast/editor)
     voni::Error lastFatal_;

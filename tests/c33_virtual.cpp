@@ -13053,6 +13053,120 @@ int main() {
         }
     }
 
+    // FASE 1.2.25 — O ADENDO V.ONI: A REFLEXÃO (o Bloco F da fase dos
+    // prints 1.2.19: o tic.COMPONENTE.campo lê e escreve pela MESMA
+    // TABELA do Inspector + o attach — pelo caminho REAL do device: o
+    // script corre no VoniSystem com os hooks que o main instala)
+    // ======================================================================
+    fase("FASE 1.2.25 — o adendo V.ONI: a reflexão tic.COMPONENTE.campo");
+    {
+        auto sendCmd25 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump25 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        if (g_editor.playMode) {
+            (void)sendCmd25("{\"op\":\"stop\"}");
+            pump25(2);
+        }
+        // os hooks do main (o harness É o main — a instalação de sempre)
+        voniInstallHooks();
+
+        passo("a cena da fase: buzina (áudio) + sirene (vazia) + os motores");
+        const Handle hA = g_scene.create("buzina");
+        g_scene.get(hA)->addComponent<AudioPlayer>();
+        const Handle hB = g_scene.create("sirene");
+        g_scene.get(hB)->addComponent<Transform3D>();
+        const Handle hM = g_scene.create("Motor");
+        {
+            ScriptComp& sc = *g_scene.get(hM)->addComponent<ScriptComp>();
+            sc.source =
+                "central main {\n"
+                "  on moment { buzina.AudioPlayer.volume=0.5 }\n"
+                "}\n";
+            sc.autoPlay = true;
+        }
+        const Handle hM2 = g_scene.create("Motor2");
+        {
+            ScriptComp& sc = *g_scene.get(hM2)->addComponent<ScriptComp>();
+            sc.source =
+                "central main {\n"
+                "  on moment { attach(\"sirene\", \"AudioPlayer\") }\n"
+                "}\n";
+            sc.autoPlay = true;
+        }
+        const Handle hM3 = g_scene.create("Motor3");
+        {
+            ScriptComp& sc = *g_scene.get(hM3)->addComponent<ScriptComp>();
+            sc.source =
+                "v++@+bus=\"\"\n"
+                "central main {\n"
+                "  on moment { bus=sirene.AudioPlayer.bus }\n"
+                "}\n";
+            sc.autoPlay = true;
+        }
+
+        passo("em PLAY: os três scripts correm pelo caminho REAL do device");
+        {
+            // o gate playEnabled da central liga no Play (o molde da 1.2.12)
+            (void)sendCmd25("{\"op\":\"play\"}");
+            pump25(4);
+            check(g_editor.playMode, "em Play (os scripts arranque)");
+            // o passo que o loop real dá: VoniSystem.tick → ensureStarted →
+            // on moment (a ordem da cena: Motor escreve · Motor2 monta ·
+            // Motor3 lê)
+            g_voni.tick(g_scene, 1.0f / 60.0f);
+            frame();
+            const AudioPlayer* ap = g_scene.components().audioPlayers().find(hA);
+            check(ap != nullptr && std::fabs(ap->volume - 0.5f) < 1e-4f,
+                  "o tic.COMP.campo ESCREVEU 0.5 pela tabela (o caminho do "
+                  "device)");
+            check(g_scene.components().audioPlayers().find(hB) != nullptr,
+                  "o attach DA V.ONI montou o AudioPlayer (o núcleo da "
+                  "bridge)");
+            const std::vector<voni::ExportedVar> ex =
+                g_voni.exported(g_scene, hM3);
+            bool achou = false;
+            for (const voni::ExportedVar& v : ex) {
+                if (v.name == "bus" && v.value.t == voni::Type::Txt &&
+                    v.value.s == "efeitos") {
+                    achou = true;
+                }
+            }
+            check(achou,
+                  "a linguagem LEU o bus «efeitos» pela tabela (o export "
+                  "confirma)");
+        }
+
+        passo("a limpeza (sair de Play e os TICs da fase saem)");
+        {
+            (void)sendCmd25("{\"op\":\"stop\"}");
+            pump25(3);
+            const char* nomes25[] = {"buzina", "sirene", "Motor", "Motor2",
+                                     "Motor3"};
+            for (const char* nm : nomes25) {
+                const Handle h = g_scene.find(nm);
+                if (h.valid()) {
+                    char cmd[160];
+                    const u64 raw =
+                        (static_cast<u64>(h.generation) << 32) | h.index;
+                    std::snprintf(cmd, sizeof(cmd),
+                                  "{\"op\":\"deleteTic\",\"handle\":%llu}",
+                                  static_cast<unsigned long long>(raw));
+                    (void)sendCmd25(cmd);
+                    pump25(1);
+                }
+            }
+            check(!g_scene.find("buzina").valid() &&
+                      !g_scene.find("sirene").valid(),
+                  "a limpeza da fase 1.2.25 (a cena fica como era)");
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

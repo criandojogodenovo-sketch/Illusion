@@ -281,6 +281,21 @@ animation::DrawPose animationPreviewDraw();
 // removida, é a coexistência de transição do ROADMAP §5-3.
 bool composeOverlayActive();
 
+// 1.2.25 (o adendo V.ONI · Bloco F): o NÚCLEO do attach SEM o envelope
+// da bridge (o MESMO caminho do op attachComponent — o registo da engine
+// decide, o attachable/requires do CompMeta, a recusa honesta de sempre).
+// A V.ONI chega aqui pelo hook que o main instala no VoniSystem; a
+// bridge segue pelo op de sempre (UMA só defesa). Devolve nullptr se
+// montou, ou a frase do MOTIVO (o detail das dependências).
+const char* attachComponentToTic(Scene& scene, Tic& t,
+                                 const std::string& comp,
+                                 std::string& detail);
+
+// 1.2.25: marca o snapshot para REPUBLICAR já no próximo frameTick (o
+// attach/escrita vindos DA V.ONI — fora da fila de comandos da bridge;
+// sem isto o fallback de 100 ms apanha, com isto a UI vê no MESMO frame)
+void markSnapshotDirty();
+
 // 1.2.0 — O RECT DO VIEWPORT COMPOSE (o modelo de medida AUTORITÁTIVO da
 // Stage 1.2): a UI Compose é o dono do layout do espaço de trabalho e
 // publica o rect do BURACO do viewport (px, coords da SUPERFÍCIE/janela

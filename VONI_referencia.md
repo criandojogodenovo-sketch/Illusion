@@ -364,6 +364,24 @@ allmoments { when(uiPressed("falar")) { dialog("guarda") } }
 allmoments { when(uiPressed("sair")) { dialogClose() } }
 ```
 
+### propriedades de componente
+- **Sintaxe**: `tic.COMPONENTE.campo · tic.COMPONENTE.campo=valor · tic.COMPONENTE.campo.x`
+- **Descrição**: Lê e escreve as props dos COMPONENTES pela MESMA TABELA do Inspector (23 componentes · os nomes são os do registo: AguaComp, AudioPlayer, Control, Light…; os campos são os MESMOS ids do Inspector — numéricos como Num, bools como Bool, escolhas/assets como Texto, cores RGB como Vec3 e RGBA como Texto "r,g,b,a").
+- **Equivalência**: get_component().property / setattr()
+- **Exemplo**:
+```
+buzina.AudioPlayer.volume=0.5
+```
+
+### attach
+- **Sintaxe**: `attach("tic", "Componente")`
+- **Descrição**: Monta um componente num TIC (o MESMO caminho do botão do Inspector: o registo da engine decide, os requisitos são verificados e a recusa ENSINA o motivo).
+- **Equivalência**: add_component()/AddComponent()
+- **Exemplo**:
+```
+on moment { attach("buzina", "AudioPlayer") }
+```
+
 ## Funções
 
 ### abs

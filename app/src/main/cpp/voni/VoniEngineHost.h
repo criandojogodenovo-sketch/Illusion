@@ -71,6 +71,23 @@ using DialogStateFn = std::function<bool(std::string& outName)>;
 // FÍSICA (o MESMO que os corpos e as partículas leem: um vento só).
 using WindClockFn = std::function<f32()>;
 
+// 1.2.25 (o adendo V.ONI · Bloco F): o acesso reflexivo às props dos
+// COMPONENTES pela MESMA TABELA do Inspector (ComponentProps — a fonte
+// única da 1.2.13). O main instala os adaptadores da bridge
+// (VoniReflect.cpp) e o attach (attachComponentToTic) — o padrão do
+// transition/áudio/diálogos; o caminho inteiro vive NA TABELA.
+using CompPropGetFn =
+    std::function<bool(const std::string& ticName, const std::string& comp,
+                       const std::string& prop, voni::Value& out,
+                       std::string& err)>;
+using CompPropSetFn =
+    std::function<bool(const std::string& ticName, const std::string& comp,
+                       const std::string& prop, const voni::Value& v,
+                       std::string& err)>;
+using CompAttachFn =
+    std::function<bool(const std::string& ticName, const std::string& comp,
+                       std::string& err)>;
+
 } // namespace voni_engine
 } // namespace vv
 
@@ -94,8 +111,11 @@ public:
                    nullptr,   // 1.2.11: o evento dos botões de UI
                const vv::voni_engine::DialogOpenFn* dialogOpen = nullptr,
                const vv::voni_engine::DialogCloseFn* dialogClose = nullptr,
-               const vv::voni_engine::DialogStateFn* dialogState =
-                   nullptr);   // 1.2.12: os diálogos (NO FIM — append-only)
+               const vv::voni_engine::DialogStateFn* dialogState = nullptr,   // 1.2.12: os diálogos
+               const vv::voni_engine::CompPropGetFn* compPropGet = nullptr,
+               const vv::voni_engine::CompPropSetFn* compPropSet = nullptr,
+               const vv::voni_engine::CompAttachFn* compAttach =
+                   nullptr);   // 1.2.25: a reflexão (NO FIM — append-only)
 
     void log(const char* line) override;
     bool getProp(const std::string& ticName,
@@ -128,6 +148,9 @@ public:
                     std::string& err) override;     // 1.2.12 (ADR-008)
     bool closeDialog(std::string& err) override;    // 1.2.12 (ADR-008)
     bool dialogActive(std::string& outName) override;   // 1.2.12 (ADR-008)
+    bool attachComponent(const std::string& ticName,
+                         const std::string& comp,
+                         std::string& err) override;   // 1.2.25 (adendo)
     bool stopSounds(std::string& err) override;                      // 1.2.5
     bool collisionEvent(u8 kind, const std::string& alvo, bool& out,
                         std::string& err) override;                   // 1.2.6
@@ -173,6 +196,9 @@ private:
     const vv::voni_engine::DialogOpenFn* dialogOpen_ = nullptr;   // 1.2.12
     const vv::voni_engine::DialogCloseFn* dialogClose_ = nullptr; // 1.2.12
     const vv::voni_engine::DialogStateFn* dialogState_ = nullptr; // 1.2.12
+    const vv::voni_engine::CompPropGetFn* compPropGet_ = nullptr;  // 1.2.25
+    const vv::voni_engine::CompPropSetFn* compPropSet_ = nullptr;  // 1.2.25
+    const vv::voni_engine::CompAttachFn* compAttach_ = nullptr;    // 1.2.25
     std::vector<i32>* voices_ = nullptr;   // 1.2.5: as vozes desta run
     f64 dt_ = 1.0 / 60.0;   // o VoniSystem pode afinar por tick
 public:

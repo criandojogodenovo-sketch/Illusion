@@ -48,7 +48,9 @@ bool VoniSystem::ensureStarted(Scene& scene, Run& r, voni::Error& err) {
                               &r.voices, &windClockFn_,   // 1.2.8: o vento
                               &audioPlayBusFn_, &pressedFn_,   // 1.2.11
                               &dialogOpenFn_, &dialogCloseFn_,
-                              &dialogStateFn_);   // 1.2.12: os diálogos
+                              &dialogStateFn_,   // 1.2.12: os diálogos
+                              &compPropGetFn_, &compPropSetFn_,
+                              &compAttachFn_);   // 1.2.25: a reflexão
         if (!r.script.runStart(host, err)) {
             return false;
         }
@@ -222,7 +224,9 @@ void VoniSystem::tick(Scene& scene, f32 dt) {
                                   &windClockFn_,   // 1.2.5: som + 1.2.8: vento
                                   &audioPlayBusFn_, &pressedFn_,   // 1.2.11
                                   &dialogOpenFn_, &dialogCloseFn_,
-                                  &dialogStateFn_);   // 1.2.12: os diálogos
+                                  &dialogStateFn_,   // 1.2.12: os diálogos
+                                  &compPropGetFn_, &compPropSetFn_,
+                                  &compAttachFn_);   // 1.2.25: a reflexão
             voni::Error err;
             if (!r.script.runFrame(host, (f64)dt, err)) {
                 r.diagnostic = err;
@@ -300,7 +304,8 @@ bool VoniSystem::evalExpr(Scene& scene, Handle tic, const std::string& expr,
                           &lookDeltaFn_, &audioPlayFn_, &audioStopFn_,
                           &voices, &windClockFn_, &audioPlayBusFn_,
                           &pressedFn_, &dialogOpenFn_, &dialogCloseFn_,
-                          &dialogStateFn_);
+                          &dialogStateFn_, &compPropGetFn_, &compPropSetFn_,
+                          &compAttachFn_);   // 1.2.25: a reflexão
     if (!sc.runStart(host, err)) {
         killVoiceList(voices);
         return false;
@@ -358,7 +363,8 @@ bool VoniSystem::runCmds(Scene& scene, Handle tic, const std::string& cmds,
                           &lookDeltaFn_, &audioPlayFn_, &audioStopFn_,
                           &voices, &windClockFn_, &audioPlayBusFn_,
                           &pressedFn_, &dialogOpenFn_, &dialogCloseFn_,
-                          &dialogStateFn_);
+                          &dialogStateFn_, &compPropGetFn_, &compPropSetFn_,
+                          &compAttachFn_);   // 1.2.25: a reflexão
     const bool ok = sc.runStart(host, err);
     sc.stop();
     if (voicesOut) {

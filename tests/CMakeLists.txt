@@ -142,6 +142,7 @@ add_executable(test_core
         # 3× + drag/tap + hit clipado)
         test_widgets127.cpp
         test_widgets1222.cpp
+        test_voni_reflexao.cpp   # 1.2.25: o adendo (tic.COMP.campo + attach)
         # 1.2.8 (ADR-011): o vento como CAMPO — windAt(pos,t) puro (zeros ==
         # global EXATO; envolvente da rajada; ruído determinístico que viaja
         # com o vento; módulo nunca negativo; serializer não-default)
@@ -267,6 +268,7 @@ add_executable(test_core
         # consomem — a regra dos DOIS CMakeLists segue)
         ${CORE_DIR}/editor-bridge/EditorBridge.cpp
         ${CORE_DIR}/editor-bridge/ComponentProps.cpp
+        ${CORE_DIR}/editor-bridge/VoniReflect.cpp   # 1.2.25: a reflexão V.ONI
         ${CORE_DIR}/render/DrawDiag.cpp
         ${CORE_DIR}/editor-bridge/ScriptBridge.cpp
         ${CORE_DIR}/editor-bridge/AnimationBridge.cpp
@@ -549,6 +551,7 @@ set(GONI_CORE_SRCS
         # c33_virtual compila o main.cpp (que instala a bridge)
         ${CORE_DIR}/editor-bridge/EditorBridge.cpp
         ${CORE_DIR}/editor-bridge/ComponentProps.cpp
+        ${CORE_DIR}/editor-bridge/VoniReflect.cpp   # 1.2.25: a reflexão V.ONI
         ${CORE_DIR}/render/DrawDiag.cpp
         ${CORE_DIR}/editor-bridge/ScriptBridge.cpp
         ${CORE_DIR}/editor-bridge/AnimationBridge.cpp

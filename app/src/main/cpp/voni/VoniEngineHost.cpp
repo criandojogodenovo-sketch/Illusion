@@ -56,13 +56,17 @@ EngineHost::EngineHost(vv::Scene& scene, vv::Handle hostTic,
                        const vv::voni_engine::PressedFn* pressed,
                        const vv::voni_engine::DialogOpenFn* dialogOpen,
                        const vv::voni_engine::DialogCloseFn* dialogClose,
-                       const vv::voni_engine::DialogStateFn* dialogState)
+                       const vv::voni_engine::DialogStateFn* dialogState,
+                       const vv::voni_engine::CompPropGetFn* compPropGet,
+                       const vv::voni_engine::CompPropSetFn* compPropSet,
+                       const vv::voni_engine::CompAttachFn* compAttach)
     : scene_(scene), hostTic_(hostTic), transition_(transition),
       sceneName_(sceneName), lookDelta_(lookDelta), audioPlay_(audioPlay),
       audioStop_(audioStop), voices_(voices), windClock_(windClock),
       audioPlayBus_(audioPlayBus), pressed_(pressed),
       dialogOpen_(dialogOpen), dialogClose_(dialogClose),
-      dialogState_(dialogState) {}
+      dialogState_(dialogState), compPropGet_(compPropGet),
+      compPropSet_(compPropSet), compAttach_(compAttach) {}
 
 namespace {
 
@@ -288,11 +292,24 @@ bool EngineHost::getProp(const std::string& ticName,
         out = Value::ofTic(t->name);
         return true;
     }
+    // 1.2.25 (o adendo V.ONI · Bloco F): tic.COMPONENTE.campo — a leitura
+    // pela MESMA TABELA do Inspector (ComponentProps); o hook decide se
+    // chain[0] é um componente (o erro que ensina vem da tabela)
+    size_t inicio = 1;
     if (!propGet(*t, chain[0], out, err)) {
-        return false;
+        if (chain.size() >= 2 && compPropGet_ != nullptr) {
+            std::string cErr;
+            if (!(*compPropGet_)(ticName, chain[0], chain[1], out, cErr)) {
+                err = cErr;   // o MOTIVO da tabela (ensina o attach/Docs)
+                return false;
+            }
+            inicio = 2;   // a prop foi chain[1] — o .x/.y/.z segue nela
+        } else {
+            return false;
+        }
     }
-    // componentes .x/.y/.z sobre o VALOR (jogador.pos.x)
-    for (size_t i = 1; i < chain.size(); ++i) {
+    // componentes .x/.y/.z sobre o VALOR (jogador.pos.x · agua.AguaComp.cor.x)
+    for (size_t i = inicio; i < chain.size(); ++i) {
         const std::string& seg = chain[i];
         u32 idx = 9;
         if (seg == "x") idx = 0;
@@ -327,6 +344,58 @@ bool EngineHost::setProp(const std::string& ticName,
     if (chain.empty()) {
         err = "nada para escrever em '" + ticName + "'";
         return false;
+    }
+    // 1.2.25 (o adendo V.ONI · Bloco F): tic.COMPONENTE.campo=valor — a
+    // escrita pela MESMA TABELA do Inspector (a defesa é a do pd.write de
+    // sempre; o afterSet corre). Se chain[0] NÃO é prop de TIC e o hook
+    // existe, a tabela decide (o erro que ensina vem dela)
+    {
+        Value sonda;
+        if (!propGet(*t, chain[0], sonda, err) && chain.size() >= 2 &&
+            compPropSet_ != nullptr) {
+            if (chain.size() == 2) {
+                // tic.COMP.campo=valor — a escrita DIRETA pela tabela
+                return (*compPropSet_)(ticName, chain[0], chain[1], v, err);
+            }
+            // tic.COMP.campo.x=5 — lê o Vec3 ATUAL pela tabela, troca o
+            // componente e escreve de volta (o MESMO protocolo do pos.x)
+            Value cur;
+            std::string gErr;
+            if (compPropGet_ == nullptr ||
+                !(*compPropGet_)(ticName, chain[0], chain[1], cur, gErr)) {
+                err = gErr.empty() ? err : gErr;
+                return false;
+            }
+            if (cur.t != Type::Vec3 && cur.t != Type::Vec2) {
+                err = "'" + chain[1] + "' não tem componentes";
+                return false;
+            }
+            Value nv = cur;
+            for (size_t i = 2; i < chain.size(); ++i) {
+                const std::string& seg = chain[i];
+                u32 idx = 9;
+                if (seg == "x") idx = 0;
+                else if (seg == "y") idx = 1;
+                else if (seg == "z") idx = 2;
+                f32 c = 0;
+                bool okC = false;
+                if (v.t == Type::Num) {
+                    c = (f32)v.n;
+                    okC = true;
+                } else if (v.t == Type::Int) {
+                    c = (f32)v.i;
+                    okC = true;
+                } else {
+                    okC = v.vecComponent(idx, c);
+                }
+                if (idx != 9 && okC && nv.setVecComponent(idx, c)) {
+                    continue;
+                }
+                err = "componente '" + seg + "' inválida";
+                return false;
+            }
+            return (*compPropSet_)(ticName, chain[0], chain[1], nv, err);
+        }
     }
     // jogador.pos.x=5 → escreve o Vec3 inteiro com o componente trocado
     if (chain.size() > 1) {
@@ -368,6 +437,22 @@ bool EngineHost::setProp(const std::string& ticName,
         return propSet(*t, chain[0], nv, err);
     }
     return propSet(*t, chain[0], v, err);
+}
+
+// 1.2.25 (o adendo V.ONI · Bloco F): attach("tic", "Componente") — monta
+// um componente no TIC pelo NÚCLEO da bridge (UMA só defesa: o registo da
+// engine decide · o attachable/requires do CompMeta · a recusa honesta)
+bool EngineHost::attachComponent(const std::string& ticName,
+                                 const std::string& comp, std::string& err) {
+    Tic* t = ticByName(ticName, err);
+    if (!t) {
+        return false;
+    }
+    if (compAttach_ == nullptr) {
+        err = "attach(): a reflexão não está instalada neste hospedeiro";
+        return false;
+    }
+    return (*compAttach_)(ticName, comp, err);
 }
 
 bool EngineHost::ticExists(const std::string& ticName) {

@@ -35,6 +35,11 @@
 
 namespace vv {
 
+// (forwards no nível vv — um Handle/ComponentStore declarado DENTRO de
+// bridge seria OUTRO tipo: a lição da compilação desta 1.2.25)
+struct Handle;
+class ComponentStore;
+
 class Scene;
 class Tic;
 
@@ -92,6 +97,13 @@ struct CompDesc {
 // bridge recusa como sempre). A ORDEM dos CompDesc no ficheiro .cpp é a
 // ORDEM de publicação no Inspector (a ordem de sempre, byte a byte).
 const CompDesc* compDescOf(const char* name);
+
+// a INSTÂNCIA do componente pelo nome do registo (o espelho do attach:
+// o nome do kAllComps == o nome no ComponentRegistry == o storage do
+// tipo) — 1.2.25 (adendo V.ONI): sai do EditorBridge.cpp para a tabela
+// (a reflexão lê e escreve POR ELA; a V.ONI e a bridge partilham o
+// MESMO caminho). nullptr = o TIC não tem esse componente.
+void* componentByName(ComponentStore& cs, Handle h, const std::string& name);
 
 // utilitário do protocolo: o char do tipo ('n'/'b'/'s'/'a'/'e'/'t')
 char pTypeChar(PType t);

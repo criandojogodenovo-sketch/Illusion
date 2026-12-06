@@ -45,6 +45,7 @@
 #include "core/AnimationSystem.h"   // 0.8.0: avanço em Play
 #include "core/VoniSystem.h"   // 0.9.2: a "central" da V.ONI (spec §3)
 #include "voni/Voni.h"
+#include "editor-bridge/VoniReflect.h"   // 1.2.25: a reflexão tic.COMP.campo
 #include "voni/VoniRegistry.h"   // 0.9.5: a referência p/ o clipboard
 #include "core/AssetPersist.h"
 #include "core/FsStorage.h"
@@ -5067,6 +5068,59 @@ static void voniInstallHooks() {
         [](std::string& outName) {
             outName = dlg::activeName(g_scene, g_dlg);
             return !outName.empty();
+        });
+
+    // 1.2.25 (o adendo V.ONI · Bloco F): a REFLEXÃO — o tic.COMPONENTE.campo
+    // lê e escreve pela MESMA TABELA do Inspector (ComponentProps — a fonte
+    // única da 1.2.13; a defesa do pd.write e o afterSet são os de sempre) e
+    // o attach("tic", "Componente") monta pelo NÚCLEO da bridge (o MESMO do
+    // op attachComponent — uma só defesa). O padrão dos hooks de sempre.
+    g_voni.setCompPropFns(
+        [](const std::string& ticName, const std::string& comp,
+           const std::string& prop, voni::Value& out, std::string& err) {
+            // o TIC pelo NOME (a cena viva decide — o mesmo do destroy)
+            const Handle h = g_scene.find(ticName);
+            Tic* t = h.valid() ? g_scene.get(h) : nullptr;
+            if (!t) {
+                err = "TIC '" + ticName + "' não existe (na cena ativa)";
+                return false;
+            }
+            return bridge::compPropGetVoni(g_scene, *t, comp.c_str(),
+                                           prop.c_str(), out, err);
+        },
+        [](const std::string& ticName, const std::string& comp,
+           const std::string& prop, const voni::Value& v,
+           std::string& err) {
+            const Handle h = g_scene.find(ticName);
+            Tic* t = h.valid() ? g_scene.get(h) : nullptr;
+            if (!t) {
+                err = "TIC '" + ticName + "' não existe (na cena ativa)";
+                return false;
+            }
+            return bridge::compPropSetVoni(g_scene, *t, comp.c_str(),
+                                           prop.c_str(), v, err);
+        });
+    g_voni.setCompAttachFn(
+        [](const std::string& ticName, const std::string& comp,
+           std::string& err) {
+            const Handle h = g_scene.find(ticName);
+            Tic* t = h.valid() ? g_scene.get(h) : nullptr;
+            if (!t) {
+                err = "TIC '" + ticName + "' não existe (na cena ativa)";
+                return false;
+            }
+            std::string detail;
+            const char* motivo =
+                bridge::attachComponentToTic(g_scene, *t, comp, detail);
+            if (motivo != nullptr) {
+                err = motivo;
+                return false;
+            }
+            // o attach sujou a cena (o MESMO do op da bridge)
+            bridge::markSnapshotDirty();
+            LOGI("voni: attach '%s' em '%s' (o script pediu)",
+                 comp.c_str(), ticName.c_str());
+            return true;
         });
 }
 

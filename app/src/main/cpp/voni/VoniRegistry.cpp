@@ -592,6 +592,27 @@ static const Entry kEntries[] = {
       "allmoments { when(!dialogoAtivo() && entered(\"npc\")) { } }",
       "is_dialog_open()/dialog_active()",
       "", 0, CompKind::Nenhum, 0, 0 },
+
+    // ---- 1.2.25 (o adendo V.ONI · Bloco F) — NO FIM (a regra) ------------
+    { "propriedades de componente", Kind::Comando,
+      "tic.COMPONENTE.campo · tic.COMPONENTE.campo=valor · "
+      "tic.COMPONENTE.campo.x",
+      "Lê e escreve as props dos COMPONENTES pela MESMA TABELA do "
+      "Inspector (23 componentes · os nomes são os do registo: AguaComp, "
+      "AudioPlayer, Control, Light…; os campos são os MESMOS ids do "
+      "Inspector — numéricos como Num, bools como Bool, escolhas/assets "
+      "como Texto, cores RGB como Vec3 e RGBA como Texto \"r,g,b,a\").",
+      "buzina.AudioPlayer.volume=0.5",
+      "get_component().property / setattr()",
+      "", 0, CompKind::Nenhum, 0, 0 },
+    { "attach", Kind::Comando,
+      "attach(\"tic\", \"Componente\")",
+      "Monta um componente num TIC (o MESMO caminho do botão do "
+      "Inspector: o registo da engine decide, os requisitos são "
+      "verificados e a recusa ENSINA o motivo).",
+      "on moment { attach(\"buzina\", \"AudioPlayer\") }",
+      "add_component()/AddComponent()",
+      "", 0, CompKind::Nenhum, 0, 0 },
 };
 
 // ---------------------------------------------------------------------------
