@@ -5,7 +5,7 @@ HEIGHTMAP (a FASE DE PARIDADE · Bloco G/8 · RELATORIO-1.2.19.md): a
 prop de asset ganha o PICKER com a lista da ENGINE (o objeto aditivo
 "assets") e a atribuição pela FONTE ÚNICA (applyAssetPick: bind + fit +
 slots + undo); o TerrenoComp ganha o heightmap PNG (bilinear; o undo
-pela pilha da escultura). A paridade segue: H (o ADR da chuva).
+pela pilha da escultura). A paridade FECHOU: o H é o ADR-012 (PROPOSTA).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -199,11 +199,12 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 ## §3 O que está PENDENTE (por ordem)
 
 1. **A FASE DE PARIDADE E REPARAÇÃO do dono (os prints do C33 1.2.9)**
-   — A..G FECHADOS (A o Inspector genérico · B o diagnóstico dos que
-   não desenham · C o Ambiente implícito · D a Animação + import · E o
-   dock Consola/Assets · F o seletor de cor · G a malha no
-   Player/NPC/Rigid/Static + o heightmap PNG); a fila: H o ADR da chuva
-   (SÓ PROPOSTA — colisão por emissor/poças/acumulação).
+   — A..H FECHADOS (A o Inspector genérico · B o diagnóstico · C o
+   Ambiente implícito · D a Animação + import · E o dock Consola/Assets
+   · F o seletor de cor · G a malha no Player + o heightmap · H o ADR
+   da chuva COMO PROPOSTA — docs/adr/ADR-012-chuva-colisao-pocas-
+   acumulacao.md: floorHeightAt + o molhado + a neve; implementa-se só
+   com o CONTINUAR do dono).
 2. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
    RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md; o pin
    C33 (§1) entra no §3 do fecho.
