@@ -200,6 +200,7 @@ class EditorLayoutState(
     hierWidth: androidx.compose.runtime.MutableFloatState,
     inspWidth: androidx.compose.runtime.MutableFloatState,
     bottomDockTab: androidx.compose.runtime.MutableState<Int>,
+    dockHeightDp: androidx.compose.runtime.MutableFloatState,
 ) {
     var hierarchyOpen by hierarchyOpen
     var inspectorOpen by inspectorOpen
@@ -211,6 +212,12 @@ class EditorLayoutState(
     // 1.2.10 (FASE 3.2) — o separador ATIVO do painel inferior do mockup
     // (−1 = recolhido; 0 consola · 1 definições · 2 desempenho · 3 animação)
     var bottomDockTab by bottomDockTab
+
+    // 1.2.16 (Bloco D · a fase de paridade) — a ALTURA do dock
+    // AJUSTÁVEL pela pega (o «redimensionável estilo Godot» do dono; o
+    // clamp por separador vive no EditorBottomDock: a Animação até 50%
+    // do corpo, os outros ~35%)
+    var dockHeightDp by dockHeightDp
 
     companion object {
         /**
@@ -234,6 +241,11 @@ class EditorLayoutState(
                 // 1.2.10 — o dock inferior NASCE RECOLHIDO (só a fila de
                 // separadores; o dono abre o que quer)
                 rememberSaveable { mutableStateOf(-1) },
+                // 1.2.16 — a altura do dock (dp; o default é o dockOpen
+                // da casa; a pega ajusta e SOBREVIVE à rotação)
+                androidx.compose.runtime.saveable.rememberSaveable {
+                    mutableFloatStateOf(188f)
+                },
             )
         }
     }
@@ -460,6 +472,12 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                     bridgeOk = bridgeOk,
                     tab = layout.bottomDockTab,
                     onTab = { next -> layout.bottomDockTab = next },
+                    heightDp = layout.dockHeightDp,
+                    onHeightDp = { layout.dockHeightDp = it },
+                    // 1.2.16 — o CORPO inteiro (viewport+dock) em dp: o
+                    // clamp por separador NASCE dele (a Animação até 50%,
+                    // os outros ~35% — a viewport nunca perde a metade)
+                    bodyDp = with(density) { budget.viewport.toDp() }.value,
                 )
 
                 // a BARRA DE ESTADO (a barra inferior fina do briefing)
@@ -603,10 +621,16 @@ private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Mo
 // (Consola · Definições do Projeto · Desempenho · Animação) RECOLHÍVEIS.
 // Recolhido = SÓ a fila de separadores (peek de dockPeek/30dp sobre
 // panelAlt com o traço fino hairlineSoft NO TOPO); aberto = a fila + o
-// corpo (dockOpen/188dp no painel dokado PanelShell, os cantos de CIMA).
+// corpo (dockOpen/188dp por defeito no painel dokado PanelShell, os
+// cantos de CIMA).
 // O painel é DOKADO POR BAIXO: o corpo (weight 1f) cede-lhe a ALTURA — a
 // viewport encolhe em altura e NUNCA leva scrim (o gate afere os 50% de
 // LARGURA e o scrim; ambos intocados).
+// 1.2.16 (Bloco D) — A ALTURA AJUSTÁVEL PELA PEGA (o «redimensionável
+// estilo Godot» do dono): a faixa fina NO TOPO arrasta; o CLAMP por
+// separador preserva a viewport — a Animação até 50% do corpo (a
+// timeline pede espaço), os outros ~35%; o chão de 96dp = a fila (30)
+// + conteúdo útil; a altura SOBREVIVE à rotação (saveable).
 // ---------------------------------------------------------------------------
 /** os separadores do dock (a ORDEM é o contrato do `bottomDockTab`; o 4
  * é a ÁUDIO da 1.2.11 — a aba de áudio da FASE 4 do dono; o 5 é a
@@ -619,7 +643,18 @@ private fun EditorBottomDock(
     bridgeOk: Boolean,
     tab: Int,
     onTab: (Int) -> Unit,
+    // 1.2.16 (Bloco D): a altura AJUSTÁVEL (dp) — a pega no topo escreve
+    // nela; o clamp por separador vive AQUI (o dono do invariante é o dock)
+    heightDp: Float,
+    onHeightDp: (Float) -> Unit,
+    bodyDp: Float,
 ) {
+    // o CLAMP por separador: a Animação (3) come até 50% do corpo; os
+    // outros ~35%; o CHÃO de 96dp garante a fila + conteúdo útil (nunca
+    // um dock inútil de 2 linhas); o teto nunca deixa a viewport < 50%
+    val minDockDp = 96f
+    val maxDockDp = maxOf(minDockDp, bodyDp * (if (tab == 3) 0.50f else 0.35f))
+    val appliedDp = heightDp.coerceIn(minDockDp, maxDockDp)
     if (tab < 0) {
         // RECOLHIDO: a fila de separadores sozinha — o peek do mockup
         Column(
@@ -647,10 +682,20 @@ private fun EditorBottomDock(
         PanelShell(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IllusionDims.dockOpen),
+                // 1.2.16 — a altura APLICADA (a coerida: o valor guardado
+                // pode ser maior que o teto do separador corrente)
+                .height(appliedDp.dp),
             corners = CornerSet.Top,
         ) {
             Column(Modifier.fillMaxSize()) {
+                // 1.2.16 (Bloco D) — A PEGA de redimensionamento NO TOPO
+                // (a faixa fina; o arrasto para CIMA cresce o dock — o
+                // Godot do dono; o runCatching da casa na escrita)
+                HDragHandle { delta ->
+                    runCatching {
+                        onHeightDp((appliedDp - delta).coerceIn(minDockDp, maxDockDp))
+                    }
+                }
                 MiniTabRow(
                     tabs = DockTabs,
                     selected = tab,
@@ -676,7 +721,7 @@ private fun EditorBottomDock(
                         3 -> AnimationPanel(snap, Modifier.fillMaxSize(), compact = true)
                         // 4 — a ÁUDIO da 1.2.11 (FASE 4: clipes + import +
                         // pré-escuta + misturador + 3D — o corpo faz o seu
-                        // scroll dentro dos 188dp do dock)
+                        // scroll na altura AJUSTÁVEL da 1.2.16)
                         4 -> AudioTabBody(snap, Modifier.fillMaxSize())
                         // 5 — os DIÁLOGOS da 1.2.12 (FASE 5: as falas/opções
                         // do diálogo selecionado + os waypoints e o link do
@@ -686,6 +731,37 @@ private fun EditorBottomDock(
                 }
             }
         }
+    }
+}
+
+/**
+ * 1.2.16 (Bloco D) — A PEGA HORIZONTAL (a gémea da VDragHandle de 1.2.1):
+ * a faixa de 10dp NO TOPO do dock; o arrasto devolve o DELTA Y em dp
+ * (negativo = para cima = o dock CRESCE — o «redimensionável estilo
+ * Godot» do dono; o GRIP de 44×2dp no centro diz que ali se puxa).
+ */
+@Composable
+private fun HDragHandle(onDrag: (Float) -> Unit) {
+    val drag by rememberUpdatedState(onDrag)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(10.dp)
+            .background(IllusionTokens.bg)
+            .pointerInput(Unit) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    drag(dragAmount.y / density)
+                }
+            },
+    ) {
+        Box(
+            Modifier
+                .width(44.dp)
+                .height(2.dp)
+                .align(Alignment.Center)
+                .background(IllusionTokens.border),
+        )
     }
 }
 

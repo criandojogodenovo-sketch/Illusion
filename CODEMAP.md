@@ -1,17 +1,18 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-06 · vc: 176
-> 1.2.15 (a FASE DE PARIDADE · Bloco C): A VERIFICAÇÃO do Ambiente
-> implícito (a FASE 1.2.15 do tests/c33_virtual.cpp — o «Ambiente» na
-> hierarquia, os 21 campos, o ciclo dia/noite em Play, as nuvens
-> editáveis; a substância é da 1.2.10 + a tabela da 1.2.13).
-> 1.2.14 (a FASE DE PARIDADE · Bloco B): O DIAGNÓSTICO em
-> app/src/main/cpp/render/DrawDiag.h e
-> app/src/main/cpp/render/DrawDiag.cpp (o porquê de não desenhar —
-> edge-triggered na Consola) + a birthPose da corda em
-> app/src/main/cpp/components/RopeComp.h (a FONTE ÚNICA do nascimento:
-> o editor sem física TEM corda) + o initError() dos renderers
-> especiais · os pins em tests/test_drawdiag1214.cpp.
+Atualizado: 2026-12-06 · vc: 179
+> 1.2.16 (a FASE DE PARIDADE · Bloco D): o IMPORT da animação — o op
+> animAttachGm em app/src/main/cpp/editor-bridge/EditorBridge.cpp (o
+> attachGAnim da F3 ao TIC selecionado, com o eco) + o botão
+> «Importar…» + a HDragHandle do dock em
+> app/src/main/java/vv/goni/editor/AnimationWorkspace.kt e
+> EditorOverlay.kt · pins em tests/test_animimport1216.cpp.
+> 1.2.15 (Bloco C): A VERIFICAÇÃO do Ambiente (a FASE 1.2.15 do
+> tests/c33_virtual.cpp; a substância é da 1.2.10 + a tabela da 1.2.13).
+> 1.2.14 (Bloco B): O DIAGNÓSTICO em app/src/main/cpp/render/DrawDiag.h
+> (o porquê de não desenhar — edge-triggered na Consola) + a birthPose
+> da corda em app/src/main/cpp/components/RopeComp.h + o initError()
+> dos renderers · os pins em tests/test_drawdiag1214.cpp.
 > 1.2.13 (a FASE DE PARIDADE · Bloco A): A TABELA DE REFLEXÃO em
 > app/src/main/cpp/editor-bridge/ComponentProps.h e
 > app/src/main/cpp/editor-bridge/ComponentProps.cpp (a FONTE ÚNICA das

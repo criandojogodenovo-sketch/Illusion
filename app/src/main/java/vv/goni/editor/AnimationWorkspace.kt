@@ -1,6 +1,9 @@
 package vv.goni.editor
 
 import android.util.Log
+import android.content.Context
+import android.content.ContextWrapper
+import vv.goni.VvActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -80,6 +83,15 @@ private fun clipLabel(state: AnimationState, index: Int): String =
     state.clips.firstOrNull { it.index == index }?.name?.ifBlank { "Clip ${index + 1}" } ?: "Clip ${index + 1}"
 
 /** The timeline is fed by the selected TIC's AnimationPlayer, never by demo data. */
+
+// 1.2.16 (Bloco D): o IMPORT da animação — o seletor de ficheiros do
+// projeto (o MESMO molde do AssetsPanel)
+private tailrec fun Context.animEditorActivity(): VvActivity? = when (this) {
+    is VvActivity -> this
+    is ContextWrapper -> baseContext?.takeUnless { it === this }?.animEditorActivity()
+    else -> null
+}
+
 @Composable
 fun AnimationPanel(snap: EditorSnapshot, modifier: Modifier = Modifier, compact: Boolean = false) {
     val insp = snap.inspector
@@ -97,7 +109,7 @@ fun AnimationPanel(snap: EditorSnapshot, modifier: Modifier = Modifier, compact:
         }
         // 1.2.10 (FASE 3.2) — `compact` é o modo DO DOCK inferior (o layout
         // apertado dos separadores); a JANELA FLUTUANTE segue como está
-        else -> AnimationTimeline(insp, animation, snap.play.mode, modifier, compact)
+        else -> AnimationTimeline(insp, animation, snap.play.mode, modifier, compact, snap)
     }
 }
 
@@ -108,6 +120,7 @@ private fun AnimationTimeline(
     inPlay: Boolean,
     modifier: Modifier,
     compact: Boolean = false,
+    snap: EditorSnapshot? = null,   // 1.2.16: o importState do import
 ) {
     val clip = state.clips.firstOrNull { it.index == state.active }
     val scope = rememberCoroutineScope()
@@ -116,6 +129,14 @@ private fun AnimationTimeline(
     var form by remember(insp.handle, state.active, inPlay) { mutableStateOf<KeyForm?>(null) }
     var selected by remember(insp.handle, state.active) { mutableStateOf<KeyPick?>(null) }
     var clipMenu by remember(insp.handle) { mutableStateOf(false) }
+    // 1.2.16 (Bloco D · a fase de paridade): o IMPORT da animação — o
+    // seletor → o fsImport (o conversor faz o .gm) → o animAttachGm no
+    // TIC selecionado (o MESMO attachGAnim do apply do C++: o
+    // retargeting por nome; o AnimationPlayer nasce se faltar)
+    var animImportPend by remember(insp.handle) { mutableStateOf<String?>(null) }
+    var animImportMsg by remember(insp.handle) { mutableStateOf<String?>(null) }
+    val animCtx = LocalContext.current
+    var wasImportingAnim by remember(insp.handle) { mutableStateOf(false) }
     // F4: os menus e escolhas das secções novas (playback/mistura/esqueleto/transições)
     var modeMenu by remember(insp.handle) { mutableStateOf(false) }
     var jointMenu by remember(insp.handle) { mutableStateOf(false) }
@@ -156,6 +177,36 @@ private fun AnimationTimeline(
             } finally {
                 busy = false
             }
+        }
+    }
+
+    // 1.2.16 (Bloco D): o FIM do import dispara o anexo — o .gm irmão
+    // do ficheiro importado entra no TIC selecionado pelo animAttachGm
+    // (o MESMO attachGAnim do apply do C++: retargeting por nome)
+    LaunchedEffect(snap?.importState?.active, animImportPend) {
+        val pend = animImportPend ?: return@LaunchedEffect
+        val activeNow = snap?.importState?.active ?: return@LaunchedEffect
+        if (wasImportingAnim && !activeNow) {
+            wasImportingAnim = false
+            val r = runCatching {
+                EditorClient.requestFs(
+                    "animAttachGm", "handle" to insp.handle,
+                    "gm" to "assets/$pend.gm")
+            }.getOrNull()
+            animImportPend = null
+            animImportMsg = if (r != null && r.ok) {
+                val clips = r.data?.optInt("clips") ?: 0
+                val unmapped = r.data?.optInt("unmapped") ?: 0
+                if (unmapped > 0) {
+                    "$clips clip(s) — $unmapped joint(s) sem correspondência (engine.log)"
+                } else {
+                    "$clips clip(s) importados (timeline)"
+                }
+            } else {
+                r?.err ?: "O anexo da animação falhou."
+            }
+        } else if (activeNow) {
+            wasImportingAnim = true
         }
     }
 
@@ -254,6 +305,39 @@ private fun AnimationTimeline(
                 }
             }
             TimelineButton("Novo clip", canEdit) { dispatch("newClip") }
+            // 1.2.16: o IMPORT EXPLÍCITO (o pedido do dono «importar
+            // animação» — o .gm do glb/fbx anexa ao TIC selecionado)
+            TimelineButton("Importar…", canEdit) {
+                runCatching {
+                    val activity = animCtx.animEditorActivity()
+                    if (activity == null) {
+                        animImportMsg = "Não foi possível abrir o seletor de ficheiros."
+                    } else {
+                        activity.pickProjectImport { path, name, failure ->
+                            when {
+                                failure != null -> animImportMsg = failure
+                                path != null && name != null -> {
+                                    val stem = name.substringBeforeLast('.')
+                                    scope.launch {
+                                        val r = EditorClient.requestFs(
+                                            "fsImport", "src" to path, "name" to name)
+                                        if (r.ok) {
+                                            animImportPend = stem
+                                            animImportMsg = "A importar $name…"
+                                        } else {
+                                            animImportMsg = r.err
+                                                ?: "A importação não arrancou."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }.onFailure {
+                    animImportMsg = "Não foi possível abrir o seletor."
+                    runCatching { Log.w("EditorAnimation", "importar", it) }
+                }
+            }
             TimelineButton(if (state.playing) "Pausar" else "Reproduzir", canPreview || (state.playing && canEdit)) {
                 dispatch(if (state.playing) "pause" else "play", "clip" to state.active)
             }
@@ -291,6 +375,9 @@ private fun AnimationTimeline(
             TimelineButton("+", canEdit && speedUp > state.speed) { dispatch("setSpeed", "speed" to speedUp) }
         }
         error?.let { Text(it, color = IllusionTokens.danger, style = MaterialTheme.typography.labelMedium) }
+        animImportMsg?.let {
+            Text(it, color = IllusionTokens.ok, style = MaterialTheme.typography.labelMedium)
+        }
 
         if (inPlay) Text("Termine o Play da cena para editar a animação.", color = IllusionTokens.warn)
         if (clip == null) {

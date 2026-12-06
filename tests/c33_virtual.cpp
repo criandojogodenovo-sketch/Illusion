@@ -11978,6 +11978,209 @@ int main() {
         pump15(2);
     }
 
+    // ======================================================================
+    // FASE 1.2.16 — O IMPORT DA ANIMAÇÃO (o Bloco D da fase de paridade:
+    // «Animação: painel compacto ancorável e redimensionável (estilo
+    // Godot); keyframes só no canal selecionado; lista de clips; importar
+    // animação»). As faixas POR CANAL e a lista «Clips (N) ▾» vivem na
+    // timeline desde a F4 (o addKey escreve SÓ no canal pedido — o
+    // target+element da bridge); o dock compacto é da 1.2.10; a 1.2.16
+    // fecha a porta que FALTAVA: o IMPORT — o botão «Importar…» manda o
+    // .gm irmão do glb/fbx importado ao TIC SELECIONADO (o op
+    // animAttachGm da bridge — o MESMO attachGAnim do apply do C++ com o
+    // retargeting POR NOME). NOTA de escopo: a pega de redimensionamento
+    // do dock e os clamps por separador são a camada Kotlin/Compose —
+    // afervel-se aqui a PONTE e os DADOS (o eco, o player, o snapshot
+    // da timeline, o log); o layout físico segue pelo overlay no CI.
+    // ======================================================================
+    fase("FASE 1.2.16 — o import da animação: o .gm anexa ao TIC selecionado");
+    {
+        auto sendCmd16 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump16 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        auto rawOf16 = [](Handle h) -> std::string {
+            return std::to_string(
+                (static_cast<u64>(h.generation) << 32) | h.index);
+        };
+        // uma key XYZ em t (o atalho de construção)
+        auto keyEm = [](f32 t, f32 x, f32 y, f32 z) {
+            AnimKey k;
+            k.t = t;
+            k.v[0] = x;
+            k.v[1] = y;
+            k.v[2] = z;
+            return k;
+        };
+        auto trackTrs = [&keyEm](AnimTarget alvo, f32 dur) {
+            AnimTrack tr;
+            tr.target = alvo;
+            tr.curve = AnimCurve::Linear;
+            tr.keys.push_back(keyEm(0.0f, 0.0f, 0.0f, 0.0f));
+            tr.keys.push_back(keyEm(dur, 1.0f, 2.0f, 3.0f));
+            return tr;
+        };
+        auto trackJoint = [&keyEm](const char* joint, f32 dur) {
+            AnimTrack tr;
+            tr.target = AnimTarget::JointPos;
+            tr.element = joint;
+            tr.curve = AnimCurve::Linear;
+            tr.keys.push_back(keyEm(0.0f, 0.0f, 0.0f, 0.0f));
+            tr.keys.push_back(keyEm(dur, 0.5f, 0.0f, 0.0f));
+            return tr;
+        };
+
+        if (g_editor.playMode) {
+            (void)sendCmd16("{\"op\":\"stop\"}");
+            pump16(2);
+        }
+
+        // o STORAGE da fase (o molde da FASE 1.2.11: o SafStorage lá
+        // criado morreu com o ESCOPO dele — os d2/dio2 eram da PILHA;
+        // aqui nasce um NOVO, vivo pelo bloco todo, e o g_storage aponta
+        // a ele — a bridge lê g_storage.get() AO VIVO no host do main)
+        using vv::storage::SafDispatch;
+        using vv::storage::SafDispatchIo;
+        FakeSafIo io16;
+        SafDispatch d16;
+        d16.start(&io16, 3000, 5000);
+        SafDispatchIo dio16(&d16, &io16);
+        g_storage.reset(new SafStorage(&dio16,
+                                       "content://tree/primary:GOneVV/animimport"));
+        g_resources.setStorage(g_storage.get());
+
+        passo("o BOTÃO «IMPORTAR…» no caminho do device: o .gm anexa ao SELECIONADO");
+        // o .gm IRMÃO que o fsImport escreve (o glb/fbx convertido): 2
+        // clips TRS — o perfil do ficheiro de animação do dono
+        {
+            GAnimFile anim;
+            AnimClip andar;
+            andar.name = "andar";
+            andar.tracks.push_back(trackTrs(AnimTarget::TicPos, 1.5f));
+            AnimClip acenar;
+            acenar.name = "acenar";
+            acenar.tracks.push_back(trackTrs(AnimTarget::TicRot, 0.8f));
+            anim.clips.push_back(std::move(andar));
+            anim.clips.push_back(std::move(acenar));
+            std::vector<u8> gm;
+            std::string gmErr;
+            check(writeGAnim(anim, gm, gmErr),
+                  "o .gm do import escreve (o irmão do glb/fbx)");
+            check(g_storage &&
+                      g_storage->writeBytes("assets/andar.gm", gm.data(),
+                                            gm.size()),
+                  "o .gm vive no projeto (assets/andar.gm)");
+        }
+        // o TIC alvo SEM AnimationPlayer (o attach CRIA — «nasce se faltar»)
+        const Handle hAtleta = g_scene.create("Atleta");
+        Tic* tAtleta = g_scene.get(hAtleta);
+        if (tAtleta) tAtleta->addComponent<Transform3D>();
+        check(tAtleta != nullptr &&
+                  tAtleta->getComponent<AnimationPlayer>() == nullptr,
+              "o TIC nasce SEM AnimationPlayer (o attach é quem cria)");
+        (void)sendCmd16("{\"op\":\"select\",\"handle\":" +
+                        rawOf16(hAtleta) + "}");
+        pump16(4);
+        (void)sendCmd16("{\"op\":\"animAttachGm\",\"handle\":" +
+                        rawOf16(hAtleta) +
+                        ",\"gm\":\"assets/andar.gm\",\"reqId\":9116}");
+        pump16(4);
+        // o ECO na fila fsResults (o requestFs da timeline espera por ELE —
+        // o toast diz o que entrou)
+        const std::string eco16 = bridge::snapshotCopy();
+        check(eco16.find("\"reqId\":9116") != std::string::npos &&
+                  eco16.find("\"clips\":2") != std::string::npos,
+              "o eco traz a contagem (2 clips — o toast da timeline)");
+        // o TIC SELECIONADO ganhou o player COM os clips
+        const AnimationPlayer* pl16 =
+            tAtleta ? tAtleta->getComponent<AnimationPlayer>() : nullptr;
+        bool clipsOk16 = false;
+        if (pl16 && pl16->clips.size() == 2) {
+            clipsOk16 = pl16->clips[0].name == "andar" &&
+                        pl16->clips[1].name == "acenar";
+        }
+        check(clipsOk16,
+              "o AnimationPlayer NASCEU com os 2 clips (andar + acenar)");
+        // a PORTA DA TIMELINE: o snapshot animation publica os clips
+        // importados (a lista «Clips (N) ▾» lê EXATAMENTE este sítio)
+        check(eco16.find("\"andar\"") != std::string::npos &&
+                  eco16.find("\"acenar\"") != std::string::npos,
+              "a LISTA de clips da timeline publica os importados (o "
+              "snapshot animation)");
+        // o log (a Consola lê o tail — o caminho de sempre)
+        check(logHas("animAttachGm"),
+              "a linha do attach no engine.log (a Consola mostra)");
+        // a cena ficou SUJA (o autosave vê o attach como edição)
+        check(eco16.find("\"dirty\":true") != std::string::npos,
+              "a cena ficou SUJA (o autosave vê o import)");
+
+        passo("o RETARGET conta os joints SEM mapa (o aviso honesto à UI)");
+        {
+            // o .gm com tracks de joint «braco» (MAPEIA) e «perna» (NÃO)
+            GAnimFile anim;
+            AnimClip danca;
+            danca.name = "danca";
+            danca.tracks.push_back(trackJoint("braco", 1.0f));
+            danca.tracks.push_back(trackJoint("perna", 1.0f));
+            anim.clips.push_back(std::move(danca));
+            std::vector<u8> gm;
+            std::string gmErr;
+            check(writeGAnim(anim, gm, gmErr), "o .gm das joints escreve");
+            check(g_storage->writeBytes("assets/danca.gm", gm.data(),
+                                        gm.size()),
+                  "o .gm das joints vive no projeto");
+            // o TIC com o esqueleto DELE (só «braco» — o retarget é POR
+            // NOME; o .gm não impõe o esqueleto dele)
+            const Handle hHeroi = g_scene.create("Heroi");
+            Tic* tHeroi = g_scene.get(hHeroi);
+            if (tHeroi) {
+                tHeroi->addComponent<Transform3D>();
+                SkeletonComp* sk = tHeroi->addComponent<SkeletonComp>();
+                SkeletonComp::Joint braco;
+                braco.name = "braco";
+                sk->joints.push_back(braco);
+            }
+            (void)sendCmd16("{\"op\":\"select\",\"handle\":" +
+                            rawOf16(hHeroi) + "}");
+            pump16(4);
+            (void)sendCmd16("{\"op\":\"animAttachGm\",\"handle\":" +
+                            rawOf16(hHeroi) +
+                            ",\"gm\":\"assets/danca.gm\",\"reqId\":9117}");
+            pump16(4);
+            const std::string ecoR = bridge::snapshotCopy();
+            check(ecoR.find("\"reqId\":9117") != std::string::npos &&
+                      ecoR.find("\"unmapped\":1") != std::string::npos,
+                  "o eco conta 1 joint SEM correspondência (o toast avisa)");
+            check(logHas("perna"),
+                  "o log diz o NOME do joint sem mapa (nunca silêncio)");
+        }
+
+        passo("o RE-IMPORT diz O QUE aconteceu (a guarda de duplicados)");
+        {
+            (void)sendCmd16("{\"op\":\"select\",\"handle\":" +
+                            rawOf16(hAtleta) + "}");
+            pump16(2);
+            (void)sendCmd16("{\"op\":\"animAttachGm\",\"handle\":" +
+                            rawOf16(hAtleta) +
+                            ",\"gm\":\"assets/andar.gm\",\"reqId\":9118}");
+            pump16(4);
+            const std::string ecoD = bridge::snapshotCopy();
+            check(ecoD.find("\"reqId\":9118") != std::string::npos &&
+                      ecoD.find("duplicados") != std::string::npos,
+                  "o re-import diz a VERDADE (duplicados não entram duas "
+                  "vezes)");
+            const AnimationPlayer* plD =
+                tAtleta ? tAtleta->getComponent<AnimationPlayer>() : nullptr;
+            check(plD != nullptr && plD->clips.size() == 2,
+                  "o TIC segue com 2 clips (a guarda funcionou)");
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

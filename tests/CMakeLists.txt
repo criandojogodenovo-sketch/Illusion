@@ -166,6 +166,13 @@ add_executable(test_core
         test_dialogos_npc1212.cpp
         test_reflexao1213.cpp
         test_drawdiag1214.cpp
+        # 1.2.16 (a fase de paridade · Bloco D): o IMPORT EXPLÍCITO da
+        # animação pela ponte (o op animAttachGm — o botão «Importar…» da
+        # timeline): o attach AO SELECIONADO com o eco da contagem, o
+        # retarget conta os joints sem mapa, as recusas honestas (o
+        # re-import duplicado diz O QUE aconteceu) e o clip publicado na
+        # porta da timeline (o snapshot "animation")
+        test_animimport1216.cpp
         # 0.7.6: barra final de 5 grupos (layout dinâmico, segmented
         # exclusivos, G4 condicional, ícones dentro do rect, Theme central)
         test_toolbar.cpp

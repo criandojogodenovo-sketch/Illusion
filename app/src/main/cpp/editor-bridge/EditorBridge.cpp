@@ -31,6 +31,8 @@
 #include <strings.h>
 
 #include "assets/ThumbIndex.h"
+#include "assets/GltfAnim.h"   // 1.2.16: o attachGAnim do animAttachGm
+#include "assets/GOwnFormats.h"   // 1.2.16: o readGAnim do .gm
 #include "core/CameraUtil.h"    // 1.1.0: clearActiveCamera (detach de Câmara)
 #include "core/ComponentStore.h"
 #include "core/Json.h"
@@ -1754,6 +1756,85 @@ void execCommand(const Json& cmd) {
                 put(payload, "dir", jstr(dir));
                 put(payload, "entries", std::move(arr));
                 fsOk(result, reqId, std::move(payload));
+            }
+        }
+    } else if (op == "animAttachGm") {
+        // 1.2.16 (Bloco D · a fase de paridade): o IMPORT da animação
+        // EXPLÍCITO pela ponte — o MESMO attachGAnim do caminho 'g' do
+        // apply do C++ (o retargeting POR NOME de joint com a contagem
+        // dos que não mapeiam; o AnimationPlayer nasce se faltar). O
+        // botão «Importar…» da timeline manda o .gm DEPOIS de o fsImport
+        // o converter (o .gm irmão do glb/fbx importado).
+        Handle hAnim = Handle::invalid();
+        if (!readHandle(cmd, "handle", hAnim)) {
+            fsErr(result, reqId, "Identificador do TIC inválido.");
+        } else {
+            const std::string gm = jsonStr(get(cmd, "gm"));
+            Tic* tAnim = H.scene ? H.scene->get(hAnim) : nullptr;
+            if (tAnim == nullptr) {
+                fsErr(result, reqId, "O TIC já não existe na cena.");
+            } else if (!validOpPathValidated(gm) || !st.exists(gm)) {
+                fsErr(result, reqId,
+                      "O ficheiro '" + gm +
+                          "' não existe no projeto (importe-o primeiro).");
+            } else {
+                std::vector<u8> gmb;
+                GAnimFile anim;
+                std::string aerr;
+                if (!st.readBytes(gm, gmb) || gmb.empty() ||
+                    !readGAnim(gmb.data(), gmb.size(), anim, aerr)) {
+                    fsErr(result, reqId,
+                          "O ficheiro '" + gm + "' não é uma animação válida" +
+                              (aerr.empty() ? std::string(".")
+                                            : " — " + aerr));
+                } else {
+                    u32 unmapped = 0;
+                    const u32 nAtt = attachGAnim(*H.scene, hAnim, anim,
+                                                 &unmapped);
+                    if (nAtt == 0) {
+                        // a DISTINÇÃO honesta: 0 clips utilizáveis vs os
+                        // NOMES que JÁ vivem no TIC (a guarda de duplicados
+                        // da F3 — o dono que RE-importa vê o porquê, nunca
+                        // um «sem clips» mentiroso)
+                        bool duplicados = false;
+                        if (const AnimationPlayer* pl =
+                                tAnim->getComponent<AnimationPlayer>()) {
+                            for (const AnimClip& src : anim.clips) {
+                                if (src.tracks.empty()) continue;
+                                for (const AnimClip& c : pl->clips) {
+                                    if (c.name == src.name) {
+                                        duplicados = true;
+                                        break;
+                                    }
+                                }
+                                if (duplicados) break;
+                            }
+                        }
+                        fsErr(result, reqId,
+                              duplicados
+                                  ? std::string("Os clips do ficheiro já "
+                                        "estão no TIC (duplicados não "
+                                        "entram duas vezes).")
+                                  : std::string("O ficheiro não tem clips "
+                                        "utilizáveis."));
+                    } else {
+                        elog::info("bridge: animAttachGm '%s' ao TIC '%s' — "
+                                   "%u clip(s), %u joint(s) sem mapa",
+                                   gm.c_str(), tAnim->name.c_str(),
+                                   (unsigned)nAtt, (unsigned)unmapped);
+                        Json d = jobj();
+                        put(d, "clips", jnum(static_cast<f64>(nAtt)));
+                        put(d, "unmapped",
+                            jnum(static_cast<f64>(unmapped)));
+                        fsOk(result, reqId, std::move(d));
+                        {
+                            // a cena MUDOU (o padrão do setComponentProp —
+                            // o autosave vê o attach como edição)
+                            std::lock_guard<std::mutex> lk(S.mtx);
+                            S.dirty = true;
+                        }
+                    }
+                }
             }
         }
     } else if (op == "fsImport") {

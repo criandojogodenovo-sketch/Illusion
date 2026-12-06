@@ -1,20 +1,15 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-06 · vc: 178 · 1.2.15 — O AMBIENTE IMPLÍCITO
-COMPLETO: A VERIFICAÇÃO (a FASE DE PARIDADE · Bloco C/8 ·
-RELATORIO-1.2.15.md): o c33_virtual prova o CONJUNTO no device — o
-«Ambiente» na HIERARQUIA, os campos TODOS (céu/nuvens/hora do dia/
-ciclo/estrelas/lua/névoa), as nuvens e o céu procedural editáveis e o
-CICLO DIA/NOITE a avançar em Play (a substância era da 1.2.10+1.2.13;
-o bloco é a verificação ponta-a-ponta). FASE 1.2.15 (9 checks) ·
-c33_virtual 1212/0. O 1.2.14 foi o Bloco B: o render/DrawDiag NOVO (edge-triggered — o
-motivo de cada Água/Vegetação/Corda na Consola; as causas por ordem de
-especificidade; o initError() dos renderers; o glGetError no 1.º draw)
-+ A birthPose do RopeComp como FONTE ÚNICA (a causa PROVADA: a física
-só avança em Play e o nascimento vivia lá dentro — o editor ficava SEM
-corda; agora nasce no draw) + o áudio sem clip diz porquê + os 31
-erros Kotlin latentes da 1.2.12 curados (o field() do DialogsTab). 5
-pins + FASE 1.2.14 do c33_virtual (1204/0).
+Atualizado: 2026-12-06 · vc: 179 · 1.2.16 — O IMPORT DA ANIMAÇÃO + O
+DOCK REDIMENSIONÁVEL (a FASE DE PARIDADE · Bloco D/8 ·
+RELATORIO-1.2.16.md): o botão «Importar…» da timeline manda o .gm irmão
+do glb/fbx ao TIC selecionado pelo op animAttachGm da bridge (o MESMO
+attachGAnim da F3: retargeting POR NOME; o AnimationPlayer nasce se
+faltar; o eco traz a contagem clips/unmapped) + a HDragHandle do dock
+(estilo Godot: o clamp por separador — a Animação até 50% do corpo, os
+outros ~35%; a viewport nunca perde a metade). 4 pins + M-Ia/M-Ib +
+FASE 1.2.16 do c33_virtual (1226/0). A paridade segue: E (o dock
+Consola/Assets) · F (o seletor de cor) · G (a malha e o terreno) · H.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -24,25 +19,31 @@ pins + FASE 1.2.14 do c33_virtual (1204/0).
 a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
 a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.2.16 (vc 179) — O IMPORT DA ANIMAÇÃO + O DOCK REDIMENSIONÁVEL
+  (Bloco D)**: o op animAttachGm da bridge anexa o .gm ao TIC
+  SELECIONADO (o attachGAnim da F3 — retargeting POR NOME; o player
+  nasce se faltar; o eco com a contagem; as recusas honestas — o
+  re-import diz «duplicados») + o botão «Importar…» da timeline (o
+  seletor → o fsImport → o attach) + a HDragHandle do dock inferior
+  (a altura sobrevive à rotação; o clamp: Animação 50%, outros 35%).
+  4 pins + M-Ia/M-Ib + a FASE 1.2.16 do c33_virtual (14 checks).
+
+- **1.2.15 (vc 178) — O AMBIENTE IMPLÍCITO: A VERIFICAÇÃO (Bloco C)**:
+  a FASE 1.2.15 prova o CONJUNTO no device — o «Ambiente» na
+  HIERARQUIA, os campos TODOS no Inspector e o CICLO DIA/NOITE a
+  avançar em Play (a substância era da 1.2.10+1.2.13). 9 checks.
+
 - **1.2.14 (vc 177) — O DIAGNÓSTICO DO «PORQUÊ NÃO DESENHA» + A CORDA
-  NO EDITOR (Bloco B)**: o `render/DrawDiag.h/.cpp` NOVO (o motivo de
-  cada TIC especial na Consola — edge-triggered; as causas por ordem de
-  especificidade; o initError() dos renderers; o glGetError do 1.º
-  draw) + a `birthPose` do RopeComp como FONTE ÚNICA (a física só avança
-  em Play e o nascimento vivia lá DENTRO — o editor ficava SEM corda: a
-  causa PROVADA do print) + o áudio autoplay-sem-clip diz porquê + os 31
-  erros Kotlin da 1.2.12 (o field() do DialogsTab). 5 pins +
-  M-Da/M-Db + a FASE 1.2.14 do c33_virtual.
+  NO EDITOR (Bloco B)**: o DrawDiag (o motivo de cada TIC especial na
+  Consola, edge-triggered) + a birthPose da corda como FONTE ÚNICA + o
+  áudio sem clip diz porquê. 5 pins + M-Da/M-Db + a FASE 1.2.14.
 
 - **1.2.13 (vc 176) — A TABELA DE REFLEXÃO DO INSPECTOR (Bloco A)**:
-  o `editor-bridge/ComponentProps.h/.cpp` NOVO é a FONTE ÚNICA das
-  props — publicar E escrever pela MESMA tabela (23 componentes · 148
-  campos; os ENUMS; o ASSET 't'; o linear) — o gate R-078 afere o trio
-  CONTRA ela. 5 pins + M-Ra/M-Rb. A LIÇÃO do CI: o KDoc «audio/*.gi»
-  abria um comentário ANINHADO Kotlin (782 cascata — os .kt das fases
-  4-5 nunca tinham ido ao kotlinc). A fila da paridade: C (o Ambiente)
-  · D (a Animação) · E (o dock Consola/Assets) · F (o seletor de cor)
-  · G (a malha importada e o terreno) · H (o ADR da chuva).
+  o ComponentProps.h/.cpp NOVO — publicar E escrever pela MESMA tabela
+  (23 componentes · 148 campos); o gate R-078 afere contra ela. 5 pins
+  + M-Ra/M-Rb; a LIÇÃO do KDoc aninhado. A fila da paridade: E (o dock
+  Consola/Assets) · F (o seletor de cor) · G (a malha e o terreno) · H
+  (o ADR da chuva).
 
 - **1.2.12 (vc 175) — OS DIÁLOGOS E OS NPCs (FASE 5 · ADR-008)**: o
   DialogComp (falas/opções/condições/comandos) + o painel em Play + o
@@ -90,11 +91,9 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   CPU; kinds renumerados (13=Terreno; luzes 14..16). **NÃO VERIFICADO
   em ecrã real**.
 
-- **ANIM-IMPORT F4 (vc 162) — A UI COMPOSE DE ANIMAÇÃO COMPLETA
-  (RELATORIO-ANIM-IMPORT-F4.md)**: 7 ações novas na bridge (playback
-  DADOS; mistura RUNTIME; transições SERIALIZADAS) · faixas de JOINT
-  com prefill · a MÁQUINA DE ESTADOS · a UI completa. **NÃO VERIFICADO
-  em ecrã real**.
+- **ANIM-IMPORT F4 (vc 162) — A UI COMPOSE DE ANIMAÇÃO COMPLETA**: 7
+  ações na bridge + faixas de JOINT + a máquina de estados. **NÃO
+  VERIFICADO em ecrã real**.
 
 - **ANIM-IMPORT F3 (vc 161) — ANIMAÇÃO SEPARADA + RETARGETING**: o .glb
   sem malhas entra (o .gm) + o attachGAnim retargeta por nome. Pins ×5.
@@ -108,8 +107,8 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   REAL no MESMO downstream do glTF. Pins ×9.
 
 - **1.2.3 (vc 160) — A CI VERDE + AS 10 CORREÇÕES AUDITADAS**: a
-  REPARAÇÃO CI por rebase (a run 35 prova a cura); o APK de teste é o
-  artefacto assinado do CI. **NÃO VERIFICADO em ecrã real**.
+  REPARAÇÃO CI por rebase; o APK de teste é o artefacto do CI. **NÃO
+  VERIFICADO em ecrã real**.
 
 - **REPARAÇÃO CI — a herança vermelha do merge 1.2.2 (vc 159; o detalhe
   nos RELATORIOS ANIM-IMPORT-F1 §6 e 1.2.3 §2)**: o CANCEL CEGO dos
