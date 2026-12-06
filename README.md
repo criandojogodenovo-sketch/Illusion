@@ -7,7 +7,7 @@
 > g.oni.vv`) fica intocado como arquivo. A migração íntegra do histórico
 > (5 ramos, verificação ref-a-ref) está registada em `MIGRATION.md`; o
 > registo da era ILLUSION vive em `CHANGELOG.md`. O núcleo C++/GLES3, a
-> V.ONI (identidade pública: Elegen Script), os formatos .goni/.gmesh e
+> V.ONI (a linguagem de script — o nome público), os formatos .goni/.gmesh e
 > a suíte de testes SEGUEM os mesmos.
 
 O G.One VV é um game engine Android (C++/Java, GLES 3) cujo código

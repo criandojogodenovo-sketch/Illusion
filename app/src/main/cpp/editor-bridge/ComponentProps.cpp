@@ -1696,7 +1696,7 @@ const CompDesc kAllComps[] = {
      nullptr, npcAfterSet},
     {"AnimationPlayer", "Animação", kAnimationPlayer, 3, nullptr, nullptr,
      nullptr},
-    {"Script", "Script (Elegen Script)", kScript, 2, nullptr, nullptr,
+    {"Script", "Script (V.ONI)", kScript, 2, nullptr, nullptr,
      nullptr},
     {"AudioPlayer", "Áudio", kAudioPlayer, 9, nullptr, nullptr,
      audioAfterSet},

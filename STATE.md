@@ -11,13 +11,16 @@ dos prints A..F FECHADA — aguarda o dono no C33.
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
-- **1.2.25 (vc 188) — O ADENDO V.ONI: A REFLEXÃO (Bloco F)**: o
-  tic.COMPONENTE.campo lê e escreve pela MESMA TABELA do Inspector
-  (ComponentProps · a defesa do pd.write + afterSet; o RGBA como Texto
-  — o Vec3 recusado) + o attach("tic","Comp") pelo NÚCLEO da bridge +
-  as entradas NO FIM do registo com a referência REGENERADA; as
-  TABELAS de auditoria no RELATORIO §1-§2 (o achado: as Docs V.ONI
-  com pesquisa são só do C++). 7 pins + FASE 1.2.25.
+- **1.2.25 (vc 188) — O ADENDO V.ONI: A REFLEXÃO + A CURA DO
+  VOCABULÁRIO (Bloco F)**: o tic.COMPONENTE.campo lê e escreve pela
+  MESMA TABELA do Inspector (a defesa + afterSet; o RGBA como Texto) +
+  o attach pelo NÚCLEO da bridge + as entradas NO FIM do registo com
+  a referência REGENERADA; as TABELAS de auditoria no RELATORIO §1-§2
+  (o achado: as Docs V.ONI com pesquisa são só do C++); A PALAVRA
+  PROIBIDA saiu do produto inteiro (o título do workspace, as labels
+  do Inspector/Assets, o eco da bridge e os docs VIVOS dizem V.ONI —
+  os RELATORIOs FECHADOS citam as eras SEM reescrita). 7 pins + FASE
+  1.2.25.
 
 - **1.2.24 (vc 187) — OS NOMES INGLESES DOS TICS (Bloco E)**: os CINCO
   presets PT nascem EN (Terrain/Rope/Water/Vegetation/Dialog — kinds e
@@ -49,11 +52,10 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   ganha o MeshRenderer do cubo e o `reportDrawn` loga o par honesto;
   a lição R-076 (`highp int` no FS) colada. 4 pins + FASE 1.2.20.
 
-- **1.2.19 (vc 182) — O PICKER DE ASSETS + O HEIGHTMAP (Bloco G)**: a
-  prop `t` ganha o picker da ENGINE + o op assetAssign (bind + fit +
-  slots + undo) e o terrainHeightmap (bilinear + amp; o undo pela
-  escultura). 4 pins + FASE 1.2.19; LIÇÕES: o KDoc aninhado e os
-  IMPORTS Compose em falta (as tags 1.2.16–1.2.18 saem SEM APK).
+- **1.2.19 (vc 182) — O PICKER DE ASSETS + O HEIGHTMAP (Bloco G)**: o
+  picker da ENGINE + o assetAssign (bind+fit+slots+undo) + o
+  terrainHeightmap; LIÇÕES: o KDoc aninhado e os IMPORTS Compose em
+  falta (as tags 1.2.16–1.2.18 saem SEM APK). 4 pins + FASE 1.2.19.
 
 - **1.2.18 (vc 181) — O SELETOR DE COR (Bloco F)**: as props hex ganham
   o seletor compacto (amostra + hex + 4 sliders; o commit no fim do
@@ -86,13 +88,12 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 - **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4)**: o Canva + a
   aba Áudio + o playSound com bus e o uiPressed(). 7 pins.
 - **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3)**: o SafDispatch +
-  o hub/editor dos mockups + o WorldEnvironment IMPLÍCITO. 8 pins; R-080.
-- **1.2.9 (vc 172) — A ÁGUA E A VEGETAÇÃO (ADR-006)**: o TIC Água (a
-  FONTE ÚNICA waveHeightAt) + o TIC Vegetação + o aguaAltura(). 18 pins.
-- **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011)**: o windAt + a
-  MESMA fórmula no VS + os perfis + a corda verlet + o windForce(). 21 pins.
-- **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005 P1/P2)**: InputText e
-  ScrollVert. 9 pins.
+  o hub dos mockups + o WorldEnvironment IMPLÍCITO. R-080.
+- **1.2.9 (vc 172) — A ÁGUA E A VEGETAÇÃO (ADR-006)**: o TIC Água
+  (waveHeightAt) + o TIC Vegetação + o aguaAltura(). 18 pins.
+- **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011)**: o windAt + os
+  perfis + a corda verlet + o windForce(). 21 pins.
+- **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005)**: InputText/ScrollVert.
 - **1.2.6 (vc 169) — A FASE A/B (ADR-001/004)**: o Collider + triggers +
   hit()/entered()/exited()/raycast() à V.ONI + o «acao2». 17 pins.
 - **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1**: destroy(alvo) SOFT +
@@ -126,8 +127,7 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   **NÃO VERIFICADO em ecrã real**.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL**: o tema
-  NÃO-flutuante + insets UMA vez; o EditorMeasure (viewport ≥50%);
-  o gate overlay_layout_check.py.
+  NÃO-flutuante + insets UMA vez; o EditorMeasure; o gate do layout.
 
 - **STAGE 1.2 (1.2.0, vc 141) — FECHADA**: o REPAIR DO WORKSPACE
   LANDSCAPE · o olho do hub · o ícone ILS.

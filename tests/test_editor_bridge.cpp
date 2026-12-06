@@ -703,7 +703,7 @@ void checkProjectRoot(ProjectStorage& storage) {
         EXPECT(file.find("rel")->string == "project.goni" && !file.find("dir")->boolean);
     }
     {
-        const auto r = fsReply(th, R"({"op":"fsList","dir":"custom","source":"Elegen Script","reqId":101})", 101);
+        const auto r = fsReply(th, R"({"op":"fsList","dir":"custom","source":"V.ONI","reqId":101})", 101);
         const auto* data = r.find("data");
         ASSERT(data);
         const auto* entries = data->find("entries");

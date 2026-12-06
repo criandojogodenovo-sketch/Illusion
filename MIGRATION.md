@@ -153,4 +153,4 @@ CHANGELOG.md) — tudo justificado nos respetivos sítios.
 | D-6 | Criar os 4 secrets de assinatura no repo Illusion | §3-b |
 | D-0 | Decidir quando endurecer os 2 testes FP e reabrir o ubuntu-latest | §3-a |
 | — | Os ramos estudo/proof: dispensar ou correr por dispatch | §3-c |
-| — | A identidade ILLUSION/Elegen Script no produto (ícone, nome, docs) é trabalho da Etapa 2 do ROADMAP | docs/ROADMAP-ILUSION.md |
+| — | A identidade ILLUSION/V.ONI no produto (ícone, nome, docs) é trabalho da Etapa 2 do ROADMAP | docs/ROADMAP-ILUSION.md |

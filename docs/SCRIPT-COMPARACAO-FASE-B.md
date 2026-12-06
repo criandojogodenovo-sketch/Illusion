@@ -1,4 +1,7 @@
-# FLEGEN-SCRIPT-FASE-B.md — comparação por capacidade com Godot, Unreal e CryEngine (Tarefa 3)
+# SCRIPT-COMPARACAO-FASE-B.md — comparação por capacidade com Godot, Unreal e CryEngine (Tarefa 3)
+
+> (Renomeado na 1.2.25 — o nome original citava a palavra proibida
+> pela ordem do dono; o conteúdo é o histórico da era, intocado.)
 
 > Pedido do dono: comparar por CAPACIDADE (não sintaxe) a linguagem de
 > script da engine com GDScript (Godot), Blueprints/C++ (Unreal) e o

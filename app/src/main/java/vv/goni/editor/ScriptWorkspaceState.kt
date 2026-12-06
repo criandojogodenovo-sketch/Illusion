@@ -221,7 +221,7 @@ internal class ScriptWorkspaceState(private val scope: CoroutineScope, private v
         listingFailed = false
         find = false
         request("A ler Assets…") {
-            val result = EditorClient.listProject(context, "Elegen Script", dir)
+            val result = EditorClient.listProject(context, "V.ONI", dir)
             if (result.ok) {
                 entries = result.entries.filter { it.isDir || it.rel.endsWith(".voni") }
                     .distinctBy { it.rel }.sortedWith(compareBy<FsEntry> { !it.isDir }.thenBy { it.name })

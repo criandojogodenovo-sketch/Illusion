@@ -232,7 +232,7 @@ private fun InspectorContents(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                FieldCaption("Elegen Script")
+                FieldCaption("V.ONI")
                 OutlinedButton(
                     onClick = {
                         // o attachComponent é SUSPEND (o mesmo caminho do

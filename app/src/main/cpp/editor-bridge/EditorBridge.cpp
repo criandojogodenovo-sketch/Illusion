@@ -525,7 +525,7 @@ static const CompMeta kCompMeta[] = {
     {"AudioPlayer", "Áudio",
      "toca um clip .gi com volume, pitch e loop",
      "áudio", true, nullptr, nullptr},
-    {"Script", "Script (Elegen Script)",
+    {"Script", "Script (V.ONI)",
      "a lógica do TIC na linguagem da casa",
      "gameplay", true, nullptr, nullptr},
     {"Environment", "WorldEnvironment",
@@ -803,7 +803,7 @@ const char* listSource(const Json& cmd) {
     const Json* source = get(cmd, "source");
     if (source && source->type == Json::Type::String) {
         if (source->string == "Assets") return "Assets";
-        if (source->string == "Elegen Script") return "Elegen Script";
+        if (source->string == "V.ONI") return "V.ONI";   // 1.2.25: o nome antigo saiu (a ordem do dono)
     }
     return "não informada";
 }

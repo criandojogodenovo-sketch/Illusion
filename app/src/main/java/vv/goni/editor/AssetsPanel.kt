@@ -207,7 +207,7 @@ internal fun AssetsPanel(
                 onClick = { onChooseScript(dir) },
                 modifier = Modifier.size(34.dp),
             ) {
-                Icon(IllusionIcons.script, "Elegen Script", tint = IllusionTokens.sapphire)
+                Icon(IllusionIcons.script, "V.ONI", tint = IllusionTokens.sapphire)
             }
             IconButton(
                 onClick = { mkdirOpen = true },
@@ -549,7 +549,7 @@ private fun kindLabel(kind: String) = when (kind) {
     "image" -> "imagem"
     "audio" -> "áudio (.gi)"
     "audio-src" -> "áudio fonte"
-    "script" -> "script (Elegen Script)"
+    "script" -> "script (V.ONI)"
     "archive" -> "arquivo (zip)"
     "data" -> "dados (json)"
     else -> "ficheiro"

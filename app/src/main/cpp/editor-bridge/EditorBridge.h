@@ -17,7 +17,7 @@
 //     por construção; uma operação que falhou devolve false e a CAUSA no
 //     fsResults do snapshot — nunca um sucesso fingido);
 //     fsList: {dir, source?}, com "" = raiz do projeto e rel paths nos
-//     filhos; «source» (Assets/Elegen Script) só serve para diagnóstico.
+//     filhos; «source» (Assets/V.ONI) só serve para diagnóstico.
 //     O picker usa ScriptBridge: scriptOpen {rel}, scriptCreate {rel, handle?},
 //     scriptAttach {rel, handle} → data:{rel,text}; scriptSave {rel,text}
 //     → diagnóstico do compilador. Caminhos relativos .voni; texto ≤ 128 KiB.

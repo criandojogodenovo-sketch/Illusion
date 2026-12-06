@@ -11,7 +11,7 @@ O documento segue sendo o contrato do RESTANTE do percurso.)
 
 > O ILLUSION é a EVOLUÇÃO do G.One VV: o núcleo C++ (core/render/assets/
 > physics/components/platform), a V.ONI (a linguagem — a identidade pública
-> passa a Elegen Script), os formatos (.goni/.gmesh/.gtex) e a suíte de
+> — o nome público FICA V.ONI, a ordem do dono), os formatos (.goni/.gmesh/.gtex) e a suíte de
 > testes SEGUEM. O que muda é o EDITOR: a UI immediate-mode própria em C++
 > (ui/) é substituída, painel a painel, por uma UI Kotlin + Compose
 > genuinamente nativa. Este ficheiro define as etapas, a ordem, os gates de
@@ -171,7 +171,7 @@ ProjectManagerActivity — sem tocar no editor em C++.
    Documentação, versão. A lógica de projetos JÁ existe em Java — a
    etapa PORTA para Kotlin mantendo o formato (tests-java continua
    verde; o gate projects_ui_check ganha o par Compose).
-5. **A marca V.ONI → Elegen Script**: renome público na UI nova e na
+5. **A marca fica V.ONI** (1.2.25: a palavra proibida saiu do produto): a UI nova e a
    documentação (VONI_referencia.md ganha o título novo; os binários/
    classes Voni* mantêm o nome interno — é identidade pública, não
    reescrita; compatibilidade total com scripts existentes, afiada
@@ -251,7 +251,7 @@ estado voltar — com a thread de render NUNCA bloqueada.
 integração bridge verdes nos três alvos; performance aferida (o custo da
 bridge por frame medido e publicado — alvo < 0,5 ms/frame no C33).
 
-## §7 ETAPA 5 — Elegen Script no editor
+## §7 ETAPA 5 — o editor de scripts V.ONI
 
 **Objetivo**: o editor Compose assume o editor de scripts com
 realce/diagnósticos, SEM tocar no compilador/VM.

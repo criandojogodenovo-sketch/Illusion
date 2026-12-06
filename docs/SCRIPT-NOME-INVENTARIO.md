@@ -31,6 +31,12 @@ Verificado a 2026-11-30 no `criandojogodenovo-sketch/Illusion`:
   (commit `8ae3ebd`) e a linha ANIM-IMPORT F1 (`1a887b9`) — é desta
   ponta que o inventário abaixo sai.
 
+> **A DECISÃO FINAL (2026-12-07 · 1.2.25)**: a palavra «Elegen» SAIU do
+> produto inteiro pela ordem do dono (o banimento) — o título do
+> workspace, as labels do Inspector/Assets, o eco da bridge e os docs
+> VIVOS dizem V.ONI; os RELATORIOs FECHADOS citam a era deles SEM
+> reescrita (a história não se falsifica).
+
 ## §1 A tabela dos nomes (contagem por ficheiro, commit 1a887b9)
 
 | Nome | O que designa hoje | Ficheiros | Onde aparece (exemplos com linha) |
@@ -101,5 +107,6 @@ textos do registo. Nenhuma linha de código foi alterada nesta sessão.
 ## §4 Água (registo da outra tarefa)
 
 A auditoria de água pedida pelo dono vive em `docs/AGUA-AUDITORIA.md`;
-a comparação da Fase B em `docs/FLEGEN-SCRIPT-FASE-B.md`; os exemplos
+a comparação da Fase B em `docs/SCRIPT-COMPARACAO-FASE-B.md`;
+  os exemplos
 para o C33 em `docs/SCRIPT-EXEMPLOS-C33.md`.

@@ -311,7 +311,7 @@ internal fun HelpPanel(modifier: Modifier = Modifier) {
             "Importar assets",
             "No editor, abra o painel de assets e toque no ícone de importar para escolher um ficheiro " +
                 "(FBX, glTF, OBJ…); o importador converte-o para os formatos da casa (.gmesh, .gtex) " +
-                "dentro da pasta do projeto. O ícone Elegen Script cria um script V.ONI novo, e o menu " +
+                "dentro da pasta do projeto. O ícone V.ONI cria um script novo, e o menu " +
                 "⋮ de cada ativo tem Renomear, Mover, Copiar e Apagar.",
         )
         HelpSection(
@@ -323,7 +323,7 @@ internal fun HelpPanel(modifier: Modifier = Modifier) {
         )
         HelpSection(
             "V.ONI",
-            "V.ONI (identidade pública: Elegen Script) é a linguagem de scripting da engine: corre em " +
+            "V.ONI é a linguagem de scripting da engine: corre em " +
                 "sandbox, sem ficheiros nem rede, e os erros vêm sempre com a linha. O arranque é " +
                 "central main { on moment { } allmoments { } } — on moment corre uma vez e allmoments " +
                 "corre a cada frame. No editor de script, a lupa abre a documentação V.ONI com pesquisa.",

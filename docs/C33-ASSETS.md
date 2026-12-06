@@ -1,4 +1,7 @@
-# Assets e Elegen Script — validação no Realme C33
+# Assets e scripts V.ONI — validação no Realme C33
+
+> (O título original citava a palavra proibida — renomeado na 1.2.25;
+> os passos citados no corpo descrevem a UI da ERA deles, sem reescrita.)
 
 ## Provado no código anterior (não é uma captura do C33)
 

@@ -25,7 +25,7 @@
    `goni-vv-1.2.2-release-signed`, que é o que vai para o device).
 2. Criar/abrir um projeto novo (a cena pode ficar vazia; cada exemplo
    indica os TICs que precisa).
-3. No painel de Assets → Elegen Script → «Novo»: nomear (ex.:
+3. No painel de Assets → V.ONI → «Novo»: nomear (ex.:
    `pulso.voni`), colar o script, guardar.
 4. Anexar o script ao TIC indicado em cada exemplo (componente
    script).

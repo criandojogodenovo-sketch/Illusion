@@ -226,7 +226,7 @@ private fun ScriptWorkspaceContent(workspace: ScriptWorkspaceState, compact: Boo
                     ScriptFind(workspace)
                 } else {
                     Text(
-                        "Elegen Script",
+                        "V.ONI",
                         color = IllusionTokens.sapphireSoft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(end = 8.dp),
                     )

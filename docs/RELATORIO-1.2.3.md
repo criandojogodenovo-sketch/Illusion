@@ -182,7 +182,8 @@ a publicação do pré-lançamento segue sem parar.
 ## §7 O que ficou FORA deste pedido
 
 - Fase B da linguagem (a comparação vive em
-  `docs/FLEGEN-SCRIPT-FASE-B.md`, aguardando confirmação).
+  `docs/SCRIPT-COMPARACAO-FASE-B.md` (renomeado na 1.2.25 — o nome
+  antigo citava a palavra proibida), aguardando confirmação).
 - Água (a auditoria vive em `docs/AGUA-AUDITORIA.md`, aguardando
   confirmação), luzes, qualquer funcionalidade nova.
 - Renomear a linguagem (a proposta vive em
