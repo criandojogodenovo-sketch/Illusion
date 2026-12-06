@@ -205,6 +205,30 @@ struct Host {
     void  (*touchMove)(f32 x, f32 y, i32 pointerId) = nullptr;
     void  (*touchUp)(f32 x, f32 y, i32 pointerId) = nullptr;
     void  (*touchCancel)(f32 x, f32 y, i32 pointerId) = nullptr;
+    // 1.2.19 (Bloco G · a fase de paridade): o PICKER de assets do
+    // Inspector — o MESMO applyAssetPick do editor C++ (a FONTE ÚNICA:
+    // bind + o fit 0.8.9 + os 5 slots GTB1 + o undo). kind: "mesh" |
+    // "texture"; slot: o índice do slot de textura (0..4 — só kind
+    // texture); rel: o caminho do CATÁLOGO ("" = LIMPAR a ref; "cube" no
+    // kind mesh = o cubo procedural). Devolve false + outMsg (a recusa
+    // honesta) ou true + outMsg (o feedback do apply — o toast do C++;
+    // a UI Compose mostra-o pelo fsResult).
+    bool  (*assignAsset)(Handle tic, const char* kind, u32 slot,
+                         const char* rel, char* outMsg, size_t msgCap) = nullptr;
+    // 1.2.19 — o IMPORT do HEIGHTMAP PNG do TerrenoComp: lê o ficheiro
+    // em absPath (o staged do picker SAF — o MESMO contrato do src do
+    // fsImport), decodifica o PNG (loadPng) e aplica à grelha global
+    // pela applyHeightmap (o resample bilinear; amp em unidades de
+    // mundo). Undoável (o TicSnap do terreno leva as alturas). O mesmo
+    // contrato de mensagem do assignAsset.
+    bool  (*terrainHeightmap)(Handle tic, const char* absPath, f32 amp,
+                              char* outMsg, size_t msgCap) = nullptr;
+    // 1.2.19 — o CATÁLOGO para o picker (a MESMA lista do seletor C++:
+    // assets/*.gmesh + meshes/ legado / assets/*.gtext + textures/
+    // legado; o refreshCatalog é a FONTE ÚNICA). kind: "mesh" |
+    // "texture"; assetAt devolve nullptr fora da faixa.
+    u32   (*assetCount)(const char* kind) = nullptr;
+    const char* (*assetAt)(const char* kind, u32 i) = nullptr;
 };
 
 // instala/desinstala (android_main arranque/termo; idempotente)

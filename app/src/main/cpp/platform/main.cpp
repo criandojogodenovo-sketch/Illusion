@@ -12462,6 +12462,164 @@ static void installEditorBridgeHost() {
     bh.audioPreviewPos = []() -> f32 {
         return g_audioEngine.voiceProgress(g_audioPreviewVoice);
     };
+    // 1.2.19 (Bloco G · a fase de paridade) — O PICKER DE ASSETS do
+    // Inspector: a FONTE ÚNICA é o applyAssetPick do seletor C++ (o bind
+    // REAL do mesh/textura + o fit 0.8.9 + os 5 slots GTB1 + o undo —
+    // o MESMO caminho dos botões; a bridge SÓ ecoa). rel "cube" (kind
+    // mesh) = o cubo procedural; rel "" = LIMPAR (o none de 1.ª classe
+    // da 0.8.12: o slot sai pelo deferred free do ponto seguro).
+    bh.assignAsset = [](Handle tic, const char* kind, u32 slot,
+                        const char* rel, char* outMsg,
+                        size_t msgCap) -> bool {
+        Tic* t = g_scene.get(tic);
+        if (t == nullptr) {
+            std::snprintf(outMsg, msgCap, "O TIC já não existe na cena.");
+            return false;
+        }
+        if (!t->getComponent<MeshRenderer>()) {
+            std::snprintf(outMsg, msgCap,
+                          "O TIC '%s' não tem MeshRenderer (o asset aplica-"
+                          "se ao componente de malha).",
+                          t->name.c_str());
+            return false;
+        }
+        const bool isMesh = std::strcmp(kind, "mesh") == 0;
+        const std::vector<std::string>& cat =
+            isMesh ? g_catalog.meshes : g_catalog.textures;
+        int pick = -1;
+        if (rel == nullptr || rel[0] == '\0') {
+            pick = 1;   // none — limpa a ref (o MESMO none do seletor C++)
+        } else if (isMesh && std::strcmp(rel, "cube") == 0) {
+            pick = 2;   // o cubo procedural de sempre
+        } else {
+            for (size_t i = 0; i < cat.size(); ++i) {
+                if (cat[i] == rel) {
+                    // o layout do seletor: mesh tem none(1)+cube(2) antes
+                    // dos ficheiros (i+3); textura só none(1) antes (i+2)
+                    pick = static_cast<int>(i) + (isMesh ? 3 : 2);
+                    break;
+                }
+            }
+            if (pick < 0) {
+                std::snprintf(outMsg, msgCap,
+                              "'%s' não está no catálogo — importe-o na aba "
+                              "Assets primeiro.",
+                              rel);
+                return false;
+            }
+        }
+        const int menuKind = isMesh ? 1 : 2;
+        const editor::TicSnap uBefore = editor::snapTic(g_scene, tic);
+        const editor::AssetPickOutcome out =
+            editor::applyAssetPick(g_scene, tic, menuKind, pick, g_catalog,
+                                   makeAssetResolvers(),
+                                   isMesh ? 0u : slot);
+        if (!out.applied) {
+            // o outcome vazio (TIC morto/sem MeshRenderer/pick fora do
+            // catálogo) — o estado ANTERIOR fica intacto; a causa no log
+            std::snprintf(outMsg, msgCap,
+                          "A atribuição não foi aplicada (a causa está no "
+                          "engine.log).");
+            elog::warn("bridge: assetAssign '%s' ao TIC '%s' — sem efeito",
+                       rel ? rel : "(none)", t->name.c_str());
+            return false;
+        }
+        pushUndo(uBefore, g_scene.get(tic));
+        elog::info("bridge: assetAssign %s '%s' ao TIC '%s' — %s",
+                   isMesh ? "mesh" : "textura",
+                   rel != nullptr && rel[0] != '\0' ? rel : "(none)",
+                   t->name.c_str(), out.log);
+        std::snprintf(outMsg, msgCap, "%s",
+                      out.toast[0] != '\0' ? out.toast : "asset aplicado");
+        return true;
+    };
+    // 1.2.19 — o IMPORT do HEIGHTMAP PNG do terreno: lê o staged (o
+    // MESMO contrato do src do fsImport), decodifica (loadPng) e aplica
+    // à grelha global (applyHeightmap — o resample bilinear com o
+    // cinza-médio a 0); undoável (o TicSnap do terreno leva as alturas)
+    bh.terrainHeightmap = [](Handle tic, const char* absPath, f32 amp,
+                             char* outMsg, size_t msgCap) -> bool {
+        Tic* t = g_scene.get(tic);
+        if (t == nullptr) {
+            std::snprintf(outMsg, msgCap, "O TIC já não existe na cena.");
+            return false;
+        }
+        TerrainComp* ter = t->getComponent<TerrainComp>();
+        if (ter == nullptr) {
+            std::snprintf(outMsg, msgCap,
+                          "O TIC '%s' não é um Terreno (o heightmap aplica-"
+                          "se ao componente de terreno).",
+                          t->name.c_str());
+            return false;
+        }
+        std::vector<u8> bytes;
+        if (!fileapi::readAll(absPath, bytes) || bytes.empty()) {
+            std::snprintf(outMsg, msgCap,
+                          "O ficheiro não foi lido (o picker ainda o tem?).");
+            return false;
+        }
+        RawImage img;
+        std::string perr;
+        if (!loadPng(bytes.data(), bytes.size(), img, perr) || !img.ok()) {
+            std::snprintf(outMsg, msgCap,
+                          "O ficheiro não é um PNG válido%s%s",
+                          perr.empty() ? "." : " — ",
+                          perr.empty() ? "" : perr.c_str());
+            return false;
+        }
+        // o ANTES da grelha INTEIRA (a pincelada GIGANTE do import: o
+        // heightmap toca a patch toda). NOTA do undo: o TicSnap NÃO captura
+        // uma grelha PLANA (o flat = vazio do serializer) — o caminho do
+        // undo do terreno é o SculptUndoStack (o MESMO das pinceladas da
+        // escultura T2; o seq partilhado faz o interleaving honesto com o
+        // g_undo dos TICs). Só as ALTURAS (os pesos ficam intocados).
+        terrain::SculptGrid antes;
+        antes.h = ter->heights;
+        ter->applyHeightmap(img.rgba.data(), img.width, img.height, amp);
+        terrain::SculptGrid depois;
+        depois.h = ter->heights;
+        if (!g_sculptUndo.push(tic, t->name.c_str(), 0, 0,
+                               ter->gridX() - 1u, ter->gridZ() - 1u,
+                               antes, depois)) {
+            // a recusa honesta do orçamento (o log conta; o import APLICA)
+            elog::warn("terreno: o heightmap ficou SEM undo (orçamento)");
+        }
+        elog::info("bridge: terrainHeightmap %ux%u (amplitude %.3g) ao TIC "
+                   "'%s' — %u vértices re-esculpidos",
+                   (unsigned)img.width, (unsigned)img.height,
+                   static_cast<double>(amp), t->name.c_str(),
+                   (unsigned)(ter->gridX() * ter->gridZ()));
+        std::snprintf(outMsg, msgCap,
+                      "heightmap %ux%u aplicado (amplitude %.3g)",
+                      (unsigned)img.width, (unsigned)img.height,
+                      static_cast<double>(amp));
+        return true;
+    };
+    // 1.2.19 — o CATÁLOGO para o picker (a FONTE ÚNICA é o
+    // refreshCatalog — a MESMA lista do seletor C++)
+    bh.assetCount = [](const char* kind) -> u32 {
+        if (kind == nullptr) return 0;
+        if (std::strcmp(kind, "mesh") == 0) {
+            return static_cast<u32>(g_catalog.meshes.size());
+        }
+        if (std::strcmp(kind, "texture") == 0) {
+            return static_cast<u32>(g_catalog.textures.size());
+        }
+        return 0;
+    };
+    bh.assetAt = [](const char* kind, u32 i) -> const char* {
+        if (kind == nullptr) return nullptr;
+        if (std::strcmp(kind, "mesh") == 0) {
+            return i < g_catalog.meshes.size() ? g_catalog.meshes[i].c_str()
+                                               : nullptr;
+        }
+        if (std::strcmp(kind, "texture") == 0) {
+            return i < g_catalog.textures.size()
+                       ? g_catalog.textures[i].c_str()
+                       : nullptr;
+        }
+        return nullptr;
+    };
     // 1.1.0 — UNDO/REDO (o MESMO g_undo dos botões da barra C++; o
     // selectTic acompanha — o MESMO comportamento do ta.undoPressed)
     // fase/terreno T2: o DESFACHER UNIFICADO (TICs + pinceladas — quem

@@ -12181,6 +12181,298 @@ int main() {
         }
     }
 
+    // ======================================================================
+    // FASE 1.2.19 — O PICKER DE ASSETS + O HEIGHTMAP DO TERRENO (o Bloco
+    // G da fase de paridade: os prints do dono «não consigo atribuir a
+    // malha importada ao Player» e «não dá para importar terreno»). A
+    // ponta-a-ponta no caminho do device: o CATÁLOGO publica no snapshot
+    // (o picker do Inspector lê EXATAMENTE ele), o op assetAssign passa
+    // pela FONTE ÚNICA de sempre (o applyAssetPick: o bind REAL do mesh +
+    // o fit 0.8.9 + a textura VEM com o slot + o UNDO), e o op
+    // terrainHeightmap lê o PNG staged, decodifica e aplica à grelha com
+    // o undo pelo TicSnap do terreno.
+    // ======================================================================
+    fase("FASE 1.2.19 — o picker de assets + o heightmap: ponta a ponta");
+    {
+        auto sendCmd19 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump19 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        auto rawOf19 = [](Handle h) -> std::string {
+            return std::to_string(
+                (static_cast<u64>(h.generation) << 32) | h.index);
+        };
+        auto ecoDe = [](u64 reqId) -> std::string {
+            // o fsResult do reqId (o requestFs da UI correlaciona por ELE) —
+            // a JANELA do eco (~200 chars a partir do reqId traz o ok/err
+            // e a msg; o anel dos fsResults fica ~8 no snapshot)
+            const std::string s = bridge::snapshotCopy();
+            const std::string needle = "\"reqId\":" + std::to_string(reqId);
+            const size_t at = s.find(needle);
+            if (at == std::string::npos) return "";
+            return s.substr(at, 200);
+        };
+        // o TIC mais RECENTE com o nome (as fases anteriores podem ter
+        // deixado homónimos — o handle com a geração maior é o NOVO)
+        auto ticNovo = [](const char* nome) -> Tic* {
+            Tic* melhor = nullptr;
+            u64 melhorGen = 0;
+            g_scene.forEachActive([&](const Tic& t) {
+                if (t.name == nome) {
+                    const u64 gen = static_cast<u64>(t.handle.generation);
+                    if (melhor == nullptr || gen > melhorGen) {
+                        melhor = g_scene.get(t.handle);
+                        melhorGen = gen;
+                    }
+                }
+            });
+            return melhor;
+        };
+
+        if (g_editor.playMode) {
+            (void)sendCmd19("{\"op\":\"stop\"}");
+            pump19(2);
+        }
+
+        // o STORAGE da fase (o molde da FASE 1.2.16: o SafStorage novo
+        // nasce VIVO pelo bloco todo — o g_storage aponta a ele ao vivo).
+        // NOTA do pipeline: o g_texCache/g_pipeline nascem COM o storage
+        // (a sequência do boot — linha ~1208): quem troca o storage
+        // RECONSTRÓI os dois (a textura do picker passa pelo cache; um
+        // cache a apontar o storage MORTO da fase anterior é SEGV)
+        using vv::storage::SafDispatch;
+        using vv::storage::SafDispatchIo;
+        FakeSafIo io19;
+        SafDispatch d19;
+        d19.start(&io19, 3000, 5000);
+        SafDispatchIo dio19(&d19, &io19);
+        g_storage.reset(new SafStorage(&dio19,
+                                       "content://tree/primary:GOneVV/picker"));
+        g_projectReady = true;
+        g_resources.setStorage(g_storage.get());
+        g_gpu.init(&g_resources);
+        g_texCache = std::make_unique<TextureCache>(*g_storage);
+        g_pipeline = std::make_unique<TexturePipeline>(g_hwCompressor,
+                                                       *g_texCache);
+        // o GpuAssets aponta ao pipeline VIVO (o setPipeline do boot — sem
+        // isto o pipeline_ fica a apontar o objeto DESTRUÍDO de cima)
+        g_gpu.setPipeline(g_pipeline.get());
+        // a fiação REAL da ponte (idempotente — a MESMA Host do device)
+        installEditorBridgeHost();
+
+        // o catálogo da fase: um .gmesh COM AABB CONHECIDO (x±2, y±1,
+        // z±0.5 — o maior eixo 4 → o fit 0.8.9 dá escala 0.5) + um PNG
+        // de textura NÃO convertido na pasta legado textures/ (o refresh
+        // apanha — o kind 't' do FileApi)
+        {
+            vv::MeshData caixa;
+            for (u32 i = 0; i < 8; ++i) {
+                vv::Vertex vt;
+                vt.pos = Vec3((i & 1) ? 2.0f : -2.0f, (i & 2) ? 1.0f : -1.0f,
+                              (i & 4) ? 0.5f : -0.5f);
+                caixa.vertices.push_back(vt);
+            }
+            const u16 q[36] = {0,1,2, 0,2,3, 4,6,5, 4,7,6, 0,4,5, 0,5,1,
+                               2,6,7, 2,7,3, 0,3,7, 0,7,4, 1,5,6, 1,6,2};
+            caixa.indices.assign(q, q + 36);
+            std::vector<u8> gmesh;
+            std::string err;
+            check(vv::writeGMesh(caixa, gmesh, err),
+                  "o .gmesh do picker escrito (o AABB x±2)");
+            check(g_storage->writeBytes("assets/boneco.gmesh",
+                                        gmesh.data(), gmesh.size()),
+                  "o mesh vive no projeto (assets/boneco.gmesh)");
+            // o PNG da textura: o xadrez 2×2 pelo MESMO encoder das thumbs
+            const u8 xadrez[16] = {0, 0, 0, 255, 255, 255, 255, 255,
+                                   255, 255, 255, 255, 0, 0, 0, 255};
+            const std::vector<u8> png =
+                vv::thumb::encodePngRgba(xadrez, 2, 2);
+            check(g_storage->writeBytes("textures/mural.png", png.data(),
+                                        png.size()),
+                  "o PNG da textura vive no projeto (textures/mural.png)");
+            refreshCatalog();   // a FONTE ÚNICA da lista do seletor C++
+        }
+
+        passo("o CATÁLOGO publica no snapshot (o picker lê EXATAMENTE ele)");
+        {
+            pump19(3);
+            const std::string snap = bridge::snapshotCopy();
+            check(snap.find("\"assets\"") != std::string::npos &&
+                      snap.find("assets/boneco.gmesh") != std::string::npos,
+                  "o objeto \"assets\" publica o mesh do catálogo");
+            check(snap.find("textures/mural.png") != std::string::npos,
+                  "o objeto \"assets\" publica a textura (a lista legado)");
+        }
+
+        passo("o MESH IMPORTADO entra no PLAYER pela FONTE ÚNICA (o bind + "
+              "o fit + o undo)");
+        {
+            // o TIC do print do dono: um PlayerBody3D COM MeshRenderer
+            (void)sendCmd19("{\"op\":\"createTic\",\"preset\":\"PlayerBody3D\"}");
+            pump19(3);
+            Tic* tPlayer = ticNovo("PlayerBody3D");
+            check(tPlayer != nullptr &&
+                      tPlayer->getComponent<MeshRenderer>() != nullptr,
+                  "o PlayerBody3D nasce com MeshRenderer (o alvo do print)");
+            if (tPlayer != nullptr) {
+                const Handle hP = tPlayer->handle;
+                (void)sendCmd19("{\"op\":\"select\",\"handle\":" +
+                                rawOf19(hP) + "}");
+                pump19(2);
+                (void)sendCmd19(
+                    "{\"op\":\"assetAssign\",\"handle\":" + rawOf19(hP) +
+                    ",\"kind\":\"mesh\",\"slot\":0,\"rel\":\"assets/"
+                    "boneco.gmesh\",\"reqId\":9219}");
+                pump19(4);
+                const std::string eco = ecoDe(9219);
+                check(eco.find("\"ok\":true") != std::string::npos,
+                      "o eco ok do assetAssign (o toast do picker)");
+                const MeshRenderer* mr =
+                    tPlayer->getComponent<MeshRenderer>();
+                check(mr != nullptr && mr->meshPath == "assets/boneco.gmesh",
+                      "a malha importada ENTRA no Player (o print morre)");
+                check(mr != nullptr && mr->mesh != nullptr,
+                      "o BIND real (o Mesh* carregado — não só o caminho)");
+                check(mr != nullptr && !mr->primOn,
+                      "o asset LIMPA o prim (uma fonte de mesh de cada vez)");
+                // o FIT 0.8.9: o maior eixo 4 → escala uniforme 0.5 (o
+                // MESMO alvo de 2 unidades do import de sempre)
+                const Transform3D* tr = tPlayer->getComponent<Transform3D>();
+                check(tr != nullptr && std::fabs(tr->scale.x - 0.5f) < 0.01f &&
+                          std::fabs(tr->scale.y - 0.5f) < 0.01f &&
+                          std::fabs(tr->scale.z - 0.5f) < 0.01f,
+                      "o fit uniforme 0.5 (o alvo 2 / o maior eixo 4)");
+                check(logHas("assetAssign"),
+                      "a linha do assetAssign no engine.log (a Consola)");
+                // o UNDO: a atribuição é uma EDIÇÃO (o pushUndo do main)
+                (void)sendCmd19("{\"op\":\"undo\"}");
+                pump19(3);
+                const MeshRenderer* mrUndo =
+                    tPlayer->getComponent<MeshRenderer>();
+                check(mrUndo != nullptr &&
+                          mrUndo->meshPath != "assets/boneco.gmesh",
+                      "o UNDO repõe a malha de antes (a atribuição é "
+                      "undoável)");
+            }
+        }
+
+        passo("as RECUSAS honestas do picker (o catálogo manda)");
+        {
+            Tic* tPlayer = ticNovo("PlayerBody3D");
+            if (tPlayer != nullptr) {
+                (void)sendCmd19(
+                    "{\"op\":\"assetAssign\",\"handle\":" +
+                    rawOf19(tPlayer->handle) +
+                    ",\"kind\":\"mesh\",\"slot\":0,\"rel\":\"assets/nao-"
+                    "importado.gmesh\",\"reqId\":9220}");
+                pump19(3);
+                const std::string eco = ecoDe(9220);
+                check(eco.find("\"ok\":false") != std::string::npos &&
+                          eco.find("catálogo") != std::string::npos,
+                      "o mesh fora do catálogo recusa com o MOTIVO");
+            }
+            // o TIC SEM MeshRenderer (o Ambiente/Environment da 1.2.10 ou
+            // o Terreno deste bloco): a recusa honesta diz O QUÊ falta
+            Tic* tSem = ticNovo("Ambiente");
+            if (tSem == nullptr ||
+                tSem->getComponent<MeshRenderer>() != nullptr) {
+                tSem = ticNovo("Terreno");
+            }
+            if (tSem != nullptr && tSem->getComponent<MeshRenderer>() == nullptr) {
+                (void)sendCmd19(
+                    "{\"op\":\"assetAssign\",\"handle\":" +
+                    rawOf19(tSem->handle) +
+                    ",\"kind\":\"mesh\",\"slot\":0,\"rel\":\"assets/"
+                    "boneco.gmesh\",\"reqId\":9221}");
+                pump19(3);
+                check(ecoDe(9221).find("MeshRenderer") != std::string::npos,
+                      "o TIC sem MeshRenderer recusa dizendo O QUÊ falta");
+            }
+        }
+
+        passo("a TEXTURA entra no SLOT pelo FONTE ÚNICA (o bind do GTB1)");
+        {
+            Tic* tPlayer = ticNovo("PlayerBody3D");
+            if (tPlayer != nullptr) {
+                (void)sendCmd19(
+                    "{\"op\":\"assetAssign\",\"handle\":" +
+                    rawOf19(tPlayer->handle) +
+                    ",\"kind\":\"texture\",\"slot\":0,\"rel\":\"textures/"
+                    "mural.png\",\"reqId\":9222}");
+                pump19(4);
+                const std::string eco = ecoDe(9222);
+                check(eco.find("\"ok\":true") != std::string::npos,
+                      "o eco ok da textura (o slot 0 do material)");
+                const MeshRenderer* mr =
+                    tPlayer->getComponent<MeshRenderer>();
+                check(mr != nullptr && mr->texPath == "textures/mural.png",
+                      "o caminho entra no slot 0 (texPath)");
+                check(mr != nullptr && mr->texture != nullptr,
+                      "o BIND real da textura (o Texture* — não só a ref)");
+            }
+        }
+
+        passo("o HEIGHTMAP PNG entra no TERRENO (o import + o undo)");
+        {
+            // o TIC de terreno do preset (Transform + TerrenoComp)
+            (void)sendCmd19("{\"op\":\"createTic\",\"preset\":\"Terreno\"}");
+            pump19(3);
+            Tic* tTer = ticNovo("Terreno");
+            check(tTer != nullptr &&
+                      tTer->getComponent<TerrainComp>() != nullptr,
+                  "o Terreno nasce com TerrenoComp (o alvo do heightmap)");
+            if (tTer != nullptr) {
+                const Handle hT = tTer->handle;
+                TerrainComp* ter = tTer->getComponent<TerrainComp>();
+                (void)sendCmd19("{\"op\":\"select\",\"handle\":" +
+                                rawOf19(hT) + "}");
+                pump19(2);
+                // o PNG staged (o MESMO contrato do src do fsImport — um
+                // caminho ABSOLUTO no cache privado da app; aqui: o cwd)
+                const u8 xadrez[16] = {0, 0, 0, 255, 255, 255, 255, 255,
+                                       255, 255, 255, 255, 0, 0, 0, 255};
+                const std::vector<u8> png =
+                    vv::thumb::encodePngRgba(xadrez, 2, 2);
+                char cwd19[512] = ".";
+                (void)getcwd(cwd19, sizeof(cwd19));
+                const std::string staged =
+                    std::string(cwd19) + "/c33-1219-heightmap.png";
+                check(fileapi::writeAll(staged, png.data(), png.size()),
+                      "o PNG staged no disco (o picker SAF entrega-o)");
+                (void)sendCmd19(
+                    "{\"op\":\"terrainHeightmap\",\"handle\":" + rawOf19(hT) +
+                    ",\"src\":\"" + staged + "\",\"amp\":6,\"reqId\":9319}");
+                pump19(4);
+                const std::string eco = ecoDe(9319);
+                check(eco.find("\"ok\":true") != std::string::npos,
+                      "o eco ok do heightmap (o toast do import)");
+                check(ter != nullptr &&
+                          std::fabs(ter->heightAt(0, 0) + 3.0f) < 1e-3f &&
+                          std::fabs(ter->heightAt(64, 0) - 3.0f) < 1e-3f,
+                      "as alturas nascem do PNG (amp 6 → cantos ±3)");
+                check(ter != nullptr && ter->anyHeightNonZero(),
+                      "a grelha ESCULPIDA (o serializer grava-a)");
+                check(logHas("terrainHeightmap"),
+                      "a linha do heightmap no engine.log (a Consola)");
+                // o UNDO pelo TicSnap do terreno (as alturas voltam a 0)
+                (void)sendCmd19("{\"op\":\"undo\"}");
+                pump19(3);
+                const TerrainComp* terU = tTer->getComponent<TerrainComp>();
+                check(terU != nullptr && !terU->anyHeightNonZero(),
+                      "o UNDO repõe o terreno LISO (o import é undoável)");
+                // a cena SUJA em algum momento do bloco (o autosave grava)
+                check(bridge::snapshotCopy().find("\"dirty\":true") !=
+                          std::string::npos,
+                      "a cena ficou SUJA (o autosave vê o import)");
+            }
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

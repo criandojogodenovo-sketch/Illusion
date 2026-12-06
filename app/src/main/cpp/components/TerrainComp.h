@@ -263,6 +263,53 @@ public:
     void markAllDirty() {
         dirty.assign(static_cast<size_t>(chunkCount()), 1u);
     }
+
+    // 1.2.19 (Bloco G · a fase de paridade): o IMPORT do HEIGHTMAP PNG — o
+    // resample BILINEAR da imagem (RGBA 8-bit) à grelha GLOBAL com a
+    // amplitude em unidades de mundo: h = (lum − 0,5) × amp (o cinza-médio
+    // 0x80 mapeia a 0 — a patch fica EM VOLTA da origem, pronta a esculpir;
+    // a luminância é a Rec.709 — o olho pesa o verde). PURO / GL-free: o
+    // render re-sobe os chunks pelo dirty de sempre (markAllDirty no fim).
+    void applyHeightmap(const u8* rgba, u32 w, u32 h, f32 amp) {
+        if (rgba == nullptr || w == 0 || h == 0 || !gridOk()) {
+            return;   // a defesa de sempre — nada de grelha estranha
+        }
+        if (!std::isfinite(amp)) {
+            amp = 1.0f;
+        }
+        const u32 gxN = gridX(), gzN = gridZ();
+        const auto lumAt = [&](u32 x, u32 y) -> f32 {
+            const u8* p = rgba + (static_cast<size_t>(y) * w + x) * 4;
+            return (0.2126f * p[0] + 0.7152f * p[1] + 0.0722f * p[2]) /
+                   255.0f;
+        };
+        for (u32 gz = 0; gz < gzN; ++gz) {
+            const f32 v = gzN > 1
+                              ? static_cast<f32>(gz) / static_cast<f32>(gzN - 1)
+                              : 0.0f;
+            const f32 py = v * static_cast<f32>(h - 1);
+            const u32 y0 = static_cast<u32>(py);
+            const u32 y1 = y0 + 1 < h ? y0 + 1 : h - 1;
+            const f32 ty = py - static_cast<f32>(y0);
+            for (u32 gx = 0; gx < gxN; ++gx) {
+                const f32 u = gxN > 1
+                                  ? static_cast<f32>(gx) /
+                                        static_cast<f32>(gxN - 1)
+                                  : 0.0f;
+                const f32 px = u * static_cast<f32>(w - 1);
+                const u32 x0 = static_cast<u32>(px);
+                const u32 x1 = x0 + 1 < w ? x0 + 1 : w - 1;
+                const f32 tx = px - static_cast<f32>(x0);
+                const f32 lum =
+                    (lumAt(x0, y0) * (1.0f - tx) + lumAt(x1, y0) * tx) *
+                        (1.0f - ty) +
+                    (lumAt(x0, y1) * (1.0f - tx) + lumAt(x1, y1) * tx) * ty;
+                heights[static_cast<size_t>(gz) * gxN + gx] =
+                    (lum - 0.5f) * amp;
+            }
+        }
+        markAllDirty();
+    }
     void clearDirty() {
         std::fill(dirty.begin(), dirty.end(), 0u);
     }

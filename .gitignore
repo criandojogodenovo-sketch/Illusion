@@ -51,6 +51,9 @@ build-dbg/
 /layout-harness-*.png
 /layout-harness-*.json
 /layout-harness-*.txt
+# 1.2.19 (Bloco G): o PNG staged do heightmap que a FASE 1.2.19 do
+# c33_virtual escreve na raiz (o contrato do src ABSOLUTO do op)
+/c33-1219-heightmap.png
 /passo4-*.png
 /y-*.png
 tests/build-obj/

@@ -1,53 +1,54 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-06 · vc: 181 · 1.2.18 — O SELETOR DE COR (a
-FASE DE PARIDADE · Bloco F/8 · RELATORIO-1.2.18.md): toda a prop hex
-da tabela de reflexão desenha o SELETOR COMPACTO (a amostra 28dp + o
-hex num campo só + os sliders Matiz/Saturação/Luminosidade/Opacidade —
-os 4 campos RGBA gigantes do print do dono morrem); a matemática vive
-no ColorMath.kt PURO com pins que CORREM no CI; o commit só no fim do
-arrasto. A paridade segue: G (a malha e o terreno) · H (o ADR da chuva).
+Atualizado: 2026-12-06 · vc: 182 · 1.2.19 — O PICKER DE ASSETS + O
+HEIGHTMAP (a FASE DE PARIDADE · Bloco G/8 · RELATORIO-1.2.19.md): a
+prop de asset ganha o PICKER com a lista da ENGINE (o objeto aditivo
+"assets") e a atribuição pela FONTE ÚNICA (applyAssetPick: bind + fit +
+slots + undo); o TerrenoComp ganha o heightmap PNG (bilinear; o undo
+pela pilha da escultura). A paridade segue: H (o ADR da chuva).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
-a ANIM-IMPORT F1 · REPARAÇÃO CI · F2 · CURA CACHE · F3 · F4, a 1.2.3,
-a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
+a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
+
+- **1.2.19 (vc 182) — O PICKER DE ASSETS + O HEIGHTMAP (Bloco G)**: a
+  prop `t` ganha o picker com o catálogo da ENGINE (o objeto "assets"
+  aditivo) + o op assetAssign pela FONTE ÚNICA (applyAssetPick: bind +
+  fit + slots + undo); o TerrenoComp ganha o terrainHeightmap (bilinear
+  + amp; o undo pela pilha da escultura — o TicSnap não captura flat).
+  4 pins + M-Ga/M-Gb + FASE 1.2.19; LIÇÕES: o KDoc aninhado REPETIDO
+  (curado no kotlinc) e o storage do harness (nascem COM o storage).
 
 - **1.2.18 (vc 181) — O SELETOR DE COR (Bloco F)**: as props hex ganham
   o seletor compacto (a amostra + o hex + os 4 sliders; o commit no fim
-  do arrasto, o tamanho honra vec3/vec4) — a matemática no ColorMath.kt
-  PURO com pins que CORREM no CI (test_overlay_diag); a bridge
-  INTOCADA (o contrato do vetor é o de sempre).
+  do arrasto) — a matemática no ColorMath.kt PURO com pins no CI; a
+  bridge INTOCIDA (o contrato do vetor é o de sempre).
 
 - **1.2.17 (vc 180) — O DOCK CONSOLA/ASSETS (Bloco E)**: o Assets é o
-  7.º separador do dock (o MESMO AssetsPanel; os .voni abrem no
-  workspace) e as janelas flutuantes de Assets/Consola MORREM (o enum
-  fica NONE·ANIMATION·INSPECTOR) — os botões da barra LIGAM separadores
-  do dock (o clamp ~35% herdado); sem pins C++ (o gate aferra a
-  estrutura + o EditorHeightBudgetTest).
+  7.º separador do dock (o MESMO AssetsPanel) e as janelas flutuantes
+  de Assets/Consola MORREM; os botões da barra LIGAM separadores do
+  dock (clamp ~35%); sem pins C++ (o gate + o EditorHeightBudgetTest).
 
 - **1.2.16 (vc 179) — O IMPORT DA ANIMAÇÃO + O DOCK REDIMENSIONÁVEL
-  (Bloco D)**: o op animAttachGm anexa o .gm ao TIC SELECIONADO (o
-  attachGAnim da F3 — retargeting POR NOME; o eco com a contagem; as
-  recusas honestas) + o botão «Importar…» + a HDragHandle do dock
-  (clamp: Animação 50%, outros 35%). 4 pins + M-Ia/M-Ib + FASE 1.2.16.
+  (Bloco D)**: o op animAttachGm anexa o .gm ao SELECIONADO (retargeting
+  POR NOME; o eco com a contagem) + o «Importar…» + a HDragHandle do
+  dock. 4 pins + M-Ia/M-Ib + FASE 1.2.16.
 
 - **1.2.15 (vc 178) — O AMBIENTE IMPLÍCITO: A VERIFICAÇÃO (Bloco C)**:
-  a FASE 1.2.15 prova o CONJUNTO no device — o «Ambiente» na
-  HIERARQUIA, os campos TODOS no Inspector e o CICLO DIA/NOITE a
-  avançar em Play (a substância era da 1.2.10+1.2.13). 9 checks.
+  a FASE prova o CONJUNTO no device (o «Ambiente» na HIERARQUIA, os
+  campos no Inspector, o ciclo dia/noite em Play). 9 checks.
 
-- **1.2.14 (vc 177) — O DIAGNÓSTICO DO «PORQUÊ NÃO DESENHA» + A CORDA
-  NO EDITOR (Bloco B)**: o DrawDiag edge-triggered na Consola + a
-  birthPose da corda como FONTE ÚNICA. 5 pins + M-Da/M-Db + FASE 1.2.14.
+- **1.2.14 (vc 177) — O DIAGNÓSTICO DO «PORQUÊ NÃO DESENHA» (Bloco B)**:
+  o DrawDiag edge-triggered na Consola + a birthPose da corda como FONTE
+  ÚNICA. 5 pins + M-Da/M-Db + FASE 1.2.14.
 
 - **1.2.13 (vc 176) — A TABELA DE REFLEXÃO DO INSPECTOR (Bloco A)**:
   o ComponentProps.h/.cpp NOVO — publicar E escrever pela MESMA tabela
-  (23 componentes · 148 campos); o gate R-078 afere contra ela. 5 pins
-  + M-Ra/M-Rb; a LIÇÃO do KDoc aninhado.
+  (23 componentes · 148 campos); o R-078 afere contra ela. 5 pins +
+  M-Ra/M-Rb; a LIÇÃO do KDoc aninhado.
 
 - **1.2.12 (vc 175) — OS DIÁLOGOS E OS NPCs (FASE 5 · ADR-008)**: o
   DialogComp + o painel em Play + o NpcComp + a aba Diálogos + o
@@ -79,9 +80,8 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   R-077 (o host do AddComponentDialog + o gate). **AGUARDA SCREENSHOT**.
 
 - **1.2.4 INTEGRAÇÃO (vc 163) — FECHADA (docs/RELATORIO-1.2.4.md)**:
-  f4 → terreno → rendering → docs F0, o CI inteiro VERDE entre merges;
-  o wip/terreno-paralela FORA (duplicado); o gatilho da rendering
-  REVERTIDO; build-c33 fora do índice.
+  f4 → terreno → rendering → docs F0, o CI VERDE entre merges; o
+  wip/terreno-paralela FORA (duplicado); build-c33 fora do índice.
 
 - **TERRENO T1..T4 — O TIC DE TERRENO COMPLETO (RELATORIO-TERRENO.md)**:
   heightmap em CHUNKS com LOD · a ESCULTURA · o splat 4 camadas · o
@@ -199,11 +199,11 @@ a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 ## §3 O que está PENDENTE (por ordem)
 
 1. **A FASE DE PARIDADE E REPARAÇÃO do dono (os prints do C33 1.2.9)**
-   — A..F FECHADOS (A o Inspector genérico · B o diagnóstico dos que
+   — A..G FECHADOS (A o Inspector genérico · B o diagnóstico dos que
    não desenham · C o Ambiente implícito · D a Animação + import · E o
-   dock Consola/Assets · F o seletor de cor); a fila: G a malha
-   importada no Player/NPC/Rigid/Static + o heightmap PNG · H o ADR da
-   chuva (SÓ PROPOSTA — colisão por emissor/poças/acumulação).
+   dock Consola/Assets · F o seletor de cor · G a malha no
+   Player/NPC/Rigid/Static + o heightmap PNG); a fila: H o ADR da chuva
+   (SÓ PROPOSTA — colisão por emissor/poças/acumulação).
 2. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
    RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md; o pin
    C33 (§1) entra no §3 do fecho.

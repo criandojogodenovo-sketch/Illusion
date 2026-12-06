@@ -85,8 +85,9 @@ private fun clipLabel(state: AnimationState, index: Int): String =
 /** The timeline is fed by the selected TIC's AnimationPlayer, never by demo data. */
 
 // 1.2.16 (Bloco D): o IMPORT da animação — o seletor de ficheiros do
-// projeto (o MESMO molde do AssetsPanel)
-private tailrec fun Context.animEditorActivity(): VvActivity? = when (this) {
+// projeto (o MESMO molde do AssetsPanel). 1.2.19 (Bloco G): INTERNAL —
+// o heightmap do TerrenoComp (InspectorPanel) usa O MESMO caminho.
+internal tailrec fun Context.animEditorActivity(): VvActivity? = when (this) {
     is VvActivity -> this
     is ContextWrapper -> baseContext?.takeUnless { it === this }?.animEditorActivity()
     else -> null

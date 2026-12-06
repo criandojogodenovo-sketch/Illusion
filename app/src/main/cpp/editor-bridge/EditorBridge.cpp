@@ -1837,6 +1837,100 @@ void execCommand(const Json& cmd) {
                 }
             }
         }
+    } else if (op == "assetAssign") {
+        // 1.2.19 (Bloco G · a fase de paridade): O PICKER DE ASSETS do
+        // Inspector — o print do dono «não consigo atribuir a malha
+        // importada ao Player». O op é a PORTA FINA da FONTE ÚNICA: o
+        // host (main.cpp) corre o MESMO applyAssetPick do seletor C++
+        // (o bind REAL do mesh/textura + o fit 0.8.9 + os 5 slots GTB1
+        // + o undo); a bridge SÓ valida o envelope e ecoa o resultado
+        // (o molde do fsImport → startImport — a semântica vive no main).
+        Handle hAsset = Handle::invalid();
+        if (!readHandle(cmd, "handle", hAsset)) {
+            fsErr(result, reqId, "Identificador do TIC inválido.");
+        } else {
+            const std::string kind = jsonStr(get(cmd, "kind"));
+            const std::string rel = jsonStr(get(cmd, "rel"));
+            u32 slot = 0;
+            if (const Json* s = get(cmd, "slot");
+                s != nullptr && s->type == Json::Type::Number &&
+                s->number >= 0.0 && s->number <= 4.0) {
+                slot = static_cast<u32>(s->number);
+            }
+            if (kind != "mesh" && kind != "texture") {
+                fsErr(result, reqId,
+                      "Tipo de asset desconhecido: '" + kind + "'.");
+            } else if (rel.find('\0') != std::string::npos) {
+                fsErr(result, reqId, "Caminho de asset inválido.");
+            } else if (H.assignAsset == nullptr) {
+                fsErr(result, reqId,
+                      "A atribuição de assets não está disponível.");
+            } else {
+                char msg[160] = "";
+                if (H.assignAsset(hAsset, kind.c_str(), slot, rel.c_str(),
+                                  msg, sizeof(msg))) {
+                    Json d = jobj();
+                    put(d, "msg", jstr(msg));
+                    fsOk(result, reqId, std::move(d));
+                    {
+                        // a cena MUDOU (o MESMO padrão do setComponentProp)
+                        std::lock_guard<std::mutex> lk(S.mtx);
+                        S.dirty = true;
+                    }
+                } else {
+                    fsErr(result, reqId,
+                          msg[0] != '\0' ? std::string(msg)
+                                         : std::string(
+                                               "A atribuição falhou (a causa "
+                                               "está no engine.log)."));
+                }
+            }
+        }
+    } else if (op == "terrainHeightmap") {
+        // 1.2.19 (Bloco G): o IMPORT do HEIGHTMAP PNG do terreno — o
+        // print do dono «não dá para importar terreno». O PNG lê-se do
+        // STAGED do picker SAF (o MESMO contrato do src do fsImport —
+        // caminho absoluto no cache privado da app); o host decodifica e
+        // aplica à grelha (applyHeightmap) com undo.
+        Handle hTer = Handle::invalid();
+        if (!readHandle(cmd, "handle", hTer)) {
+            fsErr(result, reqId, "Identificador do TIC inválido.");
+        } else {
+            const std::string src = jsonStr(get(cmd, "src"));
+            f32 amp = 8.0f;
+            if (const Json* a = get(cmd, "amp");
+                a != nullptr && a->type == Json::Type::Number &&
+                a->number > 0.0 && a->number < 10000.0) {
+                amp = static_cast<f32>(a->number);
+            }
+            if (src.empty() || src.front() != '/' ||
+                src.find('\0') != std::string::npos) {
+                fsErr(result, reqId, "Ficheiro de importação inválido.");
+            } else if (H.terrainHeightmap == nullptr) {
+                fsErr(result, reqId,
+                      "A importação de heightmap não está disponível.");
+            } else {
+                char msg[160] = "";
+                if (H.terrainHeightmap(hTer, src.c_str(), amp, msg,
+                                       sizeof(msg))) {
+                    Json d = jobj();
+                    put(d, "msg", jstr(msg));
+                    fsOk(result, reqId, std::move(d));
+                    {
+                        // o terreno MUDOU (o autosave vê o import como edição)
+                        std::lock_guard<std::mutex> lk(S.mtx);
+                        S.dirty = true;
+                    }
+                } else {
+                    fsErr(result, reqId,
+                          msg[0] != '\0' ? std::string(msg)
+                                         : std::string(
+                                               "A importação do heightmap "
+                                               "falhou (a causa está no "
+                                               "engine.log)."));
+                }
+            }
+        }
     } else if (op == "fsImport") {
         const std::string src = jsonStr(get(cmd, "src"));
         const std::string name = jsonStr(get(cmd, "name"));
@@ -2337,6 +2431,31 @@ void frameTick(f32 dt) {
             put(au, "preview", std::move(pv));
         }
         put(root, "audio", std::move(au));
+    }
+    {   // 1.2.19 (Bloco G · a fase de paridade) — o CATÁLOGO DE ASSETS do
+        // picker do Inspector: a MESMA lista do seletor C++ (o
+        // refreshCatalog do main é a FONTE ÚNICA — assets/*.gmesh +
+        // meshes/ legado; assets/*.gtext + textures/ legado). Objeto
+        // ADITIVO (a bridge velha não publica; o picker mostra o vazio
+        // honesto «importe na aba Assets»).
+        if (H.assetCount) {
+            Json as = jobj();
+            static const char* const kAssetKinds[2] = {"mesh", "texture"};
+            static const char* const kAssetKeys[2] = {"meshes", "textures"};
+            for (int k = 0; k < 2; ++k) {
+                Json arr = jarr();
+                const u32 n = H.assetCount(kAssetKinds[k]);
+                for (u32 i = 0; i < n && i < 256; ++i) {
+                    const char* rel =
+                        H.assetAt ? H.assetAt(kAssetKinds[k], i) : nullptr;
+                    if (rel != nullptr) {
+                        arr.items.push_back(jstr(rel));
+                    }
+                }
+                put(as, kAssetKeys[k], std::move(arr));
+            }
+            put(root, "assets", std::move(as));
+        }
     }
     {   // 1.2.12 (ADR-008 · FASE 5) — a ABA DIÁLOGOS: o conteúdo do TIC
         // SELECIONADO com DialogComp (as falas completas — a aba edita

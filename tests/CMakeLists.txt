@@ -173,6 +173,14 @@ add_executable(test_core
         # re-import duplicado diz O QUE aconteceu) e o clip publicado na
         # porta da timeline (o snapshot "animation")
         test_animimport1216.cpp
+        # 1.2.19 (a fase de paridade · Bloco G): o PICKER de assets + o
+        # HEIGHTMAP do terreno pela ponte — a matemática pura do
+        # applyHeightmap (o resample bilinear + as defesas + o
+        # markAllDirty), o op assetAssign (o envelope inteiro à FONTE
+        # ÚNICA + as recusas honestas), o op terrainHeightmap com PNG
+        # REAL (encode→readAll→loadPng→apply) e o catálogo "assets" no
+        # snapshot (a ordem + o teto 256)
+        test_assetpicker1219.cpp
         # 0.7.6: barra final de 5 grupos (layout dinâmico, segmented
         # exclusivos, G4 condicional, ícones dentro do rect, Theme central)
         test_toolbar.cpp

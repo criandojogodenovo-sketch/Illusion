@@ -354,6 +354,18 @@ data class ConsoleLine(val raw: String, val id: String) {
 }
 
 /**
+ * 1.2.19 (Bloco G · a fase de paridade) — o CATÁLOGO DE ASSETS do picker do
+ * Inspector: a MESMA lista do seletor C++ (publicada pela engine no objeto
+ * aditivo "assets" — os .gmesh da pasta assets + meshes/ legado; a UI nunca
+ * hardcodifica). NOTA (a lição da 1.2.13): NUNCA a sequência «barra-asterisco»
+ * dentro de um KDoc — o Kotlin ANINHA comentários de bloco.
+ */
+data class AssetsCatalog(
+    val meshes: List<String> = emptyList(),
+    val textures: List<String> = emptyList(),
+)
+
+/**
  * O SNAPSHOT completo do editor (o JSON publicado pela engine, decodificado
  * uma vez por poll — a UI consome o objeto imutável).
  */
@@ -390,6 +402,7 @@ data class EditorSnapshot(
     val uiTree: UiTreeState? = null,   // 1.2.11 (FASE 4) — o Canva
     val audio: AudioTabState? = null,  // 1.2.11 (FASE 4) — a aba Áudio
     val dialogs: DialogsTabState? = null,  // 1.2.12 (FASE 5) — a aba Diálogos
+    val assets: AssetsCatalog = AssetsCatalog(),  // 1.2.19 (Bloco G) — o picker do Inspector
 )
 
 private fun emptySnapshot() = EditorSnapshot(
@@ -601,6 +614,37 @@ object EditorClient {
         )
     }.getOrDefault(false)
 
+    // ---- 1.2.19 (Bloco G): o PICKER de assets + o heightmap do terreno ----
+
+    /**
+     * Atribui um asset do catálogo ao MeshRenderer do TIC pela FONTE ÚNICA
+     * (o applyAssetPick da engine: bind real + fit + slots + undo).
+     * kind "mesh" (rel "cube" = o cubo; "" = limpar) | "texture" (slot 0..4).
+     * Devolve null em sucesso; senão a mensagem honesta da engine.
+     */
+    suspend fun assignAsset(handle: Long, kind: String, slot: Int = 0,
+                            rel: String): String? {
+        val r = runCatching {
+            requestFs("assetAssign", "handle" to handle, "kind" to kind,
+                      "slot" to slot, "rel" to rel)
+        }.getOrNull() ?: return "A ponte não aceitou o pedido."
+        return if (r.ok) null else (r.err ?: "A atribuição falhou.")
+    }
+
+    /**
+     * Importa o heightmap PNG (o staged do picker SAF) ao TerrenoComp do
+     * TIC — o resample bilinear com a amplitude em unidades de mundo.
+     * Devolve null em sucesso; senão a mensagem honesta da engine.
+     */
+    suspend fun importTerrainHeightmap(handle: Long, src: String,
+                                       amp: Float): String? {
+        val r = runCatching {
+            requestFs("terrainHeightmap", "handle" to handle,
+                      "src" to src, "amp" to amp.toDouble())
+        }.getOrNull() ?: return "A ponte não aceitou o pedido."
+        return if (r.ok) null else (r.err ?: "A importação falhou.")
+    }
+
     /** null só após um eco de sucesso; caso contrário, a mensagem a mostrar. */
     suspend fun attachComponent(handle: Long, component: String): String? {
         val reqId = UUID.randomUUID().toString()
@@ -799,6 +843,19 @@ object EditorClient {
                     )
                 }
             }.getOrNull(),
+            // 1.2.19 (Bloco G · a fase de paridade) — o CATÁLOGO DE ASSETS do
+            // picker do Inspector (a MESMA lista do seletor C++; objeto
+            // ADITIVO — o vazio honesto quando a bridge não publica)
+            assets = runCatching {
+                val a = o.optJSONObject("assets") ?: return@runCatching AssetsCatalog()
+                fun list(key: String): List<String> {
+                    val arr = a.optJSONArray(key) ?: JSONArray()
+                    return (0 until arr.length()).mapNotNull { i ->
+                        arr.optString(i, "").ifEmpty { null }
+                    }
+                }
+                AssetsCatalog(meshes = list("meshes"), textures = list("textures"))
+            }.getOrDefault(AssetsCatalog()),
             // 1.2.12 (FASE 5 · a aba Diálogos) — as FALAS do diálogo
             // selecionado + o NPC (waypoints/link) + os TICs de diálogo
             // da cena (a leitura inteira defensiva — o padrão do uiTree)

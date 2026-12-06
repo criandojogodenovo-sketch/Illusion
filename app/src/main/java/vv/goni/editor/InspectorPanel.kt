@@ -65,9 +65,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -120,6 +122,9 @@ internal fun InspectorPanel(
                     InspectorContents(
                         insp = insp,
                         catalog = snap.catalogComponents,
+                        // 1.2.19 (Bloco G) — o CATÁLOGO DE ASSETS do picker
+                        // (a MESMA lista do seletor C++, publicada pela engine)
+                        assets = snap.assets,
                         collapsed = collapsed,
                         scripts = scripts,
                         onAnimation = onAnimation,
@@ -137,6 +142,7 @@ internal fun InspectorPanel(
 private fun InspectorContents(
     insp: InspectorState,
     catalog: List<CompInfo>,
+    assets: AssetsCatalog,
     collapsed: Set<String>,
     scripts: ScriptWorkspaceState?,
     onAnimation: (() -> Unit)?,
@@ -196,6 +202,7 @@ private fun InspectorContents(
             ComponentSection(
                 comp = comp,
                 handle = insp.handle,
+                assets = assets,
                 scripts = scripts,
                 onAnimation = onAnimation,
                 collapsed = comp.name in collapsed,
@@ -308,6 +315,7 @@ private fun AddComponentAction(insp: InspectorState, catalog: List<CompInfo>) {
 private fun ComponentSection(
     comp: TicComponent,
     handle: Long,
+    assets: AssetsCatalog,
     scripts: ScriptWorkspaceState?,
     onAnimation: (() -> Unit)?,
     collapsed: Boolean,
@@ -370,6 +378,14 @@ private fun ComponentSection(
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Abrir timeline") }
             }
+            // 1.2.19 (Bloco G · a fase de paridade) — O IMPORT DO HEIGHTMAP
+            // do TerrenoComp (o print do dono «não dá para importar
+            // terreno»): o seletor SAF → o PNG decodifica e aplica à grelha
+            // pela engine (o resample bilinear; a amplitude em unidades de
+            // mundo; o undo entra pelo TicSnap do terreno)
+            if (comp.name == "TerrenoComp") {
+                TerrainHeightmapActions(handle)
+            }
             // 1.2.10 (FASE 3.2) — a SUB-SECÇÃO «MATERIAL» do MeshRenderer: o
             // caption «Material» da 1.2.4.3 promove-se a secção recolhível
             // (o MESMO agrupamento do mockup do dono — os 5 SLOTS de
@@ -382,6 +398,7 @@ private fun ComponentSection(
                             prop = p,
                             handle = handle,
                             comp = comp.name,
+                            assets = assets,
                             // 1.2.4.3 — o AVISO honesto do campo RUNTIME (não
                             // grava por DESENHO: o estado de reprodução não é
                             // trabalho; a UI nunca mais falha em silêncio)
@@ -406,6 +423,7 @@ private fun ComponentSection(
                                         prop = p,
                                         handle = handle,
                                         comp = comp.name,
+                                        assets = assets,
                                         runtime = comp.name == "AnimationPlayer" && p.id == "playing",
                                     )
                                 }
@@ -420,6 +438,7 @@ private fun ComponentSection(
                             prop = p,
                             handle = handle,
                             comp = comp.name,
+                            assets = assets,
                             // 1.2.4.3 — o AVISO honesto do campo RUNTIME (não
                             // grava por DESENHO: o estado de reprodução não é
                             // trabalho; a UI nunca mais falha em silêncio)
@@ -464,6 +483,7 @@ private fun ComponentProperty(
     prop: PropInfo,
     handle: Long,
     comp: String,
+    assets: AssetsCatalog,
     runtime: Boolean = false,
 ) {
     var sendFailed by remember(prop.value) { mutableStateOf(false) }
@@ -506,9 +526,13 @@ private fun ComponentProperty(
                 )
             }
             prop.type == "e" -> ChoiceField(prop, ::commit)
-            // 1.2.13 (a fase de paridade): o ASSET é UM CAMINHO — edita-se
-            // como texto por ora (o PICKER dos importados chega no bloco da
-            // malha/terreno; o placeholder «(sem)» é a leitura honesta)
+            // 1.2.19 (Bloco G · a fase de paridade): o ASSET é UM PICKER —
+            // o print do dono «não consigo atribuir a malha importada ao
+            // Player» morre aqui: a lista vem da ENGINE (o catálogo do
+            // seletor C++) e a atribuição vai pela FONTE ÚNICA (o
+            // applyAssetPick da engine — bind + fit + slots + undo)
+            prop.type == "t" && assetPickSemantics(comp, prop.id) != null ->
+                AssetField(prop, handle, comp, assets)
             prop.type == "t" || prop.type == "s" -> {
                 var text by remember(prop.value) { mutableStateOf(prop.value) }
                 InspectorField(
@@ -965,3 +989,246 @@ private fun TransformFields(
 
 private fun fmt(v: Float): String =
     if (v == v.toLong().toFloat()) "${v.toLong()}" else "%.2f".format(Locale.ROOT, v)
+
+// ---------------------------------------------------------------------------
+// 1.2.19 (Bloco G · a fase de paridade) — O PICKER DE ASSETS DO INSPECTOR
+//
+// O print do dono (C33 1.2.9): «não consigo atribuir a malha importada ao
+// Player» — a prop de asset era UM CAMPO DE TEXTO desde a 1.2.13. Agora:
+//   · a LISTA vem da ENGINE (o objeto aditivo "assets" do snapshot — a
+//     MESMA do seletor C++; a UI nunca hardcodifica);
+//   · o MeshRenderer atribui pela FONTE ÚNICA (o op assetAssign → o
+//     applyAssetPick da engine: o bind REAL + o fit + os 5 slots GTB1 +
+//     o undo — nunca um caminho escrito às escondidas);
+//   · o TerrenoComp escreve a REF pela tabela de reflexão (o renderer
+//     resolve texPath por frame — o caminho É o dado);
+//   · o clip de áudio FICA no texto honesto (a aba Áudio é a porta dele).
+// ---------------------------------------------------------------------------
+
+/** A semântica de pick de UMA prop de asset (null = sem picker). */
+private data class AssetPick(
+    val kind: String,        // "mesh" | "texture"
+    val slot: Int,           // 0..4 (só texture)
+    val viaAssign: Boolean,  // true = assetAssign (FONTE ÚNICA); false = setComponentProp
+)
+
+private fun assetPickSemantics(comp: String, propId: String): AssetPick? = when {
+    comp == "MeshRenderer" && propId == "mesh" -> AssetPick("mesh", 0, true)
+    comp == "MeshRenderer" && propId == "tex" -> AssetPick("texture", 0, true)
+    comp == "MeshRenderer" && propId == "texNormal" -> AssetPick("texture", 1, true)
+    comp == "MeshRenderer" && propId == "texMetalRough" -> AssetPick("texture", 2, true)
+    comp == "MeshRenderer" && propId == "texEmissive" -> AssetPick("texture", 3, true)
+    comp == "MeshRenderer" && propId == "texOcclusion" -> AssetPick("texture", 4, true)
+    // o renderer do terreno resolve texPath AO DESENHAR (main.cpp:450) —
+    // o caminho É o dado; o setComponentProp da tabela de reflexão basta
+    comp == "TerrenoComp" &&
+        (propId == "tex" || propId == "tex2" || propId == "tex3" || propId == "tex4") ->
+        AssetPick("texture", 0, false)
+    else -> null
+}
+
+@Composable
+private fun AssetField(
+    prop: PropInfo,
+    handle: Long,
+    comp: String,
+    assets: AssetsCatalog,
+) {
+    val pick = assetPickSemantics(comp, prop.id) ?: return
+    val scope = rememberCoroutineScope()
+    var open by remember(prop.id) { mutableStateOf(false) }
+    var feedback by remember(prop.id, prop.value) { mutableStateOf<String?>(null) }
+    var busy by remember(prop.id, prop.value) { mutableStateOf(false) }
+
+    fun apply(rel: String) {
+        open = false
+        busy = true
+        feedback = null
+        scope.launch {
+            runCatching {
+                if (pick.viaAssign) {
+                    EditorClient.assignAsset(handle, pick.kind, pick.slot, rel)
+                } else {
+                    val queued = EditorClient.setComponentProp(handle, comp, prop.id, rel)
+                    if (!queued) "A ponte não aceitou o pedido." else null
+                }
+            }.onSuccess { err -> feedback = err }
+                .onFailure { feedback = "Não foi possível comunicar com a engine." }
+            busy = false
+        }
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = { runCatching { open = true } },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = prop.key },
+        ) {
+            Text(
+                prop.value,
+                modifier = Modifier.weight(1f),
+                color = IllusionTokens.sapphireSoft,
+            )
+            Icon(IllusionIcons.chevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
+        }
+        feedback?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = IllusionTokens.warn,
+            )
+        }
+    }
+
+    if (open) {
+        val entries = buildList {
+            if (pick.kind == "mesh") {
+                add("(nenhum)" to "")
+                add("cubo" to "cube")
+                assets.meshes.forEach { add(it to it) }
+            } else {
+                add("(sem)" to "")
+                assets.textures.forEach { add(it to it) }
+            }
+        }
+        AssetPickerDialog(
+            title = prop.key,
+            entries = entries,
+            current = prop.value,
+            emptyHint = if (pick.kind == "mesh") {
+                "Sem malhas importadas — importe um glb/fbx/obj na aba Assets."
+            } else {
+                "Sem texturas importadas — importe um png/jpg na aba Assets."
+            },
+            onPick = ::apply,
+            onDismiss = { open = false },
+        )
+    }
+}
+
+@Composable
+private fun AssetPickerDialog(
+    title: String,
+    entries: List<Pair<String, String>>,
+    current: String,
+    emptyHint: String,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    EditorAlertDialog(
+        onDismissRequest = { runCatching(onDismiss) },
+        title = { Text(title) },
+        text = {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (entries.size <= 1) {
+                    Text(
+                        emptyHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = IllusionTokens.textSecondary,
+                    )
+                }
+                entries.forEach { (label, rel) ->
+                    key(rel) {
+                        OutlinedButton(
+                            onClick = { runCatching { onPick(rel) } },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                label,
+                                modifier = Modifier.weight(1f),
+                                color = if (rel.isNotEmpty() && rel == current) {
+                                    IllusionTokens.ok
+                                } else {
+                                    IllusionTokens.textPrimary
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = { runCatching(onDismiss) }) { Text("Fechar") }
+        },
+    )
+}
+
+// ---------------------------------------------------------------------------
+// 1.2.19 (Bloco G) — O IMPORT DO HEIGHTMAP do TerrenoComp: o seletor SAF
+// (o MESMO pickProjectImport das abas) → o op terrainHeightmap (o PNG
+// decodifica e aplica à grelha pela engine; a amplitude em unidades de
+// mundo; o undo entra pelo TicSnap do terreno)
+// ---------------------------------------------------------------------------
+@Composable
+private fun TerrainHeightmapActions(handle: Long) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var amp by rememberSaveable { mutableStateOf("8") }
+    var msg by remember(handle) { mutableStateOf<String?>(null) }
+    var busy by remember(handle) { mutableStateOf(false) }
+    val ampVal = amp.trim().toFloatOrNull()?.takeIf { it.isFinite() && it > 0f }
+
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        FieldCaption("amplitude do heightmap")
+        InspectorField(
+            label = "amplitude",
+            value = amp,
+            onValueChange = { amp = it },
+            keyboardType = KeyboardType.Number,
+            invalid = amp.isNotBlank() && ampVal == null,
+            onApply = null,
+        )
+        OutlinedButton(
+            onClick = {
+                runCatching {
+                    val activity = ctx.animEditorActivity()
+                    when {
+                        activity == null ->
+                            msg = "Não foi possível abrir o seletor de ficheiros."
+                        ampVal == null ->
+                            msg = "A amplitude tem de ser um número maior que zero."
+                        else -> {
+                            busy = true
+                            msg = null
+                            activity.pickProjectImport { path, _, failure ->
+                                when {
+                                    failure != null -> { msg = failure; busy = false }
+                                    path != null -> scope.launch {
+                                        runCatching {
+                                            EditorClient.importTerrainHeightmap(
+                                                handle, path, ampVal)
+                                        }.onSuccess { err -> msg = err }
+                                            .onFailure {
+                                                msg = "Não foi possível comunicar com a engine."
+                                            }
+                                        busy = false
+                                    }
+                                    else -> busy = false
+                                }
+                            }
+                        }
+                    }
+                }.onFailure { msg = "Não foi possível abrir o seletor." }
+            },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(if (busy) "A importar…" else "Importar heightmap…") }
+        msg?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = IllusionTokens.warn,
+            )
+        }
+    }
+}
