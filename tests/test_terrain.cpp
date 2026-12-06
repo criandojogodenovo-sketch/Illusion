@@ -268,8 +268,8 @@ TEST(terrain_preset) {
     ASSERT(h.valid());
     Tic* t = scene.get(h);
     ASSERT(t != nullptr);
-    EXPECT_MSG(std::string(t->name) == "Terreno",
-               "terrain_preset: o nome do TIC é «Terreno»");
+    EXPECT_MSG(std::string(t->name) == "Terrain",
+               "terrain_preset: o nome do TIC é «Terrain» (1.2.24: era «Terreno»)");
     EXPECT_MSG(t->getComponent<Transform3D>() != nullptr,
                "terrain_preset: traz o Transform");
     const TerrainComp* tc = t->getComponent<TerrainComp>();
@@ -281,7 +281,7 @@ TEST(terrain_preset) {
     EXPECT_MSG(nearEq(t->getComponent<Transform3D>()->pos.x, 0.0f) &&
                    nearEq(t->getComponent<Transform3D>()->pos.z, 0.0f),
                "terrain_preset: fica na ORIGEM (a patch é centrada)");
-    EXPECT_MSG(std::string(presetName(PresetKind::Terreno)) == "Terreno",
+    EXPECT_MSG(std::string(presetName(PresetKind::Terreno)) == "Terrain",
                "terrain_preset: o nome canónico do preset");
 }
 

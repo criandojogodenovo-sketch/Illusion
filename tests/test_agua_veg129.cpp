@@ -862,9 +862,9 @@ TEST(agua_veg_os_presets_do_menu) {
                    static_cast<int>(PresetKind::Count) == 22,
                "agua_veg_os_presets_do_menu: os kinds novos não estão NO "
                "FIM (Agua=18, Vegetacao=19, Dialogo=20, Npc=21, Count=22)");
-    EXPECT_MSG(std::strcmp(presetName(PresetKind::Agua), "Agua") == 0 &&
+    EXPECT_MSG(std::strcmp(presetName(PresetKind::Agua), "Water") == 0 &&
                    std::strcmp(presetName(PresetKind::Vegetacao),
-                               "Vegetacao") == 0,
+                               "Vegetation") == 0,
                "agua_veg_os_presets_do_menu: os nomes canónicos mudaram");
     // o preset ÁGUA cria Transform + AguaComp (com a pegada 8×8)
     {

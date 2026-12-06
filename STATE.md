@@ -1,8 +1,8 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-07 · vc: 186 · 1.2.23 — A JANELA DE ÁUDIO (Bloco
-D/6 dos prints 1.2.19 · RELATORIO-1.2.23.md); a fila: E nomes EN ·
-F alinhamento + o adendo V.ONI.
+Atualizado: 2026-12-07 · vc: 187 · 1.2.24 — OS NOMES INGLESES DOS
+TICS (Bloco E/6 dos prints 1.2.19 · RELATORIO-1.2.24.md); a fila: F
+alinhamento + o adendo V.ONI.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -10,6 +10,12 @@ F alinhamento + o adendo V.ONI.
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
+
+- **1.2.24 (vc 187) — OS NOMES INGLESES DOS TICS (Bloco E)**: os CINCO
+  presets PT nascem EN (Terrain/Rope/Water/Vegetation/Dialog — kinds e
+  ORDEM intactos) e os PT viram ALIASES do createTic (o comando antigo
+  cria o MESMO kind; os projectos/scripts antigos não partem — o nome
+  é texto livre no .goni); pin preset_1224 + FASE 1.2.24 (catálogo).
 
 - **1.2.23 (vc 186) — A JANELA DE ÁUDIO (Bloco D)**: o enum ganha a
   WorkspaceWindow.AUDIO (a MESMA medida da Animação) + o botão de
@@ -20,19 +26,15 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
 - **1.2.22 (vc 185) — OS WIDGETS DE VALOR + O CANVA (Bloco C)**: o
   Slider/Toggle/BarraDeVida (kinds 11..13 · vmin/vmax/value NO FIM da
-  ABI · o draw em quads · o Play com o z-order do hitTestUiTree) + as
-  props pela tabela (28→31 · o R-078) + o Canva com as PROPRIEDADES (o
-  texto editável, os numéricos, a pega de ROTAÇÃO e o bug do ox/oy) +
-  os botões da camada em ÍCONES. 5 pins + FASE 1.2.22; LIÇÃO: o import
-  do clip em falta (a varredura pré-push agora varre TODOS os
-  símbolos-compose do diff, não só os que SOAM novos).
+  ABI · o z-order do hitTestUiTree) + as props pela tabela (28→31 · o
+  R-078) + o Canva (o texto editável, a pega de ROTAÇÃO, o bug ox/oy,
+  os botões em ÍCONES); LIÇÃO: o import do clip (a varredura varre
+  TODOS os símbolos-compose do diff). 5 pins + FASE 1.2.22.
 
-- **1.2.21 (vc 184) — O LAYOUT DO C33 (Bloco B dos prints 1.2.19)**: a
-  toolbar do viewport COMPACTA (50→44dp) e RECOLHÍVEL (o chevron; o
-  estado no layout) · a `dockClamp` PURA (chão ≥35% do ecrã útil · teto
-  50% do corpo para TODOS — no C33 126..146dp, o print «1-2 linhas»
-  morre; pins no gate) · a pesquisa do hub sem corte (BasicTextField
-  próprio) · os rótulos dos separadores numa linha. 100% Compose.
+- **1.2.21 (vc 184) — O LAYOUT DO C33 (Bloco B)**: a toolbar COMPACTA
+  (50→44dp) e RECOLHÍVEL (o chevron) · a `dockClamp` PURA (chão ≥35%
+  do ecrã útil · teto 50% do corpo — no C33 126..146dp) · a pesquisa
+  do hub sem corte · os rótulos numa linha. 100% Compose.
 
 - **1.2.20 (vc 183) — O NASCIMENTO À FRENTE + O CORPO DO NPC + A LINHA
   POSITIVA (Bloco A)**: o `birthPos` no `createTicFromPreset` (o XZ do
@@ -47,19 +49,16 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   IMPORTS Compose em falta (as tags 1.2.16–1.2.18 saem SEM APK).
 
 - **1.2.18 (vc 181) — O SELETOR DE COR (Bloco F)**: as props hex ganham
-  o seletor compacto (a amostra + o hex + os 4 sliders; o commit no fim
-  do arrasto) — a matemática no ColorMath.kt PURO com pins no CI; a
-  bridge INTOCIDA (o contrato do vetor é o de sempre).
+  o seletor compacto (amostra + hex + 4 sliders; o commit no fim do
+  arrasto) — a matemática no ColorMath.kt PURO com pins no CI.
 
 - **1.2.17 (vc 180) — O DOCK CONSOLA/ASSETS (Bloco E)**: o Assets é o
-  7.º separador do dock (o MESMO AssetsPanel) e as janelas flutuantes
-  de Assets/Consola MORREM; os botões da barra LIGAM separadores do
-  dock (clamp ~35%); sem pins C++ (o gate + o EditorHeightBudgetTest).
+  7.º separador do dock e as janelas flutuantes de Assets/Consola
+  MORREM; os botões da barra LIGAM separadores (clamp ~35%).
 
 - **1.2.16 (vc 179) — O IMPORT DA ANIMAÇÃO + O DOCK REDIMENSIONÁVEL
-  (Bloco D)**: o op animAttachGm anexa o .gm ao SELECIONADO (retargeting
-  POR NOME; o eco com a contagem) + o «Importar…» + a HDragHandle do
-  dock. 4 pins + M-Ia/M-Ib + FASE 1.2.16.
+  (Bloco D)**: o animAttachGm anexa o .gm ao SELECIONADO (retargeting
+  POR NOME) + a HDragHandle do dock. 4 pins + FASE 1.2.16.
 
 - **1.2.15 (vc 178) — O AMBIENTE IMPLÍCITO: A VERIFICAÇÃO (Bloco C)**:
   a FASE prova o CONJUNTO no device (o «Ambiente» na HIERARQUIA, os
@@ -71,8 +70,7 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
 - **1.2.13 (vc 176) — A TABELA DE REFLEXÃO DO INSPECTOR (Bloco A)**:
   o ComponentProps.h/.cpp NOVO — publicar E escrever pela MESMA tabela
-  (23 componentes · 148 campos); o R-078 afere contra ela. 5 pins +
-  M-Ra/M-Rb; a LIÇÃO do KDoc aninhado.
+  (23 componentes · 148 campos; o R-078 afere contra ela).
 
 - **1.2.12 (vc 175) — OS DIÁLOGOS E OS NPCs (FASE 5 · ADR-008)**: o
   DialogComp + o painel em Play + o NpcComp + a aba Diálogos + o

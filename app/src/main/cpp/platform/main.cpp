@@ -10990,56 +10990,62 @@ void frame() {
                          "— o emissor é um TIC à parte, por nome)");
                 }
             } else if (choice == 15) {
-                // fase/terreno T1 — TIC "Terreno": Transform + TerrenoComp
-                // (o chão esculpível: heightmap em chunks com LOD; o render
-                // gera a malha por chunk; a escultura chega na T2, a colisão
-                // na T4 — por ora é o chão VISÍVEL e salvável)
+                // fase/terreno T1 — TIC "Terrain" (1.2.24: o nome EN; o
+                // alias PT «Terreno» continua a criar): Transform +
+                // TerrenoComp (o chão esculpível: heightmap em chunks com
+                // LOD; o render gera a malha por chunk; a escultura chega
+                // na T2, a colisão na T4 — por ora é o chão VISÍVEL e
+                // salvável)
                 const Handle hnew = createTicUndoable(PresetKind::Terreno);
                 if (hnew.valid()) {
                     editor::selectTic(g_editor, hnew);
                     showToast("Terreno criado (2×2 chunks de 8 — edita no "
                               "Inspector)");
-                    LOGI("editor: TIC Terreno criado (Transform+TerrenoComp)");
+                    LOGI("editor: TIC Terrain criado (Transform+TerrenoComp)");
                 }
             } else if (choice == 16) {
-                // 1.2.8 (ADR-011) — TIC "Corda": Transform + RopeComp (a
-                // cadeia verlet pendurada na ORIGEM do TIC; o vento e o
-                // «bate» no PhysicsSystem — SEM mesh, SEM física de corpo)
+                // 1.2.8 (ADR-011) — TIC "Rope" (1.2.24: era «Corda"):
+                // Transform + RopeComp (a cadeia verlet pendurada na
+                // ORIGEM do TIC; o vento e o «bate» no PhysicsSystem —
+                // SEM mesh, SEM física de corpo)
                 const Handle hnew = createTicUndoable(PresetKind::Rope);
                 if (hnew.valid()) {
                     editor::selectTic(g_editor, hnew);
                     showToast("Corda criada (o prego é a origem do TIC)");
-                    LOGI("editor: TIC Corda criado (Transform+RopeComp)");
+                    LOGI("editor: TIC Rope criado (Transform+RopeComp)");
                 }
             } else if (choice == 17) {
-                // 1.2.9 (ADR-006) — TIC "Agua": Transform + AguaComp (a
-                // superfície horizontal na origem do TIC com a pegada
-                // |escala| XZ; as ondas no VS, a flutuação no tick)
+                // 1.2.9 (ADR-006) — TIC "Water" (1.2.24: era «Agua»):
+                // Transform + AguaComp (a superfície horizontal na origem
+                // do TIC com a pegada |escala| XZ; as ondas no VS, a
+                // flutuação no tick)
                 const Handle hnew = createTicUndoable(PresetKind::Agua);
                 if (hnew.valid()) {
                     editor::selectTic(g_editor, hnew);
                     showToast("Água criada (8×8 u — edita no Inspector)");
-                    LOGI("editor: TIC Agua criado (Transform+AguaComp)");
+                    LOGI("editor: TIC Water criado (Transform+AguaComp)");
                 }
             } else if (choice == 18) {
-                // 1.2.9 (ADR-006) — TIC "Vegetacao": Transform +
-                // VegetationComp (o plantio determinístico no disco do
-                // raio em volta da origem; o vento do VS pelo perfil)
+                // 1.2.9 (ADR-006) — TIC "Vegetation" (1.2.24: era
+                // «Vegetacao»): Transform + VegetationComp (o plantio
+                // determinístico no disco do raio em volta da origem; o
+                // vento do VS pelo perfil)
                 const Handle hnew = createTicUndoable(PresetKind::Vegetacao);
                 if (hnew.valid()) {
                     editor::selectTic(g_editor, hnew);
                     showToast("Vegetação criada (capim — edita no Inspector)");
-                    LOGI("editor: TIC Vegetacao criado (Transform+VegetationComp)");
+                    LOGI("editor: TIC Vegetation criado (Transform+VegetationComp)");
                 }
             } else if (choice == 19) {
-                // 1.2.12 (ADR-008 P3) — TIC "Dialogo": Transform +
-                // DialogComp com UMA fala de fábrica (as falas e os ramos
-                // editam-se na aba Diálogos; o painel abre em Play)
+                // 1.2.12 (ADR-008 P3) — TIC "Dialog" (1.2.24: era
+                // «Dialogo»): Transform + DialogComp com UMA fala de
+                // fábrica (as falas e os ramos editam-se na aba
+                // Diálogos; o painel abre em Play)
                 const Handle hnew = createTicUndoable(PresetKind::Dialogo);
                 if (hnew.valid()) {
                     editor::selectTic(g_editor, hnew);
                     showToast("Diálogo criado (edita as falas na aba Diálogos)");
-                    LOGI("editor: TIC Dialogo criado (Transform+DialogComp)");
+                    LOGI("editor: TIC Dialog criado (Transform+DialogComp)");
                 }
             } else if (choice == 20) {
                 // 1.2.12 (ADR-008 P1) — TIC "Npc": Transform + NpcComp +
@@ -12334,6 +12340,24 @@ static void installEditorBridgeHost() {
             editor::selectTic(g_editor, hnew);
             showToast("Câmara criada (ativa)");
             return hnew;
+        }
+        // 1.2.24 (Bloco E · o pedido do dono: «os TICs novos com nomes em
+        // inglês»): os ALIASES HISTÓRICOS — os nomes PT de 1.2.8..1.2.12
+        // continuam a CRIAR (os projectos/scripts/tests antigos não
+        // partem); o TIC nasce com o nome NOVO inglês (a FONTE ÚNICA é o
+        // presetName — o alias só resolve o KIND)
+        static const struct { const char* alias; PresetKind kind; }
+            kAliases[] = {
+                {"Terreno", PresetKind::Terreno},
+                {"Corda", PresetKind::Rope},
+                {"Agua", PresetKind::Agua},
+                {"Vegetacao", PresetKind::Vegetacao},
+                {"Dialogo", PresetKind::Dialogo},
+            };
+        for (const auto& a : kAliases) {
+            if (std::strcmp(preset, a.alias) == 0) {
+                return createTicUndoable(a.kind);
+            }
         }
         for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
             if (std::strcmp(presetName(static_cast<PresetKind>(k)),

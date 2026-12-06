@@ -232,3 +232,28 @@ TEST(preset_1220_o_npc_tem_corpo_visivel) {
            col->shapes[0].trigger);   // a área de deteção de sempre
     EXPECT(s.get(h)->getComponent<BodyComp>() == nullptr);   // sem física
 }
+
+
+// ---------------------------------------------------------------------------
+// 1.2.24 (Bloco E · o pedido do dono: «os TICs novos com nomes em inglês»):
+// os CINCO nomes PT viram INGLÊS — os KINDS e a ORDEM seguem INTACTOS (a
+// ABI de sempre; os projectos antigos mantêm os nomes gravados no .goni)
+// ---------------------------------------------------------------------------
+TEST(preset_1224_os_cinco_nomes_ingles) {
+    EXPECT(std::strcmp(presetName(PresetKind::Terreno), "Terrain") == 0);
+    EXPECT(std::strcmp(presetName(PresetKind::Rope), "Rope") == 0);
+    EXPECT(std::strcmp(presetName(PresetKind::Agua), "Water") == 0);
+    EXPECT(std::strcmp(presetName(PresetKind::Vegetacao), "Vegetation") == 0);
+    EXPECT(std::strcmp(presetName(PresetKind::Dialogo), "Dialog") == 0);
+    // os que JÁ eram ingleses seguem byte a byte
+    EXPECT(std::strcmp(presetName(PresetKind::Npc), "Npc") == 0);
+    EXPECT(std::strcmp(presetName(PresetKind::PlayerBody3D), "PlayerBody3D") == 0);
+    EXPECT(std::strcmp(presetName(PresetKind::WorldEnvironment),
+                       "WorldEnvironment") == 0);
+    // a ORDEM dos kinds NÃO mexeu (a ABI — o menu e o índice são o contrato)
+    EXPECT(static_cast<int>(PresetKind::Terreno) == 13);
+    EXPECT(static_cast<int>(PresetKind::Rope) == 17);
+    EXPECT(static_cast<int>(PresetKind::Agua) == 18);
+    EXPECT(static_cast<int>(PresetKind::Vegetacao) == 19);
+    EXPECT(static_cast<int>(PresetKind::Dialogo) == 20);
+}

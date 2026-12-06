@@ -3963,8 +3963,11 @@ int drawPlusMenu(UiContext& ui, const InputState& in, f32 sw, f32 sh, EditorStat
                              "RigidBody3D", "Camera", "Mesh", "Audio",
                              "WorldEnvironment", "ParticleEmitter",
                              "Wind", "Rain", "Snow", "Storm",
-                             "WeatherController", "Terreno", "Corda",
-                             "Agua", "Vegetacao", "Dialogo", "Npc"};
+                             "WeatherController", "Terrain", "Rope",
+                             "Water", "Vegetation", "Dialog", "Npc"};
+    // 1.2.24 (Bloco E): os nomes INGLÊS (a MESMA ordem de sempre — o índice
+    // é o contrato do plusMenu; os projectos antigos mantêm os nomes PT
+    // gravados no .goni — o nome é texto livre)
     // 0.7.4: + VBox/HBox (containers de layout — filhos automáticos)
     // 1.2.7 (ADR-005 P1/P2): + InputText (o campo de escrita — teclado
     // in-app em Play, escrita AO VIVO pelo hook onInput) e ScrollVert (o

@@ -44,14 +44,16 @@ const char* presetName(PresetKind kind) {
             return "WeatherController";  // 0.12-W-1 (o CONTROLADOR — o
                                          // emissor é um TIC à parte)
         case PresetKind::Terreno:
-            return "Terreno";            // fase/terreno T1
+            return "Terrain";   // 1.2.24 (Bloco E): o nome INGLÊS
+                           // (os projectos ANTIGOS ficam como estão —
+                           // o nome é texto livre no .goni)
         case PresetKind::DirectionalLight: return "DirectionalLight";
         case PresetKind::PointLight:       return "PointLight";
         case PresetKind::SpotLight:        return "SpotLight";
-        case PresetKind::Rope:             return "Corda";   // 1.2.8
-        case PresetKind::Agua:             return "Agua";    // 1.2.9 (ADR-006)
-        case PresetKind::Vegetacao:        return "Vegetacao";  // 1.2.9
-        case PresetKind::Dialogo:          return "Dialogo";    // 1.2.12 (ADR-008)
+        case PresetKind::Rope:             return "Rope";     // 1.2.24: era «Corda»
+        case PresetKind::Agua:             return "Water";    // 1.2.24: era «Agua»
+        case PresetKind::Vegetacao:        return "Vegetation"; // 1.2.24: era «Vegetacao»
+        case PresetKind::Dialogo:          return "Dialog";    // 1.2.24: era «Dialogo»
         case PresetKind::Npc:              return "Npc";        // 1.2.12 (ADR-008)
         default:                          return "Tic";
     }
@@ -211,12 +213,12 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
         return h;
     }
 
-    // fase/terreno T1: o preset TERRENO é ESTRUTURA — Transform +
-    // TerrenoComp (o chão esculpível da cena: heightmap em chunks com LOD;
-    // o render gera a malha por chunk lendo a grelha; SEM mesh, SEM física
-    // — a colisão heightfield vem na T4). Fica na ORIGEM com a patch
-    // CENTRADA (2×2 chunks de 8 unid. = 16×16 de chão — o quintal da
-    // fábrica; os tamanhos editam-se no Inspector).
+    // fase/terreno T1: o preset TERRAIN (1.2.24: era «Terreno») é
+    // ESTRUTURA — Transform + TerrenoComp (o chão esculpível da cena:
+    // heightmap em chunks com LOD; o render gera a malha por chunk lendo
+    // a grelha; SEM mesh, SEM física — a colisão heightfield vem na T4).
+    // Fica na ORIGEM com a patch CENTRADA (2×2 chunks de 8 unid. = 16×16
+    // de chão — o quintal da fábrica; os tamanhos editam-se no Inspector).
     if (kind == PresetKind::Terreno) {
         tr->pos = Vec3{0.0f, 0.0f, 0.0f};
         applyBirthXZ(tr);   // 1.2.20: o chão nasce onde o dono olha
@@ -227,9 +229,10 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
         return h;
     }
 
-    // 1.2.8 (ADR-011) — TIC "Corda": só Transform + RopeComp (a cadeia
-    // verlet pendurada na ORIGEM do TIC — o prego; SEM mesh, SEM física
-    // de corpo — o vento e o «bate» chegam pelo PhysicsSystem)
+    // 1.2.8 (ADR-011) — TIC "Rope" (1.2.24: era «Corda»): só Transform +
+    // RopeComp (a cadeia verlet pendurada na ORIGEM do TIC — o prego;
+    // SEM mesh, SEM física de corpo — o vento e o «bate» chegam pelo
+    // PhysicsSystem)
     if (kind == PresetKind::Rope) {
         tr->pos = Vec3{0.0f, 2.0f, 0.0f};   // o prego ao alto (a corda pende)
         applyBirthXZ(tr);   // 1.2.20: o prego anda em XZ (o Y de 2 fica)
@@ -238,10 +241,11 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
         return h;
     }
 
-    // 1.2.9 (ADR-006) — TIC "Agua": só Transform + AguaComp (a superfície
-    // HORIZONTAL na origem do TIC com a pegada |escala| XZ — a «box
-    // achatada» da auditoria; SEM mesh, SEM física de corpo — a flutuação
-    // dos Rigid chega pelo PhysicsSystem com a MESMA fórmula de onda)
+    // 1.2.9 (ADR-006) — TIC "Water" (1.2.24: era «Agua»): só Transform +
+    // AguaComp (a superfície HORIZONTAL na origem do TIC com a pegada
+    // |escala| XZ — a «box achatada» da auditoria; SEM mesh, SEM física
+    // de corpo — a flutuação dos Rigid chega pelo PhysicsSystem com a
+    // MESMA fórmula de onda)
     if (kind == PresetKind::Agua) {
         tr->scale = Vec3{4.0f, 1.0f, 4.0f};   // a mancha de 8×8 u de fábrica
         tr->updateWorld();
@@ -249,18 +253,19 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
         return h;
     }
 
-    // 1.2.9 (ADR-006) — TIC "Vegetacao": só Transform + VegetationComp
-    // (o plantio determinístico no disco do raio em volta da ORIGEM do
-    // TIC — capim de fábrica; SEM mesh, SEM física — o vento do VS)
+    // 1.2.9 (ADR-006) — TIC "Vegetation" (1.2.24: era «Vegetacao»): só
+    // Transform + VegetationComp (o plantio determinístico no disco do
+    // raio em volta da ORIGEM do TIC — capim de fábrica; SEM mesh, SEM
+    // física — o vento do VS)
     if (kind == PresetKind::Vegetacao) {
         tr->updateWorld();
         tic->addComponent<VegetationComp>();
         return h;
     }
 
-    // 1.2.12 (ADR-008 P3) — TIC "Dialogo": só Transform + DialogComp com
-    // UMA fala de fábrica (o dono abre a aba Diálogos e escreve; SEM
-    // mesh, SEM física — o painel desenha em Play)
+    // 1.2.12 (ADR-008 P3) — TIC "Dialog" (1.2.24: era «Dialogo»): só
+    // Transform + DialogComp com UMA fala de fábrica (o dono abre a aba
+    // Diálogos e escreve; SEM mesh, SEM física — o painel desenha em Play)
     if (kind == PresetKind::Dialogo) {
         tr->updateWorld();
         DialogComp* dc = tic->addComponent<DialogComp>();

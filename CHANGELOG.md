@@ -8,6 +8,34 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.24] — os nomes ingleses + os aliases históricos (o Bloco E dos prints 1.2.19)
+
+**Identidade da build: versionCode 187 · versionName '1.2.24'** (o gate
+R-015 afere o par). O **Bloco E da fase dos prints do C33 1.2.19** (o
+pedido: «os TICs novos com nomes em inglês» sem partir os projectos
+antigos). (1) **OS NOMES (core/Presets.cpp)**: os CINCO presets PT
+nascem EN — Terrain/Rope/Water/Vegetation/Dialog (os KINDS e a ORDEM
+das enums INTACTOS: a ABI de sempre; os que já eram EN seguem byte a
+byte; a FONTE ÚNICA continua a ser o `presetName`). (2) **OS ALIASES
+(platform/main.cpp)**: os nomes PT de 1.2.8..1.2.12 viram ALIASES de
+compatibilidade no `createTic` — o comando antigo continua a CRIAR o
+MESMO kind e o TIC nasce com o nome novo (com o sufixo de unicidade
+«Water.001» se já existir); os projectos, scripts e tests antigos não
+partem (o nome do TIC é TEXTO LIVRE no .goni — o velho «Agua» abre
+«Agua»). (3) **O MENU «+» E O CATÁLOGO**: a fila publica os nomes
+novos NA MESMA ORDEM (o índice é o contrato) e o catálogo da bridge
+segue o `presetName` — a UI inteira fala a língua da engine; os labels
+PT dos COMPONENTES no Inspector («Corda», «Terreno») SEGUEM (o pedido
+era dos TICs). (4) **A HONESTIDADE**: os comentários do switch de
+presets e os LOGI dizem o nome REAL que nasce («TIC Terrain criado ·
+1.2.24: era «Terreno»»). (5) **PROVAS**: o pin
+`preset_1224_os_cinco_nomes_ingles` (os CINCO EN · os que já eram EN ·
+a ORDEM 13/17/18/19/20) + a FASE 1.2.24 do c33_virtual (5 checks pelo
+caminho REAL da bridge: o nome novo cria · o alias cria «Water.001» ·
+o catálogo publica os novos e o PT SAIU · a limpeza) + os tests
+antigos atualizados (`terrain_preset`, `agua_veg_os_presets_do_menu`,
+as FASEs 1.2.12/1.2.14/1.2.20 com os `find` pelos nomes novos).
+
 ## [ILLUSION-1.2.23] — a janela de áudio: o MESMO corpo em GRANDE (o Bloco D dos prints 1.2.19)
 
 **Identidade da build: versionCode 186 · versionName '1.2.23'** (o gate

@@ -11490,7 +11490,7 @@ int main() {
         (void)sendCmd("{\"op\":\"createTic\",\"preset\":\"Dialogo\"}");
         (void)sendCmd("{\"op\":\"createTic\",\"preset\":\"Npc\"}");
         pump(4);
-        const Handle hDlg = g_scene.find("Dialogo");
+        const Handle hDlg = g_scene.find("Dialog");
         const Handle hNpc = g_scene.find("Npc");
         check(hDlg.valid() && hNpc.valid(),
               "os TICs «Dialogo» e «Npc» nasceram (os presets da FASE 5)");
@@ -11528,7 +11528,7 @@ int main() {
         check(dlgSec("\"dialogs\"") && dlgSec("Olá viajante!") &&
                   dlgSec("[Entrar]"),
               "o snapshot publica as falas (o eco da aba Diálogos)");
-        check(dlgSec("\"Dialogo\""),
+        check(dlgSec("\"Dialog\""),
               "a lista dos TICs de diálogo viaja (os pickers da aba)");
 
         passo("a ABA Diálogos: o NPC com waypoints + o diálogo LIGADO");
@@ -11539,11 +11539,11 @@ int main() {
         tw1->updateWorld();
         (void)sendCmd("{\"op\":\"npcSetWaypoints\",\"handle\":" +
                       rawOf(hNpc) + ",\"wp\":[\"Ponto1\"],"
-                      "\"dlg\":\"Dialogo\"}");
+                      "\"dlg\":\"Dialog\"}");
         pump(3);
         const NpcComp* nc12 = g_scene.components().npcs().find(hNpc);
         check(nc12 != nullptr && nc12->waypoints.size() == 1 &&
-                  nc12->waypoints[0] == "Ponto1" && nc12->dialog == "Dialogo",
+                  nc12->waypoints[0] == "Ponto1" && nc12->dialog == "Dialog",
               "os WAYPOINTS e o diálogo LIGADO gravaram no NPC");
         // o ECO do NPC no snapshot
         (void)sendCmd("{\"op\":\"select\",\"handle\":" + rawOf(hNpc) +
@@ -11559,7 +11559,7 @@ int main() {
             ScriptComp& sc = *g_scene.get(hs)->addComponent<ScriptComp>();
             sc.source =
                 "central main {\n"
-                "  on moment { dialog(\"Dialogo\") }\n"
+                "  on moment { dialog(\"Dialog\") }\n"
                 "}\n";
             sc.autoPlay = true;
         }
@@ -11573,7 +11573,7 @@ int main() {
         frame();
         check(g_dlg.valid() && g_dlg.line == 0,
               "o script ABRIU o painel (a linha 0 — o dialog() da V.ONI)");
-        check(dlg::activeName(g_scene, g_dlg) == "Dialogo",
+        check(dlg::activeName(g_scene, g_dlg) == "Dialog",
               "o dialogoAtivo() vê o diálogo aberto (o nome do TIC)");
 
         passo("o PLAY: o toque ESCOLHE a opção (o ramo anda)");
@@ -11626,7 +11626,7 @@ int main() {
             const NpcComp* ncP = g_scene.components().npcs().find(hNpc);
             check(ncP != nullptr && ncP->inside == 1,
                   "a DETEÇÃO contou o corpo dentro da área (o anel de triggers)");
-            check(g_dlg.valid() && dlg::activeName(g_scene, g_dlg) == "Dialogo",
+            check(g_dlg.valid() && dlg::activeName(g_scene, g_dlg) == "Dialog",
                   "o NPC ABRIU o diálogo ligado (a deteção → o link)");
             check(ntr->pos.x <= xAntes + 0.05f,
                   "o NPC PAROU enquanto deteta (o jogador é o rei)");
@@ -11678,7 +11678,7 @@ int main() {
         (void)sendCmd13("{\"op\":\"createTic\",\"preset\":\"Wind\"}");
         (void)sendCmd13("{\"op\":\"createTic\",\"preset\":\"Rain\"}");
         pump13(4);
-        const Handle hAgua = g_scene.find("Agua");
+        const Handle hAgua = g_scene.find("Water");
         check(hAgua.valid(),
               "a Água nasceu (o print do dono: «aparece na Hierarquia»)");
         (void)sendCmd13("{\"op\":\"select\",\"handle\":" + rawOf13(hAgua) +
@@ -11770,7 +11770,7 @@ int main() {
         }
         (void)sendCmd14("{\"op\":\"createTic\",\"preset\":\"Corda\"}");
         pump14(4);
-        const Handle hCorda = g_scene.find("Corda");
+        const Handle hCorda = g_scene.find("Rope");
         const RopeComp* rc14 =
             hCorda.valid()
                 ? g_scene.components().ropes().find(hCorda)
@@ -11788,7 +11788,7 @@ int main() {
         passo("A ÁGUA DIZ PORQUÊ: a pegada zero na Consola");
         (void)sendCmd14("{\"op\":\"createTic\",\"preset\":\"Agua\"}");
         pump14(4);
-        const Handle hAgua14 = g_scene.find("Agua");
+        const Handle hAgua14 = g_scene.find("Water");
         check(hAgua14.valid(), "o TIC «Agua» nasceu");
         (void)sendCmd14("{\"op\":\"select\",\"handle\":" +
                         rawOf14(hAgua14) + "}");
@@ -11820,7 +11820,7 @@ int main() {
         passo("A VEGETAÇÃO INATIVA DIZ PORQUÊ (o campo «ativa» do Inspector)");
         (void)sendCmd14("{\"op\":\"createTic\",\"preset\":\"Vegetacao\"}");
         pump14(4);
-        const Handle hVeg14 = g_scene.find("Vegetacao");
+        const Handle hVeg14 = g_scene.find("Vegetation");
         (void)sendCmd14("{\"op\":\"select\",\"handle\":" + rawOf14(hVeg14) +
                         "}");
         (void)sendCmd14("{\"op\":\"setComponentProp\",\"handle\":" +
@@ -12381,7 +12381,7 @@ int main() {
             Tic* tSem = ticNovo("Ambiente");
             if (tSem == nullptr ||
                 tSem->getComponent<MeshRenderer>() != nullptr) {
-                tSem = ticNovo("Terreno");
+                tSem = ticNovo("Terrain");
             }
             if (tSem != nullptr && tSem->getComponent<MeshRenderer>() == nullptr) {
                 (void)sendCmd19(
@@ -12422,7 +12422,7 @@ int main() {
             // o TIC de terreno do preset (Transform + TerrenoComp)
             (void)sendCmd19("{\"op\":\"createTic\",\"preset\":\"Terreno\"}");
             pump19(3);
-            Tic* tTer = ticNovo("Terreno");
+            Tic* tTer = ticNovo("Terrain");
             check(tTer != nullptr &&
                       tTer->getComponent<TerrainComp>() != nullptr,
                   "o Terreno nasce com TerrenoComp (o alvo do heightmap)");
@@ -12556,10 +12556,10 @@ int main() {
 
         passo("A ÁGUA NASCE À FRENTE DA CÂMARA (XZ do alvo, no snap)");
         {
-            const std::vector<Handle> aguasAntes = handlesChamados("Agua");
+            const std::vector<Handle> aguasAntes = handlesChamados("Water");
             (void)sendCmd20("{\"op\":\"createTic\",\"preset\":\"Agua\"}");
             pump20(3);
-            Tic* tAgua = ticRecemNascido("Agua", aguasAntes);
+            Tic* tAgua = ticRecemNascido("Water", aguasAntes);
             check(tAgua != nullptr, "o TIC «Agua» nasceu pela bridge");
             const Transform3D* tr =
                 tAgua ? tAgua->getComponent<Transform3D>() : nullptr;
@@ -12576,10 +12576,10 @@ int main() {
 
         passo("A VEGETAÇÃO E O NPC NASCEM NO MESMO SÍTIO (à frente)");
         {
-            const std::vector<Handle> vegAntes = handlesChamados("Vegetacao");
+            const std::vector<Handle> vegAntes = handlesChamados("Vegetation");
             (void)sendCmd20("{\"op\":\"createTic\",\"preset\":\"Vegetacao\"}");
             pump20(3);
-            Tic* tVeg = ticRecemNascido("Vegetacao", vegAntes);
+            Tic* tVeg = ticRecemNascido("Vegetation", vegAntes);
             const Transform3D* tv =
                 tVeg ? tVeg->getComponent<Transform3D>() : nullptr;
             check(tv != nullptr && nearEqF(tv->pos.x, 7.5f) &&
@@ -12964,6 +12964,92 @@ int main() {
                                      g_ui.safeArea(), tv23, false) ||
                       tv23.count() == 0,
                   "a árvore volta VAZIA (os widgets saíram)");
+        }
+    }
+
+
+    // FASE 1.2.24 — OS NOMES INGLESES + OS ALIASES HISTÓRICOS (o Bloco E:
+    // «os TICs novos com nomes em inglês» sem partir os projectos antigos —
+    // os comandos PT continuam a CRIAR; o TIC nasce com o nome novo)
+    // ======================================================================
+    fase("FASE 1.2.24 — os nomes ingleses + os aliases de compatibilidade");
+    {
+        auto sendCmd24 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump24 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        if (g_editor.playMode) {
+            (void)sendCmd24("{\"op\":\"stop\"}");
+            pump24(2);
+        }
+        auto contaTics24 = []() -> u32 {
+            u32 n = 0;
+            g_scene.forEachActive([&](const Tic&) { ++n; });
+            return n;
+        };
+        passo("o nome NOVO cria o TIC com o nome INGLÊS");
+        {
+            const u32 antes = contaTics24();
+            (void)sendCmd24("{\"op\":\"createTic\",\"preset\":\"Water\"}");
+            pump24(3);
+            check(contaTics24() == antes + 1 && g_scene.find("Water").valid(),
+                  "o createTic «Water» cria o TIC «Water» (o nome novo)");
+        }
+        passo("o ALIAS PT continua a criar (o comando antigo não parte)");
+        {
+            const u32 antes = contaTics24();
+            (void)sendCmd24("{\"op\":\"createTic\",\"preset\":\"Agua\"}");
+            pump24(3);
+            // o alias cria o MESMO kind — o nome é o NOVO com o sufixo
+            check(contaTics24() == antes + 1 && g_scene.find("Water.001").valid(),
+                  "o createTic «Agua» (o alias) cria «Water.001» — o MESMO "
+                  "kind com o nome novo (os scripts antigos não partem)");
+        }
+        passo("o catálogo publica os nomes NOVOS (a UI segue a engine)");
+        {
+            const std::string s24 = bridge::snapshotCopy();
+            Json j;
+            bool achouWater = false, achouTerreno = false;
+            if (!s24.empty() && Json::parse(s24.c_str(), s24.size(), j)) {
+                const Json* cat = j.find("catalog");
+                const Json* presets = cat ? cat->find("presets") : nullptr;
+                if (presets && presets->type == Json::Type::Array) {
+                    for (const Json& pr : presets->items) {
+                        const Json* n = pr.find("name");
+                        if (!n) continue;
+                        if (n->string == "Water") achouWater = true;
+                        if (n->string == "Terreno") achouTerreno = true;
+                    }
+                }
+            }
+            check(achouWater,
+                  "o catálogo publica «Water» (o nome novo — a UI segue)");
+            check(!achouTerreno,
+                  "o nome PT «Terreno» SAIU do catálogo (só o label fica)");
+        }
+        // a limpeza: os dois TICs saem
+        {
+            const char* nomes24[] = {"Water", "Water.001"};
+            for (const char* nm : nomes24) {
+                const Handle h = g_scene.find(nm);
+                if (h.valid()) {
+                    char cmd[160];
+                    const u64 raw = (static_cast<u64>(h.generation) << 32) |
+                                    h.index;
+                    std::snprintf(cmd, sizeof(cmd),
+                                  "{\"op\":\"deleteTic\",\"handle\":%llu}",
+                                  static_cast<unsigned long long>(raw));
+                    (void)sendCmd24(cmd);
+                    pump24(1);
+                }
+            }
+            check(!g_scene.find("Water").valid(),
+                  "a limpeza (a cena fica como era)");
         }
     }
 
