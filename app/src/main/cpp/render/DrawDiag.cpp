@@ -22,6 +22,7 @@ constexpr u32 kMaxEntries = 64;
 struct Entry {
     u64  key = 0;
     bool used = false;
+    bool drawn = false;          // 1.2.20: já logou a linha POSITIVA
     char reason[112] = {0};   // vazio = desenhou (o estado limpo)
 };
 
@@ -71,6 +72,9 @@ void report(u64 key, const char* ticName, const char* comp,
         }
     }
     if (reason != nullptr) {
+        // 1.2.20 (Bloco A): um motivo NOVO apaga a linha positiva — a
+        // RECUPERAÇÃO volta a logar o que o passe fez (o par honesto)
+        e->drawn = false;
         std::snprintf(e->reason, sizeof(e->reason), "%s", reason);
         elog::warn("draw: o TIC «%s» (%s) NÃO desenha — %s", ticName, comp,
                    reason);
@@ -78,6 +82,30 @@ void report(u64 key, const char* ticName, const char* comp,
         e->reason[0] = 0;
         elog::info("draw: o TIC «%s» (%s) voltou a desenhar", ticName, comp);
     }
+}
+
+void reportDrawn(u64 key, const char* ticName, const char* comp,
+                 u32 drawCalls, u32 vertices, const f32 pos[3],
+                 const f32 scale[3]) {
+    // o edge da linha POSITIVA: 1× por nascimento/recuperação (o drawn
+    // apaga-se quando um motivo novo chega no report de cima)
+    Entry* e = find(key);
+    if (e != nullptr && e->drawn) {
+        return;
+    }
+    if (e == nullptr) {
+        e = alloc(key);
+        if (e == nullptr) {
+            return;
+        }
+    }
+    e->drawn = true;
+    elog::info("draw: o TIC «%s» (%s) desenha — %u draw(s), %u vértices, "
+               "pos (%.1f, %.1f, %.1f), escala (%.1f, %.1f, %.1f)",
+               ticName, comp, drawCalls, vertices,
+               pos ? pos[0] : 0.0f, pos ? pos[1] : 0.0f, pos ? pos[2] : 0.0f,
+               scale ? scale[0] : 0.0f, scale ? scale[1] : 0.0f,
+               scale ? scale[2] : 0.0f);
 }
 
 const char* lastReasonOf(u64 key) {

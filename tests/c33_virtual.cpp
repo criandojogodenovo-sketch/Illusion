@@ -12473,6 +12473,183 @@ int main() {
         }
     }
 
+    // FASE 1.2.20 — O NASCIMENTO À FRENTE DA CÂMARA + O CORPO DO NPC +
+    // A LINHA POSITIVA DO DIAGNÓSTICO (o Bloco A dos prints 1.2.19:
+    // «Água, Vegetação e NPC aparecem na Hierarquia, draws 0, nada se
+    // vê» — o TIC nascia na ORIGEM (fora do enquadramento quando a câmara
+    // mexeu) e o NPC era TIC de lógica SEM corpo). NOTA HONESTA: o
+    // harness usa o glstub — o draw aqui NÃO prova o GPU real (o passe
+    // da água só desenha de facto no device; a linha POSITIVA e o
+    // glGetError do primeiro draw são o par de diagnóstico no C33).
+    // ======================================================================
+    fase("FASE 1.2.20 — nasce à frente da câmara + NPC visível + linha positiva");
+    {
+        auto sendCmd20 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump20 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        auto ticNovo20 = [](const char* nome) -> Tic* {
+            Tic* melhor = nullptr;
+            u64 melhorGen = 0;
+            g_scene.forEachActive([&](const Tic& t) {
+                if (t.name == nome) {
+                    const u64 gen = static_cast<u64>(t.handle.generation);
+                    if (melhor == nullptr || gen > melhorGen) {
+                        melhor = g_scene.get(t.handle);
+                        melhorGen = gen;
+                    }
+                }
+            });
+            return melhor;
+        };
+        // o TIC REALMENTE NOVO: as fases anteriores deixaram homónimos E
+        // o uniqueTicName sufixa («Agua.002»…) — marca os handles de ANTES
+        // e apanha o que NASCEU com o nome-base (o prefixo + o sufixo
+        // Godot-style da casa)
+        auto nomeBaseE = [](const std::string& n, const char* base) -> bool {
+            if (n == base) {
+                return true;
+            }
+            const std::string ponto = std::string(base) + ".";
+            return n.compare(0, ponto.size(), ponto) == 0;
+        };
+        auto ticRecemNascido = [&](const char* nome,
+                                  const std::vector<Handle>& antes) -> Tic* {
+            Tic* novo = nullptr;
+            g_scene.forEachActive([&](const Tic& t) {
+                if (!nomeBaseE(t.name, nome)) {
+                    return;
+                }
+                const bool jaExistia = std::find(antes.begin(), antes.end(),
+                                                 t.handle) != antes.end();
+                if (!jaExistia) {
+                    novo = g_scene.get(t.handle);
+                }
+            });
+            return novo;
+        };
+        auto handlesChamados = [&](const char* nome) {
+            std::vector<Handle> out;
+            g_scene.forEachActive([&](const Tic& t) {
+                if (nomeBaseE(t.name, nome)) {
+                    out.push_back(t.handle);
+                }
+            });
+            return out;
+        };
+
+        if (g_editor.playMode) {
+            (void)sendCmd20("{\"op\":\"stop\"}");
+            pump20(2);
+        }
+
+        // A CÂMARA OLHA AO LADO: o alvo da órbita FORA da origem (o print
+        // do dono — os TICs nasciam na origem e ficavam invisíveis ao
+        // enquadramento). O snap 0.5 da casa alinha (7.3, -3.2) → (7.5, -3.0)
+        g_camera.target = Vec3{7.3f, 0.0f, -3.2f};
+        g_snapValue = 0.5f;
+
+        passo("A ÁGUA NASCE À FRENTE DA CÂMARA (XZ do alvo, no snap)");
+        {
+            const std::vector<Handle> aguasAntes = handlesChamados("Agua");
+            (void)sendCmd20("{\"op\":\"createTic\",\"preset\":\"Agua\"}");
+            pump20(3);
+            Tic* tAgua = ticRecemNascido("Agua", aguasAntes);
+            check(tAgua != nullptr, "o TIC «Agua» nasceu pela bridge");
+            const Transform3D* tr =
+                tAgua ? tAgua->getComponent<Transform3D>() : nullptr;
+            check(tr != nullptr && nearEqF(tr->pos.x, 7.5f) &&
+                      nearEqF(tr->pos.z, -3.0f),
+                  "a água nasce NO ALVO da órbita (7.5, -3.0 — o snap "
+                  "alinhou 7.3/-3.2; ANTES nascia na origem, fora do "
+                  "enquadramento)");
+            check(tr != nullptr && nearEqF(tr->pos.y, 0.5f) &&
+                      nearEqF(tr->scale.x, 4.0f) &&
+                      nearEqF(tr->scale.z, 4.0f),
+                  "o Y/escala de sempre (0.5 · pegada 8×8 — byte a byte)");
+        }
+
+        passo("A VEGETAÇÃO E O NPC NASCEM NO MESMO SÍTIO (à frente)");
+        {
+            const std::vector<Handle> vegAntes = handlesChamados("Vegetacao");
+            (void)sendCmd20("{\"op\":\"createTic\",\"preset\":\"Vegetacao\"}");
+            pump20(3);
+            Tic* tVeg = ticRecemNascido("Vegetacao", vegAntes);
+            const Transform3D* tv =
+                tVeg ? tVeg->getComponent<Transform3D>() : nullptr;
+            check(tv != nullptr && nearEqF(tv->pos.x, 7.5f) &&
+                      nearEqF(tv->pos.z, -3.0f),
+                  "a vegetação nasce à frente (o MESMO alvo)");
+
+            const std::vector<Handle> npcAntes = handlesChamados("Npc");
+            (void)sendCmd20("{\"op\":\"createTic\",\"preset\":\"Npc\"}");
+            pump20(3);
+            Tic* tNpc = ticRecemNascido("Npc", npcAntes);
+            check(tNpc != nullptr, "o TIC «Npc» nasceu");
+            const Transform3D* tn =
+                tNpc ? tNpc->getComponent<Transform3D>() : nullptr;
+            check(tn != nullptr && nearEqF(tn->pos.x, 7.5f) &&
+                      nearEqF(tn->pos.z, -3.0f),
+                  "o NPC nasce à frente (idem)");
+            // O CORPO VISÍVEL (o print «draws 0, nada se vê»: o preset era
+            // Transform+NpcComp+Collider — NADA a desenhar, BY DESIGN)
+            const MeshRenderer* mrNpc =
+                tNpc ? tNpc->getComponent<MeshRenderer>() : nullptr;
+            check(mrNpc != nullptr && mrNpc->mesh != nullptr,
+                  "o NPC TEM CORPO (o cubo do main — o MESMO contrato do "
+                  "PlayerBody3D; ANTES não tinha NADA para desenhar)");
+            check(tNpc != nullptr &&
+                      tNpc->getComponent<NpcComp>() != nullptr &&
+                      tNpc->getComponent<ColliderComp>() != nullptr,
+                  "a lógica segue INTACTA (NpcComp + a área de deteção)");
+        }
+
+        passo("A LINHA POSITIVA: o passe diz O QUE DESENHOU (a Consola)");
+        {
+            // o draw DIRETO (o molde do 26.4): a câmara a OLHAR o alvo e o
+            // drawTics REAL — a água/vegetação passam pelo caminho do
+            // device (no glstub; no C33 a linha positiva + o glGetError
+            // do 1.º draw são o par de diagnóstico)
+            g_camera.yaw = 0.6f;
+            g_camera.pitch = 0.35f;
+            g_camera.dist = 10.0f;
+            g_renderer.beginFrame();
+            const Mat4 view20 = g_camera.view();
+            const Mat4 proj20 =
+                g_camera.proj(1512.0f / 696.0f);
+            const DrawStats st20 =
+                drawTics(Mat4::mul(proj20, view20), g_camera.eye(), view20,
+                         proj20, 0.0f);
+            if (g_water.ok()) {
+                check(st20.drawCalls >= 1,
+                      "o contador draws SOBE (a água + a vegetação + o NPC "
+                      "desenham — o print «draws 0» morre no caminho)");
+                check(logHas("desenha — 1 draw"),
+                      "a linha POSITIVA no engine.log (o TIC diz os draws, "
+                      "os vértices, a pos e a escala — a Consola lê-a)");
+                check(logHas("(7.5, 0.5, -3.0)"),
+                      "a posição do nascimento NA linha (o dono VÊ onde "
+                      "nasceu — o par da linha do motivo)");
+            } else {
+                // no harness sem o renderer da água: o MOTIVO honesto é a
+                // linha que chega (o diagnóstico NUNCA cala)
+                check(logHas("NÃO desenha"),
+                      "sem renderer o MOTIVO chega à Consola (o par honesto "
+                      "— nunca o silêncio do print 1.2.19)");
+            }
+            // o NPC desenha pelo caminho normal da malha (o cubo) — o
+            // st20.drawCalls inclui-o em AMBOS os casos do renderer
+            check(st20.drawCalls >= 1,
+                  "o corpo do NPC desenha (o cubo pelo passe da malha — "
+                  "independente do renderer da água)");
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

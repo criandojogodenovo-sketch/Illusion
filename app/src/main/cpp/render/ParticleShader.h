@@ -393,7 +393,10 @@ inline constexpr const char* kVertexSrc =
 inline constexpr const char* kFragmentSrc =
     "#version 300 es\n"
     "precision highp float;\n"
-    "precision mediump int;\n"
+    "precision highp int;\n"   // 1.2.20 (Bloco A): a lição R-076 — o mediump
+                               // int morre (int/uint em MEDIUMP no FS não
+                               // desenha no GPU real; o FS nem usa inteiros
+                               // mas a defesa fica, como manda a casa)
     "in vec2 vUv;\n"
     "in float vProgress;\n"
     "uniform sampler2D uTex;\n"

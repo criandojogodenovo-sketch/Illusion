@@ -901,8 +901,19 @@ static Handle createTicUndoable(PresetKind kind) {
         return Handle::invalid();
     }
     editor::TicSnap empty;
+    // 1.2.20 (Bloco A · o print do dono: «Água, Vegetação e NPC aparecem
+    // na Hierarquia, draws 0, nada se vê»): o TIC NASCE À FRENTE DA
+    // CÂMARA — o XZ do ALVO da órbita (o sítio para onde o dono olha; a
+    // origem de sempre só quando a câmara nunca mexeu), assente no chão
+    // do preset; o snap da barra alinha à grelha quando ligado (0 = livre).
+    Vec3 birthPos = g_camera.target;
+    if (g_snapValue > 0.0f) {
+        birthPos.x = std::round(birthPos.x / g_snapValue) * g_snapValue;
+        birthPos.z = std::round(birthPos.z / g_snapValue) * g_snapValue;
+    }
     const Handle h = createTicFromPreset(g_scene, kind, &g_cubeMesh,
-                                         g_renderer.litMaterial());
+                                         g_renderer.litMaterial(),
+                                         &birthPos);
     if (h.valid()) {
         g_undo.push(empty, editor::snapTic(g_scene, h), h);
     }
@@ -2138,6 +2149,11 @@ inline void firstDrawGlCheck(int slot, const char* quem) {
                    "%s — o driver rejeitou o passe (reporte o modelo do "
                    "GPU ao dono)",
                    static_cast<unsigned>(e), quem);
+    } else {
+        // 1.2.20 (Bloco A): o SINAL POSITIVO — o dono distingue «desenhou
+        // limpo» de «não desenhou» na Consola (o par da linha do motivo)
+        elog::info("draw: o 1.º draw do passe da %s correu limpo "
+                   "(glGetError OK)", quem);
     }
 }
 // o motivo GLOBAL de um componente (o renderer morto afeta TODOS os
@@ -8179,8 +8195,11 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
                                : "sem Transform3D (a vegetação não sabe "
                                  "onde plantar)";
             } else if (veg::vegCount(vcD.density, vcD.radius) == 0) {
-                motivo = "densidade×raio dá 0 plantas (aumente a densidade "
-                         "ou o raio no Inspector)";
+                std::snprintf(motivoVeg, sizeof(motivoVeg),
+                              "densidade×raio dá 0 plantas (densidade %.1f, "
+                              "raio %.1f — aumente no Inspector)",
+                              vcD.density, vcD.radius);
+                motivo = motivoVeg;
             } else if (!g_veg.ok()) {
                 std::snprintf(motivoVeg, sizeof(motivoVeg), "%s",
                               g_veg.initError()
@@ -8273,7 +8292,18 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
             vp2.windNoise[0] = windTicNow ? windTicNow->noiseScale : 0.0f;
             vp2.windNoise[1] = windTicNow ? windTicNow->noiseSpeed : 0.0f;
             vp2.time = g_physics.windTime;
-            st = st + g_veg.draw(vp2);
+            const DrawStats stV = g_veg.draw(vp2);
+            st = st + stV;
+            // 1.2.20 (Bloco A): a linha POSITIVA da vegetação (idem água)
+            {
+                const f32 posV[3] = {tr->world.m[12], tr->world.m[13],
+                                    tr->world.m[14]};
+                const f32 sclV[3] = {tr->scale.x, tr->scale.y, tr->scale.z};
+                drawdiag::reportDrawn(diagKeyOf(vegs.owner(i)),
+                                      vt->name.c_str(), "Vegetação",
+                                      stV.drawCalls, stV.vertices, posV,
+                                      sclV);
+            }
             firstDrawGlCheck(1, "vegetação");
         }
     }
@@ -8354,9 +8384,15 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
                 const f32 halfZ =
                     tr->scale.z >= 0.0f ? tr->scale.z : -tr->scale.z;
                 if (halfX <= 1e-4f || halfZ <= 1e-4f) {
-                    motivo = "a pegada (escala XZ do TIC) é ZERO — aumente "
-                             "a escala no Transform (a água ocupa |escala| "
-                             "XZ do TIC)";
+                    std::snprintf(motivoAgua, sizeof(motivoAgua),
+                                  "a pegada (escala XZ do TIC) é ZERO — "
+                                  "escala (%.1f, %.1f, %.1f), pos (%.1f, "
+                                  "%.1f, %.1f); aumente a escala no "
+                                  "Transform (a água ocupa |escala| XZ)",
+                                  tr->scale.x, tr->scale.y, tr->scale.z,
+                                  tr->world.m[12], tr->world.m[13],
+                                  tr->world.m[14]);
+                    motivo = motivoAgua;
                 } else if (!g_water.ok()) {
                     std::snprintf(motivoAgua, sizeof(motivoAgua), "%s",
                                   g_water.initError()
@@ -8374,7 +8410,13 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
         }
     }
     if (g_water.ok() && showGeom && comps.waters().size() > 0) {
-        struct AguaPick { const WaterComp* wc; const Transform3D* tr; f32 z; };
+        struct AguaPick {
+            const WaterComp* wc;
+            const Transform3D* tr;
+            const Tic* t;
+            Handle h;
+            f32 z;
+        };
         std::vector<AguaPick> aguasDraw;
         const auto& wats = comps.waters();
         for (u32 i = 0; i < wats.size(); ++i) {
@@ -8398,7 +8440,7 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
             const f32 zNdc = mvp.m[3] * 0.0f + mvp.m[7] * 0.0f +
                              mvp.m[11] * wc->waveHeight +
                              mvp.m[15];   // w do clip do centro (0, wave, 0)
-            aguasDraw.push_back({wc, tr, zNdc});
+            aguasDraw.push_back({wc, tr, wt2, wats.owner(i), zNdc});
         }
         std::stable_sort(aguasDraw.begin(), aguasDraw.end(),
                          [](const AguaPick& a, const AguaPick& b) {
@@ -8438,7 +8480,20 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
             wp2.sunDir[1] = sunDirNow[1];
             wp2.sunDir[2] = sunDirNow[2];
             drainGlErrors();   // 1.2.14: os pecados de trás não são da água
-            st = st + g_water.draw(wp2);
+            const DrawStats stW = g_water.draw(wp2);
+            st = st + stW;
+            // 1.2.20 (Bloco A): a linha POSITIVA — draws/vértices/pos/
+            // escala na Consola (o dono VÊ o que o passe fez)
+            {
+                const f32 posW[3] = {ap.tr->world.m[12], ap.tr->world.m[13],
+                                    ap.tr->world.m[14]};
+                const f32 sclW[3] = {ap.tr->scale.x, ap.tr->scale.y,
+                                     ap.tr->scale.z};
+                drawdiag::reportDrawn(diagKeyOf(ap.h),
+                                      ap.t ? ap.t->name.c_str() : "?",
+                                      "Água", stW.drawCalls, stW.vertices,
+                                      posW, sclW);
+            }
             firstDrawGlCheck(0, "água");
         }
     }
@@ -8517,6 +8572,21 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
             g_ropes.draw(vp.m, rc->pts.data(),
                          static_cast<u32>(rc->pts.size()),
                          theme::kTheme.accent);
+            // 1.2.20 (Bloco A): a linha POSITIVA da corda (idem água)
+            {
+                const Transform3D* rtr =
+                    comps.transforms().find(rps.owner(i));
+                const f32 posR[3] = {rtr ? rtr->world.m[12] : 0.0f,
+                                     rtr ? rtr->world.m[13] : 0.0f,
+                                     rtr ? rtr->world.m[14] : 0.0f};
+                const f32 sclR[3] = {
+                    rtr ? rtr->scale.x : 1.0f, rtr ? rtr->scale.y : 1.0f,
+                    rtr ? rtr->scale.z : 1.0f};
+                drawdiag::reportDrawn(diagKeyOf(rps.owner(i)),
+                                      rt->name.c_str(), "Corda", 1u,
+                                      static_cast<u32>(rc->pts.size()),
+                                      posR, sclR);
+            }
             firstDrawGlCheck(2, "corda");
         }
     }

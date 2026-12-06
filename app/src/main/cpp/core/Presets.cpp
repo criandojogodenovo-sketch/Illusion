@@ -79,12 +79,22 @@ std::string uniqueTicName(Scene& scene, const char* base) {
 } // namespace
 
 Handle createTicFromPreset(Scene& scene, PresetKind kind,
-                           Mesh* mesh, Material* material) {
+                           Mesh* mesh, Material* material,
+                           const Vec3* birthPos) {
     const Handle h = scene.create(uniqueTicName(scene, presetName(kind)));
     Tic* tic = scene.get(h);
     if (!tic) {
         return Handle::invalid();
     }
+    // 1.2.20 (Bloco A): o XZ à frente da câmara aplica-se a TODOS os
+    // presets (o Y de cada um fica — assente no chão); nullptr = origem
+    // de sempre (os pins antigos e o populateStarter byte a byte).
+    const auto applyBirthXZ = [birthPos](Transform3D* t) {
+        if (t != nullptr && birthPos != nullptr) {
+            t->pos.x = birthPos->x;
+            t->pos.z = birthPos->z;
+        }
+    };
 
     if (kind == PresetKind::DirectionalLight || kind == PresetKind::PointLight ||
         kind == PresetKind::SpotLight) {
@@ -98,6 +108,7 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
                     : kind == PresetKind::SpotLight ? Light::Kind::Spot
                                                    : Light::Kind::Point;
         tr->pos.y = 2.0f;
+        applyBirthXZ(tr);
         if (light->kind != Light::Kind::Point) {
             // Aponta para baixo ao criar, sem depender de haver objetos na cena.
             tr->rot = Quat::axisAngle(Vec3{1.0f, 0.0f, 0.0f}, -1.04719755f);
@@ -116,6 +127,7 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
     Transform3D* tr = tic->addComponent<Transform3D>();
     if (tr) {
         tr->pos = Vec3{0.0f, baseY, 0.0f};
+        applyBirthXZ(tr);
         tr->updateWorld();
     }
 
@@ -132,6 +144,9 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
     // SEM física). O TIC fica na origem (o "sítio" não importa — é um
     // singleton lógico da cena, como a câmara).
     if (kind == PresetKind::WorldEnvironment) {
+        // 1.2.20 (Bloco A): o WorldEnvironment (e o Wind) ficam SEMPRE na
+        // ORIGEM — são SINGLETONS LÓGICOS (o «sítio» não importa, o 1.º
+        // ATIVO manda; o birth à frente da câmara é para os TICs do MUNDO)
         tr->pos = Vec3{0.0f, 0.0f, 0.0f};
         tr->updateWorld();
         tic->addComponent<Environment>();
@@ -150,6 +165,7 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
     // GLOBAL da cena; o 1.º ATIVO manda — o «sítio» não importa, como o
     // WorldEnvironment). SEM mesh, SEM física, SEM partículas.
     if (kind == PresetKind::Wind) {
+        // 1.2.20 (Bloco A): idem WorldEnvironment — o singleton fica na origem
         tr->pos = Vec3{0.0f, 0.0f, 0.0f};
         tr->updateWorld();
         tic->addComponent<WindTIC>();
@@ -203,6 +219,7 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
     // fábrica; os tamanhos editam-se no Inspector).
     if (kind == PresetKind::Terreno) {
         tr->pos = Vec3{0.0f, 0.0f, 0.0f};
+        applyBirthXZ(tr);   // 1.2.20: o chão nasce onde o dono olha
         tr->updateWorld();
         if (TerrainComp* tc = tic->addComponent<TerrainComp>()) {
             tc->resize(tc->chunksX, tc->chunksZ);   // a grelha de fábrica
@@ -215,6 +232,7 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
     // de corpo — o vento e o «bate» chegam pelo PhysicsSystem)
     if (kind == PresetKind::Rope) {
         tr->pos = Vec3{0.0f, 2.0f, 0.0f};   // o prego ao alto (a corda pende)
+        applyBirthXZ(tr);   // 1.2.20: o prego anda em XZ (o Y de 2 fica)
         tr->updateWorld();
         tic->addComponent<RopeComp>();
         return h;
@@ -261,6 +279,16 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
     // área é LIDA pelo pass de overlap dos MOVERS)
     if (kind == PresetKind::Npc) {
         tr->updateWorld();
+        // 1.2.20 (Bloco A · o print do dono: «NPC … draws 0, nada se vê»):
+        // o NPC ganha o CORPO VISÍVEL de sempre da casa (o cubo lit dos
+        // presets de corpo — o mesmo contrato do PlayerBody3D); sem isto o
+        // preset é Transform+NpcComp+Collider e NÃO TEM NADA a desenhar
+        // (os draws 0 eram o desenho BY DESIGN — a lógica em TIC invisível).
+        MeshRenderer* mrNpc = tic->addComponent<MeshRenderer>();
+        if (mrNpc) {
+            mrNpc->mesh = mesh;
+            mrNpc->material = material;
+        }
         tic->addComponent<NpcComp>();
         ColliderComp* col = tic->addComponent<ColliderComp>();
         if (col) {

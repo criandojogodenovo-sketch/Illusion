@@ -29,6 +29,7 @@ void main() {
 
 constexpr char kFsSrc[] = R"(#version 300 es
 precision mediump float;
+precision highp int;   // 1.2.20 (Bloco A): a lição R-076 — int no FS nunca em MEDIUMP
 in vec2 vUV;
 in vec4 vColor;
 uniform sampler2D uTex;
@@ -64,6 +65,7 @@ void main() {
 //  ui/Sdf.h; o C33 do dono prova o device.)
 constexpr char kSdfFsSrc[] = R"(#version 300 es
 precision mediump float;
+precision highp int;   // 1.2.20 (Bloco A): a lição R-076 — int no FS nunca em MEDIUMP
 in vec4 vLocal;   // lx, ly (locais ao topo-esq) + hw, hh
 in vec4 vShape;   // radius, level (reservado D-3), _, _
 in vec4 vTop;

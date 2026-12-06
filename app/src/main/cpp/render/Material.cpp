@@ -96,6 +96,7 @@ void main() {
 // fonte única render/Pbr.h; density 0 = morta = byte a byte).
 constexpr char kFsSrc[] = R"(#version 300 es
 precision mediump float;
+precision highp int;   // 1.2.20 (Bloco A): a lição R-076 — o default de int no FS é MEDIUMP e o FS USA ints (uSplat/uAlphaMode/uTwoSided/uAuthoredLightState); highp não custa nada (o bulk segue em mediump float)
 in vec3 vNormal;
 in vec2 vUV;
 in highp vec3 vWorldPos;   // c33-rendering-mobile: highp p/ as luzes locais

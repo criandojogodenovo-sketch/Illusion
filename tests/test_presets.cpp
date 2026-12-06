@@ -159,3 +159,76 @@ TEST(preset_corpos_f4_por_receita) {
     EXPECT(s.get(p)->getComponent<TouchControls>() == nullptr);
     EXPECT(s.get(c)->getComponent<TouchControls>() == nullptr);
 }
+
+// ---------------------------------------------------------------------------
+// 1.2.20 (Bloco A · os prints do C33 1.2.19): O TIC NASCE À FRENTE DA
+// CÂMARA (o XZ do birthPos; o Y de sempre do preset) E O NPC TEM CORPO
+// ---------------------------------------------------------------------------
+
+TEST(preset_1220_nasce_a_frente_da_camara) {
+    Scene s;
+    // o birthPos aponta AO LADO da origem (o alvo da órbita movido — o
+    // print do dono: os TICs nasciam na origem e ficavam FORA do
+    // enquadramento da câmara)
+    const Vec3 birth{7.25f, 0.0f, -3.5f};
+    const Handle h = createTicFromPreset(s, PresetKind::PlayerBody3D,
+                                         nullptr, nullptr, &birth);
+    const Transform3D* tr = s.get(h)->getComponent<Transform3D>();
+    EXPECT(tr != nullptr);
+    // o XZ é o do birthPos (à frente da câmara)
+    EXPECT(nearEqF(tr->pos.x, 7.25f));
+    EXPECT(nearEqF(tr->pos.z, -3.5f));
+    // o Y CONTINUA o do preset (assente no chão — o contrato da casa)
+    EXPECT(nearEqF(tr->pos.y, 0.55f));
+
+    // a ÁGUA: idem (o Y de sempre dela é 0 — a superfície)
+    const Handle ha = createTicFromPreset(s, PresetKind::Agua, nullptr,
+                                          nullptr, &birth);
+    const Transform3D* ta = s.get(ha)->getComponent<Transform3D>();
+    EXPECT(nearEqF(ta->pos.x, 7.25f));
+    EXPECT(nearEqF(ta->pos.z, -3.5f));
+    EXPECT(nearEqF(ta->pos.y, 0.5f));   // o Y histórico da casa (baseY — a superfície a 0.5)
+    EXPECT(nearEqF(ta->scale.x, 4.0f) && nearEqF(ta->scale.z, 4.0f));
+
+    // a CORDA: o prego anda em XZ, o Y do prego (2.0) fica
+    const Handle hr = createTicFromPreset(s, PresetKind::Rope, nullptr,
+                                          nullptr, &birth);
+    const Transform3D* trr = s.get(hr)->getComponent<Transform3D>();
+    EXPECT(nearEqF(trr->pos.x, 7.25f));
+    EXPECT(nearEqF(trr->pos.y, 2.0f));
+    EXPECT(nearEqF(trr->pos.z, -3.5f));
+
+    // a LUZ DIRECIONAL: idem (o tr->pos.y = 2 é dela; o XZ nasce à frente)
+    const Handle hl = createTicFromPreset(s, PresetKind::DirectionalLight,
+                                          nullptr, nullptr, &birth);
+    const Transform3D* tl = s.get(hl)->getComponent<Transform3D>();
+    EXPECT(nearEqF(tl->pos.x, 7.25f));
+    EXPECT(nearEqF(tl->pos.z, -3.5f));
+
+    // nullptr = A ORIGEM DE SEMPRE (byte a byte — o populateStarter e os
+    // pins antigos não mudam um byte)
+    const Handle ho = createTicFromPreset(s, PresetKind::PlayerBody3D,
+                                          nullptr, nullptr);
+    const Transform3D* to = s.get(ho)->getComponent<Transform3D>();
+    EXPECT(nearEqF(to->pos.x, 0.0f) && nearEqF(to->pos.y, 0.55f) &&
+           nearEqF(to->pos.z, 0.0f));
+}
+
+TEST(preset_1220_o_npc_tem_corpo_visivel) {
+    Scene s;
+    // ANTES do Bloco A: o preset Npc era Transform+NpcComp+Collider — NADA
+    // a desenhar (o print do dono: «NPC … draws 0, nada se vê» era o
+    // desenho BY DESIGN). AGORA tem o MeshRenderer do cubo (o MESMO
+    // contrato visual do PlayerBody3D).
+    const Handle h = createTicFromPreset(s, PresetKind::Npc, nullptr,
+                                         nullptr);
+    const MeshRenderer* mr = s.get(h)->getComponent<MeshRenderer>();
+    EXPECT(mr != nullptr);   // o corpo visível existe
+    // com mesh nullptr o TIC nasce SEM draw (o fluxo do loader de sempre —
+    // o main passa o cubo real); a lógica segue INTACTA:
+    EXPECT(s.get(h)->getComponent<NpcComp>() != nullptr);
+    const ColliderComp* col = s.get(h)->getComponent<ColliderComp>();
+    EXPECT(col != nullptr && !col->shapes.empty() &&
+           col->shapes[0].trigger);   // a área de deteção de sempre
+    EXPECT(s.get(h)->getComponent<BodyComp>() == nullptr);   // sem física
+}

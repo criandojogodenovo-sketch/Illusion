@@ -91,9 +91,16 @@ const char* presetName(PresetKind kind);
 // Godot-style: "PlayerBody3D", "PlayerBody3D.001", "PlayerBody3D.002"…
 // mesh/material podem ser nullptr (o TIC nasce; o draw só acontece quando
 // o MeshRenderer aponta para recursos válidos — fluxo do loader).
+// 1.2.20 (Bloco A · os prints do C33 1.2.19): birthPos = o TIC NASCE À
+// FRENTE DA CÂMARA — o XZ do alvo da órbita do editor (o sítio para onde
+// o dono OLHA); o Y continua o de sempre do preset (assente no chão:
+// 0.55 os corpos, 0.5 a água e os restantes, 0 o terreno (o ramo
+// dele), 2 o prego da corda). nullptr = a
+// ORIGEM de sempre (byte a byte — o populateStarter e os pins antigos).
 // Devolve Handle::invalid() se a Scene recusar o create.
 Handle createTicFromPreset(Scene& scene, PresetKind kind,
-                           Mesh* mesh, Material* material);
+                           Mesh* mesh, Material* material,
+                           const Vec3* birthPos = nullptr);
 
 // ---- 0.12-W-1: O ALVO DO CLIMA (a FONTE ÚNICA da resolução) ----------------
 // Resolve o ParticleEmitter que o AmbientEnvironment controla:

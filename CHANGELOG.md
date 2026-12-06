@@ -8,6 +8,52 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.20] — o nascimento à frente da câmara + o corpo do NPC + a linha positiva (o Bloco A dos prints 1.2.19)
+
+**Identidade da build: versionCode 183 · versionName '1.2.20'** (o gate
+R-015 afere o par). O **Bloco A da fase dos prints do C33 1.2.19** (o
+pedido: «Água, Vegetação e NPC aparecem na Hierarquia, draws 0, nada se
+vê»). (1) **O NASCIMENTO À FRENTE DA CÂMERA**: o `createTicFromPreset`
+ganha o `birthPos` OPCIONAL — o XZ do alvo da órbita (alinhado ao snap
+da barra), o Y de sempre do preset; `nullptr` = a origem byte a byte
+(o populateStarter e os pins antigos intactos); os singletons
+(WorldEnvironment/Wind) ficam sempre na origem. (2) **O CORPO DO NPC**:
+o preset ganha o MeshRenderer do cubo (o MESMO contrato visual do
+PlayerBody3D — antes era Transform+NpcComp+Collider SEM nada a desenhar:
+o «draws 0» era BY DESIGN). (3) **A LINHA POSITIVA**: o `reportDrawn`
+NOVO no DrawDiag loga o par honesto na Consola — o que o passe FEZ
+(draws/vértices/pos/escala) ao lado da linha do motivo (edge-triggered:
+1× por nascimento/recuperação; um motivo novo apaga-a e a recuperação
+re-loga); os motivos da pegada ZERO e da densidade×raio ganham OS
+VALORES (escala/pos/densidade/raio). (4) **A LIÇÃO R-076 COLADA**:
+`precision highp int` no FS do Material PBR (usa ints:
+uSplat/uAlphaMode/uTwoSided/uAuthoredLightState), das partículas e do
+base+SDF do Renderer (defesa); o `firstDrawGlCheck` ganha o sinal
+POSITIVO («correu limpo — glGetError OK»). 4 pins + FASE 1.2.20 do
+c33_virtual (10 checks) · suite 1515 (1514 OK + a ambiental de sempre)
+· c33_virtual 1262/0 · docs/RELATORIO-1.2.20.md.
+
+## [ILLUSION-1.2.12..1.2.19] — a FASE DE PARIDADE E REPARAÇÃO (os prints do C33 1.2.9, blocos A..H)
+
+**A fila fechada da fase de paridade** (o detalhe por versão vive nos
+`docs/RELATORIO-1.2.1{2..9}.md` e no STATE.md §0 — o índice denso):
+**1.2.12** (vc 175) os Diálogos e os NPCs (DialogComp + o painel em
+Play + o NpcComp + a aba Diálogos + R-083) · **1.2.13** (vc 176) a
+tabela de reflexão do Inspector (ComponentProps — 23 componentes · 148
+campos; publicar E escrever pela MESMA tabela; R-078 contra ela) ·
+**1.2.14** (vc 177) o diagnóstico do «porquê não desenha» (DrawDiag
+edge-triggered na Consola + a birthPose da corda FONTE ÚNICA) ·
+**1.2.15** (vc 178) o ambiente implícito VERIFICADO ponta-a-ponta (o
+«Ambiente» na Hierarquia, os 15 campos, o ciclo dia/noite em Play) ·
+**1.2.16** (vc 179) o import da animação + o dock redimensionável
+(animAttachGm + «Importar…» + a HDragHandle) · **1.2.17** (vc 180) o
+dock Consola/Assets (o 7.º separador; as janelas flutuantes morrem) ·
+**1.2.18** (vc 181) o seletor de cor (ColorMath.kt PURO + os 4 sliders
++ a ponte linear) · **1.2.19** (vc 182) o picker de assets + o
+heightmap do terreno (assetAssign + terrainHeightmap + o FIX CI dos 2
+imports Compose — a 1.ª build de APK verde com os blocos D–H); o H é o
+ADR-012 (a chuva que aterra, PROPOSTA).
+
 ## [ILLUSION-1.2.11] — o Canva e a aba Áudio: a aba UI estilo Canva e o misturador persistido
 
 **Identidade da build: versionCode 174 · versionName '1.2.11'** (o gate

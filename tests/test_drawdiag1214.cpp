@@ -232,3 +232,70 @@ TEST(corda_no_editor_a_geometria_existe_sem_fisica) {
     EXPECT(rc->pts.size() == 5);   // 4 elos + o prego
     (void)tr;
 }
+
+// ---------------------------------------------------------------------------
+// 1.2.20 (Bloco A): A LINHA POSITIVA — o reportDrawn loga O QUE O PASSE
+// FEZ (draws/vértices/pos/escala) 1× por nascimento; um motivo NOVO apaga
+// a positiva e a RECUPERAÇÃO volta a logá-la (o par honesto na Consola)
+// ---------------------------------------------------------------------------
+TEST(drawdiag_1220_a_linha_positiva_edge_triggered) {
+    drawdiag::resetForTest();
+    const u64 k = 0x3333'0000'0003ULL;
+    const f32 pos[3] = {7.25f, 0.0f, -3.5f};
+    const f32 scl[3] = {4.0f, 1.0f, 4.0f};
+
+    // o 1.º draw loga a linha POSITIVA (1 linha)
+    const unsigned long long antes = elog::lineCount();
+    drawdiag::reportDrawn(k, "Lago", "Água", 1u, 384u, pos, scl);
+    EXPECT(elog::lineCount() == antes + 1u);
+    // o MESMO draw no frame seguinte: SILÊNCIO (o anti-spam da casa)
+    drawdiag::reportDrawn(k, "Lago", "Água", 1u, 384u, pos, scl);
+    drawdiag::reportDrawn(k, "Lago", "Água", 1u, 384u, pos, scl);
+    EXPECT(elog::lineCount() == antes + 1u);
+    EXPECT(drawdiag::lastReasonOf(k) == nullptr);   // desenhando (limpo)
+
+    // o MOTIVO novo (a água deixa de desenhar): 1 linha do motivo E a
+    // positiva APAGA (a recuperação volta a logá-la)
+    drawdiag::report(k, "Lago", "Água", "a camada da geometria está desligada");
+    EXPECT(drawdiag::lastReasonOf(k) != nullptr);
+    const unsigned long long depois = elog::lineCount();
+
+    // a RECUPERAÇÃO: o report(nullptr) loga 1× E o reportDrawn SEGUINTE
+    // volta a logar a positiva (o par honesto: «voltou a desenhar» + o
+    // que o passe fez)
+    drawdiag::report(k, "Lago", "Água", nullptr);
+    const unsigned long long posRec = elog::lineCount();
+    EXPECT(posRec == depois + 1u);
+    drawdiag::reportDrawn(k, "Lago", "Água", 1u, 384u, pos, scl);
+    EXPECT(elog::lineCount() == posRec + 1u);   // a positiva RE-LOGOU
+    // e o silêncio volta (o estado estável não loga nada)
+    drawdiag::reportDrawn(k, "Lago", "Água", 1u, 384u, pos, scl);
+    EXPECT(elog::lineCount() == posRec + 1u);
+    drawdiag::resetForTest();
+}
+
+TEST(drawdiag_1220_a_positiva_chega_ao_engine_log) {
+    drawdiag::resetForTest();
+    rmrfLocal("test-drawdiag-logs");
+    EXPECT(vv::elog::init("test-drawdiag-logs"));
+    const f32 pos[3] = {1.0f, 2.0f, 3.0f};
+    const f32 scl[3] = {4.0f, 1.0f, 4.0f};
+    drawdiag::reportDrawn(0x4444'0000'0004ULL, "Lago", "Água", 1u, 384u,
+                          pos, scl);
+    // a linha POSITIVA está no ficheiro que a Consola lê (o tail) — com o
+    // nome do TIC, os draws e a posição (o dono VÊ o que desenhou)
+    std::vector<std::string> tail;
+    elog::readTail(tail, 16, nullptr);
+    bool achou = false;
+    for (const std::string& l : tail) {
+        if (l.find("Lago") != std::string::npos &&
+            l.find("desenha") != std::string::npos &&
+            l.find("1 draw") != std::string::npos &&
+            l.find("1.0, 2.0, 3.0") != std::string::npos) {
+            achou = true;   // pos formatada com o %.1f da casa
+        }
+    }
+    EXPECT_MSG(achou, "a linha POSITIVA não chegou ao tail do engine.log "
+                      "(a Consola não a mostraria)");
+    drawdiag::resetForTest();
+}

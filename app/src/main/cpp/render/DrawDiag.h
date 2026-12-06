@@ -36,6 +36,16 @@ namespace drawdiag {
 void report(u64 key, const char* ticName, const char* comp,
             const char* reason);
 
+// 1.2.20 (Bloco A · o print do dono: «draws 0, nada se vê»): a linha
+// POSITIVA — o 1.º draw do TIC (e cada RECUPERAÇÃO depois de um motivo)
+// loga O QUE O PASSE FEZ: draws, vértices, posição e escala. O dono VÊ
+// na Consola a diferença entre «desenhou mas está fora do enquadramento»
+// (pos/escala na linha) e «não desenhou» (a linha do motivo acima).
+// Edge-triggered: 1 linha por nascimento/recuperação — nada por frame.
+void reportDrawn(u64 key, const char* ticName, const char* comp,
+                 u32 drawCalls, u32 vertices, const f32 pos[3],
+                 const f32 scale[3]);
+
 // o ÚLTIMO motivo reportado da chave (nullptr = desenhou/limpo) — os pins
 const char* lastReasonOf(u64 key);
 

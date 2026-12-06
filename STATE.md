@@ -1,9 +1,9 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-06 · vc: 182 · 1.2.19 — O PICKER DE ASSETS + O
-HEIGHTMAP (Bloco G/8 · RELATORIO-1.2.19.md) + o FIX CI dos 2 imports
-Compose em falta (a 1.ª build de APK verde com os blocos D–H); a
-paridade FECHOU: o H é o ADR-012 (PROPOSTA).
+Atualizado: 2026-12-07 · vc: 183 · 1.2.20 — O NASCIMENTO À FRENTE
+DA CÂMERA + O CORPO DO NPC + A LINHA POSITIVA (Bloco A/6 dos prints
+1.2.19 · RELATORIO-1.2.20.md); a fila: B layout · C aba UI · D áudio
+· E nomes EN · F alinhamento + o adendo V.ONI.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -11,6 +11,14 @@ paridade FECHOU: o H é o ADR-012 (PROPOSTA).
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
+
+- **1.2.20 (vc 183) — O NASCIMENTO À FRENTE + O CORPO DO NPC + A LINHA
+  POSITIVA (Bloco A dos prints 1.2.19)**: o `birthPos` no
+  `createTicFromPreset` (o XZ do alvo da órbita, no snap; nullptr = a
+  origem byte a byte), o NPC ganha o MeshRenderer do cubo e o
+  `reportDrawn` loga o par honesto (draws/vértices/pos/escala × o
+  motivo) na Consola; a lição R-076 (`highp int` no FS) colada nos
+  shaders que faltavam. 4 pins + FASE 1.2.20.
 
 - **1.2.19 (vc 182) — O PICKER DE ASSETS + O HEIGHTMAP (Bloco G)**: a
   prop `t` ganha o picker da ENGINE + o op assetAssign (applyAssetPick:
@@ -70,56 +78,33 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 - **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1**: destroy(alvo) SOFT +
   playSound/stopSound; 15 pins; a LIÇÃO ABI (virtuals no FIM da vtable).
 
-- **1.2.4.4 (vc 167) — O TRAVAMENTO**: o stress ×200 provou o TIC
-  zumbi; o fix + o detector R-079. **AGUARDA o C33.**
-
-- **1.2.4.3 (vc 166) — A VIGIA DO «COLAR»**: MEDIÇÃO (tag GoniPerf) + o
-  gate R-078 + a secção Material do Inspector.
-
-- **1.2.4.2 (vc 165) — O «CRIAR TIC» NO HOST DO GÉMEO**: a cura REAL do
-  R-077 (o host do AddComponentDialog + o gate). **AGUARDA SCREENSHOT**.
-
-- **1.2.4 INTEGRAÇÃO (vc 163) — FECHADA (docs/RELATORIO-1.2.4.md)**:
-  f4 → terreno → rendering → docs F0, o CI VERDE entre merges; o
-  wip/terreno-paralela FORA (duplicado); build-c33 fora do índice.
+- **1.2.4.x (vc 163..167) — A INTEGRAÇÃO E AS REPARAÇÕES**: a
+  INTEGRAÇÃO 1.2.4 FECHADA (RELATORIO-1.2.4.md; f4 → terreno →
+  rendering → docs F0, o CI VERDE entre merges) · 1.2.4.1 o registo
+  CORRIGIDO · 1.2.4.2 o «Criar TIC» no host do gémeo (R-077) · 1.2.4.3
+  a vigia GoniPerf + o gate R-078 · 1.2.4.4 o stress ×200 + o TIC zumbi
+  (R-079). **AGUARDA o C33.**
 
 - **TERRENO T1..T4 — O TIC DE TERRENO COMPLETO (RELATORIO-TERRENO.md)**:
   heightmap em CHUNKS com LOD · a ESCULTURA · o splat 4 camadas · o
   chão na física. Pins ×8 + o preset. **NÃO VERIFICADO em ecrã real**.
 
 - **LUZ AUTORAL (c33-rendering-mobile) — OS 3 TICs DE LUZ + O GIZMO
-  (docs/C33-RENDER-*.md)**: os presets Directional/Point/Spot, o
-  componente Light, o gizmo, o lit AUTORAL (kMaxSceneLights=4) + o ack
-  CPU; kinds renumerados (13=Terreno; luzes 14..16). **NÃO VERIFICADO
+  (docs/C33-RENDER-*.md)**: os presets, o Light, o lit AUTORAL
+  (kMaxSceneLights=4) + o ack CPU; kinds 14..16. **NÃO VERIFICADO em
+  ecrã real**.
+
+- **ANIM-IMPORT F1..F4 (vc 159..162)**: F1 o glTF COMPLETO (a pele nos
+  BLOCOS + o remap) · F2 o FBX 7.x + a CURA DO CACHE STALE (a GERAÇÃO
+  mata os caches; o residual ≥7-workers segue ABERTO) · F3 a animação
+  SEPARADA com retargeting por nome · F4 a UI Compose (7 ações na
+  bridge + as faixas de JOINT + a máquina de estados). **NÃO VERIFICADO
   em ecrã real**.
 
-- **ANIM-IMPORT F4 (vc 162) — A UI COMPOSE DE ANIMAÇÃO COMPLETA**: 7
-  ações na bridge + faixas de JOINT + a máquina de estados. **NÃO
-  VERIFICADO em ecrã real**.
-
-- **ANIM-IMPORT F3 (vc 161) — ANIMAÇÃO SEPARADA + RETARGETING**: o .glb
-  sem malhas entra (o .gm) + o attachGAnim retargeta por nome. Pins ×5.
-
-- **A CURA DO CACHE STALE (0.11-T-FIX PERNA 3)**: o cache do
-  `rangeIsFileBacked` sobrevivia ao munmap; a CURA é a GERAÇÃO (um unmap
-  QUALQUER mata os caches) + o madvise confinado. As manifestações
-  ≤4-workers MORRERAM; o residual ≥7 segue ABERTO (pré-existente).
-
-- **ANIM-IMPORT F2 (vc 160) — FBX 7.x BINÁRIO E ASCII**: o subconjunto
-  REAL no MESMO downstream do glTF. Pins ×9.
-
-- **1.2.3 (vc 160) — A CI VERDE + AS 10 CORREÇÕES AUDITADAS**: a
-  REPARAÇÃO CI por rebase; o APK de teste é o artefacto do CI. **NÃO
-  VERIFICADO em ecrã real**.
-
-- **REPARAÇÃO CI — a herança vermelha do merge 1.2.2 (vc 159; o detalhe
-  nos RELATORIOS ANIM-IMPORT-F1 §6 e 1.2.3 §2)**: o CANCEL CEGO dos
-  toques injectados matava os hooks de TESTE do InputState — CURA: a
-  limpeza SÓ na transição da rota da bridge (c33_virtual 1113/0). A
-  corrida §4.1 segue FORA (a caça vive no passo TSAN).
-
-- **ANIM-IMPORT F1 (vc 159) — GLB/glTF COMPLETO**: a PELE nos BLOCOS do
-  streaming + o REMAP dos JOINTS_0. Pins ×5.
+- **1.2.3 (vc 160) — A CI VERDE + AS 10 CORREÇÕES AUDITADAS** (o detalhe
+  no RELATORIO-1.2.3.md, com a REPARAÇÃO CI da herança do merge 1.2.2 —
+  o CANCEL cego dos toques; a corrida §4.1 vive no passo TSAN):
+  **NÃO VERIFICADO em ecrã real**.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL**: o tema
   NÃO-flutuante + insets UMA vez; o EditorMeasure (viewport ≥50%);
