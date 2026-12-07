@@ -12547,6 +12547,42 @@ int main() {
             (void)sendCmd20("{\"op\":\"stop\"}");
             pump20(2);
         }
+        // 1.2.27 (a auditoria dos ramos que normalizam estados partidos):
+        // o ramo `else` que aceitava «sem renderer» como PASS morreu — e a
+        // 1.ª run da 1.2.27 PROVOU que ele escondia um estado REAL: os
+        // renderers chegam MORTOS a esta fase (a corda já morria na FASE
+        // 1.2.14 — o motivo no tail passava por legitimo). A cura honesta:
+        // a fase ARRANCA um boot (TERM+INIT — a pré-condição é CRIADA,
+        // nunca o degradado ACEITE) e o check do draw exige o renderer
+        // VIVO. A HIGIENE do storage é a lição da FASE 1.2.26 (as fases
+        // anteriores deixam o g_storage a apontar para objetos de PILHA —
+        // o reload do boot seria use-after-scope; SEM projeto o boot não
+        // recarrega a cena e os TICs das fases anteriores FICAM). O estado
+        // do projeto é REPOSTO depois (as fases seguintes vêem o MESMO
+        // estado de sempre — a higiene definitiva é da FASE 1.2.26).
+        const bool projetoProntoAntes = g_projectReady;
+        const Project projetoAntes = g_project;
+        g_projectReady = false;
+        g_project = Project{};
+        {
+            android_app app20b;
+            std::memset(&app20b, 0, sizeof(app20b));
+            app20b.contentRect = {0, 24, 1512, 720};
+            app20b.window = reinterpret_cast<ANativeWindow*>(0x1234);
+            onAppCmd(&app20b, APP_CMD_TERM_WINDOW);
+            onAppCmd(&app20b, APP_CMD_INIT_WINDOW);
+            if (!g_font.ok()) {
+                const char* paths[] = {FONT_FIXTURE};
+                g_font.loadFromPaths(paths, 1, 28.0f);
+            }
+            g_ui.setFont(&g_font);
+            check(g_ready && g_water.ok() && g_ropes.ok() && g_veg.ok(),
+                  "o boot da fase: os TRÊS renderers VIVOS (a pré-condição "
+                  "criada — o estado degradado da sessão deixa de ser "
+                  "aceite como PASS)");
+        }
+        g_projectReady = projetoProntoAntes;
+        g_project = projetoAntes;
 
         // A CÂMARA OLHA AO LADO: o alvo da órbita FORA da origem (o print
         // do dono — os TICs nasciam na origem e ficavam invisíveis ao
@@ -12636,11 +12672,18 @@ int main() {
                       "a posição do nascimento NA linha (o dono VÊ onde "
                       "nasceu — o par da linha do motivo)");
             } else {
-                // no harness sem o renderer da água: o MOTIVO honesto é a
-                // linha que chega (o diagnóstico NUNCA cala)
-                check(logHas("NÃO desenha"),
-                      "sem renderer o MOTIVO chega à Consola (o par honesto "
-                      "— nunca o silêncio do print 1.2.19)");
+                // 1.2.27 (a AUDITORIA dos ramos que normalizam estados
+                // partidos — o pedido do dono): este `else` aceitava «sem
+                // renderer + o motivo chegou» como PASS — desde a 1.2.26 o
+                // boot INICIALIZA a água no harness (a bootLayers), então
+                // um renderer MORTO aqui é FALHA REAL, não estado legítimo.
+                // O ramo morre: a exigência passa a ser o renderer VIVO.
+                check(false,
+                      "o renderer da água devia estar VIVO no harness (o "
+                      "boot da 1.2.26 inicializa-o; o ramo que aceitava "
+                      "«sem renderer» como PASS morreu na auditoria "
+                      "1.2.27 — a FASE 1.2.20 era o exemplo dado pelo "
+                      "dono)");
             }
             // o NPC desenha pelo caminho normal da malha (o cubo) — o
             // st20.drawCalls inclui-o em AMBOS os casos do renderer
@@ -13420,6 +13463,234 @@ int main() {
             }
             check(!g_scene.find("Water").valid(),
                   "a cena fica como era (sem o TIC da fase)");
+        }
+    }
+
+    // FASE 1.2.27 — O HOTFIX DO BOOT: a engine arranca sempre que pode e,
+    // quando não pode, DIZ PORQUÊ (o print do dono 1.2.26/189: «a engine
+    // nunca chega a arrancar» — o cabeçalho no «a engine a arrancar…»
+    // PARA SEMPRE, fps «—», tics/verts/draws 0, «Criar TIC: 0 tipos», a
+    // Hierarquia «Cena vazia» e a viewport PRETA; a 1.2.25 arrancava —
+    // REGRESSÃO da 1.2.26). Os caminhos REAIS aferrados AQUI (o harness é
+    // o loop; o comportamento do DRIVER GE8320 real fica NÃO VERIFICADO —
+    // o dono testa no C33):
+    //   (1) cada camada OPCIONAL (ropes/agua/vegetacao) a morrer SOZINHA
+    //       (o injetor por NEEDLE do stub — «uHalf»/«aPlant»/«uCol») NUNCA
+    //       mata o boot: g_ready fica TRUE, o marcador BOOT 4/6 diz
+    //       FALHOU no engine.log e o DrawDiag dá o motivo no draw;
+    //   (2) o WATCHDOG com TETO: 2 retries e o ERRO ESTÁVEL (o ciclo
+    //       infinito de TERM+INIT que casa com o print do dono morreu);
+    //   (3) o SNAPSHOT MÍNIMO (publishBootState): o passo/o motivo/as
+    //       retries + o tail da consola chegam à UI quando o frameTick
+    //       NUNCA corre (o «a arrancar…» cego morre — o campo "boot");
+    //   (4) os MARCADORES BOOT n/N no engine.log (o tail que o separador
+    //       Consola do dono lê — o print mostra o ponto exacto).
+    // ======================================================================
+    fase("FASE 1.2.27 — o hotfix do boot: a camada morta não mata o arranque + o watchdog com teto + o boot visível");
+    {
+        auto sendCmd27 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump27 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        if (g_editor.playMode) {
+            (void)sendCmd27("{\"op\":\"stop\"}");
+            pump27(2);
+        }
+        g_projectReady = false;
+        g_project = Project{};
+        android_app app27;
+        std::memset(&app27, 0, sizeof(app27));
+        app27.contentRect = {0, 24, 1512, 720};
+        app27.window = reinterpret_cast<ANativeWindow*>(0x1234);
+
+        passo("A ÁGUA MORTA SOZINHA: o boot SEGUE (g_ready) e o marcador diz FALHOU");
+        {
+            onAppCmd(&app27, APP_CMD_TERM_WINDOW);
+            glstub::reset();
+            glstub::failShaderSourceNeedle = "uHalf";
+            onAppCmd(&app27, APP_CMD_INIT_WINDOW);
+            glstub::failShaderSourceNeedle = nullptr;   // desarma (a camada morreu)
+            check(g_ready,
+                  "o boot COMPLETO com a água MORTA (a camada opcional "
+                  "NUNCA aborta — a regressão 1.2.26 morre aqui)");
+            check(!g_water.ok(),
+                  "a água está MESMO morta (o needle afervou a falha)");
+            check(g_ropes.ok() && g_veg.ok(),
+                  "as VIZINHAS vivas (a corda e a vegetação bootaram — a "
+                  "falha é cirúrgica)");
+            check(logHas("BOOT 4/6 a água FALHOU"),
+                  "o marcador BOOT da camada morta no engine.log (o que o "
+                  "print do dono passa a mostrar)");
+            check(logHas("camada OPCIONAL agua FALHOU"),
+                  "o warn do gestor no log (a camada registada OPCIONAL — "
+                  "o contextRecover também não para nela)");
+            check(logHas("BOOT 4/6 shaders/materiais OK"),
+                  "o RENDERER (a única camada fatal) passou DEPOIS da "
+                  "morta — o boot seguiu até ele");
+            // o campo "boot" no snapshot COMPLETO (o frameTick a correr:
+            // ready=1 — a UI lê UM formato no arranque são E no morto).
+            // NOTA: o frameTick publica a cada 100 ms (o throttle) — 8
+            // frames ≈ 133 ms garantem a 1.ª publicação COMPLETA
+            pump27(8);
+            const std::string snap27 = bridge::snapshotCopy();
+            check(snap27.find("\"boot\"") != std::string::npos &&
+                      snap27.find("\"ready\":true") != std::string::npos,
+                  "o campo boot no snapshot COMPLETO com ready=true (o "
+                  "hook da bridge publica o estado do arranque)");
+            // o MOTIVO no draw: o TIC de água com o renderer morto DIZ
+            // porquê (o par honesto do DrawDiag)
+            (void)sendCmd27("{\"op\":\"createTic\",\"preset\":\"Water\"}");
+            pump27(4);
+            check(logHas("(Água) NÃO desenha"),
+                  "o TIC de água com a camada morta diz o MOTIVO (o "
+                  "DrawDiag — nunca o silêncio)");
+            // a limpeza do TIC (a cena fica como era)
+            const Handle hAgua27 = g_scene.find("Water");
+            if (hAgua27.valid()) {
+                char cmd[160];
+                const u64 raw = (static_cast<u64>(hAgua27.generation) << 32) |
+                                hAgua27.index;
+                std::snprintf(cmd, sizeof(cmd),
+                              "{\"op\":\"deleteTic\",\"handle\":%llu}",
+                              static_cast<unsigned long long>(raw));
+                (void)sendCmd27(cmd);
+                pump27(2);
+            }
+            // a RESSUSCITAÇÃO: o boot limpo traz a água de volta (nada
+            // de estado preso entre boots)
+            glstub::reset();
+            onAppCmd(&app27, APP_CMD_TERM_WINDOW);
+            onAppCmd(&app27, APP_CMD_INIT_WINDOW);
+            check(g_ready && g_water.ok(),
+                  "a água RESSUSCITA no boot limpo (o estado de morte da "
+                  "camada não vaza entre boots)");
+        }
+
+        passo("A VEGETAÇÃO E A CORDA: idem (cada uma morta sozinha não mata nada)");
+        {
+            // a vegetação
+            onAppCmd(&app27, APP_CMD_TERM_WINDOW);
+            glstub::reset();
+            glstub::failShaderSourceNeedle = "aPlant";
+            onAppCmd(&app27, APP_CMD_INIT_WINDOW);
+            glstub::failShaderSourceNeedle = nullptr;
+            check(g_ready && !g_veg.ok() && g_water.ok() && g_ropes.ok(),
+                  "a vegetação morta SOZINHA: o boot segue e as outras "
+                  "vivem");
+            check(logHas("BOOT 4/6 a vegetação instanciada FALHOU"),
+                  "o marcador da vegetação");
+            // a corda (o needle «uCol;» — a declaração EXATA: sem o «;»
+            // colide com o «uColor» da vegetação e mata-a também)
+            onAppCmd(&app27, APP_CMD_TERM_WINDOW);
+            glstub::reset();
+            glstub::failShaderSourceNeedle = "uCol;";
+            onAppCmd(&app27, APP_CMD_INIT_WINDOW);
+            glstub::failShaderSourceNeedle = nullptr;
+            check(g_ready && !g_ropes.ok() && g_water.ok() && g_veg.ok(),
+                  "a corda morta SOZINHA: idem");
+            check(logHas("BOOT 4/6 a corda por linha FALHOU"),
+                  "o marcador da corda");
+            // o boot limpo: as TRÊS vivas + a linha POSITIVA da corda (a
+            // auditoria 1.2.27 aperta: a FASE 1.2.14 só via o MOTIVO — a
+            // corda VIVA desenha no editor desde a 1.2.14)
+            glstub::reset();
+            onAppCmd(&app27, APP_CMD_TERM_WINDOW);
+            onAppCmd(&app27, APP_CMD_INIT_WINDOW);
+            check(g_ready && g_ropes.ok() && g_water.ok() && g_veg.ok(),
+                  "o boot limpo: as TRÊS vivas (o estado não vaza)");
+            (void)sendCmd27("{\"op\":\"createTic\",\"preset\":\"Rope\"}");
+            pump27(4);
+            check(logHas("(Corda) desenha"),
+                  "a linha POSITIVA da corda no editor (o boot limpou a "
+                  "morte e o DrawDiag diz o draw — o par do motivo)");
+            const Handle hRope27 = g_scene.find("Rope");
+            if (hRope27.valid()) {
+                char cmd[160];
+                const u64 raw = (static_cast<u64>(hRope27.generation) << 32) |
+                                hRope27.index;
+                std::snprintf(cmd, sizeof(cmd),
+                              "{\"op\":\"deleteTic\",\"handle\":%llu}",
+                              static_cast<unsigned long long>(raw));
+                (void)sendCmd27(cmd);
+                pump27(2);
+            }
+        }
+
+        passo("O WATCHDOG COM TETO: 2 retries e o ERRO ESTÁVEL (o ciclo infinito morre)");
+        {
+            // a falha PERSISTENTE: TODAS as eglInitialize falham (o
+            // injetor alto — nenhuma retry recupera sozinha)
+            eglstub::failNextInitCalls = 999;
+            onAppCmd(&app27, APP_CMD_TERM_WINDOW);
+            onAppCmd(&app27, APP_CMD_INIT_WINDOW);
+            check(!g_ready && g_bootFailStep != nullptr,
+                  "o boot morto no passo 1 (a falha persistente — nenhuma "
+                  "retry recupera)");
+            const u32 r0 = g_bootRetries;
+            // as DUAS retries do watchdog (o teto da 1.2.27)
+            g_bootFailAt = nowSeconds() - 1.0;
+            check(bootWatchdogDue(/*windowAlive=*/true, nowSeconds()),
+                  "a 1.ª retry é devida (o orçamento ainda tem)");
+            bootWatchdogRun(&app27);
+            check(!g_ready && g_bootRetries == r0 + 1,
+                  "a 1.ª retry contou (o boot segue morto — a falha é "
+                  "persistente)");
+            g_bootFailAt = nowSeconds() - 1.0;
+            bootWatchdogRun(&app27);
+            check(!g_ready && g_bootRetries == r0 + 2,
+                  "a 2.ª retry contou (a ÚLTIMA do orçamento)");
+            // O TETO: a 3.ª NÃO existe — o estado de erro É ESTÁVEL
+            g_bootFailAt = nowSeconds() - 10.0;   // MUITO tempo passado
+            check(!bootWatchdogDue(/*windowAlive=*/true, nowSeconds()),
+                  "O TETO: após 2 retries o watchdog CALA (o ciclo infinito "
+                  "de TERM+INIT morreu — a regressão que casa com o print "
+                  "do dono 1.2.26)");
+            check(logHas("ESTADO DE ERRO ESTÁVEL"),
+                  "o log do erro estável (o dono lê o FIM das retries)");
+            // o SNAPSHOT MÍNIMO publicado: a UI vê o motivo (não o «a
+            // arrancar…» eterno) e o TAIL no separador Consola
+            const std::string sMin = bridge::snapshotCopy();
+            check(sMin.find("\"boot\"") != std::string::npos &&
+                      sMin.find("1/6 contentRect (EGL init)") !=
+                          std::string::npos,
+                  "o snapshot MÍNIMO com o MOTIVO (a UI mostra o passo — o "
+                  "print «a engine a arrancar…» para nunca mais)");
+            check(sMin.find("\"retries\"") != std::string::npos,
+                  "as retries no snapshot mínimo (o dono vê o orçamento "
+                  "gasto)");
+            check(sMin.find("BOOT 1/6") != std::string::npos,
+                  "os marcadores BOOT no TAIL do mínimo (a Consola do dono "
+                  "lê-os no separador)");
+            // a CURA MANUAL: o ciclo REAL do sistema RECOMEÇA o orçamento
+            // (sair e voltar a entrar funciona mesmo depois do teto)
+            eglstub::failNextInitCalls = 0;
+            onAppCmd(&app27, APP_CMD_TERM_WINDOW);
+            onAppCmd(&app27, APP_CMD_INIT_WINDOW);
+            check(g_ready && g_bootRetries == 0,
+                  "o INIT REAL recomeça o orçamento (o ciclo à mão do dono "
+                  "funciona mesmo depois do erro estável)");
+        }
+
+        passo("os MARCADORES BOOT n/N (o print do dono mostra o ponto exacto)");
+        {
+            check(logHas("BOOT 1/6 contentRect (EGL init) OK"),
+                  "BOOT 1/6 OK no log");
+            check(logHas("BOOT 3/6 fontes"),
+                  "BOOT 3/6 (fontes) no log");
+            check(logHas("BOOT 4/6 shaders/materiais OK"),
+                  "o renderer marcado OK");
+            // NOTA: o BOOT 5/6 (os sistemas) vive no android_main — que o
+            // harness NUNCA corre (o main é o da suíte); no device ele
+            // aparece entre o 4/6 e o 6/6. O 6/6 e o bootMark do 5/6 são
+            // aferidos pela sentinela R-085 (o fonte) — aqui aferra-se o
+            // que o caminho do harness produz.
+            check(logHas("BOOT 6/6"),
+                  "BOOT 6/6 (a cena)");
         }
     }
 

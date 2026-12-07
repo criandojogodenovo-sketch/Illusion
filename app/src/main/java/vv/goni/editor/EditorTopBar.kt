@@ -69,11 +69,19 @@ private class TopBarAction(
     val onClick: () -> Unit,
 )
 
-/** A toolbar do editor — o GLOBAL (todas as ações são reais). */
+/**
+ * A toolbar do editor — o GLOBAL (todas as ações são reais).
+ *
+ * 1.2.27 (HOTFIX do boot): o parâmetro `bootStalled` (o relógio de 5 s do
+ * EditorClient) alimenta a linha do projeto — o arranque falhado/preso
+ * MOSTRA-SE aqui (o passo/motivo do boot) em vez do «a engine a arrancar…»
+ * para sempre (o print do dono 1.2.26).
+ */
 @Composable
 fun EditorTopBar(
     snap: EditorSnapshot,
     bridgeOk: Boolean,
+    bootStalled: Boolean = false,
     layout: EditorLayoutState,
     wide: Boolean,
     onScriptEditor: () -> Unit,
@@ -187,7 +195,7 @@ fun EditorTopBar(
                 // O atalho para os projetos mantém a sua posição à esquerda.
                 if (projects in direct) TopBarButton(projects)
                 if (showTitle) {
-                    TopBarIdentity(snap, bridgeOk, Modifier.weight(1f))
+                    TopBarIdentity(snap, bridgeOk, bootStalled, Modifier.weight(1f))
                 }
                 direct.forEach { action ->
                     if (action !== projects) TopBarButton(action)
@@ -207,7 +215,12 @@ fun EditorTopBar(
 }
 
 @Composable
-private fun TopBarIdentity(snap: EditorSnapshot, bridgeOk: Boolean, modifier: Modifier) {
+private fun TopBarIdentity(
+    snap: EditorSnapshot,
+    bridgeOk: Boolean,
+    bootStalled: Boolean,
+    modifier: Modifier,
+) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -230,7 +243,7 @@ private fun TopBarIdentity(snap: EditorSnapshot, bridgeOk: Boolean, modifier: Mo
                 }
             }
             Text(
-                text = projectLine(snap),
+                text = projectLine(snap, bootStalled),
                 style = MaterialTheme.typography.labelSmall,
                 color = IllusionTokens.textSecondary,
                 maxLines = 1,
@@ -626,8 +639,33 @@ private fun SculptParam(
     }
 }
 
-private fun projectLine(snap: EditorSnapshot): String {
-    if (snap.projectName.isEmpty()) return "a engine a arrancar…"
+/**
+ * A linha do projeto — 1.2.27 (HOTFIX do boot): o ARRANQUE VISÍVEL. O
+ * objeto "boot" do snapshot (o mínimo publicado nas mudanças do arranque)
+ * diz o PASSO corrente e o MOTIVO da falha; o relógio `stalled` (5 s sem
+ * tick — o EditorClient) cobre o caso do motor PRESO a meio de um passo
+ * (o snapshot congela e ninguém publica mais nada). O print do dono
+ * 1.2.26 («a engine a arrancar…» para sempre com o fps «—» e «0 tipos»)
+ * morre AQUI: a linha agora DIZ ONDE o motor parou e manda abrir a
+ * Consola (os marcadores BOOT n/N estão no tail).
+ */
+private fun projectLine(snap: EditorSnapshot, stalled: Boolean): String {
+    val b = snap.boot
+    if (b != null && !b.ready) {
+        if (b.fail.isNotEmpty()) {
+            val onde = if (stalled) " — sem resposta do loop" else ""
+            return "engine: falhou no passo ${b.fail}$onde — ver a Consola"
+        }
+        if (stalled) {
+            return "a engine não arrancou (presa no passo ${b.step}) — ver a Consola"
+        }
+        return if (b.step.isNotEmpty()) "a engine a arrancar… (${b.step})" else "a engine a arrancar…"
+    }
+    if (snap.projectName.isEmpty()) {
+        // sem o objeto boot (bridge velha ou o 1.º ms do processo): o texto
+        // de sempre — mas o relógio stalled troca-o pelo aviso honesto
+        return if (stalled) "a engine não arrancou — ver a Consola" else "a engine a arrancar…"
+    }
     return if (snap.sceneName.isEmpty()) {
         snap.projectName
     } else {

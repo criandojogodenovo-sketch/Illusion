@@ -1,9 +1,9 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-08 · vc: 189 · 1.2.26 — A ESTABILIDADE: OS
-RENDERERS NO BOOT + O WATCHDOG DO «COLAR» (Bloco 1 do objetivo
-único · RELATORIO-1.2.26.md); aguarda o dono no C33 (a lista §7
-do relatório — o ecrã real é dele).
+Atualizado: 2026-12-08 · vc: 190 · 1.2.27 — O HOTFIX DO BOOT: A
+ENGINE ARRANCA SEMPRE QUE PODE E, QUANDO NÃO PODE, DIZ PORQUÊ
+(RELATORIO-1.2.27.md · R-085); aguarda o dono no C33 (a lista §7 —
+o ecrã real é dele; os blocos 2..7 SUSPENSOS até lá).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -12,23 +12,22 @@ do relatório — o ecrã real é dele).
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
-- **1.2.26 (vc 189) — A ESTABILIDADE: OS RENDERERS NO BOOT + O
-  WATCHDOG DO «COLAR» (Bloco 1 do objetivo único · RELATORIO-1.2.26.md
-  · R-084)**: A CAUSA RAIZ do print 1.2.25 PROVADA (as camadas
-  ropes/agua/vegetacao FORA da bootLayers — o init nunca corria no
-  arranque) + o FALLBACK SIMPLES garantido (cor+alpha, o aviso na
-  Consola, o draw CONTINUA) + o WATCHDOG do boot (TERM+INIT sintético —
-  o «sair e voltar a entrar» AUTOMÁTICO) + o dump com a linha «loop:»
-  e os últimos 20 eventos (platform/EngineLoopDiag.h NOVO) + a FASE
-  1.2.26 do c33_virtual (os 8 modos sem travar; o «colar» reproduzido
-  e curado). **NÃO VERIFICADO no ecrã real** (a lista §7 — o dono).
-- **1.2.25 (vc 188) — O ADENDO V.ONI: A REFLEXÃO + A CURA DO
-  VOCABULÁRIO (Bloco F)**: o tic.COMPONENTE.campo lê e escreve pela
-  MESMA TABELA do Inspector + o attach pelo NÚCLEO da bridge + as
-  entradas NO FIM do registo com a referência REGENERADA; A PALAVRA
-  PROIBIDA saiu do produto inteiro (os docs VIVOS dizem V.ONI; os
-  RELATORIOs FECHADOS citam as eras SEM reescrita). 7 pins + FASE
-  1.2.25.
+- **1.2.27 (vc 190) — O HOTFIX DO BOOT (RELATORIO-1.2.27.md · R-085)**:
+  o print do dono 1.2.26 («a engine nunca chega a arrancar») — as 3
+  camadas NUNCA-FATAIS (só o renderer aborta) + o TETO do watchdog
+  (2 retries → ERRO ESTÁVEL; o INIT REAL recomeça) + o BOOT VISÍVEL
+  (o snapshot mínimo publishBootState + o campo boot + o Kotlin
+  bootStalled 5 s — a linha do projeto DIZ o passo/motivo) + os
+  MARCADORES BOOT n/N no engine.log (a Consola lê-os). **NÃO VERIFICADO
+  no ecrã real** (a lista §7 — o dono testa; blocos 2..7 suspensos).
+- **1.2.26 (vc 189) — A ESTABILIDADE (Bloco 1 · R-084)**: as camadas
+  ropes/agua/vegetacao ENTRAM na bootLayers (a causa raiz do print
+  1.2.25) + o FALLBACK SIMPLES garantido + o WATCHDOG do boot + o
+  dump com a linha «loop:» (EngineLoopDiag.h). **NÃO VERIFICADO no
+  ecrã real** (a 1.2.26 REGRESSOU no C33 — a cura é a 1.2.27).
+- **1.2.25 (vc 188) — O ADENDO V.ONI (Bloco F)**: o tic.COMPONENTE.campo
+  pela MESMA tabela do Inspector + o attach pelo núcleo da bridge + a
+  PALAVRA PROIBIDA saiu do produto. 7 pins + FASE 1.2.25.
 - **1.2.24 (vc 187) — OS NOMES INGLESES DOS TICS (Bloco E)**: os CINCO
   presets PT nascem EN (Terrain/Rope/Water/Vegetation/Dialog — kinds e
   ORDEM intactos) e os PT viram ALIASES do createTic (os projectos

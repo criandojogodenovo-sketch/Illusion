@@ -366,6 +366,23 @@ data class AssetsCatalog(
 )
 
 /**
+ * 1.2.27 (HOTFIX do boot) — O ESTADO DO ARRANQUE da engine (o objeto
+ * aditivo "boot" do snapshot: o mínimo publicado nas mudanças do boot + o
+ * campo do snapshot completo). O print do dono 1.2.26: a UI ficava no «a
+ * engine a arrancar…» PARA SEMPRE porque o snapshot completo só é publicado
+ * pelo frameTick — que NUNCA corre sem g_ready. Com o boot visível a UI
+ * mostra o PASSO corrente e o MOTIVO da falha (o dono vê onde parou sem
+ * adb).
+ */
+data class BootState(
+    val ready: Boolean,
+    val step: String,
+    val fail: String,
+    val retries: Int,
+    val frames: Long,
+)
+
+/**
  * O SNAPSHOT completo do editor (o JSON publicado pela engine, decodificado
  * uma vez por poll — a UI consome o objeto imutável).
  */
@@ -402,6 +419,7 @@ data class EditorSnapshot(
     val uiTree: UiTreeState? = null,   // 1.2.11 (FASE 4) — o Canva
     val audio: AudioTabState? = null,  // 1.2.11 (FASE 4) — a aba Áudio
     val dialogs: DialogsTabState? = null,  // 1.2.12 (FASE 5) — a aba Diálogos
+    val boot: BootState? = null,   // 1.2.27 (HOTFIX) — o arranque visível
     val assets: AssetsCatalog = AssetsCatalog(),  // 1.2.19 (Bloco G) — o picker do Inspector
 )
 
@@ -460,6 +478,18 @@ object EditorClient {
     private val _bridgeOk = MutableStateFlow(false)
     val bridgeOk: StateFlow<Boolean> = _bridgeOk
 
+    /**
+     * 1.2.27 (HOTFIX do boot) — o relógio do arranque: TRUE quando o motor
+     * está PRESO no boot (sem tick por >5 s — o snapshot mínimo congelado
+     * no MESMO passo/frames, ou nenhum sinal de vida desde o arranque do
+     * poll). A UI troca o «a engine a arrancar…» pelo aviso honesto com o
+     * passo — o print do dono 1.2.26 não volta a acontecer CEGO.
+     */
+    private val _bootStalled = MutableStateFlow(false)
+    val bootStalled: StateFlow<Boolean> = _bootStalled
+    private var bootStallFingerprint = ""
+    private var bootStallSinceMs = 0L
+
     private var pollJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.IO)
 
@@ -490,6 +520,35 @@ object EditorClient {
                         if (raw.isNotEmpty()) {
                             val next = decode(JSONObject(raw))
                             _snapshot.value = next
+                            // 1.2.27 (HOTFIX do boot) — o detector do arranque
+                            // PRESO: o fingerprint do boot (passo+falha+
+                            // retries+frames) CONGELADO por >5 s, ou nenhum
+                            // sinal de vida (boot nulo + fps/tics a zero)
+                            // desde o arranque do poll — a UI mostra o aviso
+                            // honesto em vez do «a arrancar…» eterno
+                            val b = next.boot
+                            // o arranque está PENDENTE enquanto o boot não
+                            // completa (b nulo = bridge velha ou o 1.º ms —
+                            // o fingerprint de fps/tics cobre esse caso)
+                            val arranquePendente = b == null || !b.ready
+                            if (!arranquePendente) {
+                                bootStallFingerprint = ""
+                                bootStallSinceMs = 0L
+                                _bootStalled.value = false
+                            } else {
+                                val nowMs = SystemClock.elapsedRealtime()
+                                val fp = if (b != null) {
+                                    "${b.step}|${b.fail}|${b.retries}|${b.frames}"
+                                } else {
+                                    "sem-boot|fps=${next.stats.fps.toInt()}|tics=${next.stats.tics}"
+                                }
+                                if (fp == bootStallFingerprint && bootStallSinceMs > 0L) {
+                                    _bootStalled.value = nowMs - bootStallSinceMs > 5_000L
+                                } else {
+                                    bootStallFingerprint = fp
+                                    bootStallSinceMs = nowMs
+                                }
+                            }
                             // 1.2.4.3 — a vigia do «colar»: o monitor lê a
                             // janela de perf do motor e decide sozinho o
                             // ritmo do relatório (runCatching lá dentro)
@@ -783,6 +842,20 @@ object EditorClient {
                         strength = s.optDouble("strength", 1.0).toFloat(),
                         falloff = s.optDouble("falloff", 0.5).toFloat(),
                         layer = s.optInt("layer", 1),
+                    )
+                }
+            }.getOrNull(),
+            // 1.2.27 (HOTFIX do boot) — o ARRANQUE VISÍVEL: o objeto aditivo
+            // "boot" (o snapshot mínimo nas mudanças + o campo do completo);
+            // a bridge velha não o publica e o default null segue (compat)
+            boot = runCatching {
+                o.optJSONObject("boot")?.let { b ->
+                    BootState(
+                        ready = b.optBoolean("ready", false),
+                        step = b.optString("step", ""),
+                        fail = b.optString("fail", ""),
+                        retries = b.optInt("retries", 0),
+                        frames = b.optLong("frames", 0L),
                     )
                 }
             }.getOrNull(),

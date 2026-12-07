@@ -190,6 +190,13 @@ add_executable(test_core
         # plantas») e o ANEL de eventos do loop (a linha «loop:» + os
         # últimos 20 — o que o dump do detector passa a mostrar)
         test_estabilidade1226.cpp
+        # 1.2.27 (o HOTFIX do boot): o INJETOR POR NEEDLE (a falha
+        # cirúrgica de UMA camada — água «uHalf»/vegetação «aPlant»/corda
+        # «uCol» — cada uma morre sozinha e o boot tem de sobreviver) e o
+        # SNAPSHOT MÍNIMO DO BOOT (publishBootState: o passo/motivo/retries
+        # + o tail da consola chegam à UI quando o frameTick nunca corre —
+        # o print do dono 1.2.26: «a engine a arrancar…» para sempre)
+        test_estabilidade1227.cpp
         # 0.7.6: barra final de 5 grupos (layout dinâmico, segmented
         # exclusivos, G4 condicional, ícones dentro do rect, Theme central)
         test_toolbar.cpp

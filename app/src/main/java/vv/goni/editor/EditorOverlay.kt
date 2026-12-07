@@ -273,6 +273,9 @@ class EditorLayoutState(
 fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Modifier) {
     val snap by EditorClient.snapshot.collectAsState()
     val bridgeOk by EditorClient.bridgeOk.collectAsState()
+    // 1.2.27 (HOTFIX do boot): o relógio do arranque (5 s sem tick) — a
+    // linha do projeto mostra o passo/motivo em vez do «a arrancar…» eterno
+    val bootStalled by EditorClient.bootStalled.collectAsState()
     val scripts = rememberScriptWorkspace()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var uiWorkspaceOpen by rememberSaveable { mutableStateOf(false) }   // 1.2.11: o Canva
@@ -353,6 +356,7 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                     EditorTopBar(
                         snap = snap,
                         bridgeOk = bridgeOk,
+                        bootStalled = bootStalled,
                         layout = layout,
                         wide = wide,
                         onScriptEditor = {

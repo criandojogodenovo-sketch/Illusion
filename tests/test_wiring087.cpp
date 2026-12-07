@@ -2148,3 +2148,67 @@ TEST(wiring087_gmesh_truncado_picker_mantem_estado_e_quarentena) {
     EXPECT(mr->mesh == prevMesh);
     vv::elog::shutdown();
 }
+
+// ---------------------------------------------------------------------------
+// 1.2.27 (HOTFIX do boot) — A CAMADA OPCIONAL MORTA NÃO MATA O ARRANQUE.
+// O print do dono (C33 1.2.26/189): «a engine nunca chega a arrancar» —
+// a regressão da 1.2.26 (as 3 camadas novas no boot + o watchdog sem
+// teto). O pin aferra o caminho REAL: o needle «uHalf» mata o shader da
+// água (o COMPLETO e o SIMPLES de fallback) e o boot SEGUE até
+// g_ready=true — com o marcador BOOT 4/6 a dizer FALHOU e o warn do
+// gestor no log. A única camada FATAL continua a ser o renderer.
+// ---------------------------------------------------------------------------
+TEST(wiring1227_o_boot_sobrevive_a_camada_morta) {
+    rmrf(kTestLogs);
+    EXPECT(vv::elog::init(kTestLogs));
+    resetEngineForTest();
+
+    android_app app;
+    std::memset(&app, 0, sizeof(app));
+    glResourcesRegister();
+
+    // o boot de referência (a camada viva — o estado são de sempre)
+    glstub::reset();
+    onAppCmd(&app, APP_CMD_INIT_WINDOW);
+    EXPECT(g_ready);
+    EXPECT(g_water.ok());
+
+    // A MORTE CIRÚRGICA: o needle mata a água INTEIRA; o boot NÃO morre
+    // com ela (o HOTFIX: uma camada opcional NUNCA aborta o arranque)
+    onAppCmd(&app, APP_CMD_TERM_WINDOW);
+    glstub::reset();
+    glstub::failShaderSourceNeedle = "uHalf";
+    onAppCmd(&app, APP_CMD_INIT_WINDOW);
+    glstub::failShaderSourceNeedle = nullptr;   // desarma (a camada JÁ morreu)
+    EXPECT_MSG(g_ready,
+               "wiring1227: o boot MORREU com a camada da água morta (a "
+               "camada opcional a falhar tem de NUNCA abortar — o print "
+               "do dono 1.2.26: «a engine nunca chega a arrancar»)");
+    EXPECT_MSG(!g_water.ok(),
+               "wiring1227: a água devia estar MORTA pelo needle (o pin "
+               "não afervou a falha que devia)");
+    EXPECT_MSG(g_ropes.ok() && g_veg.ok(),
+               "wiring1227: as VIZINHAS morreram com a água (o injetor "
+               "deixou de ser cirúrgico ou o boot partiu o estado delas)");
+    EXPECT_MSG(logHas("BOOT 4/6 a água FALHOU"),
+               "wiring1227: o marcador BOOT da camada morta não chegou ao "
+               "engine.log (o print do dono não mostraria O QUÊ falhou)");
+    EXPECT_MSG(logHas("camada OPCIONAL agua FALHOU"),
+               "wiring1227: o warn do gestor não chegou ao log (a camada "
+               "tem de estar registada OPCIONAL — o contextRecover também "
+               "não pode parar nela)");
+    // o RENDERER (a única camada FATAL de sempre) passou DEPOIS da morta
+    EXPECT_MSG(logHas("BOOT 4/6 shaders/materiais OK"),
+               "wiring1227: o renderer não passou depois da água morta (o "
+               "boot devia SEGUIR até ele — é o único fatal)");
+
+    // A CURA: sem o needle, o boot seguinte RESSUSCITA a água (nada de
+    // estado preso entre boots — o lifecycle de sempre)
+    glstub::reset();
+    onAppCmd(&app, APP_CMD_TERM_WINDOW);
+    onAppCmd(&app, APP_CMD_INIT_WINDOW);
+    EXPECT_MSG(g_ready && g_water.ok(),
+               "wiring1227: a água não ressuscitou no boot limpo (o estado "
+               "de morte da camada VAZOU entre boots)");
+    vv::elog::shutdown();
+}

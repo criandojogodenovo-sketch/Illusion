@@ -8,6 +8,48 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.27] — o HOTFIX do boot: a engine arranca sempre que pode e, quando não pode, diz porquê
+
+**Identidade da build: versionCode 190 · versionName '1.2.27'** (o gate
+R-015 afere o par). **HOTFIX com prioridade absoluta (os blocos 2..7
+SUSPENSOS até a 1.2.26 estar resolvida no C33)** — o print do dono
+(C33 1.2.26/189): «a engine nunca chega a arrancar» (o cabeçalho preso
+no «a engine a arrancar…», fps «—», «Criar TIC: 0 tipos», a Hierarquia
+«Cena vazia», a viewport preta; a 1.2.25 arrancava — REGRESSÃO da
+1.2.26). A auditoria com ficheiro:linha (provado por leitura; o
+comportamento do GE8320 fica NÃO VERIFICADO sem o aparelho):
+**(1) O GATILHO DO SINTOMA** — o snapshot da bridge só é publicado no
+`frameTick`, que NUNCA corre sem `g_ready` (o `continue` do loop):
+boot falhado = UI cega no «a arrancar…» para sempre (o catálogo «0
+tipos» e a «Cena vazia» são o snapshot VAZIO, não a engine parada a
+mentir); **(2) O CICLO INFINITO** — o watchdog da 1.2.26 não tinha
+TETO: um boot persistentemente falhado = TERM+INIT sintético a cada
+0.5 s PARA SEMPRE com a janela viva (a thread da engine NUNCA morta —
+casa com o print); **(3) as 3 camadas novas não abortavam o boot por
+RETORNO (o `continue` já existia) mas são o trabalho novo no caminho
+crítico do arranque** — um crash/hang do driver dentro delas casa com
+o sintoma. **A CURA (R-085)**: as camadas `ropes`/`agua`/`vegetacao`
+NUNCA-FATAIS (o flag `fatal` — só o renderer aborta; registadas
+`optional=true` no gestor) + o TETO do watchdog (**2 retries e o erro
+ESTÁVEL** — o INIT REAL do sistema recomeça o orçamento) + o BOOT
+VISÍVEL (**`bridge::publishBootState`**: o snapshot MÍNIMO publicado
+nas mudanças do arranque enquanto !g_ready — o passo, o MOTIVO, as
+retries e o TAIL da consola; o campo `boot` no snapshot completo; o
+Kotlin `BootState` + `bootStalled` (o relógio de 5 s sem tick) e a
+linha do projeto que diz «engine: falhou no passo X — ver a Consola»)
++ os MARCADORES **`BOOT n/N nome OK|FALHOU(motivo)`** no engine.log
+(o separador Consola lê-os: um print do dono mostra o ponto EXATO).
+**PROVAS**: o injetor por NEEDLE do glstub (`failShaderSourceNeedle`
+— a falha cirúrgica de UMA camada: «uHalf»/«aPlant»/«uCol»), o pin
+wiring1227 (o boot com a água morta TERMINA g_ready no caminho REAL),
+a FASE 1.2.27 do c33_virtual (cada camada morta sozinha + o teto com
+erro estável + o snapshot mínimo com o motivo + a ressuscitação) + a
+sentinela R-085 + a AUDITORIA dos testes que normalizam estados
+partidos (o ramo `else` da FASE 1.2.20 que aceitava «sem renderer»
+como PASS morreu — virou exigência do renderer VIVO). **NÃO
+VERIFICADO no ecrã real** (a lista §7 do RELATORIO-1.2.27.md — o dono
+testa: arrancar, abrir a Consola, criar um TIC, mandar o print).
+
 ## [ILLUSION-1.2.26] — a estabilidade: os renderers no boot + o watchdog do «colar» (o Bloco 1 do objetivo único)
 
 **Identidade da build: versionCode 189 · versionName '1.2.26'** (o gate

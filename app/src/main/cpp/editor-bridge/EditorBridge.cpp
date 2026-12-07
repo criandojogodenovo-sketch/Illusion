@@ -2259,6 +2259,29 @@ void frameTick(f32 dt) {
         put(p, "scene", jstr(H.activeScene ? H.activeScene() : ""));
         put(root, "project", std::move(p));
     }
+    // 1.2.27 (HOTFIX do boot): o ESTADO DO ARRANQUE no snapshot COMPLETO —
+    // o MESMO campo "boot" do snapshot mínimo (a UI lê UM formato; o
+    // hook preenche da memória do boot do main). Com o motor pronto é
+    // ready=1 e a UI mostra o projeto; sem o hook (bridge velha) o campo
+    // não existe e o Kotlin segue no default (compat).
+    {
+        bool bootReady = false;
+        const char* bootStep = "";
+        const char* bootFail = "";
+        u32 bootRetries = 0;
+        u64 bootFrames = 0;
+        if (H.bootState) {
+            H.bootState(bootReady, bootStep, bootFail, bootRetries,
+                        bootFrames);
+        }
+        Json b = jobj();
+        put(b, "ready", jbool(bootReady));
+        put(b, "step", jstr(bootStep ? bootStep : ""));
+        put(b, "fail", jstr(bootFail ? bootFail : ""));
+        put(b, "retries", jnum(static_cast<double>(bootRetries)));
+        put(b, "frames", jnum(static_cast<double>(bootFrames)));
+        put(root, "boot", std::move(b));
+    }
     {
         Json p = jobj();
         put(p, "mode", jbool(H.playMode && *H.playMode));
@@ -2711,6 +2734,68 @@ void frameTick(f32 dt) {
         put(root, "import", std::move(imp));
     }
 
+    const std::string json = root.dump();
+    std::lock_guard<std::mutex> lk(S.mtx);
+    S.snapshot = json;
+}
+
+// 1.2.27 (HOTFIX do boot) — O SNAPSHOT MÍNIMO (o contrato no header). A
+// thread da engine chama nas MUDANÇAS do arranque ENQUANTO o boot não
+// completa (passo a passo → falha → retries do watchdog → erro estável):
+// sem isto a UI ficava CEGA no «a engine a arrancar…» para sempre (o
+// frameTick nunca corre sem g_ready — o print do dono 1.2.26). O TAIL da
+// consola vai JUNTO: os marcadores BOOT n/N aparecem no separador Consola
+// MESMO com o motor parado — o print do dono mostra o ponto exacto.
+void publishBootState(bool ready, const char* step, const char* fail,
+                      u32 retries, u64 frames) {
+    Shared& S = g;
+    const Host H = S.host;
+    Json root = jobj();
+    put(root, "protocol", jnum(kProtocol));
+    put(root, "ok", jbool(false));   // sem snapshot de cena: o boot não
+                                      // completou (honesto — nunca podre)
+    {
+        Json p = jobj();
+        put(p, "name", jstr(H.projectName ? H.projectName() : ""));
+        put(p, "scene", jstr(H.activeScene ? H.activeScene() : ""));
+        put(root, "project", std::move(p));
+    }
+    {
+        Json b = jobj();
+        put(b, "ready", jbool(ready));
+        put(b, "step", jstr(step ? step : ""));
+        put(b, "fail", jstr(fail ? fail : ""));
+        put(b, "retries", jnum(static_cast<double>(retries)));
+        put(b, "frames", jnum(static_cast<double>(frames)));
+        put(root, "boot", std::move(b));
+    }
+    {   // o MESMO tail do snapshot completo (o separador Consola lê-o)
+        std::vector<std::string> tail, tailIds;
+        unsigned long long lineCount = 0;
+        unsigned long long errCount = 0;
+        {
+            std::lock_guard<std::mutex> lk(S.mtx);
+            lineCount = elog::lineCount();
+            errCount = elog::errCount();
+            if (lineCount != S.snapshotLineCount) {
+                S.snapshotLineCount = lineCount;
+                S.consoleTail.clear();
+                elog::readTail(S.consoleTail, 200, &S.consoleTailIds);
+            }
+            tail = S.consoleTail;
+            tailIds = S.consoleTailIds;
+        }
+        Json con = jobj();
+        put(con, "lines", jnum(static_cast<double>(lineCount)));
+        put(con, "errors", jnum(static_cast<double>(errCount)));
+        Json arr = jarr();
+        for (const std::string& l : tail) arr.items.push_back(jstr(l));
+        put(con, "tail", std::move(arr));
+        Json ids = jarr();
+        for (const std::string& id : tailIds) ids.items.push_back(jstr(id));
+        put(con, "tailIds", std::move(ids));
+        put(root, "console", std::move(con));
+    }
     const std::string json = root.dump();
     std::lock_guard<std::mutex> lk(S.mtx);
     S.snapshot = json;

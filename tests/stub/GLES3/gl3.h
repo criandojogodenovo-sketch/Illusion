@@ -26,7 +26,7 @@
 // depth off, orto de ecrã).
 #pragma once
 #include <cstdint>
-#include <cstring>
+#include <cstring>   // 1.2.27: o strstr do injetor por needle
 
 namespace glstub {
 struct Stats {
@@ -121,14 +121,28 @@ inline bool failNextGenObjects = false;
 // SIMPLES da água/vegetação — o shader completo falha e o simples
 // garantido assume, SEM device). O reset() desliga.
 inline int failShaderCompileCalls = 0;
-// 0.8.12 — C33 VIRTUAL: a extensão ASTC LDR como o Mali do device do dono
+// 1.2.27 (HOTFIX do boot) — INJETOR POR NEEDLE: quando a FONTE passada ao
+// glShaderSource contém esta string, AQUELE shader não compila (a consulta
+// seguinte de GL_COMPILE_STATUS devolve GL_FALSE). Mata UMA camada
+// específica — água ("uHalf") / vegetação ("aPlant") / corda ("uCol") —
+// sem device: cada uma morre SOZINHA e o boot tem de SOBREVIVER com
+// g_ready=true (a contagem global failShaderCompileCalls não separa
+// camadas — o HOTFIX precisa da falha cirúrgica). O reset() desliga.
+inline const char* failShaderSourceNeedle = nullptr;
+inline bool poisonNextCompileStatus = false;
 // (default false = comportamento antigo dos testes; o harness liga antes
 // do INIT_WINDOW e o boot loga "ASTC SIM" — o caminho do C33)
 inline bool astcLdr = false;
 // 0.8.12: o reset zera as ESTATÍSTICAS e os injetores de falha; o astcLdr é
 // CONFIGURAÇÃO DO AMBIENTE (o C33 virtual liga-o antes do boot e os resets
 // entre fases não podem desligar a "GPU" do device simulado)
-inline void reset() { stats = Stats{}; failNextGenObjects = false; failShaderCompileCalls = 0; }
+inline void reset() {
+    stats = Stats{};
+    failNextGenObjects = false;
+    failShaderCompileCalls = 0;
+    failShaderSourceNeedle = nullptr;   // 1.2.27: o injetor por needle
+    poisonNextCompileStatus = false;
+}
 } // namespace glstub
 
 typedef unsigned int  GLenum;
@@ -324,7 +338,15 @@ inline const GLubyte* glGetStringi(GLenum, GLuint index) {
 inline GLenum glGetError() { return 0; }
 
 inline GLuint glCreateShader(GLenum) { return 1; }
-inline void glShaderSource(GLuint, GLsizei, const GLchar* const*, const GLint*) {}
+// 1.2.27 (HOTFIX do boot): a fonte é OBSERVADA — o needle armado envenena
+// a consulta de COMPILE_STATUS deste shader (a falha cirúrgica por camada)
+inline void glShaderSource(GLuint, GLsizei, const GLchar* const* src,
+                            const GLint*) {
+    glstub::poisonNextCompileStatus =
+        glstub::failShaderSourceNeedle != nullptr && src != nullptr &&
+        src[0] != nullptr &&
+        std::strstr(src[0], glstub::failShaderSourceNeedle) != nullptr;
+}
 inline void glCompileShader(GLuint) {}
 // 1.2.26: o injetor consome AQUI — o compile status FALHA as próximas N
 // vezes que o código perguntar (o fallback simples dos renderers da
@@ -332,9 +354,16 @@ inline void glCompileShader(GLuint) {}
 inline void glGetShaderiv(GLuint, GLenum pname, GLint* ok) {
     if (ok) {
         *ok = GL_TRUE;
-        if (pname == GL_COMPILE_STATUS && glstub::failShaderCompileCalls > 0) {
-            --glstub::failShaderCompileCalls;
-            *ok = GL_FALSE;
+        if (pname == GL_COMPILE_STATUS) {
+            // 1.2.27: o NEEDLE primeiro (foi armado pelo glShaderSource DESTE
+            // shader — a falha cirúrgica); depois a contagem global de sempre
+            if (glstub::poisonNextCompileStatus) {
+                glstub::poisonNextCompileStatus = false;
+                *ok = GL_FALSE;
+            } else if (glstub::failShaderCompileCalls > 0) {
+                --glstub::failShaderCompileCalls;
+                *ok = GL_FALSE;
+            }
         }
     }
 }

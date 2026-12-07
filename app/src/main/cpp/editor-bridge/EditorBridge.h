@@ -238,6 +238,16 @@ struct Host {
     // Implementação no main; NUNCA toma o mutex da bridge (a sonda já o
     // tem — deadlock impossível por construção).
     const char* (*engineLoopDiag)() = nullptr;
+    // 1.2.27 (HOTFIX do boot · NO FIM da ABI — a lição de sempre): o
+    // ESTADO DO BOOT para o snapshot (a UI mostra o PASSO/o MOTIVO quando
+    // o motor NÃO arranca — o print do dono 1.2.26: «a engine a arrancar…»
+    // para sempre com o fps «—» e «0 tipos»). O snapshot completo só é
+    // publicado pelo frameTick — que NUNCA corre sem g_ready (o loop dá
+    // `continue` em !ready); este hook alimenta o snapshot MÍNIMO do boot
+    // (publishBootState) e o campo "boot" do snapshot completo. Preenche
+    // por referência; nunca toma o mutex da bridge (o chamador já o tem).
+    void (*bootState)(bool& ready, const char*& step, const char*& fail,
+                      u32& retries, u64& frames) = nullptr;
 };
 
 // instala/desinstala (android_main arranque/termo; idempotente)
@@ -289,6 +299,18 @@ animation::DrawPose animationPreviewDraw();
 // (overlay OFF) devolve o editor C++ INTACTO — nenhuma funcionalidade é
 // removida, é a coexistência de transição do ROADMAP §5-3.
 bool composeOverlayActive();
+
+// 1.2.27 (HOTFIX do boot) — O SNAPSHOT MÍNIMO DO BOOT: publicado pela
+// thread da engine NAS MUDANÇAS do arranque (passo a passo, falha, retry do
+// watchdog, erro estável) quando o frameTick NÃO corre (boot falhado =
+// !g_ready = nenhum snapshot completo — a UI ficava CEGA para sempre no
+// «a engine a arrancar…»). Contém: protocol + project + boot{ready, step,
+// fail, retries, frames} + o TAIL da consola (os marcadores BOOT n/N chegam
+// ao separador Consola MESMO com o motor morto — o print do dono mostra o
+// ponto exacto da falha). Quando o boot COMPLETA, o frameTick retoma a
+// posse do snapshot (o completo inclui o mesmo campo "boot").
+void publishBootState(bool ready, const char* step, const char* fail,
+                      u32 retries, u64 frames);
 
 // 1.2.25 (o adendo V.ONI · Bloco F): o NÚCLEO do attach SEM o envelope
 // da bridge (o MESMO caminho do op attachComponent — o registo da engine
