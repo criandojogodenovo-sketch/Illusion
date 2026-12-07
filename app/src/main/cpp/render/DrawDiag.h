@@ -42,12 +42,18 @@ void report(u64 key, const char* ticName, const char* comp,
 // na Consola a diferença entre «desenhou mas está fora do enquadramento»
 // (pos/escala na linha) e «não desenhou» (a linha do motivo acima).
 // Edge-triggered: 1 linha por nascimento/recuperação — nada por frame.
+// 1.2.26 (Bloco 1): a NOTA opcional — o EXTRA do passe (p.ex. «512
+// plantas» na vegetação, o «shader simples» do fallback) viaja NA MESMA
+// linha (o dono lê a contagem real de instâncias sem abrir o log).
 void reportDrawn(u64 key, const char* ticName, const char* comp,
                  u32 drawCalls, u32 vertices, const f32 pos[3],
-                 const f32 scale[3]);
+                 const f32 scale[3], const char* note = nullptr);
 
 // o ÚLTIMO motivo reportado da chave (nullptr = desenhou/limpo) — os pins
 const char* lastReasonOf(u64 key);
+// 1.2.26: a ÚLTIMA NOTA da linha positiva da chave (nullptr = sem nota)
+// — os pins do «512 plantas» e do fallback leem-na
+const char* lastNoteOf(u64 key);
 
 // limpa o mapa (os pins recomeçam o mundo)
 void resetForTest();

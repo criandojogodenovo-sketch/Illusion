@@ -47,6 +47,8 @@
 #include "platform/EngineLog.h"
 #include "platform/FileApi.h"   // ILLUSION 1.0.0: o fsListPublic (o import)
 #include "platform/StorageBridge.h"   // 1.2.10: safIoStatsText no probe
+#include "core/Time.h"   // 1.2.26: nowSeconds — o carimbo dos eventos do loop
+#include "platform/EngineLoopDiag.h"   // 1.2.26: o anel de eventos + a linha «loop:» no probe
 #include "physics/Shapes.h"    // 1.1.0: os defaults dos shapes do BodyComp
 #include "render/Mesh.h"        // 1.2.4.3: drainMeshUploads (a vigia do «colar»)
 #include "render/SceneScale.h"
@@ -1025,6 +1027,20 @@ void execCommand(const Json& cmd) {
         if (H.viewportRenderMode && raw && raw->type == Json::Type::Number &&
             scene_scale::valid(raw->number)) {
             *H.viewportRenderMode = static_cast<int>(raw->number);
+            // 1.2.26 (Bloco 1): a MUDANÇA de modo entra no ANEL de eventos
+            // da engine (o dump do travamento mostra o modo ACTIVO no
+            // instante do «colar» — o print 1.2.25 citava o comando, o
+            // estado agora viaja com ele)
+            {
+                char ev[48];
+                std::snprintf(ev, sizeof(ev), "renderMode=%d",
+                              static_cast<int>(raw->number));
+                loopdiag::push(nowSeconds(), ev);
+                const int modo = static_cast<int>(raw->number);
+                loopdiag::update([modo](loopdiag::State& st) {
+                    st.renderMode = modo;
+                });
+            }
         }
 
         return;
@@ -2058,6 +2074,19 @@ std::string probe() {
     // suspeito (a linha completa do detector, com o URI, está no engine.log
     // — "saf-io: TIMEOUT op=...")
     out += "\n" + storage::safIoStatsText();
+    // 1.2.26 (Bloco 1): O ESTADO DO LOOP + OS ÚLTIMOS 20 EVENTOS DO MOTOR
+    // (o pedido do dono: «o dump passa a incluir o último estado do loop
+    // (frame, modo, flags), o que a thread esperava e os últimos 20
+    // eventos do motor — não só comandos da bridge»). A linha «loop:»
+    // DISTINGUE: ready=0 SEM janela = o lifecycle do Android (o fundo —
+    // NÃO é travamento); ready=0 com boot=FALHOU:passo = o STALL curado
+    // pelo watchdog; ready=1 com o tick parado = o loop vivo mas o swap
+    // preso. O hook NÃO toma este mutex (a sonda mantém-no — sem deadlock)
+    if (g.host.engineLoopDiag) {
+        out += "\n=== o estado do loop da engine ===\n";
+        out += g.host.engineLoopDiag();
+        out += '\n';
+    }
     out += "\nultimos_comandos(" + std::to_string(g.cmdRing.size()) + "):";
     for (const std::string& c : g.cmdRing) {
         out += "\n  " + c;

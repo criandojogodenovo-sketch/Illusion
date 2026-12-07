@@ -158,5 +158,37 @@ inline constexpr const char* kFragmentSrc =
     "    fragColor = vec4(col, a);\n"
     "}\n";
 
+// ---- 1.2.26 (Bloco 1): O FALLBACK SIMPLES GARANTIDO ----------------------
+// A regra do dono: «se um shader falhar, usa uma versão simples garantida
+// (cor + alpha, sem Fresnel) em vez de não desenhar, e avisa na Consola».
+// O VS posiciona a grelha (a MESMA unidade [-1,1]² × uOrigin/uHalf) SEM
+// onda e SEM normal; o FS é a cor + alpha CONSTANTES — o par mais
+// simples que um GLES 3.0 aceita. Se até ISTO falhar, o renderer REPORTA
+// o erro de sempre (o DrawDiag diz o motivo — nunca o silêncio).
+inline constexpr const char* kVertexSimpleSrc =
+    "#version 300 es\n"
+    "precision highp float;\n"
+    "layout(location=0) in vec2 aPos;\n"
+    "uniform mat4 uVP;\n"
+    "uniform vec3 uOrigin;\n"
+    "uniform vec2 uHalf;\n"
+    "void main() {\n"
+    "    vec3 p = vec3(uOrigin.x + aPos.x * uHalf.x,\n"
+    "                  uOrigin.y,\n"
+    "                  uOrigin.z + aPos.y * uHalf.y);\n"
+    "    gl_Position = uVP * vec4(p, 1.0);\n"
+    "}\n";
+
+inline constexpr const char* kFragmentSimpleSrc =
+    "#version 300 es\n"
+    "precision highp float;\n"
+    "precision highp int;\n"
+    "uniform vec3 uWaterCol;\n"
+    "uniform float uAlpha;\n"
+    "out vec4 fragColor;\n"
+    "void main() {\n"
+    "    fragColor = vec4(uWaterCol, uAlpha);\n"
+    "}\n";
+
 } // namespace agua
 } // namespace vv

@@ -9965,3 +9965,49 @@ TEST(regress_architecture) {
                    "janela não fecha — M-W3)");
     }
 }
+
+// regress_boot_layers_1226: R-084 — OS RENDERERS NASCEM NO BOOT + O
+// WATCHDOG DO «COLAR» (1.2.26). A CAUSA RAIZ do print do dono (C33
+// 1.2.25/188: «o renderizador da água/corda/vegetação não inicializou»
+// com o TIC vivo na Hierarquia): as camadas ropes/agua/vegetacao
+// estavam REGISTADAS no GLResourceManager mas FALTAVAM na bootLayers do
+// INIT_WINDOW — o init delas só corria numa PERDA DE CONTEXTO (o
+// contextRecover). O segundo semestre da sentinela: o WATCHDOG do boot
+// (o loop com TIMEOUT + o ciclo TERM+INIT sintético) — sem ele, um boot
+// que falha a meio adormece no ALooper_pollAll(-1) PARA SEME com a
+// janela Compose viva («colar até sair e voltar a entrar»).
+TEST(regress_boot_layers_1226) {
+    std::string m;
+    EXPECT(readFileText(
+        REPO_ROOT "/app/src/main/cpp/platform/main.cpp", m));
+    const std::string code = test::stripCppComments(m);
+    // (1) as TRÊS camadas na bootLayers (a lista que o INIT percorre)
+    const size_t boot = code.find("const BootLayer bootLayers[] = {");
+    ASSERT(boot != std::string::npos);
+    const size_t fimBoot = code.find("};", boot);
+    const std::string lista = code.substr(boot, fimBoot - boot);
+    EXPECT_MSG(lista.find("{\"ropes\",") != std::string::npos,
+               "R-084: a camada «ropes» saiu da bootLayers (a corda "
+               "invisível de sempre regressa — o init nunca corre no "
+               "arranque)");
+    EXPECT_MSG(lista.find("{\"agua\",") != std::string::npos,
+               "R-084: a camada «agua» saiu da bootLayers (o print "
+               "1.2.25 volta: «o renderizador da água não inicializou»)");
+    EXPECT_MSG(lista.find("{\"vegetacao\",") != std::string::npos,
+               "R-084: a camada «vegetacao» saiu da bootLayers");
+    // (2) O WATCHDOG do boot: o poll com TIMEOUT quando o boot falhou + a
+    // decisão pura + o ciclo TERM+INIT sintético (o «sair e voltar a
+    // entrar» do dono, agora automático)
+    EXPECT_MSG(code.find("bootWatchdogDue(") != std::string::npos,
+               "R-084: a DECISÃO do watchdog sumiu (o loop volta a "
+               "adormecer no poll(-1) para sempre)");
+    EXPECT_MSG(code.find("bootWatchdogRun(app)") != std::string::npos,
+               "R-084: o RETRY do watchdog sumiu do loop (a janela morta "
+               "nunca re-nasce sozinha)");
+    EXPECT_MSG(code.find("onAppCmd(app, APP_CMD_TERM_WINDOW);\n    "
+                         "onAppCmd(app, APP_CMD_INIT_WINDOW);") !=
+                   std::string::npos,
+               "R-084: o ciclo TERM+INIT sintético sumiu (o watchdog "
+               "re-cria a janela PELO caminho do lifecycle — nunca por "
+               "atalhos)");
+}

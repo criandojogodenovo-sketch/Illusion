@@ -116,14 +116,19 @@ inline Stats stats;              // inline C++17: 1 instância por binário
 // "falha ao gerar primitiva" no C33). Liga-se e desliga-se por teste; o
 // reset() desliga.
 inline bool failNextGenObjects = false;
+// 1.2.26 (Bloco 1) — INJETOR DE FALHA DE COMPILE: >0 = as próximas N
+// consultas de GL_COMPILE_STATUS devolvem GL_FALSE (o pin do FALLBACK
+// SIMPLES da água/vegetação — o shader completo falha e o simples
+// garantido assume, SEM device). O reset() desliga.
+inline int failShaderCompileCalls = 0;
 // 0.8.12 — C33 VIRTUAL: a extensão ASTC LDR como o Mali do device do dono
 // (default false = comportamento antigo dos testes; o harness liga antes
 // do INIT_WINDOW e o boot loga "ASTC SIM" — o caminho do C33)
 inline bool astcLdr = false;
-// 0.8.12: o reset zera as ESTATÍSTICAS e o injetor de falha; o astcLdr é
+// 0.8.12: o reset zera as ESTATÍSTICAS e os injetores de falha; o astcLdr é
 // CONFIGURAÇÃO DO AMBIENTE (o C33 virtual liga-o antes do boot e os resets
 // entre fases não podem desligar a "GPU" do device simulado)
-inline void reset() { stats = Stats{}; failNextGenObjects = false; }
+inline void reset() { stats = Stats{}; failNextGenObjects = false; failShaderCompileCalls = 0; }
 } // namespace glstub
 
 typedef unsigned int  GLenum;
@@ -265,10 +270,27 @@ inline void glActiveTexture(GLenum) {}
 #define GL_COMPRESSED_RGBA8_ETC2_EAC 0x9278
 #define GL_COMPRESSED_RGBA_ASTC_4x4_KHR 0x93B0
 #define GL_COMPRESSED_RGBA_ASTC_6x6_KHR 0x93B4
+// 1.2.26: os nomes da sonda de capacidades (logGlCapsOnce) — os valores
+// da spec GLES 3.0 (GL_VERTEX_SHADER/GL_FRAGMENT_SHADER já vivem acima)
+#define GL_VERSION 0x1F02
+#define GL_SHADING_LANGUAGE_VERSION 0x8B8C
+#define GL_HIGH_FLOAT 0x8DF2
+#define GL_HIGH_INT 0x8DF5
 inline const GLubyte* glGetString(GLenum name) {
     if (name == GL_EXTENSIONS && glstub::astcLdr) {
         return reinterpret_cast<const GLubyte*>(
             "GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr");
+    }
+    // 1.2.26: a linha glcaps do arranque lê a VERSÃO — o hospedeiro
+    // responde o GLES 3.0 do device virtual
+    if (name == GL_VERSION) {
+        return reinterpret_cast<const GLubyte*>("OpenGL ES 3.0 (stub)");
+    }
+    if (name == GL_SHADING_LANGUAGE_VERSION) {
+        return reinterpret_cast<const GLubyte*>("OpenGL ES GLSL ES 3.00 (stub)");
+    }
+    if (name == 0x1F01 /*GL_RENDERER*/) {
+        return reinterpret_cast<const GLubyte*>("C33 virtual (stub)");
     }
     return reinterpret_cast<const GLubyte*>("");
 }
@@ -304,8 +326,26 @@ inline GLenum glGetError() { return 0; }
 inline GLuint glCreateShader(GLenum) { return 1; }
 inline void glShaderSource(GLuint, GLsizei, const GLchar* const*, const GLint*) {}
 inline void glCompileShader(GLuint) {}
-inline void glGetShaderiv(GLuint, GLenum, GLint* ok) { if (ok) *ok = GL_TRUE; }
+// 1.2.26: o injetor consome AQUI — o compile status FALHA as próximas N
+// vezes que o código perguntar (o fallback simples dos renderers da
+// água/vegetação afervel-se SEM device)
+inline void glGetShaderiv(GLuint, GLenum pname, GLint* ok) {
+    if (ok) {
+        *ok = GL_TRUE;
+        if (pname == GL_COMPILE_STATUS && glstub::failShaderCompileCalls > 0) {
+            --glstub::failShaderCompileCalls;
+            *ok = GL_FALSE;
+        }
+    }
+}
 inline void glGetShaderInfoLog(GLuint, GLsizei, GLsizei*, GLchar*) {}
+// 1.2.26: o log das CAPACIDADES do GL (a sonda do main pergunta a
+// precisão suportada — o hospedeiro responde o highp clássico)
+inline void glGetShaderPrecisionFormat(GLenum, GLenum, GLint* range,
+                                       GLint* precision) {
+    if (range) { range[0] = 127; range[1] = 127; }
+    if (precision) { *precision = 23; }
+}
 inline void glGetProgramInfoLog(GLuint, GLsizei, GLsizei*, GLchar*) {}
 inline void glDeleteShader(GLuint) {}
 inline GLuint glCreateProgram() {

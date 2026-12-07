@@ -1,8 +1,9 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-07 · vc: 188 · 1.2.25 — O ADENDO V.ONI: A
-REFLEXÃO (Bloco F/6 dos prints 1.2.19 · RELATORIO-1.2.25.md); a fase
-dos prints A..F FECHADA — aguarda o dono no C33.
+Atualizado: 2026-12-08 · vc: 189 · 1.2.26 — A ESTABILIDADE: OS
+RENDERERS NO BOOT + O WATCHDOG DO «COLAR» (Bloco 1 do objetivo
+único · RELATORIO-1.2.26.md); aguarda o dono no C33 (a lista §7
+do relatório — o ecrã real é dele).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -11,28 +12,31 @@ dos prints A..F FECHADA — aguarda o dono no C33.
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.2.26 (vc 189) — A ESTABILIDADE: OS RENDERERS NO BOOT + O
+  WATCHDOG DO «COLAR» (Bloco 1 do objetivo único · RELATORIO-1.2.26.md
+  · R-084)**: A CAUSA RAIZ do print 1.2.25 PROVADA (as camadas
+  ropes/agua/vegetacao FORA da bootLayers — o init nunca corria no
+  arranque) + o FALLBACK SIMPLES garantido (cor+alpha, o aviso na
+  Consola, o draw CONTINUA) + o WATCHDOG do boot (TERM+INIT sintético —
+  o «sair e voltar a entrar» AUTOMÁTICO) + o dump com a linha «loop:»
+  e os últimos 20 eventos (platform/EngineLoopDiag.h NOVO) + a FASE
+  1.2.26 do c33_virtual (os 8 modos sem travar; o «colar» reproduzido
+  e curado). **NÃO VERIFICADO no ecrã real** (a lista §7 — o dono).
 - **1.2.25 (vc 188) — O ADENDO V.ONI: A REFLEXÃO + A CURA DO
   VOCABULÁRIO (Bloco F)**: o tic.COMPONENTE.campo lê e escreve pela
-  MESMA TABELA do Inspector (a defesa + afterSet; o RGBA como Texto) +
-  o attach pelo NÚCLEO da bridge + as entradas NO FIM do registo com
-  a referência REGENERADA; as TABELAS de auditoria no RELATORIO §1-§2
-  (o achado: as Docs V.ONI com pesquisa são só do C++); A PALAVRA
-  PROIBIDA saiu do produto inteiro (o título do workspace, as labels
-  do Inspector/Assets, o eco da bridge e os docs VIVOS dizem V.ONI —
-  os RELATORIOs FECHADOS citam as eras SEM reescrita). 7 pins + FASE
+  MESMA TABELA do Inspector + o attach pelo NÚCLEO da bridge + as
+  entradas NO FIM do registo com a referência REGENERADA; A PALAVRA
+  PROIBIDA saiu do produto inteiro (os docs VIVOS dizem V.ONI; os
+  RELATORIOs FECHADOS citam as eras SEM reescrita). 7 pins + FASE
   1.2.25.
-
 - **1.2.24 (vc 187) — OS NOMES INGLESES DOS TICS (Bloco E)**: os CINCO
   presets PT nascem EN (Terrain/Rope/Water/Vegetation/Dialog — kinds e
-  ORDEM intactos) e os PT viram ALIASES do createTic (o comando antigo
-  cria o MESMO kind; os projectos/scripts antigos não partem — o nome
-  é texto livre no .goni); pin preset_1224 + FASE 1.2.24 (catálogo).
-
+  ORDEM intactos) e os PT viram ALIASES do createTic (os projectos
+  antigos não partem); pin preset_1224 + FASE 1.2.24 (catálogo).
 - **1.2.23 (vc 186) — A JANELA DE ÁUDIO (Bloco D)**: o enum ganha a
-  WorkspaceWindow.AUDIO (a MESMA medida da Animação) + o botão de
-  abrir na cabeceira da aba Áudio + a janela com o MESMO AudioTabBody
-  em GRANDE (clipes/import/pré-escuta/mixer/3D); o componente no
-  Inspector JÁ vivia da tabela 1.2.13 (o print era da janela); pin no
+  WorkspaceWindow.AUDIO + o botão na cabeceira da aba Áudio + a janela
+  com o MESMO AudioTabBody em GRANDE; o componente no Inspector JÁ
+  vivia da tabela 1.2.13 (o print era da janela); pin no
   EditorHeightBudgetTest (a largura 500..900 no C33).
 
 - **1.2.22 (vc 185) — OS WIDGETS DE VALOR + O CANVA (Bloco C)**: o
@@ -43,9 +47,9 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   TODOS os símbolos-compose do diff). 5 pins + FASE 1.2.22.
 
 - **1.2.21 (vc 184) — O LAYOUT DO C33 (Bloco B)**: a toolbar COMPACTA
-  (50→44dp) e RECOLHÍVEL (o chevron) · a `dockClamp` PURA (chão ≥35%
-  do ecrã útil · teto 50% do corpo — no C33 126..146dp) · a pesquisa
-  do hub sem corte · os rótulos numa linha. 100% Compose.
+  (50→44dp) e RECOLHÍVEL · a `dockClamp` PURA (chão ≥35% do ecrã útil ·
+  teto 50% do corpo) · a pesquisa do hub sem corte · os rótulos numa
+  linha. 100% Compose.
 
 - **1.2.20 (vc 183) — O NASCIMENTO À FRENTE + O CORPO DO NPC + A LINHA
   POSITIVA (Bloco A)**: o `birthPos` no `createTicFromPreset`, o NPC
@@ -53,25 +57,23 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   a lição R-076 (`highp int` no FS) colada. 4 pins + FASE 1.2.20.
 
 - **1.2.19 (vc 182) — O PICKER DE ASSETS + O HEIGHTMAP (Bloco G)**: o
-  picker da ENGINE + o assetAssign (bind+fit+slots+undo) + o
-  terrainHeightmap; LIÇÕES: o KDoc aninhado e os IMPORTS Compose em
-  falta (as tags 1.2.16–1.2.18 saem SEM APK). 4 pins + FASE 1.2.19.
+  picker da ENGINE + o assetAssign + o terrainHeightmap; LIÇÕES: o
+  KDoc aninhado e os IMPORTS Compose em falta (as tags 1.2.16–1.2.18
+  saem SEM APK). 4 pins + FASE 1.2.19.
 
-- **1.2.18 (vc 181) — O SELETOR DE COR (Bloco F)**: as props hex ganham
-  o seletor compacto (amostra + hex + 4 sliders; o commit no fim do
-  arrasto) — a matemática no ColorMath.kt PURO com pins no CI.
+- **1.2.18 (vc 181) — O SELETOR DE COR (Bloco F)**: o seletor compacto
+  (amostra + hex + 4 sliders) — a matemática no ColorMath.kt PURO.
 
 - **1.2.17 (vc 180) — O DOCK CONSOLA/ASSETS (Bloco E)**: o Assets é o
-  7.º separador do dock e as janelas flutuantes de Assets/Consola
-  MORREM; os botões da barra LIGAM separadores (clamp ~35%).
+  7.º separador do dock; as janelas flutuantes MORREM (clamp ~35%).
 
 - **1.2.16 (vc 179) — O IMPORT DA ANIMAÇÃO + O DOCK REDIMENSIONÁVEL
   (Bloco D)**: o animAttachGm anexa o .gm ao SELECIONADO (retargeting
   POR NOME) + a HDragHandle do dock. 4 pins + FASE 1.2.16.
 
 - **1.2.15 (vc 178) — O AMBIENTE IMPLÍCITO: A VERIFICAÇÃO (Bloco C)**:
-  a FASE prova o CONJUNTO no device (o «Ambiente» na HIERARQUIA, os
-  campos no Inspector, o ciclo dia/noite em Play). 9 checks.
+  a FASE prova o CONJUNTO no device (o «Ambiente» na HIERARQUIA e o
+  ciclo dia/noite em Play). 9 checks.
 
 - **1.2.14 (vc 177) — O DIAGNÓSTICO DO «PORQUÊ NÃO DESENHA» (Bloco B)**:
   o DrawDiag edge-triggered na Consola + a birthPose da corda como FONTE
@@ -98,13 +100,11 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   hit()/entered()/exited()/raycast() à V.ONI + o «acao2». 17 pins.
 - **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1**: destroy(alvo) SOFT +
   playSound/stopSound; 15 pins; a LIÇÃO ABI (virtuals no FIM da vtable).
-
 - **1.2.4.x (vc 163..167) — A INTEGRAÇÃO E AS REPARAÇÕES**: a
   INTEGRAÇÃO 1.2.4 FECHADA (RELATORIO-1.2.4.md) · 1.2.4.1 o registo
   CORRIGIDO · 1.2.4.2 o «Criar TIC» no host do gémeo (R-077) · 1.2.4.3
   a vigia GoniPerf + o gate R-078 · 1.2.4.4 o stress ×200 + o TIC
   zumbi (R-079). **AGUARDA o C33.**
-
 - **TERRENO T1..T4 — O TIC DE TERRENO COMPLETO (RELATORIO-TERRENO.md)**:
   heightmap em CHUNKS com LOD · a ESCULTURA · o splat 4 camadas · o
   chão na física. Pins ×8 + o preset. **NÃO VERIFICADO em ecrã real**.

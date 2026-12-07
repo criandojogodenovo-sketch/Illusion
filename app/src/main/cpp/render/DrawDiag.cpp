@@ -24,6 +24,7 @@ struct Entry {
     bool used = false;
     bool drawn = false;          // 1.2.20: já logou a linha POSITIVA
     char reason[112] = {0};   // vazio = desenhou (o estado limpo)
+    char note[64] = {0};      // 1.2.26: a nota da última linha positiva
 };
 
 Entry g_entries[kMaxEntries];
@@ -86,7 +87,7 @@ void report(u64 key, const char* ticName, const char* comp,
 
 void reportDrawn(u64 key, const char* ticName, const char* comp,
                  u32 drawCalls, u32 vertices, const f32 pos[3],
-                 const f32 scale[3]) {
+                 const f32 scale[3], const char* note) {
     // o edge da linha POSITIVA: 1× por nascimento/recuperação (o drawn
     // apaga-se quando um motivo novo chega no report de cima)
     Entry* e = find(key);
@@ -100,12 +101,14 @@ void reportDrawn(u64 key, const char* ticName, const char* comp,
         }
     }
     e->drawn = true;
+    std::snprintf(e->note, sizeof(e->note), "%s", note ? note : "");
     elog::info("draw: o TIC «%s» (%s) desenha — %u draw(s), %u vértices, "
-               "pos (%.1f, %.1f, %.1f), escala (%.1f, %.1f, %.1f)",
+               "pos (%.1f, %.1f, %.1f), escala (%.1f, %.1f, %.1f)%s%s",
                ticName, comp, drawCalls, vertices,
                pos ? pos[0] : 0.0f, pos ? pos[1] : 0.0f, pos ? pos[2] : 0.0f,
                scale ? scale[0] : 0.0f, scale ? scale[1] : 0.0f,
-               scale ? scale[2] : 0.0f);
+               scale ? scale[2] : 0.0f,
+               e->note[0] ? " — " : "", e->note);
 }
 
 const char* lastReasonOf(u64 key) {
@@ -113,11 +116,17 @@ const char* lastReasonOf(u64 key) {
     return (e != nullptr && e->reason[0] != 0) ? e->reason : nullptr;
 }
 
+const char* lastNoteOf(u64 key) {
+    const Entry* e = find(key);
+    return (e != nullptr && e->note[0] != 0) ? e->note : nullptr;
+}
+
 void resetForTest() {
     for (u32 i = 0; i < kMaxEntries; ++i) {
         g_entries[i].used = false;
         g_entries[i].key = 0;
         g_entries[i].reason[0] = 0;
+        g_entries[i].note[0] = 0;
     }
 }
 

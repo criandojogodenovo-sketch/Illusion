@@ -13167,6 +13167,262 @@ int main() {
         }
     }
 
+    // FASE 1.2.26 — A ESTABILIDADE: os renderers da água/corda/vegetação
+    // NO BOOT + o WATCHDOG do «colar» (o bloco 1 do dono: «os testes host
+    // passam, mas o aparelho prova o contrário» — o print 1.2.25/188 com
+    // o motor parado em do_epoll_wait e a UI Compose viva)
+    // ======================================================================
+    fase("FASE 1.2.26 — a estabilidade: os renderers no boot + o watchdog do colar");
+    {
+        auto sendCmd26 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump26 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        if (g_editor.playMode) {
+            (void)sendCmd26("{\"op\":\"stop\"}");
+            pump26(2);
+        }
+        // A HIGIENE PRÉVIA (1.2.26): as FASEs 1.2.19..1.2.22 deixaram o
+        // g_storage a apontar para objetos de PILHA delas (io/dio/d2 de
+        // escopo) — o TERM/INIT desta fase é o 1.º uso depois disso e o
+        // RELOAD da cena crashava no use-after-scope (a mina é do
+        // HARNESS, não do produto; o lifecycle com storage VIVO é
+        // aferido pelas FASEs 3.x/4 com os seus projects). A 1.2.26
+        // aferra os RENDERERS e o WATCHDOG — SEM projeto (o boot segue o
+        // ramo «SEM PROJETO», documentado e honesto no log).
+        g_projectReady = false;
+        g_project = Project{};
+        // a app da FASE (a janela VIVA — o watchdog exige app->window)
+        android_app app26;
+        std::memset(&app26, 0, sizeof(app26));
+        app26.contentRect = {0, 24, 1512, 720};
+        app26.window = reinterpret_cast<ANativeWindow*>(0x1234);
+
+        passo("A CAUSA RAIZ: o boot INICIALIZA a água/corda/vegetação");
+        {
+            // O CICLO REAL do lifecycle: o TERM mata o contexto, o INIT
+            // re-cria TUDO pelo bootLayers — ANTES da 1.2.26 as camadas
+            // ropes/agua/vegetacao FALTAVAM na lista e o C33 via «o
+            // renderizador não inicializou» com o TIC vivo na Hierarquia
+            onAppCmd(&app26, APP_CMD_TERM_WINDOW);
+            onAppCmd(&app26, APP_CMD_INIT_WINDOW);
+            check(g_ready, "o boot do INIT_WINDOW completou (g_ready)");
+            check(g_ropes.ok() && g_water.ok() && g_veg.ok(),
+                  "os TRÊS renderers nascem no BOOT (a causa raiz do "
+                  "print 1.2.25 — ANTES só uma PERDA DE CONTEXTO os "
+                  "criava, pelo contextRecover)");
+            check(logHas("WaterRender: pronto"),
+                  "o log do boot da água (o [boot 4/6])");
+            check(logHas("RopeRender: pronto"),
+                  "o log do boot da corda");
+            check(logHas("VegetationRender: pronto"),
+                  "o log do boot da vegetação");
+            // as capacidades do driver no arranque (o pedido do dono:
+            // «versão e precisão suportadas» no diagnóstico)
+            check(logHas("glcaps:"),
+                  "a linha glcaps do arranque (a primeira pista num GPU "
+                  "novo)");
+        }
+
+        passo("a ÁGUA desenha pelo caminho REAL (a linha positiva na Consola)");
+        {
+            const int aguasAntes = static_cast<int>(
+                g_scene.components().waters().size());
+            (void)sendCmd26("{\"op\":\"createTic\",\"preset\":\"Water\"}");
+            pump26(4);
+            check(static_cast<int>(g_scene.components().waters().size()) >
+                      aguasAntes,
+                  "o TIC de água nasceu pela bridge (o preset «Water»)");
+            // a linha POSITIVA do DrawDiag no engine.log: o TIC DIZ o que
+            // o passe fez (draws/vértices/pos/escala) — o par honesto da
+            // Consola; ANTES só havia a linha do motivo («não inicializou»)
+            check(logHas("(Água) desenha"),
+                  "a linha POSITIVA da água no engine.log (o draw real "
+                  "pelo drawTics do frame)");
+        }
+
+        passo("O CICLO DE MODOS de render (o print: mode=200 + select)");
+        {
+            // TODOS os modos válidos (as escalas do SceneScale — o 200 do
+            // print incluído), SEM seleção e COM seleção, no editor e em
+            // Play: cada passo tem de manter o TICK a andar e o FRAME
+            // desenhado (o harness É o loop — a prova lógica; o
+            // comportamento do DRIVER GE8320 é o dono a medir no C33)
+            const int modos[] = {50, 75, 100, 125, 150, 200, -1080, -1440};
+            int falhados = 0;
+            for (int modo : modos) {
+                char cmd[64];
+                std::snprintf(cmd, sizeof(cmd),
+                              "{\"op\":\"setViewportRenderMode\",\"mode\":%d}",
+                              modo);
+                (void)sendCmd26(cmd);
+                const u64 antes = g_framesDrawn;
+                pump26(3);
+                if (g_viewportRenderMode != modo || g_framesDrawn <= antes) {
+                    ++falhados;
+                }
+            }
+            check(falhados == 0,
+                  "os 8 modos SEM seleção: o modo aplica e o frame anda "
+                  "em TODOS (nenhum modo trava o loop)");
+            // COM o TIC de água selecionado
+            {
+                const Handle hAgua = g_scene.find("Water");
+                if (hAgua.valid()) {
+                    char sel[96];
+                    const u64 raw =
+                        (static_cast<u64>(hAgua.generation) << 32) |
+                        hAgua.index;
+                    std::snprintf(sel, sizeof(sel),
+                                  "{\"op\":\"select\",\"handle\":%llu}",
+                                  static_cast<unsigned long long>(raw));
+                    (void)sendCmd26(sel);
+                    pump26(2);
+                }
+            }
+            falhados = 0;
+            for (int modo : modos) {
+                char cmd[64];
+                std::snprintf(cmd, sizeof(cmd),
+                              "{\"op\":\"setViewportRenderMode\",\"mode\":%d}",
+                              modo);
+                (void)sendCmd26(cmd);
+                const u64 antes = g_framesDrawn;
+                pump26(3);
+                if (g_viewportRenderMode != modo || g_framesDrawn <= antes) {
+                    ++falhados;
+                }
+            }
+            check(falhados == 0,
+                  "os 8 modos COM o TIC selecionado: idem (o select do "
+                  "print não trava com nenhum modo)");
+            // em PLAY
+            (void)sendCmd26("{\"op\":\"play\"}");
+            pump26(4);
+            check(g_editor.playMode, "em Play");
+            falhados = 0;
+            for (int modo : modos) {
+                char cmd[64];
+                std::snprintf(cmd, sizeof(cmd),
+                              "{\"op\":\"setViewportRenderMode\",\"mode\":%d}",
+                              modo);
+                (void)sendCmd26(cmd);
+                const u64 antes = g_framesDrawn;
+                pump26(3);
+                if (g_viewportRenderMode != modo || g_framesDrawn <= antes) {
+                    ++falhados;
+                }
+            }
+            check(falhados == 0,
+                  "os 8 modos em PLAY: idem (o ciclo inteiro sem travar)");
+            (void)sendCmd26("{\"op\":\"stop\"}");
+            pump26(3);
+            check(!g_editor.playMode, "de volta ao editor");
+            // o modo volta ao default (o estado não vaza para as fases
+            // seguintes)
+            (void)sendCmd26("{\"op\":\"setViewportRenderMode\",\"mode\":100}");
+            pump26(2);
+        }
+
+        passo("O «COLAR» REPRODUZIDO (a assinatura do dump 1.2.25)");
+        {
+            // O INJETOR do eglstub: a próxima eglInitialize FALHA → o
+            // boot morre no passo 1/6 → g_ready fica FALSO com a janela
+            // VIVA — o loop real cairia no ALooper_pollAll(-1) para
+            // sempre (o dono via «botões respondem, viewport não»)
+            eglstub::failNextInitCalls = 1;
+            onAppCmd(&app26, APP_CMD_TERM_WINDOW);
+            onAppCmd(&app26, APP_CMD_INIT_WINDOW);
+            check(!g_ready,
+                  "O TRAVAMENTO: o boot falhou e o motor fica !ready (a "
+                  "assinatura do dump — o loop adormecido no epoll)");
+            check(g_bootFailStep != nullptr,
+                  "o PASSO falhado REGISTADO (o motivo viaja no estado)");
+            // a SONDA (o que o dump do detector mostra): a linha «loop:»
+            // + os EVENTOS do motor — o dono passa a ver PORQUÊ
+            const std::string sonda = bridge::probe();
+            check(sonda.find("loop: ready=0") != std::string::npos &&
+                      sonda.find("boot=1/6") != std::string::npos,
+                  "a SONDA mostra o estado do loop com o passo falhado "
+                  "(o dump do detector agora DIZ a causa)");
+            check(sonda.find("boot 1/6 EGL FALHOU") != std::string::npos,
+                  "os EVENTOS da engine no dump (não só os comandos da "
+                  "bridge — o pedido do dono)");
+            // o WATCHDOG espera os 0.5 s (não dispara no instante)
+            check(!bootWatchdogDue(/*windowAlive=*/true, nowSeconds()),
+                  "o watchdog ESPERA (a falha acabou de nascer — os 0.5 s "
+                  "não passaram)");
+            g_bootFailAt = nowSeconds() - 1.0;   // o tempo passou (sem sleep)
+            check(bootWatchdogDue(/*windowAlive=*/true, nowSeconds()),
+                  "o watchdog ACORDA com a janela viva e o tempo cumprido");
+            check(!bootWatchdogDue(/*windowAlive=*/false, nowSeconds()),
+                  "SEM janela o watchdog NÃO força (o fundo do Android é "
+                  "do sistema, não da engine)");
+        }
+
+        passo("A CURA: o watchdog re-cria a janela SOZINHO");
+        {
+            const u32 retriesAntes = g_bootRetries;
+            bootWatchdogRun(&app26);
+            check(g_ready,
+                  "A CURA: o boot RECUPEROU sozinho (o «sair e voltar a "
+                  "entrar» do dono, agora AUTOMÁTICO)");
+            check(g_bootRetries == retriesAntes + 1,
+                  "a retry contada (o estado do dump mostra)");
+            check(g_ropes.ok() && g_water.ok() && g_veg.ok(),
+                  "os renderers voltaram COM a janela (o boot completo)");
+            const u64 antesF = g_framesDrawn;
+            pump26(3);
+            check(g_framesDrawn > antesF,
+                  "o FRAME volta a andar (o motor desenhou — o tick "
+                  "visível do loop)");
+            check(logHas("watchdog: o boot RECUPEROU"),
+                  "o log da recuperação (o regista-porquê do dono)");
+        }
+
+        passo("a DISTINÇÃO: o fundo do Android NÃO é travamento");
+        {
+            // o dono foi para o FUNDO: TERM sem falha de boot — o
+            // detector vê !ready MAS a linha «loop:» diz boot=ok (a
+            // janela volta pelo sistema; NÃO é o «colar»)
+            onAppCmd(&app26, APP_CMD_TERM_WINDOW);
+            check(!g_ready && g_bootFailStep == nullptr,
+                  "o FUNDO: !ready SEM falha de boot (distinto do "
+                  "bloqueio — o watchdog não dispara)");
+            const std::string sondaFundo = bridge::probe();
+            check(sondaFundo.find("boot=ok") != std::string::npos,
+                  "a sonda do FUNDO diz boot=ok (a linha «loop:» DISTINGUE "
+                  "o pausado do bloqueado)");
+            check(!bootWatchdogDue(/*windowAlive=*/true, nowSeconds()),
+                  "o watchdog CALA no fundo (a falha de boot não existe)");
+            // o lifecycle de sempre devolve a janela
+            onAppCmd(&app26, APP_CMD_INIT_WINDOW);
+            check(g_ready, "a janela volta pelo INIT (o sistema manda)");
+        }
+
+        passo("a limpeza (o TIC de água da fase sai)");
+        {
+            const Handle hAgua = g_scene.find("Water");
+            if (hAgua.valid()) {
+                char cmd[160];
+                const u64 raw =
+                    (static_cast<u64>(hAgua.generation) << 32) | hAgua.index;
+                std::snprintf(cmd, sizeof(cmd),
+                              "{\"op\":\"deleteTic\",\"handle\":%llu}",
+                              static_cast<unsigned long long>(raw));
+                (void)sendCmd26(cmd);
+                pump26(2);
+            }
+            check(!g_scene.find("Water").valid(),
+                  "a cena fica como era (sem o TIC da fase)");
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

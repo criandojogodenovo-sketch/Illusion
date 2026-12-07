@@ -54,11 +54,22 @@ namespace eglstub {
 // ajusta ANTES do INIT_WINDOW para reproduzir o ecrã do C33)
 inline int g_surfaceW = 1280;
 inline int g_surfaceH = 720;
+// 1.2.26 (Bloco 1) — INJETOR DE FALHA DO INIT: >0 = as próximas N
+// eglInitialize FALHAM (o pin do WATCHDOG do boot: o INIT_WINDOW morre
+// no passo 1/6, o loop fica !ready e o watchdog tem de RE-CRIAR a
+// janela sozinho — o «colar» do dono reproduzido e curado sem device)
+inline int failNextInitCalls = 0;
 }  // namespace eglstub
 inline EGLDisplay eglGetDisplay(EGLNativeDisplayType) {
     return reinterpret_cast<EGLDisplay>(0x1234);   // display fake não-nulo
 }
-inline int eglInitialize(EGLDisplay, EGLint*, EGLint*) { return 1; }
+inline int eglInitialize(EGLDisplay, EGLint*, EGLint*) {
+    if (eglstub::failNextInitCalls > 0) {
+        --eglstub::failNextInitCalls;
+        return 0;   // EGL_FALSE — o boot 1/6 falha (o pin do watchdog)
+    }
+    return 1;
+}
 inline int eglTerminate(EGLDisplay) { return 1; }
 inline int eglChooseConfig(EGLDisplay, const EGLint*, EGLConfig* cfg, EGLint, EGLint* n) {
     if (n) *n = 1;

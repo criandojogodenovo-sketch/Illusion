@@ -152,9 +152,19 @@ internal object PerfMonitor {
             }
             val tickStale = if (tickFreshAt != 0L) now - tickFreshAt else 0L
             if (tickStale > TICK_STALE_MS) {
+                // 1.2.26: o estado do LOOP na hora (a linha «loop:» da
+                // sonda — ready/boot/retries/play/pausa). DISTINGUE: o
+                // FUNDO do Android (ready=0 SEM falha — o sistema é dono
+                // da janela) do BLOQUEADO de verdade (boot=FALHOU com a
+                // janela viva, ou ready=1 com o tick parado — o swap).
+                val loop = runCatching {
+                    bridgeProbe().lineSequence()
+                        .firstOrNull { it.startsWith("loop:") } ?: ""
+                }.getOrDefault("")
                 Log.e(TAG, String.format(Locale.ROOT,
                     "MOTOR PARADO — o tick %d não avança há %dms (o «colar» " +
-                        "do dono visto de fora)", perf.tick, tickStale))
+                        "do dono visto de fora) · %s",
+                    perf.tick, tickStale, loop.ifEmpty { "loop: ?" }))
                 writeFreezeDump(String.format(Locale.ROOT,
                     "MOTOR PARADO — o tick do motor não avança há %dms " +
                         "(os toques deixam de ser aceites; a UI pode ainda " +

@@ -1,25 +1,27 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-06 · vc: 182
+Atualizado: 2026-12-08 · vc: 189
+> 1.2.26 (O BLOCO DE ESTABILIDADE): as camadas ropes/agua/vegetacao
+> NASCEM na bootLayers do INIT (app/src/main/cpp/platform/main.cpp; a
+> R-084) + o WATCHDOG do boot (bootWatchdogDue/Run — TERM+INIT
+> sintético) + o FALLBACK SIMPLES (app/src/main/cpp/render/WaterShader.h
+> e VegetationShader.h — kVertex/kFragmentSimpleSrc) + o ANEL de
+> eventos do loop (app/src/main/cpp/platform/EngineLoopDiag.h — a linha
+> «loop:» do probe e os últimos 20 eventos no dump do detector).
 > 1.2.19 (a FASE DE PARIDADE · Bloco G): o PICKER — os ops
-> assetAssign/terrainHeightmap em
-> app/src/main/cpp/editor-bridge/EditorBridge.cpp (a FONTE ÚNICA
-> applyAssetPick no Host do app/src/main/cpp/platform/main.cpp; o
-> catálogo aditivo "assets") + o applyHeightmap em
-> app/src/main/cpp/components/TerrainComp.h + o picker em
-> app/src/main/java/vv/goni/editor/InspectorPanel.kt · pins em
-> tests/test_assetpicker1219.cpp + a FASE 1.2.19 do tests/c33_virtual.cpp.
+> assetAssign/terrainHeightmap em EditorBridge.cpp (a FONTE ÚNICA
+> applyAssetPick no Host do main.cpp; o catálogo aditivo "assets") + o
+> applyHeightmap em TerrainComp.h + o picker em InspectorPanel.kt · pins
+> em tests/test_assetpicker1219.cpp + a FASE 1.2.19 do tests/c33_virtual.cpp.
 > 1.2.16 (a FASE DE PARIDADE · Bloco D): o IMPORT da animação — o op
-> animAttachGm em app/src/main/cpp/editor-bridge/EditorBridge.cpp (o
-> attachGAnim da F3 ao TIC selecionado, com o eco) + o botão
-> «Importar…» + a HDragHandle do dock em AnimationWorkspace.kt e
+> animAttachGm em EditorBridge.cpp (o attachGAnim da F3 ao selecionado)
+> + o «Importar…» + a HDragHandle do dock em AnimationWorkspace.kt e
 > EditorOverlay.kt · pins em tests/test_animimport1216.cpp.
 > 1.2.15 (Bloco C): A VERIFICAÇÃO do Ambiente (a FASE 1.2.15 do
 > c33_virtual.cpp; a substância é da 1.2.10 + a tabela da 1.2.13).
-> 1.2.14 (Bloco B): O DIAGNÓSTICO em app/src/main/cpp/render/DrawDiag.h
-> (edge-triggered na Consola) + a birthPose em
-> app/src/main/cpp/components/RopeComp.h + o initError() dos renderers ·
-> pins em tests/test_drawdiag1214.cpp.
+> 1.2.14 (Bloco B): o DrawDiag.h (edge-triggered na Consola) + a
+> birthPose em RopeComp.h + o initError() dos renderers · pins em
+> tests/test_drawdiag1214.cpp.
 > 1.2.13 (Bloco A): A TABELA DE REFLEXÃO em
 > app/src/main/cpp/editor-bridge/ComponentProps.h/.cpp (publicar E
 > escrever; o publishComp e o setComponentPropValue da EditorBridge

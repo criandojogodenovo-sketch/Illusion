@@ -360,7 +360,11 @@ TEST(agua_o_glsl_replica_a_formula) {
     EXPECT_MSG(countSub(glsl, "clamp(dist / 20.0, 0.0, 1.0)") == 1,
                "agua_o_glsl_replica_a_formula: o alpha por distância não "
                "usa o kAlphaFar da CPU (20 u)");
-    EXPECT_MSG(countSub(glsl, "precision highp int;") == 1,
+    // 1.2.26 (CONTRACT CHANGE documentada): o FALLBACK SIMPLES
+    // (kFragmentSimpleSrc — cor+alpha sem Fresnel) traz TAMBÉM o
+    // «precision highp int;» — a LIÇÃO P0 agora conta 2 (o shader COMPLETO
+    // e o SIMPLES garantido; nenhum dos dois a perde)
+    EXPECT_MSG(countSub(glsl, "precision highp int;") == 2,
                "agua_o_glsl_replica_a_formula: a LIÇÃO P0 morreu (o FS "
                "precisa do highp int desde o 1.º dia)");
     // (6) a CPU tem as MESMAS constantes (a fonte única WaterComp.h)
@@ -831,14 +835,18 @@ TEST(veg_o_glsl_replica_o_campo) {
     EXPECT_MSG(countSub(glsl, "p += wind * uSway * topness;") == 1,
                "veg_o_glsl_replica_o_campo: o abano não segue o perfil "
                "(o uSway da tabela) com a raiz plantada");
-    // (3) o BILBOARD VERTICAL (o quad encara a câmara SEM tombar)
-    EXPECT_MSG(countSub(glsl, "cross(vec3(0.0, 1.0, 0.0), toEye)") == 1,
+    // (3) o BILBOARD VERTICAL (o quad encara a câmara SEM tombar) —
+    // 1.2.26: o kVertexSimpleSrc (o fallback garantido) repete o MESMO
+    // cross do bilboard — conta 2 (o completo E o simples)
+    EXPECT_MSG(countSub(glsl, "cross(vec3(0.0, 1.0, 0.0), toEye)") == 2,
                "veg_o_glsl_replica_o_campo: o billboard vertical morreu");
     // (4) o MASK (o discard do FS) + a LIÇÃO P0
     EXPECT_MSG(countSub(glsl, "if (a < 0.5) discard;") == 1,
                "veg_o_glsl_replica_o_campo: o discard do MASK morreu (a "
                "vegetação é opaca com recorte)");
-    EXPECT_MSG(countSub(glsl, "precision highp int;") == 1,
+    // 1.2.26 (CONTRACT CHANGE documentada): o FS SIMPLES do fallback
+    // também nasce com o highp int — a LIÇÃO P0 conta 2
+    EXPECT_MSG(countSub(glsl, "precision highp int;") == 2,
                "veg_o_glsl_replica_o_campo: a LIÇÃO P0 morreu (o FS "
                "precisa do highp int)");
     // (5) os uniforms do CAMPO todos presentes (o MESMO conjunto das

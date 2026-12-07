@@ -183,6 +183,13 @@ add_executable(test_core
         # REAL (encode→readAll→loadPng→apply) e o catálogo "assets" no
         # snapshot (a ordem + o teto 256)
         test_assetpicker1219.cpp
+        # 1.2.26 (o bloco de ESTABILIDADE): o fallback SIMPLES garantido
+        # da água/vegetação (o injetor failShaderCompileCalls do stub
+        # mata o COMPLETO e o SIMPLES assume — cor+alpha, o aviso na
+        # Consola, o draw CONTINUA), a NOTA da linha positiva (as «512
+        # plantas») e o ANEL de eventos do loop (a linha «loop:» + os
+        # últimos 20 — o que o dump do detector passa a mostrar)
+        test_estabilidade1226.cpp
         # 0.7.6: barra final de 5 grupos (layout dinâmico, segmented
         # exclusivos, G4 condicional, ícones dentro do rect, Theme central)
         test_toolbar.cpp

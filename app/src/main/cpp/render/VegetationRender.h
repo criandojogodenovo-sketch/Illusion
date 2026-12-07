@@ -57,9 +57,13 @@ public:
     bool ok() const { return vao_ != 0; }
     // 1.2.14 (Bloco B): a CAUSA da init falhada (nullptr = saudável)
     const char* initError() const { return errBuf_[0] ? errBuf_ : nullptr; }
+    // 1.2.26 (Bloco 1): TRUE = o shader COMPLETO falhou e o SIMPLES
+    // garantido (o bilboard SÓLIDO na cor do tipo) está ativo
+    bool fallbackActive() const { return fallback_; }
 
 private:
     char errBuf_[160] = {0};   // 1.2.14: a causa da init (vazio = saudável)
+    bool fallback_ = false;    // 1.2.26: o shader simples no comando
     u32 prog_ = 0;
     u32 vao_ = 0;
     u32 vboCorner_ = 0;    // os 4 cantos do quad (divisor 0)

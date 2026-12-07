@@ -229,6 +229,15 @@ struct Host {
     // "texture"; assetAt devolve nullptr fora da faixa.
     u32   (*assetCount)(const char* kind) = nullptr;
     const char* (*assetAt)(const char* kind, u32 i) = nullptr;
+    // 1.2.26 (Bloco 1 · NO FIM da ABI — a lição de sempre): o RETRATO do
+    // LOOP da engine (a linha «loop:» + os últimos 20 EVENTOS do motor —
+    // o anel do platform/EngineLoopDiag.h). A sonda probe() cola-o no
+    // dump do detector: o PerfMonitor lê a linha «loop:» para distinguir
+    // o «pausado de propósito» (janela em fundo) do «bloqueado» (boot
+    // falhado com a janela VIVA, ou ready=1 com o tick parado).
+    // Implementação no main; NUNCA toma o mutex da bridge (a sonda já o
+    // tem — deadlock impossível por construção).
+    const char* (*engineLoopDiag)() = nullptr;
 };
 
 // instala/desinstala (android_main arranque/termo; idempotente)

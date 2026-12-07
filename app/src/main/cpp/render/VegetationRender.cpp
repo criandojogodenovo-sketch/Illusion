@@ -10,6 +10,7 @@
 #include "render/VegetationShader.h"   // o GLSL (o billboard + o vento)
 #include "render/GlDebug.h"
 #include "platform/Log.h"
+#include "platform/EngineLog.h"   // 1.2.26: o aviso do fallback vai À CONSOLA
 #include <GLES3/gl3.h>
 
 namespace vv {
@@ -33,6 +34,34 @@ u32 compileShader(u32 type, const char* src) {
     return sh;
 }
 
+// 1.2.26 (Bloco 1): compila + LIGA (0 = falhou; o detalhe EXATO foi ao
+// engine.log; o erro GL drenado para o passo seguinte)
+u32 buildProgram(const char* vsSrc, const char* fsSrc) {
+    const u32 vs = compileShader(GL_VERTEX_SHADER, vsSrc);
+    const u32 fs = compileShader(GL_FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) {
+        return 0;
+    }
+    const u32 prog = glCreateProgram();
+    glAttachShader(prog, vs);
+    glAttachShader(prog, fs);
+    glLinkProgram(prog);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    i32 ok = GL_FALSE;
+    glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+    if (ok != GL_TRUE) {
+        char log[512];
+        glGetProgramInfoLog(prog, sizeof(log), nullptr, log);
+        LOGE("VegetationRender: falha ao linkar programa: %s", log);
+        (void)glGetError();
+        glDeleteProgram(prog);
+        return 0;
+    }
+    (void)glGetError();
+    return prog;
+}
+
 // os 4 cantos do quad [-1,1]² (TRIANGLE_STRIP — o MESMO do ParticleRenderer)
 constexpr f32 kCorners[4 * 2] = {
     -1.0f, -1.0f,
@@ -47,32 +76,30 @@ veg::VegInstance sPlants[VegetationRender::kMaxPlants];
 } // namespace
 
 bool VegetationRender::init() {
-    const u32 vs = compileShader(GL_VERTEX_SHADER, veg::kVertexSrc);
-    const u32 fs = compileShader(GL_FRAGMENT_SHADER, veg::kFragmentSrc);
-    if (!vs || !fs) {
-        // 1.2.14 (Bloco B): a causa viaja no renderer
-        std::snprintf(errBuf_, sizeof(errBuf_),
-                      "o shader da vegetação não compilou (%s — o detalhe "
-                      "está no engine.log)",
-                      !vs ? "vertex" : "fragment");
-        return false;
-    }
-    prog_ = glCreateProgram();
-    glAttachShader(prog_, vs);
-    glAttachShader(prog_, fs);
-    glLinkProgram(prog_);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-    i32 ok = GL_FALSE;
-    glGetProgramiv(prog_, GL_LINK_STATUS, &ok);
-    if (ok != GL_TRUE) {
-        char log[512];
-        glGetProgramInfoLog(prog_, sizeof(log), nullptr, log);
-        LOGE("VegetationRender: falha ao linkar programa: %s", log);
-        std::snprintf(errBuf_, sizeof(errBuf_),
-                      "o programa da vegetação não ligou (o detalhe está "
-                      "no engine.log)");
-        return false;
+    // 1.2.26 (Bloco 1): o COMPLETO (bilboard + vento + desenho
+    // procedural) e, se falhar, o SIMPLES GARANTIDO (o quad sólido na
+    // cor do tipo) — a regra do dono: shader falhado NÃO é vegetação
+    // invisível; o AVISO vai à Consola e as plantas DESENHAM na mesma
+    fallback_ = false;
+    prog_ = buildProgram(veg::kVertexSrc, veg::kFragmentSrc);
+    if (prog_ == 0) {
+        // 1.2.26: o AVISO na CONSOLA (elog — o tail que a Consola lê)
+        elog::warn("VegetationRender: o shader COMPLETO falhou — o SIMPLES "
+                   "garantido assume (o quad SÓLIDO na cor do tipo); as "
+                   "plantas DESENHAM na mesma");
+        LOGW("VegetationRender: o shader COMPLETO falhou — o SIMPLES "
+             "garantido assume (o quad SÓLIDO na cor do tipo)");
+        prog_ = buildProgram(veg::kVertexSimpleSrc, veg::kFragmentSimpleSrc);
+        if (prog_ == 0) {
+            // 1.2.14 (Bloco B): a causa viaja no renderer
+            std::snprintf(errBuf_, sizeof(errBuf_),
+                          "o shader da vegetação falhou até no SIMPLES "
+                          "garantido (o detalhe está no engine.log)");
+            return false;
+        }
+        fallback_ = true;
+    } else {
+        errBuf_[0] = 0;
     }
     locVP_ = glGetUniformLocation(prog_, "uVP");
     locEye_ = glGetUniformLocation(prog_, "uEye");
@@ -107,6 +134,10 @@ bool VegetationRender::init() {
     gldbg::onCreated(gldbg::Kind::Program, 1);
     gldbg::onCreated(gldbg::Kind::Vao, 1);
     gldbg::onCreated(gldbg::Kind::Buffer, 2);
+    // 1.2.26: o «pronto» também no engine.log (a CONSOLA vê o boot)
+    elog::info("VegetationRender: pronto (1 draw instanciado por TIC de "
+               "vegetação)%s",
+               fallback_ ? " — shader SIMPLES (fallback ativo)" : "");
     LOGI("VegetationRender: pronto (1 draw instanciado por TIC de vegetação)");
     return true;
 }
@@ -124,6 +155,8 @@ void VegetationRender::destroy() {
     locWindDir_ = locWindStrength_ = locWindGust_ = locWindNoise_ = -1;
     locTime_ = locColor_ = locTrunkCol_ = locKind_ = -1;
     vertexCount_ = 0;
+    fallback_ = false;
+    errBuf_[0] = 0;
 }
 
 DrawStats VegetationRender::draw(const Params& p) {

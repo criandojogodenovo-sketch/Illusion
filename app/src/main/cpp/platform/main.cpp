@@ -74,6 +74,7 @@
 #include "platform/FileApi.h"
 #include "platform/InputState.h"
 #include "platform/BlackBox.h"   // F4-Z2: a caixa negra
+#include "platform/EngineLoopDiag.h"   // 1.2.26: o anel de eventos + a linha «loop:» do dump
 #include <sys/stat.h>   // F4-Z2: o mkdir do fallback da caixa
 // F4-Z2: o stub GLES do CI não traz estes 3 (o padrão do #define
 // local 7381) — a caixa negra usa-os nas linhas ~1354
@@ -173,6 +174,19 @@ ReceivedViewportTouch g_receivedViewportTouch[kMaxPointerSlots][4];
 Scene      g_scene;
 Time       g_time;
 bool       g_ready = false;
+
+// ---- 1.2.26 (Bloco 1): A MEMÓRIA DO BOOT + O CONTADOR DE FRAMES ----------
+// A CAUSA PROVADA do «colar» (o dump 1.2.25/188: goni-engine em
+// do_epoll_wait com a UI Compose viva): o INIT_WINDOW que FALHA a meio
+// (EGL ou o renderer) faz `break` SEM g_ready — o loop cai no
+// ALooper_pollAll(-1) e fica ADORMECIDO PARA SEME (o sistema NÃO
+// re-envia o INIT; o dono é que «sai e volta a entrar» — o TERM+INIT
+// manual). AGORA: o passo que falhou fica aqui registado e o WATCHDOG
+// do loop RE-FAZ o ciclo sozinho (bootWatchdogRun — ver o loop).
+const char* g_bootFailStep = nullptr;   // nullptr = o último boot foi limpo
+double      g_bootFailAt = 0.0;         // QUANDO falhou (a retry é 0.5 s depois)
+u32         g_bootRetries = 0;          // as retries do watchdog (o dump lê)
+u64         g_framesDrawn = 0;          // o CONTADOR de frames do loop (o estado do dump + os pins)
 
 // ---- F2: viewport 3D -------------------------------------------------------
 Camera g_camera;              // orbit: 1 dedo = yaw/pitch, pinch = zoom (FIXA — F8)
@@ -6980,6 +6994,16 @@ void contextRecover(const char* why) {
     ++g_contextRecreations;
     elog::warn("gldebug: CONTEXTO PERDIDO (%s) — a recuperação #%u começa",
                why, g_contextRecreations);
+    // 1.2.26 (Bloco 1): a recuperação entra no ANEL (o dump conta a
+    // história — perdas de contexto repetidas são a pista do driver)
+    {
+        char ev[48];
+        std::snprintf(ev, sizeof(ev), "CONTEXTO PERDIDO (%s)", why);
+        loopdiag::push(nowSeconds(), ev);
+        loopdiag::update([](loopdiag::State& st) {
+            st.recoveries = g_contextRecreations;
+        });
+    }
     // 0.12-Z2 F1-R: a perda do swap foi ACEITE (o swapAndWatch ou esta
     // sonda tratou-na) — o lastSwapOk_ volta a true para a sonda do
     // frame seguinte NÃO re-disparar a falha antiga (o lastSwapError_
@@ -7070,6 +7094,13 @@ void swapAndWatch() {
     const EGLint err = g_egl.lastSwapError();
     elog::warn("gldebug: o swap FALHOU (0x%x) — %s", err,
                err == EGL_CONTEXT_LOST ? "CONTEXTO PERDIDO" : "surface");
+    {
+        // 1.2.26: a falha do swap no ANEL (a thread do dump lê-a sem
+        // parar a engine — o «o que a thread esperava» do pedido do dono)
+        char ev[48];
+        std::snprintf(ev, sizeof(ev), "swap FALHOU (0x%x)", err);
+        loopdiag::push(nowSeconds(), ev);
+    }
     if (err == EGL_CONTEXT_LOST || err == EGL_BAD_ALLOC) {
         contextRecover("EGL_CONTEXT_LOST no eglSwapBuffers");
     }
@@ -7135,7 +7166,62 @@ double s_lastEmptyTapT = 0.0;
 f32    s_lastEmptyTapX = 0.0f;
 f32    s_lastEmptyTapY = 0.0f;
 
+// 1.2.26 (Bloco 1): AS CAPACIDADES DO GL — UMA linha por INIT_WINDOW com
+// o que os shaders da casa precisam de saber do driver (o pedido do
+// dono: «versão e precisão suportadas» no registo do diagnóstico). Vai
+// ao engine.log (a Consola lê-o) e é a PRIMEIRA pista quando um shader
+// falha num GPU novo. Por-INIT (não por-processo): o dono vê a linha na
+// janela CORRENTE, não só no arranque frio.
+static void logGlCapsOnce() {
+    const char* ver  = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+    const char* glsl = reinterpret_cast<const char*>(
+        glGetString(GL_SHADING_LANGUAGE_VERSION));
+    const char* rend = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+    GLint rngF[2] = {0, 0};
+    GLint precF = 0;
+    glGetShaderPrecisionFormat(GL_FRAGMENT_SHADER, GL_HIGH_FLOAT, rngF,
+                               &precF);
+    GLint rngI[2] = {0, 0};
+    GLint precI = 0;
+    glGetShaderPrecisionFormat(GL_FRAGMENT_SHADER, GL_HIGH_INT, rngI, &precI);
+    elog::info("glcaps: renderer %s · GL %s · GLSL %s · FS highp float "
+               "%d bits (range %d..%d) · FS highp int %d bits "
+               "(range %d..%d)",
+               rend ? rend : "?", ver ? ver : "?",
+               glsl ? glsl : "?", precF, rngF[0], rngF[1],
+               precI, rngI[0], rngI[1]);
+}
+
 void onAppCmd(android_app* app, i32 cmd) {
+    // 1.2.26 (Bloco 1): TODO o lifecycle entra no ANEL de eventos do loop
+    // (o dump do travamento mostra os últimos 20 — o dono pediu os
+    // eventos do MOTOR, não só os comandos da bridge). NOTA: comparações
+    // if/else de PROPÓSITO (sem «case APP_CMD_*:» — as sentinelas
+    // R-068/R-072 procuram os CASES reais do switch de baixo no fonte e
+    // um duplicado aqui partia-as).
+    {
+        const char* nome = "cmd";
+        if (cmd == APP_CMD_INPUT_CHANGED)        nome = "INPUT_CHANGED";
+        else if (cmd == APP_CMD_INIT_WINDOW)     nome = "INIT_WINDOW";
+        else if (cmd == APP_CMD_TERM_WINDOW)     nome = "TERM_WINDOW";
+        else if (cmd == APP_CMD_WINDOW_RESIZED)  nome = "WINDOW_RESIZED";
+        else if (cmd == APP_CMD_WINDOW_REDRAW_NEEDED) nome = "WINDOW_REDRAW";
+        else if (cmd == APP_CMD_CONTENT_RECT_CHANGED)  nome = "CONTENT_RECT";
+        else if (cmd == APP_CMD_GAINED_FOCUS)    nome = "GAINED_FOCUS";
+        else if (cmd == APP_CMD_LOST_FOCUS)      nome = "LOST_FOCUS";
+        else if (cmd == APP_CMD_PAUSE)           nome = "PAUSE";
+        else if (cmd == APP_CMD_RESUME)          nome = "RESUME";
+        else if (cmd == APP_CMD_START)           nome = "START";
+        else if (cmd == APP_CMD_STOP)            nome = "STOP";
+        else if (cmd == APP_CMD_DESTROY)         nome = "DESTROY";
+        else if (cmd == APP_CMD_LOW_MEMORY)      nome = "LOW_MEMORY";
+        else if (cmd == APP_CMD_SAVE_STATE)      nome = "SAVE_STATE";
+        loopdiag::push(nowSeconds(), nome);
+        loopdiag::update([](loopdiag::State& st) {
+            st.inits = g_windowInits;
+            st.terms = g_windowTerms;
+        });
+    }
     switch (cmd) {
         case APP_CMD_INIT_WINDOW: {
             // 0.6.7 — diagnóstico do lifecycle: o 2º (e seguintes)
@@ -7160,10 +7246,22 @@ void onAppCmd(android_app* app, i32 cmd) {
             // renderer → scene); storage/physics já correram no android_main.
             if (!g_egl.init(app->window)) {
                 elog::error("[boot 1/6] contentRect FALHOU (EGL init)");
+                // 1.2.26 (Bloco 1): a falha fica REGISTADA — o watchdog do
+                // loop RE-CRIA a janela sozinho (0.5 s depois) em vez do
+                // adormecimento eterno do poll(-1) (o «colar» do dono)
+                g_bootFailStep = "1/6 contentRect (EGL init)";
+                g_bootFailAt = nowSeconds();
+                loopdiag::push(nowSeconds(), "boot 1/6 EGL FALHOU");
+                loopdiag::update([](loopdiag::State& st) {
+                    std::snprintf(st.bootFail, sizeof(st.bootFail), "%s",
+                                  g_bootFailStep);
+                    st.bootFailAt = g_bootFailAt;
+                });
                 break;
             }
             g_renderer.resize(g_egl.width(), g_egl.height());
             applyContentRect(app);   // F4.2: safe-area desde o primeiro frame
+            logGlCapsOnce();         // 1.2.26: as capacidades do driver no log
             elog::info("[boot 1/6] contentRect OK (surface %dx%d)",
                        (int)g_egl.width(), (int)g_egl.height());
             // F1 sem assets: fonte do sistema (primeira que existir vence).
@@ -7209,11 +7307,23 @@ void onAppCmd(android_app* app, i32 cmd) {
                     const char* name;
                     const char* step;
                 };
+                // 1.2.26 (Bloco 1 — A CAUSA RAIZ DO PRINT 1.2.25): as
+                // camadas «ropes»/«agua»/«vegetacao» estavam REGISTADAS
+                // no gestor mas FALTAVAM na lista do boot — num arranque
+                // normal o init delas NUNCA corria (só uma perda de
+                // contexto as criaria, pelo contextRecover) e o C33
+                // via «o renderizador da água/corda/ vegetação não
+                // inicializou» com o TIC vivo na Hierarquia. ENTRAM no
+                // boot, na ORDEM do registo (depois das partículas,
+                // antes do renderer — a mesma do glResourcesRegister).
                 const BootLayer bootLayers[] = {
                     {"gpu-cube", "mesh do cubo"},
                     {"grid", "grid de chão"},
                     {"sky", "céu procedural"},
                     {"particles", "partículas GPU"},
+                    {"ropes", "a corda por linha"},
+                    {"agua", "a água"},
+                    {"vegetacao", "a vegetação instanciada"},
                     {"renderer", "shaders/materiais"},
                 };
                 bool rendererOk = false;
@@ -7230,7 +7340,19 @@ void onAppCmd(android_app* app, i32 cmd) {
                 if (!rendererOk) {
                     // o renderer é OBRIGATÓRIO — sem ele não há frame (o
                     // comportamento de SEMPRE: o boot para aqui, sem
-                    // g_ready — a janela tenta de novo no próximo INIT)
+                    // g_ready). 1.2.26: a diferença é que o passo falhado
+                    // fica REGISTADO — o WATCHDOG do loop re-cria a janela
+                    // sozinho (o «sair e voltar a entrar» do dono, agora
+                    // automático) em vez do poll(-1) eterno
+                    g_bootFailStep = "4/6 renderer (shaders/materiais)";
+                    g_bootFailAt = nowSeconds();
+                    loopdiag::push(nowSeconds(),
+                                   "boot 4/6 renderer FALHOU");
+                    loopdiag::update([](loopdiag::State& st) {
+                        std::snprintf(st.bootFail, sizeof(st.bootFail),
+                                      "%s", g_bootFailStep);
+                        st.bootFailAt = g_bootFailAt;
+                    });
                     break;
                 }
             }
@@ -7344,6 +7466,16 @@ void onAppCmd(android_app* app, i32 cmd) {
                 elog::warn("[boot 6/6] scene SEM PROJETO — editor sem persistência");
             }
             g_ready = true;
+            // 1.2.26 (Bloco 1): o boot COMPLETO limpa a falha e conta o
+            // evento (o dump do travamento mostra a recuperação)
+            g_bootFailStep = nullptr;
+            loopdiag::push(nowSeconds(), "boot COMPLETO — g_ready");
+            loopdiag::update([](loopdiag::State& st) {
+                st.ready = true;
+                st.bootFail[0] = 0;
+                st.inits = g_windowInits;
+                st.terms = g_windowTerms;
+            });
             logBootMemory("fim do boot");
             {
                 // 0.12-Z F0: o INVENTÁRIO GL do boot — quantos recursos
@@ -7463,6 +7595,12 @@ void onAppCmd(android_app* app, i32 cmd) {
             // NENHUM recurso GL é assumido vivo entre term/init — o boot do
             // INIT_WINDOW re-cria e re-upe tudo (fonte incluída).
             g_ready = false;
+            // 1.2.26: o estado do loop segue o lifecycle (a linha «loop:»
+            // do dump distingue o FUNDO do Android do travamento real)
+            loopdiag::update([](loopdiag::State& st) {
+                st.ready = false;
+                st.terms = g_windowTerms;
+            });
             {
                 // 0.12-Z2 F1 + F1BIS (a mesma cura, achada 2× em
                 // paralelo): o reset do ESTADO DE INTERAÇÃO no TERM — o
@@ -8363,10 +8501,19 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
                 const f32 posV[3] = {tr->world.m[12], tr->world.m[13],
                                     tr->world.m[14]};
                 const f32 sclV[3] = {tr->scale.x, tr->scale.y, tr->scale.z};
+                // 1.2.26 (Bloco 1): a NOTA — as INSTÂNCIAS REAIS do draw
+                // (o pedido do dono: «confirma que desenha instâncias
+                // reais») e o aviso se o shader é o SIMPLES de fallback
+                char notaVeg[96];
+                std::snprintf(notaVeg, sizeof(notaVeg), "%u plantas%s",
+                              n,
+                              g_veg.fallbackActive()
+                                  ? " (shader simples — sem vento/procedural)"
+                                  : "");
                 drawdiag::reportDrawn(diagKeyOf(vegs.owner(i)),
                                       vt->name.c_str(), "Vegetação",
                                       stV.drawCalls, stV.vertices, posV,
-                                      sclV);
+                                      sclV, notaVeg);
             }
             firstDrawGlCheck(1, "vegetação");
         }
@@ -8556,7 +8703,10 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
                 drawdiag::reportDrawn(diagKeyOf(ap.h),
                                       ap.t ? ap.t->name.c_str() : "?",
                                       "Água", stW.drawCalls, stW.vertices,
-                                      posW, sclW);
+                                      posW, sclW,
+                                      g_water.fallbackActive()
+                                          ? "shader simples (sem Fresnel)"
+                                          : nullptr);
             }
             firstDrawGlCheck(0, "água");
         }
@@ -9139,6 +9289,22 @@ static void layoutDumpIfPending(f32 w, f32 h) {
     } else {
         showToast("layout exportado (layout/ do projeto)");
     }
+}
+
+// 1.2.26 (Bloco 1): o BOOKKEEPING do fim de frame — o TICK VISÍVEL do
+// loop (o contador g_framesDrawn do dump «loop: frames=N» e dos pins) +
+// o retrato por frame do anel de eventos. Chamado em TODOS os exits do
+// frame() (o modal, o play, o overlay Compose, o caminho completo): um
+// frame desenhado é um frame CONTADO — o detector lê o andamento.
+static void frameEndBookkeeping() {
+    ++g_framesDrawn;
+    loopdiag::update([](loopdiag::State& st) {
+        st.frames = g_framesDrawn;
+        st.playMode = g_editor.playMode;
+        st.paused = g_editor.paused;
+        st.renderMode = g_viewportRenderMode;
+        st.ready = g_ready;
+    });
 }
 
 void frame() {
@@ -10152,6 +10318,7 @@ void frame() {
         blackboxCaptureIfPending(w, h);   // F4-Z2: idem — frame inteiro
         swapAndWatch();   // 0.12-Z2 F1: o swap TRATADO
         g_input.clearEdges();
+        frameEndBookkeeping();   // 1.2.26: o tick do loop conta ESTE frame
         return;   // MODAL: nada mais desenha/processa este frame
     }
 
@@ -10235,6 +10402,7 @@ void frame() {
         blackboxCaptureIfPending(w, h);   // F4-Z2: idem — frame inteiro
         swapAndWatch();   // 0.12-Z2 F1: o swap TRATADO
         g_input.clearEdges();
+        frameEndBookkeeping();   // 1.2.26: o tick do loop conta ESTE frame
         return;
     }
 
@@ -10297,6 +10465,7 @@ void frame() {
         blackboxCaptureIfPending(w, h);
         swapAndWatch();   // 0.12-Z2 F1: o swap TRATADO
         g_input.clearEdges();
+        frameEndBookkeeping();   // 1.2.26: o tick do loop conta ESTE frame
         return;   // OVERLAY COMPOSE: o chrome C++ não desenha este frame
     }
 
@@ -10421,6 +10590,7 @@ void frame() {
             g_lastUiStats = g_renderer.endFrame(); // UI por cima do 3D
             swapAndWatch();   // 0.12-Z2 F1: o swap TRATADO
             g_input.clearEdges();
+            frameEndBookkeeping();   // 1.2.26: o tick do loop
             return;
         }
 
@@ -12332,6 +12502,7 @@ void frame() {
 
     swapAndWatch();   // 0.12-Z2 F1: o swap TRATADO
     g_input.clearEdges();   // edges já consumidas pela UI/câmara neste frame
+    frameEndBookkeeping();   // 1.2.26: o tick do loop conta ESTE frame
 }
 
 } // namespace
@@ -12341,6 +12512,19 @@ void frame() {
 // o c33_virtual do STRESS de 200 precisa da MESMA fiação SEM duplicar —
 // android_main e o harness chamam ESTA função (a única fonte da Host).
 // ---------------------------------------------------------------------------
+
+// 1.2.26 (Bloco 1): O RETRATO DO LOOP para o dump do detector — a linha
+// «loop:» + os últimos 20 eventos do motor. Chamado pela SONDA da bridge
+// (a thread do dump — thread_local no buffer; lê o retrato
+// MUTEX-guardado do EngineLoopDiag, NUNCA o mutex da bridge que a sonda
+// já tem — deadlock impossível por construção). Os pins do c33_virtual
+// afervel o FORMATO pelo mesmo caminho.
+static const char* bridgeEngineLoopDiag() {
+    thread_local static char buf[1536];
+    loopdiag::format(buf, sizeof(buf));
+    return buf;
+}
+
 static void installEditorBridgeHost() {
 // ILLUSION 1.0.0 (STAGE 1) — A INSTALAÇÃO DA PONTE EDITOR↔ENGINE: a UI
 // Compose reconstruída fala com a engine SÓ por aqui (comandos
@@ -12359,6 +12543,7 @@ static void installEditorBridgeHost() {
     bh.fps = &g_fps;
     g_viewportRenderMode = 100; // the active app preferences are synced by the bridge
     bh.viewportRenderMode = &g_viewportRenderMode;
+    bh.engineLoopDiag = bridgeEngineLoopDiag;   // 1.2.26: a linha «loop:» no dump
     bh.viewportRenderMeter = &g_viewportRenderMeter;
     bh.drawStats = &g_st3dLast;
     bh.authoredLightingEnabled = &g_authoredLightingEnabled;
@@ -12877,8 +13062,55 @@ static void installEditorBridgeHost() {
     };
     bridge::install(bh);
 }
+
+// ---------------------------------------------------------------------------
+// 1.2.26 (Bloco 1) — O WATCHDOG DO BOOT: o fim do «colar até sair e
+// voltar a entrar». A CAUSA PROVADA (main.cpp, o dump 1.2.25/188): um
+// INIT_WINDOW que FALHA a meio (EGL init ou o renderer) fazia `break`
+// SEM g_ready — o loop caía no ALooper_pollAll(-1) e ADORMECIA para
+// sempre (o Android NÃO re-envia o INIT; a janela Compose — o Dialog
+// com janela PRÓPRIA — seguia viva e o dono via «botões respondem,
+// viewport não»). O WATCHDOG re-faz o ciclo TERM+INIT sozinho (o MESMO
+// caminho do lifecycle que o dono fazia À MÃO), com o MOTIVO no log e
+// no anel de eventos. Os pins do c33_virtual chamam as DUAS pelo nome.
+// ---------------------------------------------------------------------------
+
+// a DECISÃO (pura — o loop e os pins chamam a MESMA): boot falhado +
+// janela viva + 0.5 s passados desde a falha → RETRY
+static bool bootWatchdogDue(bool windowAlive, double now) {
+    return g_bootFailStep != nullptr && windowAlive &&
+           (now - g_bootFailAt) >= 0.5;
+}
+
+// o RETRY: o ciclo TERM+INIT SINTÉTICO (idêntico ao que o Android manda
+// quando o dono sai e volta — a cura era MANUAL, agora é automática)
+static void bootWatchdogRun(android_app* app) {
+    ++g_bootRetries;
+    elog::warn("watchdog: o boot FALHOU no passo «%s» — a recriar a janela "
+               "(tentativa #%u; o ciclo TERM+INIT que o dono fazia à mão)",
+               g_bootFailStep ? g_bootFailStep : "?", g_bootRetries);
+    {
+        char ev[48];
+        std::snprintf(ev, sizeof(ev), "watchdog: retry do boot #%u",
+                      g_bootRetries);
+        loopdiag::push(nowSeconds(), ev);
+        loopdiag::update([](loopdiag::State& st) {
+            st.retries = g_bootRetries;
+        });
+    }
+    onAppCmd(app, APP_CMD_TERM_WINDOW);
+    onAppCmd(app, APP_CMD_INIT_WINDOW);
+    if (g_ready) {
+        elog::info("watchdog: o boot RECUPEROU na tentativa #%u (a janela "
+                   "voltou sozinha — ninguém precisou de sair da app)",
+                   g_bootRetries);
+        loopdiag::push(nowSeconds(), "watchdog: boot RECUPERADO");
+    }
+}
+
 void android_main(android_app* app) {
     g_bootTime = nowSeconds();   // 0.12-Z F0: os timestamps de lifecycle
+    loopdiag::setT0(g_bootTime); // 1.2.26: os eventos do anel saem em +s
     glResourcesRegister();       // 0.12-Z F1: as camadas do gestor, UMA vez
     // F5.1-hotfix: log DUPLO (logcat + ficheiro) desde a 1ª linha.
     // O boot ainda não tem os paths da activity? O elog usa o fallback
@@ -13170,7 +13402,17 @@ void android_main(android_app* app) {
     while (true) {
         int ident = 0, events = 0;
         android_poll_source* source = nullptr;
-        while ((ident = ALooper_pollAll(g_ready ? 0 : -1, nullptr, &events,
+        // 1.2.26 (Bloco 1 — O WATCHDOG DO BOOT): enquanto o boot está
+        // FALHADO e a JANELA existe, o poll TEM TIMEOUT — o loop acorda
+        // sozinho para RE-TENTAR o arranque em vez de adormecer no
+        // epoll para sempre (o «colar até sair e voltar a entrar»: o
+        // dono fazia o ciclo TERM+INIT À MÃO; agora é a engine).
+        const int pollTimeout =
+            g_ready ? 0
+                    : ((g_bootFailStep != nullptr && app->window != nullptr)
+                           ? 500
+                           : -1);
+        while ((ident = ALooper_pollAll(pollTimeout, nullptr, &events,
                                         reinterpret_cast<void**>(&source))) >= 0) {
             if (source) {
                 source->process(app, source);
@@ -13188,6 +13430,14 @@ void android_main(android_app* app) {
             }
         }
         if (!g_ready) {
+            // 1.2.26: o boot FALHADO com a janela VIVA → o RETRY (o ciclo
+            // TERM+INIT sintético = o MESMO caminho do lifecycle que o
+            // dono fazia à mão; 0.5 s entre tentativas, o MOTIVO no log
+            // e no anel de eventos — «se não houver frame em ~1 s, força
+            // a recuperação e regista porquê»)
+            if (bootWatchdogDue(app->window != nullptr, nowSeconds())) {
+                bootWatchdogRun(app);
+            }
             last = nowSeconds();
             continue;
         }

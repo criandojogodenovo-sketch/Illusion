@@ -65,9 +65,14 @@ public:
     bool ok() const { return vao_ != 0; }
     // 1.2.14 (Bloco B): a CAUSA da init falhada (nullptr = saudável)
     const char* initError() const { return errBuf_[0] ? errBuf_ : nullptr; }
+    // 1.2.26 (Bloco 1): TRUE = o shader COMPLETO falhou e o SIMPLES
+    // garantido (cor+alpha, sem Fresnel) está ativo — a Consola foi
+    // avisada; a água DESENHA na mesma (nunca o silêncio invisível)
+    bool fallbackActive() const { return fallback_; }
 
 private:
     char errBuf_[160] = {0};   // 1.2.14: a causa da init (vazio = saudável)
+    bool fallback_ = false;    // 1.2.26: o shader simples no comando
     u32 prog_ = 0;
     u32 vao_ = 0;
     u32 vbo_ = 0;        // os 65×65 vértices da grelha (unitária [-1,1]²)

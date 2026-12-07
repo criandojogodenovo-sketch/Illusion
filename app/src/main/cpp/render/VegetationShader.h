@@ -182,5 +182,39 @@ inline constexpr const char* kFragmentSrc =
     "    fragColor = vec4(col * vShade, 1.0);\n"
     "}\n";
 
+// ---- 1.2.26 (Bloco 1): O FALLBACK SIMPLES GARANTIDO ----------------------
+// A regra do dono: shader que falha NÃO é vegetação invisível — é o
+// quad BILBOARD sólido na cor do tipo (SEM vento, SEM o desenho
+// procedural, SEM discard — nada de inteiros, nada de hash): o par mais
+// simples que um GLES 3.0 aceita. Aviso na Consola; se até isto falhar,
+// o DrawDiag diz o motivo de sempre.
+inline constexpr const char* kVertexSimpleSrc =
+    "#version 300 es\n"
+    "precision highp float;\n"
+    "layout(location=0) in vec2 aCorner;\n"
+    "layout(location=1) in vec4 aPlant;\n"
+    "uniform mat4 uVP;\n"
+    "uniform vec3 uEye;\n"
+    "uniform vec2 uSize;\n"
+    "void main() {\n"
+    "    vec3 root = aPlant.xyz;\n"
+    "    vec3 toEye = uEye - root;\n"
+    "    vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toEye));\n"
+    "    float topness = (aCorner.y + 1.0) * 0.5;\n"
+    "    vec3 p = root + right * (aCorner.x * uSize.x * 0.5)\n"
+    "                 + vec3(0.0, 1.0, 0.0) * (topness * uSize.y);\n"
+    "    gl_Position = uVP * vec4(p, 1.0);\n"
+    "}\n";
+
+inline constexpr const char* kFragmentSimpleSrc =
+    "#version 300 es\n"
+    "precision highp float;\n"
+    "precision highp int;\n"
+    "uniform vec3 uColor;\n"
+    "out vec4 fragColor;\n"
+    "void main() {\n"
+    "    fragColor = vec4(uColor, 1.0);\n"
+    "}\n";
+
 } // namespace veg
 } // namespace vv

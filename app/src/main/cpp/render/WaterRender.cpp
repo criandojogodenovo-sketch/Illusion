@@ -9,6 +9,7 @@
 #include "render/WaterShader.h"   // a FONTE ÚNICA do GLSL (a réplica da onda)
 #include "render/GlDebug.h"
 #include "platform/Log.h"
+#include "platform/EngineLog.h"   // 1.2.26: o aviso do fallback vai À CONSOLA (o engine.log que o tail lê)
 #include <GLES3/gl3.h>
 
 namespace vv {
@@ -32,6 +33,36 @@ u32 compileShader(u32 type, const char* src) {
     return sh;
 }
 
+// 1.2.26 (Bloco 1): compila + LIGA um par de shaders (0 = falhou — o
+// detalhe EXATO do GL já foi ao engine.log pelo LOGE do compile/link;
+// o erro GL que sobra é DRENADO para o passo seguinte não herdar o
+// pecado de trás)
+u32 buildProgram(const char* vsSrc, const char* fsSrc) {
+    const u32 vs = compileShader(GL_VERTEX_SHADER, vsSrc);
+    const u32 fs = compileShader(GL_FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) {
+        return 0;
+    }
+    const u32 prog = glCreateProgram();
+    glAttachShader(prog, vs);
+    glAttachShader(prog, fs);
+    glLinkProgram(prog);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    i32 ok = GL_FALSE;
+    glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+    if (ok != GL_TRUE) {
+        char log[512];
+        glGetProgramInfoLog(prog, sizeof(log), nullptr, log);
+        LOGE("WaterRender: falha ao linkar programa: %s", log);
+        (void)glGetError();   // drena: o fallback parte de erro limpo
+        glDeleteProgram(prog);
+        return 0;
+    }
+    (void)glGetError();
+    return prog;
+}
+
 // o VBO dos vértices da grelha: (kMaxSegs+1)² × 2 floats (aPos unitária)
 f32 sGrid[(WaterRender::kMaxSegs + 1) * (WaterRender::kMaxSegs + 1) * 2];
 // os índices do teto: kMaxSegs² × 2 triângulos × 3 índices
@@ -40,33 +71,33 @@ u16 sIdx[WaterRender::kMaxSegs * WaterRender::kMaxSegs * 6];
 } // namespace
 
 bool WaterRender::init() {
-    const u32 vs = compileShader(GL_VERTEX_SHADER, agua::kVertexSrc);
-    const u32 fs = compileShader(GL_FRAGMENT_SHADER, agua::kFragmentSrc);
-    if (!vs || !fs) {
-        // 1.2.14 (Bloco B): a causa viaja no renderer (o detalhe do GL já
-        // foi ao engine.log pelo LOGE do compileShader)
-        std::snprintf(errBuf_, sizeof(errBuf_),
-                      "o shader da água não compilou (%s — o detalhe está "
-                      "no engine.log)",
-                      !vs ? "vertex" : "fragment");
-        return false;
-    }
-    prog_ = glCreateProgram();
-    glAttachShader(prog_, vs);
-    glAttachShader(prog_, fs);
-    glLinkProgram(prog_);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-    i32 ok = GL_FALSE;
-    glGetProgramiv(prog_, GL_LINK_STATUS, &ok);
-    if (ok != GL_TRUE) {
-        char log[512];
-        glGetProgramInfoLog(prog_, sizeof(log), nullptr, log);
-        LOGE("WaterRender: falha ao linkar programa: %s", log);
-        std::snprintf(errBuf_, sizeof(errBuf_),
-                      "o programa da água não ligou (o detalhe está no "
-                      "engine.log)");
-        return false;
+    // 1.2.26 (Bloco 1): o caminho COMPLETO (onda + Fresnel de 2 termos)
+    // e, se o shader FALHAR, o SIMPLES GARANTIDO (cor+alpha, sem
+    // Fresnel) — a regra do dono: shader falhado NÃO é água invisível;
+    // é água SIMPLES + o AVISO na Consola (o detalhe exato do GLSL
+    // ficou nos LOGE do compile/link do engine.log)
+    fallback_ = false;
+    prog_ = buildProgram(agua::kVertexSrc, agua::kFragmentSrc);
+    if (prog_ == 0) {
+        // 1.2.26: o AVISO na CONSOLA (elog — o engine.log que a Consola
+        // lê; o LOGW do logcat fica para o logcat)
+        elog::warn("WaterRender: o shader COMPLETO falhou — o SIMPLES "
+                   "garantido assume (cor+alpha, SEM Fresnel); a água "
+                   "DESENHA na mesma");
+        LOGW("WaterRender: o shader COMPLETO falhou — o SIMPLES garantido "
+             "assume (cor+alpha, SEM Fresnel)");
+        prog_ = buildProgram(agua::kVertexSimpleSrc, agua::kFragmentSimpleSrc);
+        if (prog_ == 0) {
+            // 1.2.14 (Bloco B): a causa viaja no renderer (o detalhe do
+            // GL já foi ao engine.log pelos LOGE do compileShader)
+            std::snprintf(errBuf_, sizeof(errBuf_),
+                          "o shader da água falhou até no SIMPLES "
+                          "garantido (o detalhe está no engine.log)");
+            return false;
+        }
+        fallback_ = true;
+    } else {
+        errBuf_[0] = 0;
     }
     locVP_ = glGetUniformLocation(prog_, "uVP");
     locOrigin_ = glGetUniformLocation(prog_, "uOrigin");
@@ -108,6 +139,10 @@ bool WaterRender::init() {
     gldbg::onCreated(gldbg::Kind::Program, 1);
     gldbg::onCreated(gldbg::Kind::Vao, 1);
     gldbg::onCreated(gldbg::Kind::Buffer, 2);
+    // 1.2.26: o «pronto» também no engine.log — a CONSOLA do editor vê
+    // o renderer nascer (o dono lê o boot no device sem adb)
+    elog::info("WaterRender: pronto (1 draw GL_TRIANGLES por TIC de água)%s",
+               fallback_ ? " — shader SIMPLES (fallback ativo)" : "");
     LOGI("WaterRender: pronto (1 draw GL_TRIANGLES por TIC de água)");
     return true;
 }
@@ -126,6 +161,8 @@ void WaterRender::destroy() {
     locZenith_ = locSunCol_ = locSunDir_ = locAlpha_ = -1;
     vertexCount_ = 0;
     segs_ = 0;
+    fallback_ = false;
+    errBuf_[0] = 0;
 }
 
 // a tesselação da meia-largura: ~2 amostras por meio-comprimento da

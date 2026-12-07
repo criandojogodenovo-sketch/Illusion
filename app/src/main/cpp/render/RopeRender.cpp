@@ -99,6 +99,12 @@ bool RopeRender::init() {
     gldbg::onCreated(gldbg::Kind::Program, 1);
     gldbg::onCreated(gldbg::Kind::Vao, 1);
     gldbg::onCreated(gldbg::Kind::Buffer, 1);
+    // 1.2.26: o «pronto» também no engine.log (a CONSOLA vê o boot).
+    // NOTA HONESTA do fallback: o shader da corda JÁ É o mínimo garantido
+    // (posição + cor constante — 5 linhas, sem Fresnel, sem inteiros); um
+    // «fallback simples» seria IDÊNTICO a ele — se até ele falhar, o
+    // DrawDiag reporta o motivo de sempre (nunca o silêncio)
+    elog::info("RopeRender: pronto (1 draw call GL_LINES por corda)");
     LOGI("RopeRender: pronto (1 draw call GL_LINES por corda)");
     return true;
 }

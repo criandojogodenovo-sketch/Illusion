@@ -8,6 +8,47 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.26] — a estabilidade: os renderers no boot + o watchdog do «colar» (o Bloco 1 do objetivo único)
+
+**Identidade da build: versionCode 189 · versionName '1.2.26'** (o gate
+R-015 afere o par). **O BLOCO 1 — ESTABILIDADE (prioridade absoluta): a
+água, a corda e a vegetação VISÍVEIS no C33 + o fim do travamento do
+motor.** (1) **A CAUSA RAIZ PROVADA (ficheiro:linha)**: as camadas
+`ropes`/`agua`/`vegetacao` estavam REGISTADAS no GLResourceManager mas
+FALTAVAM na `bootLayers` do INIT_WINDOW — num arranque normal o init
+delas NUNCA corria (só uma perda de contexto as criaria) e o C33 via «o
+renderizador não inicializou» com o TIC vivo na Hierarquia. ENTRAM no
+boot (R-084). Os shaders já eram GE8320-safe (highp int/float desde a
+1.2.9 — a auditoria da 1.2.26 refuta a hipótese do MEDIUMP para os
+três). (2) **O FALLBACK SIMPLES GARANTIDO**: um shader da água/vegetação
+que falhe NÃO é água invisível — é a versão cor+alpha (sem Fresnel, sem
+vento, sem hash) + o AVISO na Consola (elog) + o draw CONTINUA (o
+injetor `failShaderCompileCalls` do stub afervela o caminho SEM device).
+(3) **O FIM DO «COLAR»**: um boot que falha a meio adormecia no
+`ALooper_pollAll(-1)` PARA SEME (o Android não re-envia o INIT; a janela
+do Dialog Compose seguia viva — «botões respondem, viewport não»; o dono
+curava «saindo e voltando a entrar»). AGORA: o watchdog do boot (a
+decisão PURA `bootWatchdogDue` + o ciclo TERM+INIT SINTÉTICO
+`bootWatchdogRun` — o «sair e voltar a entrar» AUTOMÁTICO, 0.5 s entre
+tentativas, o passo falhado no log). (4) **O DUMP ALARGADO**: o anel dos
+últimos 20 EVENTOS do motor + a linha «loop:» (ready/frames/renderMode/
+play/pausa/boot/retries — platform/EngineLoopDiag.h NOVO) via sonda da
+bridge — o dump do detector (PerfMonitor) passa a dizer O QUE a thread
+esperava e DISTINGUE o fundo do Android (ready=0 boot=ok) do bloqueio
+real; o grito «MOTOR PARADO» leva a linha «loop:» consigo. (5) **A
+CONSOLA diz o NASCER dos renderers** (os «pronto» no engine.log) + a
+linha glcaps por INIT (renderer/GL/GLSL/precisões) + a NOTA da linha
+positiva da vegetação («512 plantas» — as instâncias reais contadas).
+**Provas**: a FASE 1.2.26 do c33_virtual (1326 checks VERDE: os
+renderers no boot pelo ciclo REAL, os 8 modos de render — 50..200%,
+-1080/-1440 — com/sem seleção em editor e Play sem parar o tick, o
+«colar» REPRODUZIDO com o injetor do eglstub e CURADO pelo watchdog, a
+distinção fundo≠bloqueio) + 5 pins (test_estabilidade1226.cpp) + a
+sentinela R-084 + as mutações M-1/M-Ea/M-Eb COLADAS (RELATORIO-1.2.26).
+**NÃO VERIFICADO no C33 real** (sem aparelho: o comportamento do DRIVER
+GE8320 com o modo 200 e o visual das ondas são do dono — a lista «o que
+testar» no RELATORIO §7).
+
 ## [ILLUSION-1.2.25] — o adendo V.ONI: a reflexão — a linguagem lê e escreve a TABELA do Inspector (o Bloco F dos prints 1.2.19)
 
 **Identidade da build: versionCode 188 · versionName '1.2.25'** (o gate
