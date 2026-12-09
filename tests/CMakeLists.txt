@@ -189,14 +189,14 @@ add_executable(test_core
         # Consola, o draw CONTINUA), a NOTA da linha positiva (as «512
         # plantas») e o ANEL de eventos do loop (a linha «loop:» + os
         # últimos 20 — o que o dump do detector passa a mostrar)
-        test_estabilidade1226.cpp
+        test_estabilidade1228.cpp
         # 1.2.27 (o HOTFIX do boot): o INJETOR POR NEEDLE (a falha
         # cirúrgica de UMA camada — água «uHalf»/vegetação «aPlant»/corda
         # «uCol» — cada uma morre sozinha e o boot tem de sobreviver) e o
         # SNAPSHOT MÍNIMO DO BOOT (publishBootState: o passo/motivo/retries
         # + o tail da consola chegam à UI quando o frameTick nunca corre —
         # o print do dono 1.2.26: «a engine a arrancar…» para sempre)
-        test_estabilidade1227.cpp
+
         # 0.7.6: barra final de 5 grupos (layout dinâmico, segmented
         # exclusivos, G4 condicional, ícones dentro do rect, Theme central)
         test_toolbar.cpp
@@ -407,6 +407,9 @@ add_executable(test_core
         ${CORE_DIR}/ui/FontAtlas.cpp
         ${CORE_DIR}/platform/InputState.cpp
         ${CORE_DIR}/platform/EngineLog.cpp
+        # 1.2.28 (R-086): o traço passivo do boot (boot-trace.txt + os
+        # átomicos do snapshot mínimo do poll)
+        ${CORE_DIR}/platform/BootTrace.cpp
         ${CORE_DIR}/platform/FileApi.cpp
         ${CORE_DIR}/platform/CrashHandler.cpp
         ${CORE_DIR}/platform/BuildInfo.cpp
@@ -618,6 +621,9 @@ set(GONI_CORE_SRCS
         ${CORE_DIR}/ui/FontAtlas.cpp
         ${CORE_DIR}/platform/InputState.cpp
         ${CORE_DIR}/platform/EngineLog.cpp
+        # 1.2.28 (R-086): o traço passivo do boot (boot-trace.txt + os
+        # átomicos do snapshot mínimo do poll)
+        ${CORE_DIR}/platform/BootTrace.cpp
         ${CORE_DIR}/platform/FileApi.cpp
         ${CORE_DIR}/platform/CrashHandler.cpp
         ${CORE_DIR}/platform/BuildInfo.cpp

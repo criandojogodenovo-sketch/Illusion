@@ -2,6 +2,13 @@ package vv.goni.editor
 
 internal data class EditorHeightBudget(val toolbar: Int, val status: Int, val viewport: Int)
 
+/** 1.2.28 (R-086 · o print do dono 1.2.27): o orçamento do separador
+ * CONSOLA aberto — a pega (10dp) + a fila (30dp) + o filtro (~52dp) +
+ * 6 LINHAS de log (~108dp) ≈ 204dp. O pedido do dono no hotfix: «a
+ * Consola mostra ≥6 linhas (altura mínima)» — no C33 paisagem o chão
+ * de sempre (126dp) dava ~2 linhas com o filtro a comer o resto. */
+internal const val CONSOLE_DOCK_MIN_DP = 204f
+
 /** 1.2.21 (Bloco B · o print do C33 1.2.19: «Animação/Assets/Áudio
  * mostram 1-2 linhas»): o CLAMP da altura do DOCK inferior (a pega e a
  * altura aplicada consomem ESTA função — a MESMA fonte).
@@ -14,10 +21,27 @@ internal data class EditorHeightBudget(val toolbar: Int, val status: Int, val vi
  * O CHÃO: ≥35% do ECRÃ ÚTIL (no C33 ≈ 126dp ≈ 4+ linhas; o piso de 96dp
  * de sempre sobrevive nos ecrãs baixos) — mas NUNCA acima do TETO: nos
  * ecrãs MUITO baixos o chão CEDE ao invariante da viewport (o espaço 3D
- * é sagrado, a regra da casa). */
-internal fun dockClamp(bodyDp: Float, screenDp: Float): ClosedFloatingPointRange<Float> {
-    val max = bodyDp * 0.50f
-    val min = maxOf(96f, screenDp * 0.35f).coerceAtMost(max)
+ * é sagrado, a regra da casa).
+ *
+ * 1.2.28 (R-086): o separador CONSOLA (`console = true`) ganha o CHÃO
+ * das 6 LINHAS (CONSOLE_DOCK_MIN_DP — o pedido do dono no hotfix) e o
+ * teto CEDE a esse chão até aos 80% do corpo (o teto das janelas
+ * flutuantes da casa): a leitura do LOG é o diagnóstico do boot — o
+ * dono ABRE a Consola para LER, o dock recolhe-se a um toque; os
+ * RESTANTES separadores seguem o clamp de sempre byte a byte. */
+internal fun dockClamp(
+    bodyDp: Float,
+    screenDp: Float,
+    console: Boolean = false,
+): ClosedFloatingPointRange<Float> {
+    val max = if (console) {
+        maxOf(bodyDp * 0.50f, CONSOLE_DOCK_MIN_DP).coerceAtMost(bodyDp * 0.80f)
+    } else {
+        bodyDp * 0.50f
+    }
+    val base = maxOf(96f, screenDp * 0.35f)
+    val min = (if (console) maxOf(base, CONSOLE_DOCK_MIN_DP) else base)
+        .coerceAtMost(max)
     return min..max
 }
 

@@ -47,8 +47,8 @@
 #include "platform/EngineLog.h"
 #include "platform/FileApi.h"   // ILLUSION 1.0.0: o fsListPublic (o import)
 #include "platform/StorageBridge.h"   // 1.2.10: safIoStatsText no probe
-#include "core/Time.h"   // 1.2.26: nowSeconds — o carimbo dos eventos do loop
-#include "platform/EngineLoopDiag.h"   // 1.2.26: o anel de eventos + a linha «loop:» no probe
+#include "platform/BootTrace.h"   // 1.2.28: os ATÓMICOS do boot passivo (o snapshot mínimo nasce no POLL)
+#include "core/Parked.h"   // 1.2.28: os presets estacionados (fora do catálogo «Criar TIC»)
 #include "physics/Shapes.h"    // 1.1.0: os defaults dos shapes do BodyComp
 #include "render/Mesh.h"        // 1.2.4.3: drainMeshUploads (a vigia do «colar»)
 #include "render/SceneScale.h"
@@ -676,6 +676,17 @@ Json catalogJson(const Scene& scene) {
     Json presets = jarr();
     for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
         const PresetKind kind = static_cast<PresetKind>(k);
+        // 1.2.28 (R-086 · AS CAMADAS ESTACIONADAS): Rope/Water/Vegetation
+        // NÃO SE PUBLICAM no catálogo (o diálogo «Criar TIC» não os
+        // lista — a ordem do dono no hotfix). O createTic pelo NOME
+        // continua a FUNCIONAR (os projectos/scripts antigos criam; o TIC
+        // nasce e o DrawDiag avisa «componente estacionado» no draw); o
+        // PresetKind segue na enum (a ABI de sempre — nada é apagado).
+        if ((kind == PresetKind::Rope && parked::kCorda) ||
+            (kind == PresetKind::Agua && parked::kAgua) ||
+            (kind == PresetKind::Vegetacao && parked::kVegetacao)) {
+            continue;
+        }
         const PMeta& m = kPresetMeta[k];
         Json o = jobj();
         put(o, "name", jstr(presetName(kind)));
@@ -1027,20 +1038,8 @@ void execCommand(const Json& cmd) {
         if (H.viewportRenderMode && raw && raw->type == Json::Type::Number &&
             scene_scale::valid(raw->number)) {
             *H.viewportRenderMode = static_cast<int>(raw->number);
-            // 1.2.26 (Bloco 1): a MUDANÇA de modo entra no ANEL de eventos
-            // da engine (o dump do travamento mostra o modo ACTIVO no
-            // instante do «colar» — o print 1.2.25 citava o comando, o
-            // estado agora viaja com ele)
-            {
-                char ev[48];
-                std::snprintf(ev, sizeof(ev), "renderMode=%d",
-                              static_cast<int>(raw->number));
-                loopdiag::push(nowSeconds(), ev);
-                const int modo = static_cast<int>(raw->number);
-                loopdiag::update([modo](loopdiag::State& st) {
-                    st.renderMode = modo;
-                });
-            }
+            // 1.2.28 (R-086): o anel de eventos da 1.2.26 SAIU (o loopdiag
+            // foi revertido com o resto do caminho crítico do boot)
         }
 
         return;
@@ -2008,6 +2007,10 @@ void install(const Host& host) {
         g.viewportValid = false;
         g.viewport[0] = g.viewport[1] = g.viewport[2] = g.viewport[3] = 0.0f;
     }
+    // 1.2.28 (R-086 · O BOOT PASSIVO): o poll passa a construir o snapshot
+    // MÍNIMO do boot enquanto o arranque não completa (o 1.º frameTick
+    // completo desliga — ver o publish do snapshot completo)
+    boottrace::setPollBoot(true);
     elog::info("bridge: instalada (protocolo %u)", kProtocol);
 }
 
@@ -2074,19 +2077,10 @@ std::string probe() {
     // suspeito (a linha completa do detector, com o URI, está no engine.log
     // — "saf-io: TIMEOUT op=...")
     out += "\n" + storage::safIoStatsText();
-    // 1.2.26 (Bloco 1): O ESTADO DO LOOP + OS ÚLTIMOS 20 EVENTOS DO MOTOR
-    // (o pedido do dono: «o dump passa a incluir o último estado do loop
-    // (frame, modo, flags), o que a thread esperava e os últimos 20
-    // eventos do motor — não só comandos da bridge»). A linha «loop:»
-    // DISTINGUE: ready=0 SEM janela = o lifecycle do Android (o fundo —
-    // NÃO é travamento); ready=0 com boot=FALHOU:passo = o STALL curado
-    // pelo watchdog; ready=1 com o tick parado = o loop vivo mas o swap
-    // preso. O hook NÃO toma este mutex (a sonda mantém-no — sem deadlock)
-    if (g.host.engineLoopDiag) {
-        out += "\n=== o estado do loop da engine ===\n";
-        out += g.host.engineLoopDiag();
-        out += '\n';
-    }
+    // 1.2.28 (R-086): o bloco «o estado do loop da engine» (o hook
+    // engineLoopDiag da 1.2.26) SAIU do probe — o anel EngineLoopDiag foi
+    // revertido; o estado do arranque vive nos ATÓMICOS do BootTrace e
+    // chega à UI pelo campo "boot" do snapshot (o mínimo do poll)
     out += "\nultimos_comandos(" + std::to_string(g.cmdRing.size()) + "):";
     for (const std::string& c : g.cmdRing) {
         out += "\n  " + c;
@@ -2101,7 +2095,86 @@ size_t pendingCount() {
     return g.queue.size();
 }
 
+// 1.2.28 (R-086 · O BOOT PASSIVO) — O SNAPSHOT MÍNIMO DO BOOT, construído
+// na THREAD DO POLL (o snapshotCopy chama-o enquanto o arranque está
+// pendente). O formato é o do publishBootState da 1.2.27 (a UI não muda:
+// protocol + project + boot{ready, step, fail, retries, frames} + o TAIL
+// do engine.log — os marcadores BOOT n/N chegam ao separador Consola
+// MESMO com o motor parado); a diferença é a THREAD e a FONTE: os
+// ATÓMICOS do BootTrace em vez da memória da engine (que NÃO toma um
+// único mutex da bridge durante o arranque).
+static std::string buildBootSnapshot(Shared& S) {
+    const Host H = S.host;   // imutável pós-install (o padrão da casa)
+    Json root = jobj();
+    put(root, "protocol", jnum(kProtocol));
+    put(root, "ok", jbool(false));   // sem snapshot de cena: o boot não
+                                      // completou (honesto — nunca podre)
+    {
+        Json p = jobj();
+        put(p, "name", jstr(H.projectName ? H.projectName() : ""));
+        put(p, "scene", jstr(H.activeScene ? H.activeScene() : ""));
+        put(root, "project", std::move(p));
+    }
+    {
+        Json b = jobj();
+        put(b, "ready", jbool(boottrace::g_ready.load(std::memory_order_relaxed)));
+        put(b, "step", jstr(boottrace::stepName(
+                 boottrace::g_step.load(std::memory_order_relaxed))));
+        put(b, "fail", jstr(boottrace::failName(
+                 boottrace::g_fail.load(std::memory_order_relaxed))));
+        put(b, "retries", jnum(static_cast<double>(
+                 boottrace::g_retries.load(std::memory_order_relaxed))));
+        put(b, "frames", jnum(static_cast<double>(
+                 boottrace::g_frames.load(std::memory_order_relaxed))));
+        put(root, "boot", std::move(b));
+    }
+    {   // o MESMO tail do snapshot completo (o separador Consola lê-o);
+        // o cache do tail vive sob S.mtx — o POLL é quem paga o lock agora
+        std::vector<std::string> tail, tailIds;
+        unsigned long long lineCount = 0;
+        unsigned long long errCount = 0;
+        {
+            std::lock_guard<std::mutex> lk(S.mtx);
+            lineCount = elog::lineCount();
+            errCount = elog::errCount();
+            if (lineCount != S.snapshotLineCount) {
+                S.snapshotLineCount = lineCount;
+                S.consoleTail.clear();
+                elog::readTail(S.consoleTail, 200, &S.consoleTailIds);
+            }
+            tail = S.consoleTail;
+            tailIds = S.consoleTailIds;
+        }
+        Json con = jobj();
+        put(con, "lines", jnum(static_cast<double>(lineCount)));
+        put(con, "errors", jnum(static_cast<double>(errCount)));
+        Json arr = jarr();
+        for (const std::string& l : tail) arr.items.push_back(jstr(l));
+        put(con, "tail", std::move(arr));
+        Json ids = jarr();
+        for (const std::string& id : tailIds) ids.items.push_back(jstr(id));
+        put(con, "tailIds", std::move(ids));
+        put(root, "console", std::move(con));
+    }
+    return root.dump();
+}
+
 std::string snapshotCopy() {
+    // 1.2.28 (R-086 · O BOOT PASSIVO): enquanto o arranque está PENDENTE
+    // (instalado e ainda sem o 1.º snapshot completo), o snapshot MÍNIMO
+    // do boot nasce AQUI — na THREAD DO POLL (a JNI/Compose), NUNCA na
+    // thread da engine: os ATÓMICOS do BootTrace (zero lock na engine) +
+    // o tail do engine.log + o nome do projeto. O publishBootState da
+    // 1.2.27 (a ENGINE a tomar o MUTEX da bridge a cada passo do arranque
+    // — a única instrução NOVA entre o «áudio ATIVO» e o 6/6 no print do
+    // C33 1.2.27) SAIU; a UI mantém o boot visível pelo MESMO campo
+    // "boot" de sempre.
+    if (g.installed && boottrace::bootPending()) {
+        std::string s = buildBootSnapshot(g);
+        std::lock_guard<std::mutex> lk(g.mtx);
+        g.snapshot = s;
+        return s;
+    }
     std::lock_guard<std::mutex> lk(g.mtx);
     return g.snapshot;
 }
@@ -2259,27 +2332,21 @@ void frameTick(f32 dt) {
         put(p, "scene", jstr(H.activeScene ? H.activeScene() : ""));
         put(root, "project", std::move(p));
     }
-    // 1.2.27 (HOTFIX do boot): o ESTADO DO ARRANQUE no snapshot COMPLETO —
-    // o MESMO campo "boot" do snapshot mínimo (a UI lê UM formato; o
-    // hook preenche da memória do boot do main). Com o motor pronto é
-    // ready=1 e a UI mostra o projeto; sem o hook (bridge velha) o campo
-    // não existe e o Kotlin segue no default (compat).
+    // 1.2.28 (R-086 · O BOOT PASSIVO): o estado do arranque no snapshot
+    // COMPLETO — o MESMO campo "boot" do snapshot mínimo do poll (a UI lê
+    // UM formato). Nasce dos ATÓMICOS do BootTrace (o hook bootState da
+    // 1.2.27 SAIU — zero hooks, zero mutex no caminho do boot).
     {
-        bool bootReady = false;
-        const char* bootStep = "";
-        const char* bootFail = "";
-        u32 bootRetries = 0;
-        u64 bootFrames = 0;
-        if (H.bootState) {
-            H.bootState(bootReady, bootStep, bootFail, bootRetries,
-                        bootFrames);
-        }
         Json b = jobj();
-        put(b, "ready", jbool(bootReady));
-        put(b, "step", jstr(bootStep ? bootStep : ""));
-        put(b, "fail", jstr(bootFail ? bootFail : ""));
-        put(b, "retries", jnum(static_cast<double>(bootRetries)));
-        put(b, "frames", jnum(static_cast<double>(bootFrames)));
+        put(b, "ready", jbool(boottrace::g_ready.load(std::memory_order_relaxed)));
+        put(b, "step", jstr(boottrace::stepName(
+                 boottrace::g_step.load(std::memory_order_relaxed))));
+        put(b, "fail", jstr(boottrace::failName(
+                 boottrace::g_fail.load(std::memory_order_relaxed))));
+        put(b, "retries", jnum(static_cast<double>(
+                 boottrace::g_retries.load(std::memory_order_relaxed))));
+        put(b, "frames", jnum(static_cast<double>(
+                 boottrace::g_frames.load(std::memory_order_relaxed))));
         put(root, "boot", std::move(b));
     }
     {
@@ -2737,68 +2804,10 @@ void frameTick(f32 dt) {
     const std::string json = root.dump();
     std::lock_guard<std::mutex> lk(S.mtx);
     S.snapshot = json;
-}
-
-// 1.2.27 (HOTFIX do boot) — O SNAPSHOT MÍNIMO (o contrato no header). A
-// thread da engine chama nas MUDANÇAS do arranque ENQUANTO o boot não
-// completa (passo a passo → falha → retries do watchdog → erro estável):
-// sem isto a UI ficava CEGA no «a engine a arrancar…» para sempre (o
-// frameTick nunca corre sem g_ready — o print do dono 1.2.26). O TAIL da
-// consola vai JUNTO: os marcadores BOOT n/N aparecem no separador Consola
-// MESMO com o motor parado — o print do dono mostra o ponto exacto.
-void publishBootState(bool ready, const char* step, const char* fail,
-                      u32 retries, u64 frames) {
-    Shared& S = g;
-    const Host H = S.host;
-    Json root = jobj();
-    put(root, "protocol", jnum(kProtocol));
-    put(root, "ok", jbool(false));   // sem snapshot de cena: o boot não
-                                      // completou (honesto — nunca podre)
-    {
-        Json p = jobj();
-        put(p, "name", jstr(H.projectName ? H.projectName() : ""));
-        put(p, "scene", jstr(H.activeScene ? H.activeScene() : ""));
-        put(root, "project", std::move(p));
-    }
-    {
-        Json b = jobj();
-        put(b, "ready", jbool(ready));
-        put(b, "step", jstr(step ? step : ""));
-        put(b, "fail", jstr(fail ? fail : ""));
-        put(b, "retries", jnum(static_cast<double>(retries)));
-        put(b, "frames", jnum(static_cast<double>(frames)));
-        put(root, "boot", std::move(b));
-    }
-    {   // o MESMO tail do snapshot completo (o separador Consola lê-o)
-        std::vector<std::string> tail, tailIds;
-        unsigned long long lineCount = 0;
-        unsigned long long errCount = 0;
-        {
-            std::lock_guard<std::mutex> lk(S.mtx);
-            lineCount = elog::lineCount();
-            errCount = elog::errCount();
-            if (lineCount != S.snapshotLineCount) {
-                S.snapshotLineCount = lineCount;
-                S.consoleTail.clear();
-                elog::readTail(S.consoleTail, 200, &S.consoleTailIds);
-            }
-            tail = S.consoleTail;
-            tailIds = S.consoleTailIds;
-        }
-        Json con = jobj();
-        put(con, "lines", jnum(static_cast<double>(lineCount)));
-        put(con, "errors", jnum(static_cast<double>(errCount)));
-        Json arr = jarr();
-        for (const std::string& l : tail) arr.items.push_back(jstr(l));
-        put(con, "tail", std::move(arr));
-        Json ids = jarr();
-        for (const std::string& id : tailIds) ids.items.push_back(jstr(id));
-        put(con, "tailIds", std::move(ids));
-        put(root, "console", std::move(con));
-    }
-    const std::string json = root.dump();
-    std::lock_guard<std::mutex> lk(S.mtx);
-    S.snapshot = json;
+    // 1.2.28 (R-086 · O BOOT PASSIVO): o snapshot COMPLETO acabou de ser
+    // publicado — o poll do boot DESLIGA (a partir daqui o snapshotCopy
+    // devolve o publicado; o arranque completou e a engine tem frames)
+    boottrace::setPollBoot(false);
 }
 
 animation::DrawPose animationPreviewDraw() {

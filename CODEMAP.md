@@ -1,13 +1,17 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-08 · vc: 189
-> 1.2.26 (O BLOCO DE ESTABILIDADE): as camadas ropes/agua/vegetacao
-> NASCEM na bootLayers do INIT (app/src/main/cpp/platform/main.cpp; a
-> R-084) + o WATCHDOG do boot (bootWatchdogDue/Run — TERM+INIT
-> sintético) + o FALLBACK SIMPLES (app/src/main/cpp/render/WaterShader.h
-> e VegetationShader.h — kVertex/kFragmentSimpleSrc) + o ANEL de
-> eventos do loop (app/src/main/cpp/platform/EngineLoopDiag.h — a linha
-> «loop:» do probe e os últimos 20 eventos no dump do detector).
+Atualizado: 2026-12-10 · vc: 191
+> 1.2.28 (O HOTFIX DO BOOT · R-086): o boot PASSIVO — o arranque volta
+> ao nível da 1.2.25 (SEM watchdog/glcaps/anel/publishBootState no
+> caminho: app/src/main/cpp/platform/main.cpp) + o TRAÇO em
+> app/src/main/cpp/platform/BootTrace.h e BootTrace.cpp (átomicos +
+> boot-trace.txt com fwrite+fflush; o snapshot mínimo do boot nasce no
+> POLL da bridge — buildBootSnapshot em EditorBridge.cpp) + as CAMADAS
+> ESTACIONADAS (app/src/main/cpp/core/Parked.h: a água/vegetação/corda
+> fora do boot, do registo GL e do catálogo «Criar TIC»; as cenas
+> antigas carregam e o DrawDiag avisa «componente estacionado») · pins
+> em tests/test_estabilidade1228.cpp + a FASE 1.2.28 do
+> tests/c33_virtual.cpp + o wiring1228.
 > 1.2.19 (a FASE DE PARIDADE · Bloco G): o PICKER — os ops
 > assetAssign/terrainHeightmap em EditorBridge.cpp (a FONTE ÚNICA
 > applyAssetPick no Host do main.cpp; o catálogo aditivo "assets") + o
@@ -17,22 +21,18 @@ Atualizado: 2026-12-08 · vc: 189
 > animAttachGm em EditorBridge.cpp (o attachGAnim da F3 ao selecionado)
 > + o «Importar…» + a HDragHandle do dock em AnimationWorkspace.kt e
 > EditorOverlay.kt · pins em tests/test_animimport1216.cpp.
-> 1.2.15 (Bloco C): A VERIFICAÇÃO do Ambiente (a FASE 1.2.15 do
-> c33_virtual.cpp; a substância é da 1.2.10 + a tabela da 1.2.13).
+> 1.2.15 (Bloco C): A VERIFICAÇÃO do Ambiente (a FASE 1.2.15 do c33_virtual.cpp).
 > 1.2.14 (Bloco B): o DrawDiag.h (edge-triggered na Consola) + a
 > birthPose em RopeComp.h + o initError() dos renderers · pins em
 > tests/test_drawdiag1214.cpp.
 > 1.2.13 (Bloco A): A TABELA DE REFLEXÃO em
-> app/src/main/cpp/editor-bridge/ComponentProps.h/.cpp (publicar E
-> escrever; o publishComp e o setComponentPropValue da EditorBridge
-> PERCORREM a tabela; o gate R-078 afere o trio) · pins em
+> app/src/main/cpp/editor-bridge/ComponentProps.h e ComponentProps.cpp
+> (publicar E escrever; o gate R-078 afere o trio) · pins em
 > tests/test_reflexao1213.cpp.
 > 1.2.12 (FASE 5 · ADR-008 · os diálogos e os NPCs): o CONTEÚDO em
 > app/src/main/cpp/components/DialogComp.h + NpcComp.h · o PAINEL em
 > app/src/main/cpp/ui/DialogRuntime.h · a aba em DialogsTab.kt · a V.ONI
-> em app/src/main/cpp/voni/VoniEngineHost.h · o R-083 em
-> app/src/main/cpp/platform/FileApi.cpp · pins em
-> tests/test_dialogos_npc1212.cpp.
+> em app/src/main/cpp/voni/VoniEngineHost.h · pins em tests/test_dialogos_npc1212.cpp.
 > 1.2.11 (FASE 4 · o Canva + a aba Áudio): a aba UI em
 > app/src/main/java/vv/goni/editor/UiWorkspace.kt + a aba Áudio em
 > app/src/main/java/vv/goni/editor/AudioTab.kt · o misturador em

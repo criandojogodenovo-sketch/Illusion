@@ -34,6 +34,7 @@
 #include "core/ComponentStore.h"
 #include "core/FsStorage.h"
 #include "core/Json.h"
+#include "core/Parked.h"   // 1.2.28: os presets estacionados no catálogo
 #include "core/Presets.h"   // 1.1.0: o catálogo nasce do PresetKind REAL
 #include "core/SafStorage.h"
 #include "components/AmbientEnvironment.h"
@@ -1104,8 +1105,9 @@ TEST(bridge_snapshot_handle_u64_e_comandos_decimais) {
     bridge::shutdown();
 }
 
-// O CATÁLOGO: os presets são EXATAMENTE os PresetKind + o especial Camera;
-// os componentes são EXATAMENTE o ComponentRegistry (17 hoje; NENHUMA
+// O CATÁLOGO: os presets são os PresetKind MENOS os ESTACIONADOS (a
+// 1.2.28/R-086 tira Rope/Water/Vegetation do «Criar TIC») + o especial
+// Camera; os componentes são EXATAMENTE o ComponentRegistry (NENHUMA
 // contagem escrita à mão — o pin lê o registo REAL e compara)
 TEST(bridge_catalogo_descoberta_real) {
     bridge::shutdown();
@@ -1118,16 +1120,30 @@ TEST(bridge_catalogo_descoberta_real) {
     EXPECT(Json::parse(s.c_str(), s.size(), j));
     const Json* cat = jFind(j, "catalog");
     EXPECT(cat != nullptr);
-    // presets: Count + 1 (o especial Camera)
+    // presets: Count + 1 (o especial Camera) MENOS os estacionados da
+    // 1.2.28 (R-086: Rope/Water/Vegetation fora do «Criar TIC»)
     const Json* presets = jFind(*cat, "presets");
     EXPECT(presets != nullptr && presets->type == Json::Type::Array);
+    const size_t estacionados =
+        (parked::kCorda ? 1u : 0u) + (parked::kAgua ? 1u : 0u) +
+        (parked::kVegetacao ? 1u : 0u);
     EXPECT(presets->items.size() ==
-           static_cast<size_t>(PresetKind::Count) + 1);
-    // CADA PresetKind está lá PELO NOME (a 1.0.0 escondia os 3 corpos)
+           static_cast<size_t>(PresetKind::Count) + 1 - estacionados);
+    // CADA PresetKind NÃO estacionado está lá PELO NOME (a 1.0.0 escondia
+    // os 3 corpos); os estacionados NÃO estão (o menu não os lista — a
+    // ordem do dono no hotfix 1.2.28)
     for (u32 k = 0; k < static_cast<u32>(PresetKind::Count); ++k) {
-        const Json* e = jFindStr(*presets, "name",
-                                 presetName(static_cast<PresetKind>(k)));
-        EXPECT(e != nullptr);   // o preset k do engine está no catálogo
+        const PresetKind kind = static_cast<PresetKind>(k);
+        const bool estac =
+            (kind == PresetKind::Rope && parked::kCorda) ||
+            (kind == PresetKind::Agua && parked::kAgua) ||
+            (kind == PresetKind::Vegetacao && parked::kVegetacao);
+        const Json* e = jFindStr(*presets, "name", presetName(kind));
+        if (estac) {
+            EXPECT(e == nullptr);   // o estacionado SAIU do catálogo
+        } else {
+            EXPECT(e != nullptr);   // o preset k do engine está no catálogo
+        }
     }
     // o especial Camera (o bug da 1.0.0: mandavam «Camera» a um preset
     // inexistente; agora o catálogo anuncia e o Host cria)

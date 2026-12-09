@@ -282,6 +282,9 @@ add_library(goni_vv SHARED
         platform/Log.h
         platform/EngineLog.h
         platform/EngineLog.cpp
+        # 1.2.28 (R-086): o traço passivo do boot (boot-trace.txt)
+        platform/BootTrace.h
+        platform/BootTrace.cpp
         platform/CrashHandler.h
         platform/CrashHandler.cpp
         platform/BuildInfo.cpp

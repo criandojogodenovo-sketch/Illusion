@@ -105,6 +105,19 @@ bool logHas(const char* needle) {
     return false;
 }
 
+// 1.2.28: lê um ficheiro de TEXTO inteiro (o boot-trace.txt do wiring1228)
+bool wiringReadText(const char* path, std::string& out) {
+    FILE* f = std::fopen(path, "rb");
+    if (!f) return false;
+    char buf[4096];
+    size_t n;
+    while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) {
+        out.append(buf, n);
+    }
+    std::fclose(f);
+    return true;
+}
+
 jobject kFakeActivity = reinterpret_cast<jobject>(static_cast<intptr_t>(0xB001));
 jclass  kFakeCls      = reinterpret_cast<jclass>(static_cast<intptr_t>(0xB002));
 
@@ -2150,65 +2163,94 @@ TEST(wiring087_gmesh_truncado_picker_mantem_estado_e_quarentena) {
 }
 
 // ---------------------------------------------------------------------------
-// 1.2.27 (HOTFIX do boot) — A CAMADA OPCIONAL MORTA NÃO MATA O ARRANQUE.
-// O print do dono (C33 1.2.26/189): «a engine nunca chega a arrancar» —
-// a regressão da 1.2.26 (as 3 camadas novas no boot + o watchdog sem
-// teto). O pin aferra o caminho REAL: o needle «uHalf» mata o shader da
-// água (o COMPLETO e o SIMPLES de fallback) e o boot SEGUE até
-// g_ready=true — com o marcador BOOT 4/6 a dizer FALHOU e o warn do
-// gestor no log. A única camada FATAL continua a ser o renderer.
+// 1.2.28 (HOTFIX do boot · R-086) — O BOOT COM AS CAMADAS ESTACIONADAS + O
+// TRAÇO PASSIVO. O print do dono (C33 1.2.27/190): o boot pára DEPOIS do
+// áudio (nunca chega ao 6/6, nunca diz FALHOU) — a 1.2.25 arrancava. O
+// hotfix: o caminho crítico volta ao nível da 1.2.25 e a Água/Vegetação/
+// Corda ficam ESTACIONADAS (não registam no gestor — nem o boot nem o
+// contextRecover as tocam). O pin aferra o caminho REAL do INIT_WINDOW:
+// o boot chega a g_ready SEM as 3 camadas, o boot-trace.txt regista os
+// passos e um TIC de água ANTIGO carrega sem crash com o aviso honesto
+// do DrawDiag («componente estacionado").
 // ---------------------------------------------------------------------------
-TEST(wiring1227_o_boot_sobrevive_a_camada_morta) {
+TEST(wiring1228_o_boot_com_camadas_estacionadas) {
     rmrf(kTestLogs);
     EXPECT(vv::elog::init(kTestLogs));
     resetEngineForTest();
+    boottrace::resetForTest();
+    boottrace::begin("1.2.28-wiring");   // o android_main do device
 
     android_app app;
     std::memset(&app, 0, sizeof(app));
     glResourcesRegister();
 
-    // o boot de referência (a camada viva — o estado são de sempre)
+    // (1) o BOOT chega a g_ready COM as 3 camadas estacionadas (a exigência
+    // do dono: o harness chega ao g_ready com as 3 camadas estacionadas)
     glstub::reset();
     onAppCmd(&app, APP_CMD_INIT_WINDOW);
-    EXPECT(g_ready);
-    EXPECT(g_water.ok());
-
-    // A MORTE CIRÚRGICA: o needle mata a água INTEIRA; o boot NÃO morre
-    // com ela (o HOTFIX: uma camada opcional NUNCA aborta o arranque)
-    onAppCmd(&app, APP_CMD_TERM_WINDOW);
-    glstub::reset();
-    glstub::failShaderSourceNeedle = "uHalf";
-    onAppCmd(&app, APP_CMD_INIT_WINDOW);
-    glstub::failShaderSourceNeedle = nullptr;   // desarma (a camada JÁ morreu)
     EXPECT_MSG(g_ready,
-               "wiring1227: o boot MORREU com a camada da água morta (a "
-               "camada opcional a falhar tem de NUNCA abortar — o print "
-               "do dono 1.2.26: «a engine nunca chega a arrancar»)");
-    EXPECT_MSG(!g_water.ok(),
-               "wiring1227: a água devia estar MORTA pelo needle (o pin "
-               "não afervou a falha que devia)");
-    EXPECT_MSG(g_ropes.ok() && g_veg.ok(),
-               "wiring1227: as VIZINHAS morreram com a água (o injetor "
-               "deixou de ser cirúrgico ou o boot partiu o estado delas)");
-    EXPECT_MSG(logHas("BOOT 4/6 a água FALHOU"),
-               "wiring1227: o marcador BOOT da camada morta não chegou ao "
-               "engine.log (o print do dono não mostraria O QUÊ falhou)");
-    EXPECT_MSG(logHas("camada OPCIONAL agua FALHOU"),
-               "wiring1227: o warn do gestor não chegou ao log (a camada "
-               "tem de estar registada OPCIONAL — o contextRecover também "
-               "não pode parar nela)");
-    // o RENDERER (a única camada FATAL de sempre) passou DEPOIS da morta
+               "wiring1228: o boot não chegou a g_ready com as camadas "
+               "estacionadas (o hotfix 1.2.28 — o print do dono 1.2.27)");
+    EXPECT_MSG(!g_water.ok() && !g_veg.ok() && !g_ropes.ok(),
+               "wiring1228: um dos renderers estacionados está VIVO (o "
+               "estacionamento não registou a camada — o boot voltou a "
+               "inicializá-la)");
     EXPECT_MSG(logHas("BOOT 4/6 shaders/materiais OK"),
-               "wiring1227: o renderer não passou depois da água morta (o "
-               "boot devia SEGUIR até ele — é o único fatal)");
+               "wiring1228: o renderer não passou no boot (o único fatal de "
+               "sempre)");
 
-    // A CURA: sem o needle, o boot seguinte RESSUSCITA a água (nada de
-    // estado preso entre boots — o lifecycle de sempre)
-    glstub::reset();
+    // (2) o boot-trace.txt do boot REAL: os marcadores finos no ficheiro
+    // (fwrite+fflush — o dono lê o ficheiro no device)
+    {
+        std::string trace;
+        EXPECT(wiringReadText(
+            (std::string(kTestLogs) + "/boot-trace.txt").c_str(), trace));
+        EXPECT_MSG(trace.find("BOOT 4/6 shaders/materiais OK") !=
+                       std::string::npos,
+                   "wiring1228: o marcador do renderer não chegou ao "
+                   "boot-trace.txt (o traço passivo está mudo)");
+        EXPECT_MSG(trace.find("BOOT 6/6 cena") != std::string::npos,
+                   "wiring1228: o marcador da cena não chegou ao "
+                   "boot-trace.txt");
+        EXPECT_MSG(trace.find("a corda por linha") == std::string::npos &&
+                       trace.find("a água") == std::string::npos &&
+                       trace.find("a vegetação instanciada") ==
+                           std::string::npos,
+                   "wiring1228: o traço menciona uma camada estacionada (o "
+                   "boot não pode tentar inicializá-las)");
+    }
+
+    // (3) o TIC de água ANTIGO (a cena do dono): carrega SEM crash e o
+    // DrawDiag avisa «componente estacionado» no 1.º draw (a Consola lê o
+    // tail — o pedido literal do dono)
+    {
+        const Handle hAgua = createTicFromPreset(
+            g_scene, PresetKind::Agua, nullptr, nullptr);
+        EXPECT_MSG(hAgua.valid(),
+                   "wiring1228: o preset de água estacionado deixou de CRIAR "
+                   "(o código está dormente, não apagado — os projectos "
+                   "antigos criam/carregam)");
+        g_editor.playMode = false;   // o draw do editor
+        frame();                     // o 1.º draw com o TIC de água
+        EXPECT_MSG(logHas("componente estacionado"),
+                   "wiring1228: o aviso do DrawDiag não chegou ao log (a "
+                   "Consola do dono não saberia PORQUÊ a água não desenha)");
+        EXPECT_MSG(g_scene.get(hAgua) != nullptr,
+                   "wiring1228: o TIC de água morreu no draw (um crash "
+                   "escondido — a cena antiga tem de carregar SEM crash)");
+        // a limpeza (a cena fica como era para os casos seguintes)
+        g_scene.destroy(hAgua);
+        frame();
+    }
+
+    // (4) o boot seguinte (o lifecycle de sempre): o estado do
+    // estacionamento NÃO VAZA entre ciclos (as camadas seguem dormentes)
     onAppCmd(&app, APP_CMD_TERM_WINDOW);
+    glstub::reset();
     onAppCmd(&app, APP_CMD_INIT_WINDOW);
-    EXPECT_MSG(g_ready && g_water.ok(),
-               "wiring1227: a água não ressuscitou no boot limpo (o estado "
-               "de morte da camada VAZOU entre boots)");
+    EXPECT_MSG(g_ready && !g_water.ok() && !g_veg.ok() && !g_ropes.ok(),
+               "wiring1228: o 2.º boot acordou uma camada estacionada (o "
+               "registo é o interruptor — não pode ligar sozinho)");
+    boottrace::resetForTest();
     vv::elog::shutdown();
 }

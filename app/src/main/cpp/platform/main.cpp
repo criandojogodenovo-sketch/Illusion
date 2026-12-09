@@ -74,7 +74,8 @@
 #include "platform/FileApi.h"
 #include "platform/InputState.h"
 #include "platform/BlackBox.h"   // F4-Z2: a caixa negra
-#include "platform/EngineLoopDiag.h"   // 1.2.26: o anel de eventos + a linha «loop:» do dump
+#include "platform/BootTrace.h"   // 1.2.28: o traço PASSIVO do boot (átomicos + boot-trace.txt)
+#include "core/Parked.h"   // 1.2.28: as camadas estacionadas (água/vegetação/corda)
 #include <sys/stat.h>   // F4-Z2: o mkdir do fallback da caixa
 // F4-Z2: o stub GLES do CI não traz estes 3 (o padrão do #define
 // local 7381) — a caixa negra usa-os nas linhas ~1354
@@ -175,37 +176,25 @@ Scene      g_scene;
 Time       g_time;
 bool       g_ready = false;
 
-// ---- 1.2.26 (Bloco 1): A MEMÓRIA DO BOOT + O CONTADOR DE FRAMES ----------
-// A CAUSA PROVADA do «colar» (o dump 1.2.25/188: goni-engine em
-// do_epoll_wait com a UI Compose viva): o INIT_WINDOW que FALHA a meio
-// (EGL ou o renderer) faz `break` SEM g_ready — o loop cai no
-// ALooper_pollAll(-1) e fica ADORMECIDO PARA SEME (o sistema NÃO
-// re-envia o INIT; o dono é que «sai e volta a entrar» — o TERM+INIT
-// manual). AGORA: o passo que falhou fica aqui registado e o WATCHDOG
-// do loop RE-FAZ o ciclo sozinho (bootWatchdogRun — ver o loop).
-const char* g_bootFailStep = nullptr;   // nullptr = o último boot foi limpo
-double      g_bootFailAt = 0.0;         // QUANDO falhou (a retry é 0.5 s depois)
-u32         g_bootRetries = 0;          // as retries do watchdog (o dump lê)
-u64         g_framesDrawn = 0;          // o CONTADOR de frames do loop (o estado do dump + os pins)
+// ---- 1.2.28 (HOTFIX DO BOOT · R-086): O BOOT PASSIVO -----------------------
+// O print do dono 1.2.27/190 no C33: o boot pára DEPOIS do áudio (a
+// última linha é «áudio oboe ATIVO»; nunca chega ao 6/6 nem diz
+// FALHOU — duas aberturas no MESMO ponto, viewport preta). A 1.2.25
+// arrancava: a regressão está no que a 1.2.26/1.2.27 mexeram no
+// caminho crítico. A CURA DO HOTFIX: o arranque volta ao nível da
+// 1.2.25 — SEM watchdog, SEM sonda glcaps, SEM o anel EngineLoopDiag,
+// SEM o publishBootState (a thread da engine NÃO toma o mutex da
+// bridge durante o boot). O DIAGNÓSTICO fica PASSIVO (BootTrace.h):
+//   · os marcadores BOOT n/N no engine.log (a Consola lê o tail — o
+//     dono vê o ponto exacto sem adb);
+//   · o boot-trace.txt (fwrite+fflush por passo — sobrevive a um
+//     travamento a meio do passo seguinte);
+//   · os ATÓMICOS step/fail/frames (o snapshot mínimo do boot nasce
+//     na THREAD DO POLL — bridge::snapshotCopy — nunca na engine).
 
-// 1.2.27 (HOTFIX do boot · o print do dono 1.2.26: «a engine nunca chega a
-// arrancar» com a UI viva): o PASSO CORRENTE do arranque (o último que
-// começou — o snapshot mínimo publica-o à medida que o boot AVANÇA; a UI
-// deixa de dizer «a arrancar…» para sempre e passa a dizer ONDE está) e o
-// TETO do watchdog (máximo de 2 retries — o ciclo infinito de TERM+INIT
-// morre: após o teto o estado de erro é ESTÁVEL e o MOTIVO segue no log,
-// no anel e no snapshot; sair e voltar a entrar recomeça o ciclo à mão).
-const char* g_bootStepNow = nullptr;
-constexpr u32 kBootWatchdogMaxRetries = 2;
-// 1.2.27: true ENQUANTO o watchdog do boot corre o seu TERM+INIT SINTÉTICO
-// (o onAppCmd não sabe quem o chamou — a flag distingue o ciclo REAL do
-// sistema (que RECOMEÇA o orçamento de retries) do sintético (que conta no
-// teto de 2 e para em ERRO ESTÁVEL)).
-static bool s_bootSyntheticInit = false;
-
-// 1.2.27: o marcador BOOT n/N — CADA passo do arranque diz OK|FALHOU(motivo)
-// no engine.log (a Consola lê-o: um print do dono mostra o ponto EXATO da
-// falha sem adb — o pedido do dono no HOTFIX).
+// o marcador BOOT n/N — CADA passo do arranque diz OK|FALHOU(motivo)
+// no engine.log (passivo) E no boot-trace.txt (fwrite+fflush) E nos
+// átomicos do BootTrace (o poll da UI lê o passo em tempo real).
 static void bootMark(int n, const char* nome, bool ok,
                      const char* motivo = "") {
     if (ok) {
@@ -214,18 +203,7 @@ static void bootMark(int n, const char* nome, bool ok,
         elog::info("BOOT %d/6 %s FALHOU (%s)", n, nome,
                    (motivo && motivo[0]) ? motivo : "motivo no log acima");
     }
-}
-
-// 1.2.27: publica o snapshot MÍNIMO do boot (a thread da engine chama nas
-// MUDANÇAS do arranque enquanto !g_ready — o frameTick nunca corre sem
-// g_ready e a UI ficaria CEGA; ver o contrato no EditorBridge.h)
-static void publishBootNow() {
-    if (g_ready) {
-        return;   // o snapshot COMPLETO é do frameTick (nunca o mínimo)
-    }
-    bridge::publishBootState(g_ready, g_bootStepNow ? g_bootStepNow : "",
-                             g_bootFailStep ? g_bootFailStep : "",
-                             g_bootRetries, g_framesDrawn);
+    boottrace::mark(n, nome, ok, motivo);   // 1.2.28: o traço passivo
 }
 
 // ---- F2: viewport 3D -------------------------------------------------------
@@ -1517,12 +1495,25 @@ void glResourcesRegister() {
     g_glResources.registerLayer("particles", nullptr,
                                 layerInvalidateParticles,
                                 layerRecreateParticles);
-    g_glResources.registerLayer("ropes", nullptr, layerInvalidateRopes,
-                                layerRecreateRopes, true);   // 1.2.8 (ADR-011) · 1.2.27: opcional
-    g_glResources.registerLayer("agua", nullptr, layerInvalidateWater,
-                                layerRecreateWater, true);   // 1.2.9 (ADR-006) · 1.2.27: opcional
-    g_glResources.registerLayer("vegetacao", nullptr, layerInvalidateVeg,
-                                layerRecreateVeg, true);   // 1.2.9 (ADR-006) · 1.2.27: opcional
+    // 1.2.28 (R-086 · AS CAMADAS ESTACIONADAS): as camadas da corda/água/
+    // vegetação NÃO SE REGISTAM enquanto estacionadas — nem o boot nem
+    // o contextRecover as tocam (o registo é o interruptor do gestor).
+    // O código fica COMPILADO (os renderers, os componentes, os
+    // serializers — intocados); as cenas antigas carregam sem crash e o
+    // DrawDiag avisa «componente estacionado» no 1.º draw. A reativação
+    // troca os flags no core/Parked.h.
+    if (!parked::kCorda) {
+        g_glResources.registerLayer("ropes", nullptr, layerInvalidateRopes,
+                                    layerRecreateRopes);   // 1.2.8 (ADR-011)
+    }
+    if (!parked::kAgua) {
+        g_glResources.registerLayer("agua", nullptr, layerInvalidateWater,
+                                    layerRecreateWater);   // 1.2.9 (ADR-006)
+    }
+    if (!parked::kVegetacao) {
+        g_glResources.registerLayer("vegetacao", nullptr, layerInvalidateVeg,
+                                    layerRecreateVeg);   // 1.2.9 (ADR-006)
+    }
     g_glResources.registerLayer("renderer", nullptr,
                                 layerInvalidateRenderer,
                                 layerRecreateRenderer);
@@ -7034,16 +7025,6 @@ void contextRecover(const char* why) {
     ++g_contextRecreations;
     elog::warn("gldebug: CONTEXTO PERDIDO (%s) — a recuperação #%u começa",
                why, g_contextRecreations);
-    // 1.2.26 (Bloco 1): a recuperação entra no ANEL (o dump conta a
-    // história — perdas de contexto repetidas são a pista do driver)
-    {
-        char ev[48];
-        std::snprintf(ev, sizeof(ev), "CONTEXTO PERDIDO (%s)", why);
-        loopdiag::push(nowSeconds(), ev);
-        loopdiag::update([](loopdiag::State& st) {
-            st.recoveries = g_contextRecreations;
-        });
-    }
     // 0.12-Z2 F1-R: a perda do swap foi ACEITE (o swapAndWatch ou esta
     // sonda tratou-na) — o lastSwapOk_ volta a true para a sonda do
     // frame seguinte NÃO re-disparar a falha antiga (o lastSwapError_
@@ -7134,13 +7115,6 @@ void swapAndWatch() {
     const EGLint err = g_egl.lastSwapError();
     elog::warn("gldebug: o swap FALHOU (0x%x) — %s", err,
                err == EGL_CONTEXT_LOST ? "CONTEXTO PERDIDO" : "surface");
-    {
-        // 1.2.26: a falha do swap no ANEL (a thread do dump lê-a sem
-        // parar a engine — o «o que a thread esperava» do pedido do dono)
-        char ev[48];
-        std::snprintf(ev, sizeof(ev), "swap FALHOU (0x%x)", err);
-        loopdiag::push(nowSeconds(), ev);
-    }
     if (err == EGL_CONTEXT_LOST || err == EGL_BAD_ALLOC) {
         contextRecover("EGL_CONTEXT_LOST no eglSwapBuffers");
     }
@@ -7206,62 +7180,13 @@ double s_lastEmptyTapT = 0.0;
 f32    s_lastEmptyTapX = 0.0f;
 f32    s_lastEmptyTapY = 0.0f;
 
-// 1.2.26 (Bloco 1): AS CAPACIDADES DO GL — UMA linha por INIT_WINDOW com
-// o que os shaders da casa precisam de saber do driver (o pedido do
-// dono: «versão e precisão suportadas» no registo do diagnóstico). Vai
-// ao engine.log (a Consola lê-o) e é a PRIMEIRA pista quando um shader
-// falha num GPU novo. Por-INIT (não por-processo): o dono vê a linha na
-// janela CORRENTE, não só no arranque frio.
-static void logGlCapsOnce() {
-    const char* ver  = reinterpret_cast<const char*>(glGetString(GL_VERSION));
-    const char* glsl = reinterpret_cast<const char*>(
-        glGetString(GL_SHADING_LANGUAGE_VERSION));
-    const char* rend = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
-    GLint rngF[2] = {0, 0};
-    GLint precF = 0;
-    glGetShaderPrecisionFormat(GL_FRAGMENT_SHADER, GL_HIGH_FLOAT, rngF,
-                               &precF);
-    GLint rngI[2] = {0, 0};
-    GLint precI = 0;
-    glGetShaderPrecisionFormat(GL_FRAGMENT_SHADER, GL_HIGH_INT, rngI, &precI);
-    elog::info("glcaps: renderer %s · GL %s · GLSL %s · FS highp float "
-               "%d bits (range %d..%d) · FS highp int %d bits "
-               "(range %d..%d)",
-               rend ? rend : "?", ver ? ver : "?",
-               glsl ? glsl : "?", precF, rngF[0], rngF[1],
-               precI, rngI[0], rngI[1]);
-}
+// 1.2.28 (R-086): a sonda glcaps da 1.2.26 SAIU do caminho crítico (a
+// regra do hotfix: o boot volta ao nível da 1.2.25 — NADA entre o EGL
+// init e a cena além dos passos de sempre). As capacidades do driver
+// continuam acessíveis pelo diagnóstico do Settings quando o motor JÁ
+// está vivo; o boot NÃO pergunta nada ao GL além dos passos de sempre.
 
 void onAppCmd(android_app* app, i32 cmd) {
-    // 1.2.26 (Bloco 1): TODO o lifecycle entra no ANEL de eventos do loop
-    // (o dump do travamento mostra os últimos 20 — o dono pediu os
-    // eventos do MOTOR, não só os comandos da bridge). NOTA: comparações
-    // if/else de PROPÓSITO (sem «case APP_CMD_*:» — as sentinelas
-    // R-068/R-072 procuram os CASES reais do switch de baixo no fonte e
-    // um duplicado aqui partia-as).
-    {
-        const char* nome = "cmd";
-        if (cmd == APP_CMD_INPUT_CHANGED)        nome = "INPUT_CHANGED";
-        else if (cmd == APP_CMD_INIT_WINDOW)     nome = "INIT_WINDOW";
-        else if (cmd == APP_CMD_TERM_WINDOW)     nome = "TERM_WINDOW";
-        else if (cmd == APP_CMD_WINDOW_RESIZED)  nome = "WINDOW_RESIZED";
-        else if (cmd == APP_CMD_WINDOW_REDRAW_NEEDED) nome = "WINDOW_REDRAW";
-        else if (cmd == APP_CMD_CONTENT_RECT_CHANGED)  nome = "CONTENT_RECT";
-        else if (cmd == APP_CMD_GAINED_FOCUS)    nome = "GAINED_FOCUS";
-        else if (cmd == APP_CMD_LOST_FOCUS)      nome = "LOST_FOCUS";
-        else if (cmd == APP_CMD_PAUSE)           nome = "PAUSE";
-        else if (cmd == APP_CMD_RESUME)          nome = "RESUME";
-        else if (cmd == APP_CMD_START)           nome = "START";
-        else if (cmd == APP_CMD_STOP)            nome = "STOP";
-        else if (cmd == APP_CMD_DESTROY)         nome = "DESTROY";
-        else if (cmd == APP_CMD_LOW_MEMORY)      nome = "LOW_MEMORY";
-        else if (cmd == APP_CMD_SAVE_STATE)      nome = "SAVE_STATE";
-        loopdiag::push(nowSeconds(), nome);
-        loopdiag::update([](loopdiag::State& st) {
-            st.inits = g_windowInits;
-            st.terms = g_windowTerms;
-        });
-    }
     switch (cmd) {
         case APP_CMD_INIT_WINDOW: {
             // 0.6.7 — diagnóstico do lifecycle: o 2º (e seguintes)
@@ -7284,42 +7209,28 @@ void onAppCmd(android_app* app, i32 cmd) {
             // "[boot N/6] <nome> OK/FALHOU" no engine.log. A ordem dentro
             // do INIT_WINDOW segue a numeração (contentRect → fonts →
             // renderer → scene); storage/physics já correram no android_main.
-            // 1.2.27 (HOTFIX): o BOOT n/N (o marcador legível da Consola) +
-            // o snapshot mínimo (a UI vê o passo em TEMPO REAL). O INIT
-            // REAL do sistema RECOMEÇA o orçamento do watchdog (o ciclo à
-            // mão do dono merece as 2 tentativas outra vez — só o sintético
-            // do watchdog conta no teto).
-            if (!s_bootSyntheticInit) {
-                g_bootRetries = 0;
-            }
-            g_bootStepNow = "1/6 contentRect";
-            publishBootNow();
+            // 1.2.28 (R-086 · O BOOT PASSIVO): os marcadores seguem (o
+            // engine.log + o boot-trace.txt + os átomicos do BootTrace —
+            // ZERO mutex no caminho); o watchdog e o publishBootState da
+            // 1.2.26/1.2.27 SAÍRAM (a regra do hotfix: o nível da 1.2.25).
+            // A RE-ARMAÇÃO do poll: CADA ciclo de boot volta a permitir o
+            // snapshot mínimo na thread do POLL (a rotação que falha a meio
+            // NÃO deixa a UI com o snapshot velho ready=true; o 1.º publish
+            // completo desarma — um store relaxado, zero mutex).
+            boottrace::setPollBoot(true);
+            boottrace::setStep(boottrace::kStep1);
             if (!g_egl.init(app->window)) {
                 elog::error("[boot 1/6] contentRect FALHOU (EGL init)");
                 bootMark(1, "contentRect (EGL init)", false,
                          "eglInitialize falhou — o passo 1 do arranque");
-                // 1.2.26 (Bloco 1): a falha fica REGISTADA — o watchdog do
-                // loop RE-CRIA a janela sozinho (0.5 s depois) em vez do
-                // adormecimento eterno do poll(-1) (o «colar» do dono)
-                g_bootFailStep = "1/6 contentRect (EGL init)";
-                g_bootFailAt = nowSeconds();
-                loopdiag::push(nowSeconds(), "boot 1/6 EGL FALHOU");
-                loopdiag::update([](loopdiag::State& st) {
-                    std::snprintf(st.bootFail, sizeof(st.bootFail), "%s",
-                                  g_bootFailStep);
-                    st.bootFailAt = g_bootFailAt;
-                });
-                publishBootNow();   // 1.2.27: a UI mostra o MOTIVO (nunca mais «a arrancar…» cego)
                 break;
             }
             g_renderer.resize(g_egl.width(), g_egl.height());
             applyContentRect(app);   // F4.2: safe-area desde o primeiro frame
-            logGlCapsOnce();         // 1.2.26: as capacidades do driver no log
             elog::info("[boot 1/6] contentRect OK (surface %dx%d)",
                        (int)g_egl.width(), (int)g_egl.height());
             bootMark(1, "contentRect (EGL init)", true);
-            g_bootStepNow = "3/6 fontes";
-            publishBootNow();
+            boottrace::setStep(boottrace::kStep3);
             // F1 sem assets: fonte do sistema (primeira que existir vence).
             // 0.6.7: após TERM_WINDOW o atlas está destruído (tex_ == 0) →
             // isto é um RE-BAKE + RE-UPLOAD no contexto novo. O guard do
@@ -7361,63 +7272,36 @@ void onAppCmd(android_app* app, i32 cmd) {
             // camadas recriam PELO GESTOR (a camada "renderer" por ÚLTIMO,
             // a ordem do registo; o falhar de uma camada degrada e AVISA —
             // nunca morre silenciosamente)
+            // 1.2.28 (R-086 · AS CAMADAS ESTACIONADAS): a lista volta à da
+            // 1.2.25 — as camadas ropes/agua/vegetacao NÃO SE REGISTAM no
+            // gestor enquanto estacionadas (core/Parked.h) e por isso NÃO
+            // ESTÃO aqui (o recreateLayer de uma camada não registada só
+            // daria o warn). O código delas fica compilado e as cenas
+            // antigas carregam sem crash — o DrawDiag avisa «componente
+            // estacionado» no 1.º draw. A REATIVAÇÃO repõe os registos +
+            // as 3 linhas desta lista.
             {
                 struct BootLayer {
                     const char* name;
                     const char* step;
-                    bool fatal;   // 1.2.27: SÓ o renderer aborta o boot
                 };
-                // 1.2.26 (Bloco 1 — A CAUSA RAIZ DO PRINT 1.2.25): as
-                // camadas «ropes»/«agua»/«vegetacao» estavam REGISTADAS
-                // no gestor mas FALTAVAM na lista do boot — num arranque
-                // normal o init delas NUNCA corria (só uma perda de
-                // contexto as criaria, pelo contextRecover) e o C33
-                // via «o renderizador da água/corda/ vegetação não
-                // inicializou» com o TIC vivo na Hierarquia. ENTRAM no
-                // boot, na ORDEM do registo (depois das partículas,
-                // antes do renderer — a mesma do glResourcesRegister).
-                //
-                // 1.2.27 (HOTFIX do boot · o print do dono 1.2.26: «a
-                // engine nunca chega a arrancar»): as 3 camadas da 1.2.26
-                // são NUNCA-FATAIS — se o init falhar/quebrar no device,
-                // o MOTIVO vai ao engine.log (o marcador BOOT 4/6 + o
-                // warn do gestor), a camada fica DESATIVADA (o DrawDiag
-                // diz o motivo no draw) e o boot SEGUE até g_ready=true.
-                // O RENDERER é o ÚNICO fatal (sem shaders não há frame —
-                // o comportamento de sempre); as 4 núcleo restantes
-                // (gpu-cube/grid/sky/particles) seguem a degradação com
-                // aviso que JÁ tinham (o `continue` da 1.2.26 — nunca
-                // mataram o boot).
                 const BootLayer bootLayers[] = {
-                    {"gpu-cube", "mesh do cubo", false},
-                    {"grid", "grid de chão", false},
-                    {"sky", "céu procedural", false},
-                    {"particles", "partículas GPU", false},
-                    {"ropes", "a corda por linha", false},
-                    {"agua", "a água", false},
-                    {"vegetacao", "a vegetação instanciada", false},
-                    {"renderer", "shaders/materiais", true},
+                    {"gpu-cube", "mesh do cubo"},
+                    {"grid", "grid de chão"},
+                    {"sky", "céu procedural"},
+                    {"particles", "partículas GPU"},
+                    {"renderer", "shaders/materiais"},
                 };
                 bool rendererOk = false;
                 for (const BootLayer& bl : bootLayers) {
-                    g_bootStepNow = bl.step;
-                    // 1.2.27: as camadas registadas OPCIONAIS (as 3 novas)
-                    // devolvem true mesmo a FALHAR (o gestor não para o
-                    // ciclo da recuperação) — o isValid diz a VERDADE
-                    const bool ok = g_glResources.recreateLayer(bl.name) &&
-                                    g_glResources.isValid(bl.name);
-                    bootMark(4, bl.step, ok,
-                             "o init falhou — camada desativada, o boot segue");
-                    if (!ok) {
-                        if (bl.fatal) {
-                            break;   // o renderer: o bloco de baixo registra
-                        }
-                        // NUNCA-FATAL: o motivo já foi ao log (bootMark + o
-                        // warn do gestor); o snapshot mínimo mostra o passo
-                        // e a Consola o vê no tail (o print do dono)
-                        publishBootNow();
+                    if (!g_glResources.recreateLayer(bl.name)) {
+                        elog::error("[boot 4/6] renderer FALHOU no passo: %s",
+                                    bl.step);
+                        bootMark(4, bl.step, false,
+                                 "o init falhou — camada desativada, o boot segue");
                         continue;
                     }
+                    bootMark(4, bl.step, true);
                     if (std::strcmp(bl.name, "renderer") == 0) {
                         rendererOk = true;
                     }
@@ -7425,20 +7309,10 @@ void onAppCmd(android_app* app, i32 cmd) {
                 if (!rendererOk) {
                     // o renderer é OBRIGATÓRIO — sem ele não há frame (o
                     // comportamento de SEMPRE: o boot para aqui, sem
-                    // g_ready). 1.2.26: a diferença é que o passo falhado
-                    // fica REGISTADO — o WATCHDOG do loop re-cria a janela
-                    // sozinho (o «sair e voltar a entrar» do dono, agora
-                    // automático) em vez do poll(-1) eterno
-                    g_bootFailStep = "4/6 renderer (shaders/materiais)";
-                    g_bootFailAt = nowSeconds();
-                    loopdiag::push(nowSeconds(),
-                                   "boot 4/6 renderer FALHOU");
-                    loopdiag::update([](loopdiag::State& st) {
-                        std::snprintf(st.bootFail, sizeof(st.bootFail),
-                                      "%s", g_bootFailStep);
-                        st.bootFailAt = g_bootFailAt;
-                    });
-                    publishBootNow();   // 1.2.27: a UI mostra O MOTIVO do boot morto
+                    // g_ready — a janela tenta de novo no próximo INIT
+                    // que o SISTEMA mandar; a 1.2.25 pura)
+                    bootMark(4, "renderer (shaders/materiais)", false,
+                             "sem shaders não há frame — o boot para");
                     break;
                 }
             }
@@ -7479,10 +7353,10 @@ void onAppCmd(android_app* app, i32 cmd) {
             // 0.8.11: backend de áudio (AAudio; fallback AudioTrack) — o
             // misturador já vive no callback desde o arranque
             audioBackendBoot();
-            // 1.2.27 (HOTFIX): o passo 6/6 no marcador e no snapshot (a UI
-            // vê o arranque a AVANÇAR — nunca «a arrancar…» congelado)
-            g_bootStepNow = "6/6 cena";
-            publishBootNow();
+            // 1.2.28 (R-086): o passo 6/6 nos átomicos passivos (o poll da
+            // UI lê-o; ZERO mutex — o publishBootNow da 1.2.27 SAIU do
+            // caminho crítico)
+            boottrace::setStep(boottrace::kStep6);
             // F5-A/3: recarrega a CENA ATIVA do projeto (refs relativos
             // intactos; resolvers de mesh chegam na F5-E — por agora o
             // LoadCtx liga o cubo procedural, tag "cube" das cenas antigas)
@@ -7562,18 +7436,11 @@ void onAppCmd(android_app* app, i32 cmd) {
                                               // sempre, agora marcada)
             }
             g_ready = true;
-            // 1.2.26 (Bloco 1): o boot COMPLETO limpa a falha e conta o
-            // evento (o dump do travamento mostra a recuperação)
-            g_bootFailStep = nullptr;
-            g_bootStepNow = nullptr;   // 1.2.27: o arranque ACABOU (o snapshot
-                                       // completo do frameTick diz ready=1)
-            loopdiag::push(nowSeconds(), "boot COMPLETO — g_ready");
-            loopdiag::update([](loopdiag::State& st) {
-                st.ready = true;
-                st.bootFail[0] = 0;
-                st.inits = g_windowInits;
-                st.terms = g_windowTerms;
-            });
+            // 1.2.28 (R-086 · O BOOT PASSIVO): o arranque ACABOU — o
+            // átomico ready segue (o poll da UI vê-o no snapshot mínimo
+            // até o 1.º frameTick publicar o completo; o anel EngineLoopDiag
+            // e o publishBootNow da 1.2.26/1.2.27 SAÍRAM do caminho)
+            boottrace::setReady(true);
             logBootMemory("fim do boot");
             {
                 // 0.12-Z F0: o INVENTÁRIO GL do boot — quantos recursos
@@ -7693,12 +7560,11 @@ void onAppCmd(android_app* app, i32 cmd) {
             // NENHUM recurso GL é assumido vivo entre term/init — o boot do
             // INIT_WINDOW re-cria e re-upe tudo (fonte incluída).
             g_ready = false;
-            // 1.2.26: o estado do loop segue o lifecycle (a linha «loop:»
-            // do dump distingue o FUNDO do Android do travamento real)
-            loopdiag::update([](loopdiag::State& st) {
-                st.ready = false;
-                st.terms = g_windowTerms;
-            });
+            // 1.2.28 (R-086): o átomico do boot segue o lifecycle (o anel
+            // EngineLoopDiag da 1.2.26 SAIU; o ready passivo alimenta o
+            // relógio de stall da UI — um TERM durante o arranque conta)
+            boottrace::setReady(false);
+            boottrace::setStep(boottrace::kStepPre);
             {
                 // 0.12-Z2 F1 + F1BIS (a mesma cura, achada 2× em
                 // paralelo): o reset do ESTADO DE INTERAÇÃO no TERM — o
@@ -8501,11 +8367,13 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
                               vcD.density, vcD.radius);
                 motivo = motivoVeg;
             } else if (!g_veg.ok()) {
+                // 1.2.28 (R-086): estacionada — o MOTIVO honesto (o código
+                // está lá, o boot não o inicializa por hotfix)
                 std::snprintf(motivoVeg, sizeof(motivoVeg), "%s",
-                              g_veg.initError()
-                                  ? g_veg.initError()
-                                  : "o renderizador da vegetação não "
-                                    "inicializou");
+                              parked::kVegetacao ? parked::kMotivo
+                              : (g_veg.initError() ? g_veg.initError()
+                                : "o renderizador da vegetação não "
+                                  "inicializou"));
                 motivo = motivoVeg;
             } else if (!showGeom) {
                 motivo = "a camada da geometria está desligada (o olho da "
@@ -8703,11 +8571,12 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
                                   tr->world.m[14]);
                     motivo = motivoAgua;
                 } else if (!g_water.ok()) {
+                    // 1.2.28 (R-086): estacionada — o MOTIVO honesto
                     std::snprintf(motivoAgua, sizeof(motivoAgua), "%s",
-                                  g_water.initError()
-                                      ? g_water.initError()
-                                      : "o renderizador da água não "
-                                        "inicializou");
+                                  parked::kAgua ? parked::kMotivo
+                                  : (g_water.initError() ? g_water.initError()
+                                    : "o renderizador da água não "
+                                      "inicializou"));
                     motivo = motivoAgua;
                 } else if (!showGeom) {
                     motivo = "a camada da geometria está desligada (o olho "
@@ -8857,11 +8726,12 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
                                        rtrN->world.m[14]});
                 }
                 if (!g_ropes.ok()) {
+                    // 1.2.28 (R-086): estacionada — o MOTIVO honesto
                     std::snprintf(motivoCorda, sizeof(motivoCorda), "%s",
-                                  g_ropes.initError()
-                                      ? g_ropes.initError()
-                                      : "o renderizador da corda não "
-                                        "inicializou");
+                                  parked::kCorda ? parked::kMotivo
+                                  : (g_ropes.initError() ? g_ropes.initError()
+                                    : "o renderizador da corda não "
+                                      "inicializou"));
                     motivo = motivoCorda;
                 }
             }
@@ -9389,20 +9259,15 @@ static void layoutDumpIfPending(f32 w, f32 h) {
     }
 }
 
-// 1.2.26 (Bloco 1): o BOOKKEEPING do fim de frame — o TICK VISÍVEL do
-// loop (o contador g_framesDrawn do dump «loop: frames=N» e dos pins) +
-// o retrato por frame do anel de eventos. Chamado em TODOS os exits do
-// frame() (o modal, o play, o overlay Compose, o caminho completo): um
-// frame desenhado é um frame CONTADO — o detector lê o andamento.
+// 1.2.28 (R-086 · O BOOT PASSIVO): o TICK VISÍVEL do loop — um fetch_add
+// RELAXED num átomico (zero lock, zero alocação). Chamado em TODOS os
+// exits do frame() (o modal, o play, o overlay Compose, o caminho
+// completo): um frame desenhado é um frame CONTADO — o relógio de stall
+// da UI (o fingerprint de frames no EditorClient) lê-o pelo snapshot.
+// (O frameEndBookkeeping da 1.2.26 — com o retrato por frame do anel
+// EngineLoopDiag sob MUTEX — SAIU do caminho por frame.)
 static void frameEndBookkeeping() {
-    ++g_framesDrawn;
-    loopdiag::update([](loopdiag::State& st) {
-        st.frames = g_framesDrawn;
-        st.playMode = g_editor.playMode;
-        st.paused = g_editor.paused;
-        st.renderMode = g_viewportRenderMode;
-        st.ready = g_ready;
-    });
+    boottrace::countFrame();
 }
 
 void frame() {
@@ -11326,53 +11191,23 @@ void frame() {
                     LOGI("editor: TIC Terrain criado (Transform+TerrenoComp)");
                 }
             } else if (choice == 16) {
-                // 1.2.8 (ADR-011) — TIC "Rope" (1.2.24: era «Corda"):
-                // Transform + RopeComp (a cadeia verlet pendurada na
-                // ORIGEM do TIC; o vento e o «bate» no PhysicsSystem —
-                // SEM mesh, SEM física de corpo)
-                const Handle hnew = createTicUndoable(PresetKind::Rope);
-                if (hnew.valid()) {
-                    editor::selectTic(g_editor, hnew);
-                    showToast("Corda criada (o prego é a origem do TIC)");
-                    LOGI("editor: TIC Rope criado (Transform+RopeComp)");
-                }
-            } else if (choice == 17) {
-                // 1.2.9 (ADR-006) — TIC "Water" (1.2.24: era «Agua»):
-                // Transform + AguaComp (a superfície horizontal na origem
-                // do TIC com a pegada |escala| XZ; as ondas no VS, a
-                // flutuação no tick)
-                const Handle hnew = createTicUndoable(PresetKind::Agua);
-                if (hnew.valid()) {
-                    editor::selectTic(g_editor, hnew);
-                    showToast("Água criada (8×8 u — edita no Inspector)");
-                    LOGI("editor: TIC Water criado (Transform+AguaComp)");
-                }
-            } else if (choice == 18) {
-                // 1.2.9 (ADR-006) — TIC "Vegetation" (1.2.24: era
-                // «Vegetacao»): Transform + VegetationComp (o plantio
-                // determinístico no disco do raio em volta da origem; o
-                // vento do VS pelo perfil)
-                const Handle hnew = createTicUndoable(PresetKind::Vegetacao);
-                if (hnew.valid()) {
-                    editor::selectTic(g_editor, hnew);
-                    showToast("Vegetação criada (capim — edita no Inspector)");
-                    LOGI("editor: TIC Vegetation criado (Transform+VegetationComp)");
-                }
-            } else if (choice == 19) {
                 // 1.2.12 (ADR-008 P3) — TIC "Dialog" (1.2.24: era
-                // «Dialogo»): Transform + DialogComp com UMA fala de
-                // fábrica (as falas e os ramos editam-se na aba
-                // Diálogos; o painel abre em Play)
+                // «Dialogo»; 1.2.28: a escolha 16 — era a 19 ANTES das
+                // camadas Rope/Water/Vegetation SAÍREM da lista — R-086):
+                // Transform + DialogComp com UMA fala de fábrica (as falas
+                // e os ramos editam-se na aba Diálogos; o painel abre em
+                // Play)
                 const Handle hnew = createTicUndoable(PresetKind::Dialogo);
                 if (hnew.valid()) {
                     editor::selectTic(g_editor, hnew);
                     showToast("Diálogo criado (edita as falas na aba Diálogos)");
                     LOGI("editor: TIC Dialog criado (Transform+DialogComp)");
                 }
-            } else if (choice == 20) {
-                // 1.2.12 (ADR-008 P1) — TIC "Npc": Transform + NpcComp +
-                // o Collider da área de deteção (esfera trigger r=3; os
-                // waypoints e o diálogo ligam na aba Diálogos)
+            } else if (choice == 17) {
+                // 1.2.12 (ADR-008 P1) — TIC "Npc" (1.2.28: a escolha 17 —
+                // era a 20 ANTES do estacionamento — R-086): Transform +
+                // NpcComp + o Collider da área de deteção (esfera trigger
+                // r=3; os waypoints e o diálogo ligam na aba Diálogos)
                 const Handle hnew = createTicUndoable(PresetKind::Npc);
                 if (hnew.valid()) {
                     editor::selectTic(g_editor, hnew);
@@ -12609,19 +12444,9 @@ void frame() {
 // 1.2.4.4 — A INSTALAÇÃO DA PONTE EDITOR↔ENGINE (extraída do android_main):
 // o c33_virtual do STRESS de 200 precisa da MESMA fiação SEM duplicar —
 // android_main e o harness chamam ESTA função (a única fonte da Host).
+// 1.2.28 (R-086): o hook engineLoopDiag da 1.2.26 SAIU (o anel
+// EngineLoopDiag foi revertido com o resto do caminho crítico).
 // ---------------------------------------------------------------------------
-
-// 1.2.26 (Bloco 1): O RETRATO DO LOOP para o dump do detector — a linha
-// «loop:» + os últimos 20 eventos do motor. Chamado pela SONDA da bridge
-// (a thread do dump — thread_local no buffer; lê o retrato
-// MUTEX-guardado do EngineLoopDiag, NUNCA o mutex da bridge que a sonda
-// já tem — deadlock impossível por construção). Os pins do c33_virtual
-// afervel o FORMATO pelo mesmo caminho.
-static const char* bridgeEngineLoopDiag() {
-    thread_local static char buf[1536];
-    loopdiag::format(buf, sizeof(buf));
-    return buf;
-}
 
 static void installEditorBridgeHost() {
 // ILLUSION 1.0.0 (STAGE 1) — A INSTALAÇÃO DA PONTE EDITOR↔ENGINE: a UI
@@ -12641,7 +12466,6 @@ static void installEditorBridgeHost() {
     bh.fps = &g_fps;
     g_viewportRenderMode = 100; // the active app preferences are synced by the bridge
     bh.viewportRenderMode = &g_viewportRenderMode;
-    bh.engineLoopDiag = bridgeEngineLoopDiag;   // 1.2.26: a linha «loop:» no dump
     bh.viewportRenderMeter = &g_viewportRenderMeter;
     bh.drawStats = &g_st3dLast;
     bh.authoredLightingEnabled = &g_authoredLightingEnabled;
@@ -13158,100 +12982,26 @@ static void installEditorBridgeHost() {
         g_snapValue = v < 0.0f ? 0.0f : v;
         elog::info("bridge: snapping %s", g_snapValue > 0.0f ? "ligado" : "desligado");
     };
-    // 1.2.27 (HOTFIX do boot): o ESTADO DO ARRANQUE para o snapshot (o
-    // campo "boot" do completo + o snapshot mínimo — a UI mostra o passo/o
-    // motivo quando o motor não arranca; ver o contrato no EditorBridge.h)
-    bh.bootState = [](bool& ready, const char*& step, const char*& fail,
-                      u32& retries, u64& frames) {
-        ready = g_ready;
-        step = g_bootStepNow;
-        fail = g_bootFailStep;
-        retries = g_bootRetries;
-        frames = g_framesDrawn;
-    };
+    // 1.2.28 (R-086 · O BOOT PASSIVO): o hook bootState e o engineLoopDiag
+    // da 1.2.26/1.2.27 SAÍRAM da Host — o campo "boot" do snapshot (o
+    // mínimo E o completo) nasce dos ATÓMICOS do BootTrace lidos pela
+    // PRÓPRIA bridge (o snapshot mínimo na thread do POLL — ver
+    // bridge::snapshotCopy; a engine NÃO toma um mutex durante o boot).
     bridge::install(bh);
 }
 
 // ---------------------------------------------------------------------------
-// 1.2.26 (Bloco 1) — O WATCHDOG DO BOOT: o fim do «colar até sair e
-// voltar a entrar». A CAUSA PROVADA (main.cpp, o dump 1.2.25/188): um
-// INIT_WINDOW que FALHA a meio (EGL init ou o renderer) fazia `break`
-// SEM g_ready — o loop caía no ALooper_pollAll(-1) e ADORMECIA para
-// sempre (o Android NÃO re-envia o INIT; a janela Compose — o Dialog
-// com janela PRÓPRIA — seguia viva e o dono via «botões respondem,
-// viewport não»). O WATCHDOG re-faz o ciclo TERM+INIT sozinho (o MESMO
-// caminho do lifecycle que o dono fazia À MÃO), com o MOTIVO no log e
-// no anel de eventos. Os pins do c33_virtual chamam as DUAS pelo nome.
+// 1.2.28 (R-086 · O WATCHDOG SAIU): o watchdog do boot da 1.2.26/1.2.27
+// (TERM+INIT SINTÉTICO + teto de retries) foi REVERTIDO — a regra do
+// hotfix: o caminho crítico do arranque volta ao nível da 1.2.25, SEM
+// NADA que possa re-entrar no ciclo de lifecycle por conta própria. O
+// diagnóstico da falha fica PASSIVO (os marcadores BOOT n/N no log, o
+// boot-trace.txt, o átomico fail — a UI mostra o passo/motivo); o dono
+// recomeça À MÃO (sair e voltar a entrar — o INIT REAL do sistema).
 // ---------------------------------------------------------------------------
-
-// a DECISÃO (pura — o loop e os pins chamam a MESMA): boot falhado +
-// janela viva + 0.5 s passados desde a falha → RETRY.
-// 1.2.27 (HOTFIX · o print do dono 1.2.26: «a engine nunca chega a
-// arrancar»): o TETO — no máximo kBootWatchdogMaxRetries tentativas; a
-// partir daí o watchdog CALA (o estado de erro é ESTÁVEL: o motivo está no
-// engine.log/anel/snapshot e a UI MOSTRA-O; sair e voltar a entrar recomeça
-// o ciclo com o orçamento novo). Sem o teto o ciclo TERM+INIT corria PARA
-// SEMPRE com a janela viva — o «arrancar…» eterno do print.
-static bool bootWatchdogDue(bool windowAlive, double now) {
-    return g_bootFailStep != nullptr && windowAlive &&
-           g_bootRetries < kBootWatchdogMaxRetries &&
-           (now - g_bootFailAt) >= 0.5;
-}
-
-// o RETRY: o ciclo TERM+INIT SINTÉTICO (idêntico ao que o Android manda
-// quando o dono sai e volta — a cura era MANUAL, agora é automática)
-static void bootWatchdogRun(android_app* app) {
-    ++g_bootRetries;
-    elog::warn("watchdog: o boot FALHOU no passo «%s» — a recriar a janela "
-               "(tentativa #%u de %u; o ciclo TERM+INIT que o dono fazia à mão)",
-               g_bootFailStep ? g_bootFailStep : "?", g_bootRetries,
-               kBootWatchdogMaxRetries);
-    {
-        char ev[48];
-        std::snprintf(ev, sizeof(ev), "watchdog: retry do boot #%u",
-                      g_bootRetries);
-        loopdiag::push(nowSeconds(), ev);
-        loopdiag::update([](loopdiag::State& st) {
-            st.retries = g_bootRetries;
-        });
-    }
-    // 1.2.27: o snapshot mínimo ANTES do ciclo (a UI vê a retry a subir)
-    publishBootNow();
-    // 1.2.27: o ciclo é SINTÉTICO — a flag diz ao onAppCmd que NÃO recomeça
-    // o orçamento de retries (só o INIT REAL do sistema o faz)
-    s_bootSyntheticInit = true;
-    onAppCmd(app, APP_CMD_TERM_WINDOW);
-    onAppCmd(app, APP_CMD_INIT_WINDOW);
-    s_bootSyntheticInit = false;
-    if (g_ready) {
-        elog::info("watchdog: o boot RECUPEROU na tentativa #%u (a janela "
-                   "voltou sozinha — ninguém precisou de sair da app)",
-                   g_bootRetries);
-        loopdiag::push(nowSeconds(), "watchdog: boot RECUPERADO");
-        // NOTA (1.2.27): o contador NÃO se zera aqui — o próximo INIT REAL
-        // do sistema (o lifecycle de sempre) zera-o na entrada; os pins da
-        // FASE 1.2.26 leem o valor DEPOIS da recuperação
-    } else if (g_bootRetries >= kBootWatchdogMaxRetries) {
-        // 1.2.27 (HOTFIX): o TETO — o estado de erro ESTÁVEL. O motor NÃO
-        // volta a tentar sozinho (o ciclo infinito morre); o MOTIVO ficou
-        // no engine.log (os marcadores BOOT n/N + o warn do gestor), no
-        // anel de eventos e NO SNAPSHOT (a UI mostra o passo/motivo em vez
-        // do «a engine a arrancar…» para sempre). O dono recomeça À MÃO
-        // (sair e voltar a entrar = um INIT REAL com orçamento novo).
-        elog::error("watchdog: o boot NÃO recuperou após %u tentativas — "
-                    "ESTADO DE ERRO ESTÁVEL (o motivo «%s» está no engine.log "
-                    "e na Consola; sair e voltar a entrar recomeça o ciclo)",
-                    g_bootRetries,
-                    g_bootFailStep ? g_bootFailStep : "?");
-        loopdiag::push(nowSeconds(),
-                       "watchdog: ERRO ESTÁVEL (sem mais retries)");
-        publishBootNow();
-    }
-}
 
 void android_main(android_app* app) {
     g_bootTime = nowSeconds();   // 0.12-Z F0: os timestamps de lifecycle
-    loopdiag::setT0(g_bootTime); // 1.2.26: os eventos do anel saem em +s
     glResourcesRegister();       // 0.12-Z F1: as camadas do gestor, UMA vez
     // F5.1-hotfix: log DUPLO (logcat + ficheiro) desde a 1ª linha.
     // O boot ainda não tem os paths da activity? O elog usa o fallback
@@ -13288,6 +13038,13 @@ void android_main(android_app* app) {
     vv::crash::install(elog::dir());
     elog::info("logs: %s (ativo=%d)", elog::dir()[0] ? elog::dir() : "<só-logcat>",
                elog::active() ? 1 : 0);
+
+    // 1.2.28 (R-086 · O TRAÇO PASSIVO): o boot-trace.txt abre AQUI — UMA
+    // linha fina por passo do arranque (fwrite+fflush; a engine é a ÚNICA
+    // escritora — zero mutex). Se o processo morrer a meio do boot, o
+    // ficheiro diz a verdade até ao último passo escrito.
+    boottrace::begin(buildinfo::g_version);
+    boottrace::setStep(boottrace::kStepPre);
 
     // 0.9.6.1 (PASSO 0 · R-018): a DENSIDADE do device (DisplayMetrics.
     // density == AConfiguration_getDensity/160) entra ANTES de qualquer
@@ -13509,6 +13266,11 @@ void android_main(android_app* app) {
         }
         // [boot 2/6] storage — passo crítico do arranque (ficheiro legível
         // no device: se o boot morrer aqui, o dono vê exatamente onde)
+        // 1.2.28 (R-086): o marcador passivo (boot-trace.txt + átomicos —
+        // o passo 2 publica-se ANTES da janela existir; o fail do storage
+        // NÃO é fatal: o editor segue sem persistência)
+        bootMark(2, "storage (projeto)", g_storage != nullptr,
+                 "sem storage — o editor segue sem persistência");
         elog::info("[boot 2/6] storage %s (origem=%s, modo=%s)",
                    g_storage ? "OK" : "FALHOU",
                    safReady ? "SAF (pasta escolhida)"
@@ -13544,17 +13306,11 @@ void android_main(android_app* app) {
     while (true) {
         int ident = 0, events = 0;
         android_poll_source* source = nullptr;
-        // 1.2.26 (Bloco 1 — O WATCHDOG DO BOOT): enquanto o boot está
-        // FALHADO e a JANELA existe, o poll TEM TIMEOUT — o loop acorda
-        // sozinho para RE-TENTAR o arranque em vez de adormecer no
-        // epoll para sempre (o «colar até sair e voltar a entrar»: o
-        // dono fazia o ciclo TERM+INIT À MÃO; agora é a engine).
-        const int pollTimeout =
-            g_ready ? 0
-                    : ((g_bootFailStep != nullptr && app->window != nullptr)
-                           ? 500
-                           : -1);
-        while ((ident = ALooper_pollAll(pollTimeout, nullptr, &events,
+        // 1.2.28 (R-086): o poll volta à 1.2.25 — timeout 0 quando pronto,
+        // bloqueio INDEFINIDO enquanto a janela não existe/boot não completa
+        // (o watchdog com poll 500 ms da 1.2.26 SAIU; o sistema manda o
+        // INIT que falta — o dono recomeça à mão se o boot morrer)
+        while ((ident = ALooper_pollAll(g_ready ? 0 : -1, nullptr, &events,
                                         reinterpret_cast<void**>(&source))) >= 0) {
             if (source) {
                 source->process(app, source);
@@ -13572,14 +13328,10 @@ void android_main(android_app* app) {
             }
         }
         if (!g_ready) {
-            // 1.2.26: o boot FALHADO com a janela VIVA → o RETRY (o ciclo
-            // TERM+INIT sintético = o MESMO caminho do lifecycle que o
-            // dono fazia à mão; 0.5 s entre tentativas, o MOTIVO no log
-            // e no anel de eventos — «se não houver frame em ~1 s, força
-            // a recuperação e regista porquê»)
-            if (bootWatchdogDue(app->window != nullptr, nowSeconds())) {
-                bootWatchdogRun(app);
-            }
+            // 1.2.28 (R-086): o watchdog da 1.2.26/1.2.27 SAIU — o loop
+            // volta a adormecer no poll(-1) quando o boot não completou
+            // (o nível da 1.2.25; a falha está registada de forma PASSIVA
+            // no boot-trace/átomicos e a UI mostra o passo/motivo)
             last = nowSeconds();
             continue;
         }

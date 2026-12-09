@@ -46,6 +46,26 @@ internal fun exerciseHeightBudget() {
         check(c.start <= c.endInclusive)
         check(body - c.endInclusive >= body * 0.5f - 0.01f)
     }
+    // 1.2.28 (R-086 · o pedido do dono no hotfix: «a Consola mostra ≥6
+    // linhas»): o separador CONSOLA ganha o CHÃO das 6 linhas
+    // (CONSOLE_DOCK_MIN_DP) — no C33 paisagem (corpo 292 · ecrã 360) o
+    // dock da Consola fica FIXO a 204dp (o filtro + 6 linhas cabem); os
+    // RESTANTES separadores seguem o clamp de sempre (126..146)
+    val c33Console = dockClamp(292f, 360f, console = true)
+    check(kotlin.math.abs(c33Console.start - CONSOLE_DOCK_MIN_DP) < 0.01f)
+    check(kotlin.math.abs(c33Console.endInclusive - CONSOLE_DOCK_MIN_DP) < 0.01f)
+    check(c33Console.start >= 204f)   // as 6 LINHAS garantidas
+    // os ecrãs generosos: a Consola volta a ser RESIZÁVEL (o teto 50%
+    // do corpo supera o chão das 6 linhas)
+    val larga = dockClamp(500f, 568f, console = true)
+    check(larga.start == CONSOLE_DOCK_MIN_DP && larga.endInclusive == 250f)
+    // os ecrãs MUITO baixos: o chão CEDE ao teto dos 80% do corpo (o 3D
+    // nunca desaparece — a mesma honra dos outros separadores)
+    for (body in 40..700 step 20) for (screen in 40..900 step 20) {
+        val c = dockClamp(body.toFloat(), screen.toFloat(), console = true)
+        check(c.start <= c.endInclusive)
+        check(c.endInclusive <= body * 0.80f + 0.01f)
+    }
     val c33 = WorkspaceSize(800f, 360f)
     for (window in WorkspaceWindow.entries.filter { it != WorkspaceWindow.NONE }) {
         val normal = workspaceSize(window, c33)

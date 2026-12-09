@@ -701,7 +701,10 @@ private fun EditorBottomDock(
     // — a MESMA fonte que o EditorHeightBudgetTest aferra no CI): o CHÃO
     // ≥35% do ECRÃ ÚTIL e o TETO 50% do corpo PARA TODOS os separadores
     // (a viewport fica com ≥50% do corpo, o invariante de sempre)
-    val dockRange = dockClamp(bodyDp, screenDp)
+    // 1.2.28 (R-086): o separador CONSOLA (o índice 0) ganha o CHÃO das
+    // 6 LINHAS (o pedido do dono no hotfix — «a Consola mostra ≥6
+    // linhas»); os RESTANTES seguem o clamp de sempre
+    val dockRange = dockClamp(bodyDp, screenDp, console = tab == 0)
     val minDockDp = dockRange.start
     val maxDockDp = dockRange.endInclusive
     val appliedDp = heightDp.coerceIn(minDockDp, maxDockDp)
@@ -826,7 +829,10 @@ private fun EditorBottomDock(
  * 1.2.16 (Bloco D) — A PEGA HORIZONTAL (a gémea da VDragHandle de 1.2.1):
  * a faixa de 10dp NO TOPO do dock; o arrasto devolve o DELTA Y em dp
  * (negativo = para cima = o dock CRESCE — o «redimensionável estilo
- * Godot» do dono; o GRIP de 44×2dp no centro diz que ali se puxa).
+ * Godot» do dono; o GRIP de 44×3dp no centro diz que ali se puxa).
+ * 1.2.28 (R-086 · o print do dono 1.2.27): a faixa sobe a 12dp e o GRIP
+ * a 3dp — a pega FICA VISÍVEL (o dono via um fio de 2dp no C33 e não
+ * sabia que o dock se arrastava).
  */
 @Composable
 private fun HDragHandle(onDrag: (Float) -> Unit) {
@@ -834,7 +840,7 @@ private fun HDragHandle(onDrag: (Float) -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .height(10.dp)
+            .height(12.dp)
             .background(IllusionTokens.bg)
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
@@ -846,7 +852,7 @@ private fun HDragHandle(onDrag: (Float) -> Unit) {
         Box(
             Modifier
                 .width(44.dp)
-                .height(2.dp)
+                .height(3.dp)
                 .align(Alignment.Center)
                 .background(IllusionTokens.border),
         )

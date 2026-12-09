@@ -242,12 +242,18 @@ private fun TopBarIdentity(
                     )
                 }
             }
+            // 1.2.28 (R-086): o cabeçalho do arranque QUEBRA EM 2 LINHAS com
+            // o motivo COMPLETO — o print do dono 1.2.27 mostrava «a engine
+            // não arrancou (presa no pass…» CORTADO a uma linha (o
+            // maxLines=1 com Ellipsis comia o passo e o «ver a Consola»);
+            // a linha de projeto NORMAL (o dia a dia) segue a 1 linha
+            val linhaBoot = bootHeaderLine(snap, bootStalled)
             Text(
                 text = projectLine(snap, bootStalled),
                 style = MaterialTheme.typography.labelSmall,
                 color = IllusionTokens.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = if (linhaBoot) 2 else 1,
+                overflow = if (linhaBoot) TextOverflow.Visible else TextOverflow.Ellipsis,
             )
         }
         // O indicador da bridge nunca usa verde quando a bridge não responde.
@@ -671,6 +677,19 @@ private fun projectLine(snap: EditorSnapshot, stalled: Boolean): String {
     } else {
         "${snap.projectName} · ${snap.sceneName}"
     }
+}
+
+/**
+ * 1.2.28 (R-086) — TRUE quando a linha do projeto é uma MENSAGEM DE BOOT
+ * (o arranque pendente/falho/preso): o cabeçalho QUEBRA EM 2 LINHAS com o
+ * motivo completo (o print do dono 1.2.27 cortava «(presa no pass…» a uma
+ * linha); a linha de projeto NORMAL segue a 1 linha (o dia a dia não
+ * cresce).
+ */
+private fun bootHeaderLine(snap: EditorSnapshot, stalled: Boolean): Boolean {
+    val b = snap.boot
+    if (b != null && !b.ready) return true
+    return snap.projectName.isEmpty() && stalled
 }
 
 @Composable

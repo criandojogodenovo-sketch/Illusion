@@ -9201,7 +9201,10 @@ TEST(regress_glctx_fase1) {
     // ganhou o 3.º campo `fatal` (SÓ o renderer aborta; as 3 camadas da
     // 1.2.26 são NUNCA-FATAIS) — o padrão aferra a forma NOVA; o INTENTO
     // (a lista de boot vive no gestor) não mudou
-    EXPECT_MSG(code.find("{\"gpu-cube\", \"mesh do cubo\", false}") !=
+    // 1.2.28 (recalibração legítima — o HOTFIX DO BOOT, R-086): o campo
+    // `fatal` SAIU com o watchdog (a lista volta à forma da 1.2.25 — as
+    // camadas estacionadas nem entram; o INTENTO segue de pé)
+    EXPECT_MSG(code.find("{\"gpu-cube\", \"mesh do cubo\"}") !=
                    std::string::npos,
                "R-066: a lista de boot do gestor sumiu");
     EXPECT_MSG(code.find("if (!rendererOk) {") != std::string::npos,
@@ -9970,156 +9973,203 @@ TEST(regress_architecture) {
     }
 }
 
-// regress_boot_layers_1226: R-084 — OS RENDERERS NASCEM NO BOOT + O
-// WATCHDOG DO «COLAR» (1.2.26). A CAUSA RAIZ do print do dono (C33
-// 1.2.25/188: «o renderizador da água/corda/vegetação não inicializou»
-// com o TIC vivo na Hierarquia): as camadas ropes/agua/vegetacao
-// estavam REGISTADAS no GLResourceManager mas FALTAVAM na bootLayers do
-// INIT_WINDOW — o init delas só corria numa PERDA DE CONTEXTO (o
-// contextRecover). O segundo semestre da sentinela: o WATCHDOG do boot
-// (o loop com TIMEOUT + o ciclo TERM+INIT sintético) — sem ele, um boot
-// que falha a meio adormece no ALooper_pollAll(-1) PARA SEME com a
-// janela Compose viva («colar até sair e voltar a entrar»).
-TEST(regress_boot_layers_1226) {
+// regress_boot_passivo_1228: R-086 — O HOTFIX DO BOOT (1.2.28): O BOOT
+// PASSIVO. O print do dono (C33 1.2.27/190): o boot pára DEPOIS do áudio
+// («áudio oboe ATIVO» é a última linha; nunca chega ao 6/6 nem diz
+// FALHOU) — DUAS aberturas no MESMO ponto, viewport preta. A 1.2.25
+// arrancava: a regressão está no que a 1.2.26/1.2.27 acrescentaram ao
+// caminho crítico (o watchdog com reinício, a sonda glcaps, o anel
+// EngineLoopDiag, o publishBootState a tomar o MUTEX DA BRIDGE na
+// thread da engine). A sentinela aferra a FONTE (o molde R-068/R-072):
+//   (1) o CAMINHO CRÍTICO limpo: nada de glcaps/watchdog/loopdiag/
+//       publishBootState no boot (as adições da 1.2.26/1.2.27 FORA);
+//   (2) o TRAÇO PASSIVO: o boottrace::begin no android_main + o
+//       boottrace::mark no bootMark + o fwrite/fflush no BootTrace.cpp;
+//   (3) o BOOT VISÍVEL SEM MUTEX: o snapshot mínimo nasce no POLL
+//       (bridge::snapshotCopy + os atómicos do BootTrace) e o campo
+//       "boot" segue no snapshot completo;
+//   (4) a UI Kotlin: o BootState/bootStalled de sempre + o CABEÇALHO
+//       DE 2 LINHAS com o motivo completo (o print 1.2.27 mostrava o
+//       texto CORTADO a uma linha).
+TEST(regress_boot_passivo_1228) {
     std::string m;
     EXPECT(readFileText(
         REPO_ROOT "/app/src/main/cpp/platform/main.cpp", m));
     const std::string code = test::stripCppComments(m);
-    // (1) as TRÊS camadas na bootLayers (a lista que o INIT percorre)
-    const size_t boot = code.find("const BootLayer bootLayers[] = {");
-    ASSERT(boot != std::string::npos);
-    const size_t fimBoot = code.find("};", boot);
-    const std::string lista = code.substr(boot, fimBoot - boot);
-    EXPECT_MSG(lista.find("{\"ropes\",") != std::string::npos,
-               "R-084: a camada «ropes» saiu da bootLayers (a corda "
-               "invisível de sempre regressa — o init nunca corre no "
-               "arranque)");
-    EXPECT_MSG(lista.find("{\"agua\",") != std::string::npos,
-               "R-084: a camada «agua» saiu da bootLayers (o print "
-               "1.2.25 volta: «o renderizador da água não inicializou»)");
-    EXPECT_MSG(lista.find("{\"vegetacao\",") != std::string::npos,
-               "R-084: a camada «vegetacao» saiu da bootLayers");
-    // (2) O WATCHDOG do boot: o poll com TIMEOUT quando o boot falhou + a
-    // decisão pura + o ciclo TERM+INIT sintético (o «sair e voltar a
-    // entrar» do dono, agora automático)
-    EXPECT_MSG(code.find("bootWatchdogDue(") != std::string::npos,
-               "R-084: a DECISÃO do watchdog sumiu (o loop volta a "
-               "adormecer no poll(-1) para sempre)");
-    EXPECT_MSG(code.find("bootWatchdogRun(app)") != std::string::npos,
-               "R-084: o RETRY do watchdog sumiu do loop (a janela morta "
-               "nunca re-nasce sozinha)");
-    EXPECT_MSG(code.find("onAppCmd(app, APP_CMD_TERM_WINDOW);\n    "
-                         "onAppCmd(app, APP_CMD_INIT_WINDOW);") !=
+
+    // (1) o caminho crítico limpo — as adições da 1.2.26/1.2.27 FORA
+    EXPECT_MSG(code.find("logGlCapsOnce") == std::string::npos,
+               "R-086: a sonda glcaps voltou ao boot (a regra do hotfix: o "
+               "nível da 1.2.25 — nada entre o EGL init e a cena)");
+    EXPECT_MSG(code.find("bootWatchdogDue") == std::string::npos &&
+                   code.find("bootWatchdogRun") == std::string::npos,
+               "R-086: o watchdog com reinício voltou (o TERM+INIT sintético "
+               "era re-entrada no ciclo de lifecycle — fora do caminho)");
+    EXPECT_MSG(code.find("loopdiag::") == std::string::npos,
+               "R-086: o anel EngineLoopDiag voltou ao caminho (mutex no "
+               "lifecycle/boot/frame — a cura é zero mutex)");
+    EXPECT_MSG(code.find("publishBootState") == std::string::npos,
+               "R-086: o publishBootState voltou (a engine NÃO toma o mutex "
+               "da bridge durante o arranque — a suspeita da regressão)");
+    EXPECT_MSG(code.find("publishBootNow") == std::string::npos,
+               "R-086: o publishBootNow voltou ao boot");
+    // o poll volta à 1.2.25 (bloqueio indefinido sem janela/boot)
+    EXPECT_MSG(code.find("ALooper_pollAll(g_ready ? 0 : -1") !=
                    std::string::npos,
-               "R-084: o ciclo TERM+INIT sintético sumiu (o watchdog "
-               "re-cria a janela PELO caminho do lifecycle — nunca por "
-               "atalhos)");
-}
+               "R-086: o poll do loop perdeu a forma da 1.2.25 (timeout 0 "
+               "pronto / -1 pendente — sem timeouts de watchdog)");
 
-// regress_boot_hotfix_1227: R-085 — O HOTFIX DO BOOT (1.2.27): A ENGINE
-// ARRANCA SEMPRE QUE PODE E, QUANDO NÃO PODE, DIZ PORQUÊ. O print do dono
-// (C33 1.2.26/189): «a engine nunca chega a arrancar» — o cabeçalho no «a
-// engine a arrancar…» PARA SEMPRE com a UI viva (a 1.2.25 arrancava —
-// regressão da 1.2.26: as 3 camadas novas no boot + o watchdog SEM TETO +
-// o snapshot só publicado pelo frameTick, que NUNCA corre sem g_ready).
-// A sentinela aferra a FONTE (o molde R-068/R-072/R-084):
-//   (1) as 3 camadas NUNCA-FATAIS no boot (o fatal flag — SÓ o renderer
-//       aborta) + registadas OPCIONAIS no gestor;
-//   (2) o TETO do watchdog (kBootWatchdogMaxRetries na decisão);
-//   (3) o BOOT VISÍVEL: publishBootState na bridge + o campo "boot" no
-//       snapshot + a linha do projeto Kotlin que MOSTRA o motivo;
-//   (4) os MARCADORES BOOT n/N (o bootMark no main).
-TEST(regress_boot_hotfix_1227) {
-    std::string m;
-    EXPECT(readFileText(
-        REPO_ROOT "/app/src/main/cpp/platform/main.cpp", m));
-    const std::string code = test::stripCppComments(m);
+    // (2) o traço passivo
+    EXPECT_MSG(code.find("boottrace::begin(") != std::string::npos,
+               "R-086: o boottrace::begin sumiu do android_main (o "
+               "boot-trace.txt não nasce)");
+    EXPECT_MSG(code.find("boottrace::mark(") != std::string::npos,
+               "R-086: o boottrace::mark sumiu do bootMark (o traço fica "
+               "mudo — os passos não se registam)");
+    {
+        std::string b;
+        EXPECT(readFileText(
+            REPO_ROOT "/app/src/main/cpp/platform/BootTrace.cpp", b));
+        EXPECT_MSG(b.find("std::fflush(g_trace)") != std::string::npos,
+                   "R-086: o fflush por marcador sumiu do BootTrace.cpp (um "
+                   "crash a meio do passo seguinte esconderia o último)");
+    }
 
-    // (1a) o fatal flag na bootLayers: o renderer É o único `true`
+    // (3) o boot visível SEM mutex: o mínimo no POLL
     {
-        const size_t boot = code.find("const BootLayer bootLayers[] = {");
-        ASSERT(boot != std::string::npos);
-        const size_t fimBoot = code.find("};", boot);
-        const std::string lista = code.substr(boot, fimBoot - boot);
-        EXPECT_MSG(lista.find("{\"renderer\", \"shaders/materiais\", true}") !=
-                       std::string::npos,
-                   "R-085: o renderer deixou de ser a camada FATAL da "
-                   "bootLayers (sem ele não há frame — o boot de sempre)");
-        EXPECT_MSG(lista.find("{\"ropes\", \"a corda por linha\", false}") !=
-                       std::string::npos &&
-                       lista.find("{\"agua\", \"a água\", false}") !=
-                           std::string::npos &&
-                       lista.find("{\"vegetacao\", \"a vegetação instanciada\", false}") !=
-                           std::string::npos,
-                   "R-085: as 3 camadas da 1.2.26 deixaram de ser "
-                   "NUNCA-FATAIS (o print do dono: a engine nunca arrancou — "
-                   "uma camada opcional NÃO pode matar o boot)");
-        EXPECT_MSG(code.find("if (bl.fatal)") != std::string::npos,
-                   "R-085: o break do fatal sumiu do loop do boot");
-    }
-    // (1b) as 3 registadas OPCIONAIS no gestor (o contextRecover também
-    // não pode parar numa camada que degrada)
-    {
-        EXPECT_MSG(code.find("layerRecreateRopes, true);") != std::string::npos &&
-                       code.find("layerRecreateWater, true);") != std::string::npos &&
-                       code.find("layerRecreateVeg, true);") != std::string::npos,
-                   "R-085: as 3 camadas deixaram de estar registadas OPCIONAIS "
-                   "(a recuperação de contexto pararia nelas)");
-    }
-    // (2) o TETO do watchdog (2 retries e o erro estável)
-    {
-        EXPECT_MSG(code.find("constexpr u32 kBootWatchdogMaxRetries = 2;") !=
-                       std::string::npos,
-                   "R-085: o TETO do watchdog sumiu (o ciclo infinito de "
-                   "TERM+INIT regressa — o print do dono 1.2.26)");
-        EXPECT_MSG(code.find("g_bootRetries < kBootWatchdogMaxRetries") !=
-                       std::string::npos,
-                   "R-085: a DECISÃO do watchdog deixou de respeitar o teto");
-        EXPECT_MSG(code.find("ESTADO DE ERRO ESTÁVEL") != std::string::npos,
-                   "R-085: o log do erro estável sumiu (o dono não lê o fim "
-                   "das retries)");
-    }
-    // (3a) o BOOT VISÍVEL na engine: publishBootNow + o hook da bridge
-    {
-        EXPECT_MSG(code.find("publishBootNow();") != std::string::npos,
-                   "R-085: o main deixou de publicar o snapshot mínimo do "
-                   "boot (a UI ficaria CEGA no «a arrancar…» eterno)");
-        EXPECT_MSG(code.find("bh.bootState =") != std::string::npos,
-                   "R-085: o hook bootState sumiu da instalação da bridge");
         std::string b;
         EXPECT(readFileText(
             REPO_ROOT "/app/src/main/cpp/editor-bridge/EditorBridge.cpp", b));
         const std::string bc = test::stripCppComments(b);
-        EXPECT_MSG(bc.find("void publishBootState(") != std::string::npos,
-                   "R-085: o publishBootState sumiu da bridge");
+        EXPECT_MSG(bc.find("buildBootSnapshot") != std::string::npos,
+                   "R-086: a construção do snapshot mínimo sumiu da bridge (o "
+                   "poll deixa de ver o boot)");
+        EXPECT_MSG(bc.find("boottrace::bootPending()") != std::string::npos,
+                   "R-086: a decisão do poll do boot (bootPending) sumiu — "
+                   "o snapshotCopy não sabe QUANDO construir o mínimo");
+        EXPECT_MSG(bc.find("void publishBootState(") == std::string::npos,
+                   "R-086: o publishBootState (a ENGINE a publicar sob "
+                   "mutex) voltou à bridge");
         EXPECT_MSG(bc.find("put(root, \"boot\", std::move(b));") !=
                        std::string::npos,
-                   "R-085: o campo boot sumiu do snapshot COMPLETO");
+                   "R-086: o campo boot sumiu do snapshot COMPLETO");
+        EXPECT_MSG(bc.find("boottrace::setPollBoot(false)") !=
+                       std::string::npos,
+                   "R-086: a entrega do poll (o desligar no 1.º publish "
+                   "completo) sumiu — o mínimo reconstruiria para sempre");
     }
-    // (3b) o BOOT VISÍVEL na UI Kotlin: a linha do projeto MOSTRA o motivo
+
+    // (4) a UI Kotlin: o boot visível de sempre + o cabeçalho de 2 linhas
     {
         std::string t;
         EXPECT(readFileText(
             REPO_ROOT "/app/src/main/java/vv/goni/editor/EditorTopBar.kt", t));
         EXPECT_MSG(t.find("falhou no passo") != std::string::npos,
-                   "R-085: a linha do projeto deixou de mostrar o MOTIVO do "
-                   "boot falhado (o «a engine a arrancar…» eterno regressa)");
+                   "R-086: a linha do projeto deixou de mostrar o MOTIVO do "
+                   "boot falhado");
         EXPECT_MSG(t.find("a engine não arrancou") != std::string::npos,
-                   "R-085: o aviso de boot PRESO sumiu da linha do projeto "
-                   "(o relógio de 5 s sem tick ficaria mudo)");
+                   "R-086: o aviso de boot PRESO sumiu da linha do projeto");
+        EXPECT_MSG(t.find("maxLines = if (linhaBoot) 2 else 1") !=
+                       std::string::npos,
+                   "R-086: o cabeçalho não quebra em 2 LINHAS (o print "
+                   "1.2.27 mostrava o motivo CORTADO a uma linha)");
+        EXPECT_MSG(t.find("bootHeaderLine") != std::string::npos,
+                   "R-086: o detector da linha de boot sumiu (o 2-linhas só "
+                   "nas MENSAGENS de arranque — a linha de projeto segue a 1)");
         std::string c;
         EXPECT(readFileText(
             REPO_ROOT "/app/src/main/java/vv/goni/editor/EditorClient.kt", c));
         EXPECT_MSG(c.find("class BootState") != std::string::npos,
-                   "R-085: o BootState sumiu do decode do Kotlin");
+                   "R-086: o BootState sumiu do decode do Kotlin");
         EXPECT_MSG(c.find("bootStalled") != std::string::npos,
-                   "R-085: o relógio de 5 s do boot sumiu do EditorClient");
+                   "R-086: o relógio de 5 s do boot sumiu do EditorClient");
     }
-    // (4) os MARCADORES BOOT n/N (o print do dono mostra o ponto exacto)
+    // os MARCADORES BOOT n/N seguem (o print do dono mostra o ponto exacto)
+    EXPECT_MSG(code.find("BOOT %d/6 %s OK") != std::string::npos,
+               "R-086: o marcador BOOT n/N OK sumiu do bootMark");
+    EXPECT_MSG(code.find("BOOT %d/6 %s FALHOU") != std::string::npos,
+               "R-086: o marcador BOOT n/N FALHOU(motivo) sumiu");
+}
+
+// regress_camadas_estacionadas_1228: R-086 — AS CAMADAS ESTACIONADAS
+// (1.2.28): a Água/Vegetação/Corda FORA do boot, do menu «Criar TIC» e
+// dos presets visíveis ATÉ À REATIVAÇÃO (o código fica COMPLETO E
+// COMPILADO — as tabelas V.ONI, os virtuals, os serializers, os
+// componentes, os renderers — NADA se apaga; só os pontos de entrada
+// se desligam). A sentinela aferra os PONTOS DE ENTRADA na fonte:
+//   (1) o core/Parked.h com os TRÊS flags constexpr;
+//   (2) o registo GL GATED (sem registo não há boot NEM contextRecover);
+//   (3) a bootLayers SEM as 3 camadas (a lista da 1.2.25);
+//   (4) o catálogo da bridge SEM os 3 presets (o «Criar TIC» não lista)
+//       + o plusMenu C++ idem (17 linhas);
+//   (5) o MOTIVO honesto no DrawDiag («componente estacionado»).
+TEST(regress_camadas_estacionadas_1228) {
+    std::string m;
+    EXPECT(readFileText(
+        REPO_ROOT "/app/src/main/cpp/platform/main.cpp", m));
+    const std::string code = test::stripCppComments(m);
+
+    // (1) o interruptor
     {
-        EXPECT_MSG(code.find("BOOT %d/6 %s OK") != std::string::npos,
-                   "R-085: o marcador BOOT n/N OK sumiu do bootMark");
-        EXPECT_MSG(code.find("BOOT %d/6 %s FALHOU") != std::string::npos,
-                   "R-085: o marcador BOOT n/N FALHOU(motivo) sumiu");
+        std::string p;
+        EXPECT(readFileText(REPO_ROOT "/app/src/main/cpp/core/Parked.h", p));
+        EXPECT_MSG(p.find("constexpr bool kAgua      = true;") !=
+                       std::string::npos &&
+                       p.find("constexpr bool kVegetacao = true;") !=
+                           std::string::npos &&
+                       p.find("constexpr bool kCorda     = true;") !=
+                           std::string::npos,
+                   "R-086: os flags de estacionamento não são os TRÊS true "
+                   "(a 1.2.28 estaciona os três — a reativação é versão "
+                   "futura COM o dono)");
     }
+    // (2) o registo GL gated (o estacionamento de verdade: nem o boot nem
+    // o contextRecover podem tocar nas camadas)
+    EXPECT_MSG(code.find("if (!parked::kCorda)") != std::string::npos &&
+                   code.find("if (!parked::kAgua)") != std::string::npos &&
+                   code.find("if (!parked::kVegetacao)") != std::string::npos,
+               "R-086: o registo das camadas estacionadas deixou de ser "
+               "gated (o boot/contextRecover voltavam a inicializá-las)");
+    EXPECT_MSG(code.find("layerRecreateRopes, true);") == std::string::npos,
+               "R-086: o registo OPCIONAL da 1.2.27 voltou (a camada volta "
+               "ao gestor sem o gate do estacionamento)");
+    // (3) a bootLayers da 1.2.25 (SÓ as camadas núcleo + o renderer)
+    {
+        const size_t boot = code.find("const BootLayer bootLayers[] = {");
+        ASSERT(boot != std::string::npos);
+        const size_t fimBoot = code.find("};", boot);
+        const std::string lista = code.substr(boot, fimBoot - boot);
+        EXPECT_MSG(lista.find("{\"ropes\",") == std::string::npos &&
+                       lista.find("{\"agua\",") == std::string::npos &&
+                       lista.find("{\"vegetacao\",") == std::string::npos,
+                   "R-086: uma camada estacionada voltou à bootLayers (o "
+                   "boot não pode tentar inicializá-la)");
+        EXPECT_MSG(lista.find("{\"renderer\", \"shaders/materiais\"}") !=
+                       std::string::npos,
+                   "R-086: o renderer sumiu da bootLayers (o único fatal de "
+                   "sempre)");
+    }
+    // (4) o catálogo da bridge SEM os 3 + o plusMenu com 17 linhas
+    {
+        std::string b;
+        EXPECT(readFileText(
+            REPO_ROOT "/app/src/main/cpp/editor-bridge/EditorBridge.cpp", b));
+        const std::string bc = test::stripCppComments(b);
+        EXPECT_MSG(bc.find("kind == PresetKind::Rope && parked::kCorda") !=
+                       std::string::npos,
+                   "R-086: o catálogo deixou de SKIPPAR o Rope estacionado (o "
+                   "«Criar TIC» voltaria a listá-lo)");
+        std::string u;
+        EXPECT(readFileText(
+            REPO_ROOT "/app/src/main/cpp/ui/EditorUi.cpp", u));
+        const std::string uc = test::stripCppComments(u);
+        EXPECT_MSG(uc.find("const int kItems = uiMode ? 12 : 17;") !=
+                       std::string::npos,
+                   "R-086: o plusMenu C++ não tem as 17 linhas (as 3 "
+                   "estacionadas têm de SAIR da lista)");
+    }
+    // (5) o motivo honesto no DrawDiag
+    EXPECT_MSG(code.find("parked::kMotivo") != std::string::npos,
+               "R-086: o DrawDiag deixou de citar o motivo do estacionamento "
+               "(a Consola do dono não saberia PORQUÊ a água não desenha)");
 }

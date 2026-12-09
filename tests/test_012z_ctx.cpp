@@ -414,10 +414,14 @@ TEST(glresources_ciclo) {
     // integrou a 9.ª — «viewport-fbo», o alvo offscreen do meter do rect
     // Compose, com o DONO do invalidate no arranque; a contagem vivia
     // presa no 8 da 1.2.1 e o test_core ficava vermelho desde o merge)
-    EXPECT_MSG(g_glResources.count() == 12,
-               "0.12-Z F1: o gestor tem %u camadas (esperado 12 — a "
-               "10.ª é a «ropes» da 1.2.8 · ADR-011; a 11.ª «agua» e a "
-               "12.ª «vegetacao» da 1.2.9 · ADR-006)",
+    // 1.2.28 (R-086 · AS CAMADAS ESTACIONADAS): as 3 camadas da
+    // água/vegetação/corda NÃO SE REGISTAM enquanto estacionadas (o
+    // registo é o interruptor — nem o boot nem o contextRecover as
+    // tocam) — o gestor VOLTA às 9 da 1.2.25; a reativação repõe as 12
+    EXPECT_MSG(g_glResources.count() == 9,
+               "0.12-Z F1: o gestor tem %u camadas (esperado 9 — as 3 da "
+               "água/vegetação/corda estão ESTACIONADAS na 1.2.28 · R-086: "
+               "sem registo não há boot nem contextRecover)",
                (unsigned)g_glResources.count());
 
     // ---- o CICLO com camadas de TESTE (a ordem + a falha sob controlo) --

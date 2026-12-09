@@ -1,0 +1,8 @@
+boot-trace 1.2.28 (passivo — fwrite+fflush por passo)
+versão: 1.2.28-teste
+[+  0.000s] BOOT 2/6 storage (projeto) OK
+[+  0.000s] BOOT 1/6 contentRect (EGL init) OK
+[+  0.000s] BOOT 3/6 fontes OK
+[+  0.000s] BOOT 4/6 shaders/materiais OK
+[+  0.000s] BOOT 6/6 cena OK
+[+  0.000s] BOOT 4/6 renderer (shaders/materiais) FALHOU (sem shaders não há frame)

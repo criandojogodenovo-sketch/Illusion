@@ -8,6 +8,42 @@
 > estado por sistema vive no STATE.md e o plano no
 > docs/ROADMAP-ILUSION.md.
 
+## [ILLUSION-1.2.28] — o HOTFIX do boot: o caminho crítico volta à 1.2.25 + as camadas estacionadas
+
+**Identidade da build: versionCode 191 · versionName '1.2.28'** (o gate
+R-015 afere o par). **HOTFIX com prioridade absoluta (a parte B — o
+Play em janela sobreposta + os painéis — só arranca depois desta
+release testada no C33)** — o print do dono (C33 1.2.27/190): o boot
+para DEPOIS do áudio (a última linha «áudio oboe ATIVO»; nunca chega ao
+BOOT 6/6 nem diz FALHOU; a viewport preta; duas aberturas no MESMO
+ponto; a 1.2.25 arrancava — REGRESSÃO da 1.2.26/1.2.27). A CAUSA NÃO FOI
+PROVADA em leitura (a auditoria completa no RELATORIO-1.2.28.md §1: a
+ÚNICA instrução nova entre o áudio e a cena era o `publishBootState` a
+tomar o MUTEX DA BRIDGE na thread da engine; antes dele, o init das 3
+camadas no driver GE8320). A CURA (defensiva por desenho — remove TODOS
+os candidatos do caminho): **(1) O CAMINHO CRÍTICO VOLTA À 1.2.25** —
+o watchdog (TERM+INIT sintético), a sonda glcaps, o anel EngineLoopDiag
+(ficheiro apagado) e o publishBootState/publishBootNow SAEM; o poll
+volta a `ALooper_pollAll(g_ready ? 0 : -1)`; **(2) O DIAGNÓSTICO
+PASSIVO** — o platform/BootTrace.h/.cpp: os átomicos step/fail/frames
+(zero lock na engine) + o **boot-trace.txt** com fwrite+fflush por
+passo (um único escritor; a verdade sobrevive a um crash a meio do
+passo seguinte) + os marcadores BOOT n/N de sempre; o snapshot MÍNIMO
+do boot nasce na THREAD DO POLL (a UI mantém o boot visível SEM a
+engine tomar um único mutex); **(3) AS CAMADAS ESTACIONADAS** — a
+Água/Vegetação/Corda fora do boot, do registo GL e do menu «Criar TIC»
+(o core/Parked.h é o interruptor; as tabelas V.ONI, os virtuals e os
+serializers INTACTOS; as cenas antigas carregam sem crash e a Consola
+avisa «componente estacionado»); **(4) A UI** — o cabeçalho quebra em 2
+LINHAS com o motivo completo, a Consola ganha o chão das 6 linhas
+(dockClamp console=204dp no C33) e a pega do dock fica visível (12dp).
+Provas: suite 1533 OK (a ambiental R-039 do disco; o CI arbitra) ·
+c33_virtual 1323/0 (a FASE 1.2.28: o boot chega a g_ready com as 3
+camadas estacionadas) · mutações M-28a/b/c vermelho→verde · TODOS os
+gates VERDES · o push do ramo DISPARA o CI (runs 114/115 — provado).
+**NÃO VERIFICADO no C33** — a lista §6 do RELATORIO-1.2.28.md é a do
+dono (o cabeçalho, a Consola filtrada por «boot» e o boot-trace.txt).
+
 ## [ILLUSION-1.2.27] — o HOTFIX do boot: a engine arranca sempre que pode e, quando não pode, diz porquê
 
 **Identidade da build: versionCode 190 · versionName '1.2.27'** (o gate

@@ -989,23 +989,28 @@ TEST(wiring011_inspector_plano_com_seccao_audio) {
 }
 
 TEST(wiring011_plus_menu_3d_tem_audio) {
-    // o "+" no modo 3D lista 20 (…Água, Vegetação, Diálogo, NPC) — o 7º
-    // cria o TIC de áudio; os ids continuam na faixa 20+i (1.2.12: os
-    // dois NO FIM, as escolhas antigas INALTERADAS — ADR-008)
+    // o "+" no modo 3D lista 17 (…Terrain, Diálogo, NPC — 1.2.28: as 3
+    // estacionadas SAÍRAM) — o 7º cria o TIC de áudio; os ids continuam
+    // na faixa 20+i (1.2.12: os dois NO FIM, as escolhas antigas
+    // INALTERADAS — ADR-008; a renumeração 1.2.28 está documentada no
+    // RELATORIO-1.2.28)
     UiContext ui;
     InputState in;
     const f32 kSW = 1600.0f, kSH = 720.0f;
     editor::EditorState st;
     st.plusMenu = true;
     const f32 w = editor::kMenuW;
-    const f32 h = editor::kHeaderH + 20.0f * 48.0f + editor::kPad;   // PASSO 1 (0.12-Y-F2: 13 itens · 0.12-W-1: 14 · fase/terreno T1: 15 · 1.2.8: 16 — ADR-011 · 1.2.9: 18 — ADR-006 · 1.2.12: 20 com Diálogo/NPC — ADR-008; as CONTRACT CHANGES documentadas nos RELATORIOS)
+    // 1.2.28 (R-086): as 3 linhas estacionadas SAÍRAM — 17 itens (a
+    // contagem de sempre menos Rope/Water/Vegetation; as CONTRACT
+    // CHANGES documentadas nos RELATORIOS)
+    const f32 h = editor::kHeaderH + 17.0f * 48.0f + editor::kPad;
     const f32 x = (kSW - w) * 0.5f;
     const f32 y = (kSH - h) * 0.5f;
     // o 7º item (Audio) → choice 7 (o 8.º WorldEnvironment entrou na
     // 0.12-Y; o 9.º ParticleEmitter na 0.12-Y-F1; o Wind/Rain/Snow/Storm
     // na 0.12-Y-F2; o 14.º WeatherController na 0.12-W-1; o 15.º Terreno
-    // na fase/terreno T1; o 16.º Corda na 1.2.8 — os NOVOS no FIM, as
-    // escolhas antigas INALTERADAS)
+    // na fase/terreno T1; 1.2.28: as 3 estacionadas SAÍRAM e o Diálogo
+    // (16) e o NPC (17) SUBIRAM — as escolhas 1..15 INALTERADAS)
     in.injectDown(0, x + w * 0.5f, y + editor::kHeaderH + 6.0f * 48.0f + 20.0f);
     ui.beginFrame(nullptr, &in, kSW, kSH);
     const int r = editor::drawPlusMenu(ui, in, kSW, kSH, st);

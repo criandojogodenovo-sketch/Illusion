@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 
@@ -159,6 +160,12 @@ fun ConsoleBody(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    // 1.2.28 (R-086 · o print do dono 1.2.27): o CHÃO
+                    // estrutural das 6 LINHAS de log — a lista NUNCA mais
+                    // mede 1-2 linhas com o filtro a comer o resto (o
+                    // CHÃO do dock vive na dockClamp console=true; ESTE
+                    // heightIn é a afirmação estrutural que o gate lê)
+                    .heightIn(min = 96.dp)
                     .padding(horizontal = 10.dp),
                 state = listState,
             ) {

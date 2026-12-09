@@ -229,25 +229,12 @@ struct Host {
     // "texture"; assetAt devolve nullptr fora da faixa.
     u32   (*assetCount)(const char* kind) = nullptr;
     const char* (*assetAt)(const char* kind, u32 i) = nullptr;
-    // 1.2.26 (Bloco 1 · NO FIM da ABI — a lição de sempre): o RETRATO do
-    // LOOP da engine (a linha «loop:» + os últimos 20 EVENTOS do motor —
-    // o anel do platform/EngineLoopDiag.h). A sonda probe() cola-o no
-    // dump do detector: o PerfMonitor lê a linha «loop:» para distinguir
-    // o «pausado de propósito» (janela em fundo) do «bloqueado» (boot
-    // falhado com a janela VIVA, ou ready=1 com o tick parado).
-    // Implementação no main; NUNCA toma o mutex da bridge (a sonda já o
-    // tem — deadlock impossível por construção).
-    const char* (*engineLoopDiag)() = nullptr;
-    // 1.2.27 (HOTFIX do boot · NO FIM da ABI — a lição de sempre): o
-    // ESTADO DO BOOT para o snapshot (a UI mostra o PASSO/o MOTIVO quando
-    // o motor NÃO arranca — o print do dono 1.2.26: «a engine a arrancar…»
-    // para sempre com o fps «—» e «0 tipos»). O snapshot completo só é
-    // publicado pelo frameTick — que NUNCA corre sem g_ready (o loop dá
-    // `continue` em !ready); este hook alimenta o snapshot MÍNIMO do boot
-    // (publishBootState) e o campo "boot" do snapshot completo. Preenche
-    // por referência; nunca toma o mutex da bridge (o chamador já o tem).
-    void (*bootState)(bool& ready, const char*& step, const char*& fail,
-                      u32& retries, u64& frames) = nullptr;
+    // 1.2.28 (R-086 · O BOOT PASSIVO): os hooks engineLoopDiag (1.2.26) e
+    // bootState (1.2.27) SAÍRAM — o anel EngineLoopDiag foi revertido e o
+    // campo "boot" do snapshot nasce dos ATÓMICOS do platform/BootTrace.h
+    // lidos pela PRÓPRIA bridge (o snapshot mínimo na thread do POLL —
+    // bridge::snapshotCopy; a engine NÃO toma o mutex da bridge durante o
+    // arranque — a suspeita da regressão 1.2.26/1.2.27 no C33).
 };
 
 // instala/desinstala (android_main arranque/termo; idempotente)
@@ -262,7 +249,16 @@ bool installed();
 bool enqueueCommand(const char* json, size_t len);
 
 // CÓPIA do último snapshot publicado ("" se ainda nenhum — a UI mostra o
-// estado de carregamento honesto, nunca dados velhos fingindo-se atuais)
+// estado de carregamento honesto, nunca dados velhos fingindo-se atuais).
+// 1.2.28 (R-086 · O BOOT PASSIVO): enquanto o arranque não completou (o
+// frameTick NUNCA corre sem g_ready), o SNAPSHOT MÍNIMO do boot nasce AQUI
+// — na thread do POLL — dos ATÓMICOS do BootTrace (step/fail/retries/
+// frames/ready) + o tail do engine.log. A ENGINE não toma UM único mutex
+// da bridge no caminho crítico do arranque (o publishBootState da 1.2.27
+// SAÍU); a UI mantém o boot visível (o campo "boot", o formato de sempre)
+// e o separador Consola actualiza-se com os marcadores BOOT n/N MESMO com
+// o motor parado. Quando o boot completa, o 1.º frameTick publica o
+// snapshot COMPLETO e o poll volta ao caminho de sempre.
 std::string snapshotCopy();
 
 // 1.2.4.4 — a PROFUNDIDADE ATUAL da fila de comandos (o stress do
@@ -299,18 +295,6 @@ animation::DrawPose animationPreviewDraw();
 // (overlay OFF) devolve o editor C++ INTACTO — nenhuma funcionalidade é
 // removida, é a coexistência de transição do ROADMAP §5-3.
 bool composeOverlayActive();
-
-// 1.2.27 (HOTFIX do boot) — O SNAPSHOT MÍNIMO DO BOOT: publicado pela
-// thread da engine NAS MUDANÇAS do arranque (passo a passo, falha, retry do
-// watchdog, erro estável) quando o frameTick NÃO corre (boot falhado =
-// !g_ready = nenhum snapshot completo — a UI ficava CEGA para sempre no
-// «a engine a arrancar…»). Contém: protocol + project + boot{ready, step,
-// fail, retries, frames} + o TAIL da consola (os marcadores BOOT n/N chegam
-// ao separador Consola MESMO com o motor morto — o print do dono mostra o
-// ponto exacto da falha). Quando o boot COMPLETA, o frameTick retoma a
-// posse do snapshot (o completo inclui o mesmo campo "boot").
-void publishBootState(bool ready, const char* step, const char* fail,
-                      u32 retries, u64 frames);
 
 // 1.2.25 (o adendo V.ONI · Bloco F): o NÚCLEO do attach SEM o envelope
 // da bridge (o MESMO caminho do op attachComponent — o registo da engine

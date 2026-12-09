@@ -1,9 +1,9 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-08 · vc: 190 · 1.2.27 — O HOTFIX DO BOOT: A
-ENGINE ARRANCA SEMPRE QUE PODE E, QUANDO NÃO PODE, DIZ PORQUÊ
-(RELATORIO-1.2.27.md · R-085); aguarda o dono no C33 (a lista §7 —
-o ecrã real é dele; os blocos 2..7 SUSPENSOS até lá).
+Atualizado: 2026-12-10 · vc: 191 · 1.2.28 — O HOTFIX DO BOOT: O CAMINHO
+CRÍTICO VOLTA À 1.2.25 + AS CAMADAS ESTACIONADAS (RELATORIO-1.2.28.md
+· R-086); aguarda o dono no C33 (a lista §6 do relatório — o ecrã real
+é dele; a parte B/1.2.29 só arranca depois do teste).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -12,19 +12,31 @@ o ecrã real é dele; os blocos 2..7 SUSPENSOS até lá).
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.2.28 (vc 191) — O HOTFIX DO BOOT · R-086**: o print do dono
+  1.2.27/190 (o boot para DEPOIS do áudio; nunca 6/6) — o caminho
+  crítico VOLTA À 1.2.25 (sem watchdog/glcaps/anel/publishBootState;
+  BootTrace.h/.cpp: átomicos + boot-trace.txt fwrite+fflush; o
+  snapshot mínimo nasce NO POLL da bridge) + Água/Vegetação/Corda
+  ESTACIONADAS (core/Parked.h — fora do boot/registo/catálogo; cenas
+  antigas sem crash + «componente estacionado») + o cabeçalho de 2
+  linhas + a Consola com chão de 6 linhas. CAUSA NÃO PROVADA (a
+  hipótese: o publishBootState no meio do arranque; o boot-trace diz
+  o passo se voltar a parar). **NÃO VERIFICADO no C33** (a lista §6
+  do RELATORIO; a parte B/1.2.29 — Play sobreposto + painéis — só
+  depois do teste).
 - **1.2.27 (vc 190) — O HOTFIX DO BOOT (RELATORIO-1.2.27.md · R-085)**:
   o print do dono 1.2.26 («a engine nunca chega a arrancar») — as 3
   camadas NUNCA-FATAIS (só o renderer aborta) + o TETO do watchdog
   (2 retries → ERRO ESTÁVEL; o INIT REAL recomeça) + o BOOT VISÍVEL
   (o snapshot mínimo publishBootState + o campo boot + o Kotlin
   bootStalled 5 s — a linha do projeto DIZ o passo/motivo) + os
-  MARCADORES BOOT n/N no engine.log (a Consola lê-os). **NÃO VERIFICADO
-  no ecrã real** (a lista §7 — o dono testa; blocos 2..7 suspensos).
+  MARCADORES BOOT n/N no engine.log (a Consola lê-os). **REGRESSOU no
+  C33 (o print 1.2.27: para depois do áudio) — a cura é a 1.2.28.**
 - **1.2.26 (vc 189) — A ESTABILIDADE (Bloco 1 · R-084)**: as camadas
-  ropes/agua/vegetacao ENTRAM na bootLayers (a causa raiz do print
-  1.2.25) + o FALLBACK SIMPLES garantido + o WATCHDOG do boot + o
-  dump com a linha «loop:» (EngineLoopDiag.h). **NÃO VERIFICADO no
-  ecrã real** (a 1.2.26 REGRESSOU no C33 — a cura é a 1.2.27).
+  ropes/agua/vegetacao ENTRAM na bootLayers + o FALLBACK SIMPLES
+  garantido + o WATCHDOG do boot + o dump com a linha «loop:»
+  (EngineLoopDiag.h — TUDO REVERTIDO pela 1.2.28; a R-084 fica
+  histórica). **REGRESSOU no C33.**
 - **1.2.25 (vc 188) — O ADENDO V.ONI (Bloco F)**: o tic.COMPONENTE.campo
   pela MESMA tabela do Inspector + o attach pelo núcleo da bridge + a
   PALAVRA PROIBIDA saiu do produto. 7 pins + FASE 1.2.25.
@@ -33,32 +45,24 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   ORDEM intactos) e os PT viram ALIASES do createTic (os projectos
   antigos não partem); pin preset_1224 + FASE 1.2.24 (catálogo).
 - **1.2.23 (vc 186) — A JANELA DE ÁUDIO (Bloco D)**: o enum ganha a
-  WorkspaceWindow.AUDIO + o botão na cabeceira da aba Áudio + a janela
-  com o MESMO AudioTabBody em GRANDE; o componente no Inspector JÁ
-  vivia da tabela 1.2.13 (o print era da janela); pin no
-  EditorHeightBudgetTest (a largura 500..900 no C33).
+  WorkspaceWindow.AUDIO + o botão na aba + a janela com o MESMO corpo
+  em GRANDE; pin no EditorHeightBudgetTest.
 
 - **1.2.22 (vc 185) — OS WIDGETS DE VALOR + O CANVA (Bloco C)**: o
-  Slider/Toggle/BarraDeVida (kinds 11..13 · vmin/vmax/value NO FIM da
-  ABI · o z-order do hitTestUiTree) + as props pela tabela (28→31 · o
-  R-078) + o Canva (o texto editável, a pega de ROTAÇÃO, o bug ox/oy,
-  os botões em ÍCONES); LIÇÃO: o import do clip (a varredura varre
-  TODOS os símbolos-compose do diff). 5 pins + FASE 1.2.22.
+  Slider/Toggle/BarraDeVida (kinds 11..13 · a ABI no fim) + as props
+  pela tabela (28→31) + o Canva; LIÇÃO: a varredura varre TODOS os
+  símbolos-compose do diff. 5 pins + FASE 1.2.22.
 
 - **1.2.21 (vc 184) — O LAYOUT DO C33 (Bloco B)**: a toolbar COMPACTA
-  (50→44dp) e RECOLHÍVEL · a `dockClamp` PURA (chão ≥35% do ecrã útil ·
-  teto 50% do corpo) · a pesquisa do hub sem corte · os rótulos numa
-  linha. 100% Compose.
+  e RECOLHÍVEL · a `dockClamp` PURA (35%/50%) · os rótulos numa linha.
 
-- **1.2.20 (vc 183) — O NASCIMENTO À FRENTE + O CORPO DO NPC + A LINHA
-  POSITIVA (Bloco A)**: o `birthPos` no `createTicFromPreset`, o NPC
-  ganha o MeshRenderer do cubo e o `reportDrawn` loga o par honesto;
-  a lição R-076 (`highp int` no FS) colada. 4 pins + FASE 1.2.20.
+- **1.2.20 (vc 183) — O NASCIMENTO À FRENTE + O NPC + A LINHA POSITIVA
+  (Bloco A)**: o `birthPos` no preset, o NPC ganha o cubo e o
+  `reportDrawn` loga o par honesto. 4 pins + FASE 1.2.20.
 
 - **1.2.19 (vc 182) — O PICKER DE ASSETS + O HEIGHTMAP (Bloco G)**: o
-  picker da ENGINE + o assetAssign + o terrainHeightmap; LIÇÕES: o
-  KDoc aninhado e os IMPORTS Compose em falta (as tags 1.2.16–1.2.18
-  saem SEM APK). 4 pins + FASE 1.2.19.
+  picker + o assetAssign + o terrainHeightmap; LIÇÃO: os IMPORTS
+  Compose em falta (as 1.2.16–1.2.18 saem SEM APK).
 
 - **1.2.18 (vc 181) — O SELETOR DE COR (Bloco F)**: o seletor compacto
   (amostra + hex + 4 sliders) — a matemática no ColorMath.kt PURO.
@@ -71,20 +75,17 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   POR NOME) + a HDragHandle do dock. 4 pins + FASE 1.2.16.
 
 - **1.2.15 (vc 178) — O AMBIENTE IMPLÍCITO: A VERIFICAÇÃO (Bloco C)**:
-  a FASE prova o CONJUNTO no device (o «Ambiente» na HIERARQUIA e o
-  ciclo dia/noite em Play). 9 checks.
-
+  a FASE prova o CONJUNTO no device. 9 checks.
 - **1.2.14 (vc 177) — O DIAGNÓSTICO DO «PORQUÊ NÃO DESENHA» (Bloco B)**:
-  o DrawDiag edge-triggered na Consola + a birthPose da corda como FONTE
-  ÚNICA. 5 pins + M-Da/M-Db + FASE 1.2.14.
+  o DrawDiag edge-triggered na Consola + a birthPose da corda. 5 pins.
 
 - **1.2.13 (vc 176) — A TABELA DE REFLEXÃO DO INSPECTOR (Bloco A)**:
   o ComponentProps.h/.cpp NOVO — publicar E escrever pela MESMA tabela
   (23 componentes · 148 campos; o R-078 afere contra ela).
 
 - **1.2.12 (vc 175) — OS DIÁLOGOS E OS NPCs (FASE 5 · ADR-008)**: o
-  DialogComp + o painel em Play + o NpcComp + a aba Diálogos + o
-  **R-083** (o unmapFile64 cortava a página do VIZINHO). 9 pins.
+  DialogComp + o NpcComp + a aba Diálogos + o **R-083** (o unmapFile64
+  cortava a página do VIZINHO). 9 pins.
 
 - **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4)**: o Canva + a
   aba Áudio + o playSound com bus e o uiPressed(). 7 pins.
