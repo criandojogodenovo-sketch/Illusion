@@ -29,6 +29,9 @@ scripts-local/
 
 # Logs locais
 *.log
+# 1.2.28: o traço do boot que os harnesses locais escrevem (o CI publica
+# os seus como artifacts; o ficheiro do DEVICE vive no Android/data)
+boot-trace.txt
 # 0.9.3: outputs de execução local dos gates (o CI publica os seus)
 c33-replay.txt
 java-sentinels.txt

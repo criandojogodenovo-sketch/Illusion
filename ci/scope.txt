@@ -16,6 +16,11 @@
 # Sintaxe: um caminho por linha; prefixo de diretório (barra final) cobre
 # TODO o conteúdo recursivamente; '#' inicia comentário; linha vazia ignora.
 .github/workflows/release.yml
+# 1.2.28 (R-086): o .gitignore entra — o boot-trace.txt dos harnesses
+# locais (o artefacto novo do hotfix) precisa do padrão de sempre dos
+# outputs locais (*.log/c33-replay.txt); SEM isto o git add local varria
+# os ficheiros de teste e o scope-check ficava vermelho À toa
+.gitignore
 ci/
 scripts/
 app/build.gradle
