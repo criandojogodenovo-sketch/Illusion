@@ -89,6 +89,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -243,6 +244,15 @@ class EditorLayoutState(
         @Composable
         fun remember(bodyWidthDp: Float): EditorLayoutState {
             val docked = EditorMeasure.dockFits(bodyWidthDp)
+            // 1.2.30 (R-088): a altura do dock LIDA DAS DEFINIÇÕES uma vez
+            // por composição (o valor que o dono arrastou noutra sessão;
+            // -1 = nunca escolheu → o default de 38% aplica; o saveable
+            // abaixo é o dono da rotação, a pref é o dono do reinício)
+            val appCtx = androidx.compose.ui.platform.LocalContext.current
+                .applicationContext
+            val dockHeightSaved = remember {
+                vv.goni.settings.AppSettingsStore.dockHeight(appCtx)
+            }
             return EditorLayoutState(
                 androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) },
                 androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(docked) },
@@ -256,10 +266,16 @@ class EditorLayoutState(
                 // 1.2.10 — o dock inferior NASCE RECOLHIDO (só a fila de
                 // separadores; o dono abre o que quer)
                 rememberSaveable { mutableStateOf(-1) },
-                // 1.2.16 — a altura do dock (dp; o default é o dockOpen
-                // da casa; a pega ajusta e SOBREVIVE à rotação)
+                // 1.2.16 — a altura do dock (dp). 1.2.30 (R-088): o
+                // DEFAULT morre (era 188f fixo — no C33 o clamp degenerado
+                // engolia o corpo); agora é o sentinel -1 («ainda não
+                // escolheu» → o DEFAULT de 38% do corpo na dockApplied) e
+                // a ESCOLHA do dono (a pega) persiste nas definições
+                // (AppSettingsStore.dockHeight — o pedido: «o dono arrasta
+                // a barra para o alargar (guarda a escolha)»); a rotação
+                // sobrevive no saveable de sempre
                 androidx.compose.runtime.saveable.rememberSaveable {
-                    mutableFloatStateOf(188f)
+                    mutableFloatStateOf(dockHeightSaved)
                 },
                 // 1.2.21 (Bloco B) — a toolbar do viewport nasce ABERTA (o
                 // chevron da própria fila dobra-a; saveable)
@@ -288,6 +304,11 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
     var uiWorkspaceOpen by rememberSaveable { mutableStateOf(false) }   // 1.2.11: o Canva
     val density = LocalDensity.current
     val layoutDir = LocalLayoutDirection.current
+    // 1.2.30 (R-088): o contexto da APLICAÇÃO — a altura do dock
+    // persiste nas definições (nunca na activity: sobrevive a rotações
+    // e reinícios; o runCatching da casa em TODA a escrita)
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+        .applicationContext
 
     val insTop = WindowInsets.safeDrawing.getTop(density)
     val insBottom = WindowInsets.safeDrawing.getBottom(density)
@@ -348,6 +369,18 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
             if (!e.ok) {
                 kotlinx.coroutines.delay(150)
                 ViewportGeometry.republish()
+            }
+        }
+
+        // 1.2.30 (R-088): A MESMA DEFESA para a JANELA DE PLAY — o eco
+        // play.window.ok=false (a bridge acordou depois do 1.º
+        // playWindowRect, ou o comando morreu num reconnect) repõe o
+        // último rect publicado (a janela nunca fica órfã e o jogo NUNCA
+        // cai no ecrã inteiro por um comando perdido)
+        LaunchedEffect(snap.play) {
+            if (snap.play.mode && !snap.play.windowOk && bridgeOk) {
+                kotlinx.coroutines.delay(150)
+                PlayWindowGeometry.republish()
             }
         }
 
@@ -416,16 +449,49 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
 
                         // 2. o VIEWPORT AO CENTRO — TODO o espaço restante
                         //    (weight 1f); o rect é PUBLICADO à engine e as
-                        //    ferramentas flutuam na borda de CIMA do buraco
+                        //    ferramentas flutuam na borda de CIMA do buraco.
+                        //    1.2.30 (R-088 · o print do dono 1.2.29): a
+                        //    coluna central ganha o DOCK DENTRO dela — o
+                        //    dock vive SÓ SOB A VIEWPORT e as colunas
+                        //    laterais (Hierarquia/Inspector) seguem ATÉ AO
+                        //    FUNDO com a altura inteira do corpo (a lista
+                        //    fica ÚTIL com a Consola aberta — o print
+                        //    «a Hierarquia fica sem lista» morre); a
+                        //    viewport encolhe em altura e NUNCA leva scrim
                         Box(Modifier.weight(1f).fillMaxHeight()) {
-                            ViewportHole(activity, Modifier.fillMaxSize(), enabled = layout.window == WorkspaceWindow.NONE)
-                            // 1.2.21 (Bloco B): a fila COMPACTA E RECOLHÍVEL
-                            // (o chevron dobra-a; o estado é do layout)
-                            ViewportToolbar(
-                                snap = snap,
-                                toolsOpen = layout.viewportToolsOpen,
-                                onToolsOpen = { layout.viewportToolsOpen = it },
-                            )
+                            Column(Modifier.fillMaxSize()) {
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    ViewportHole(activity, Modifier.fillMaxSize(), enabled = layout.window == WorkspaceWindow.NONE)
+                                    // 1.2.21 (Bloco B): a fila COMPACTA E RECOLHÍVEL
+                                    // (o chevron dobra-a; o estado é do layout)
+                                    ViewportToolbar(
+                                        snap = snap,
+                                        toolsOpen = layout.viewportToolsOpen,
+                                        onToolsOpen = { layout.viewportToolsOpen = it },
+                                    )
+                                }
+                                EditorBottomDock(
+                                    snap = snap,
+                                    bridgeOk = bridgeOk,
+                                    tab = layout.bottomDockTab,
+                                    onTab = { next -> layout.bottomDockTab = next },
+                                    heightDp = layout.dockHeightDp,
+                                    // 1.2.30: a ESCOLHA do dono persiste nas
+                                    // definições (o saveable guarda a ROTAÇÃO;
+                                    // a pref guarda o REINÍCIO)
+                                    onHeightDp = { dp ->
+                                        layout.dockHeightDp = dp
+                                        runCatching {
+                                            vv.goni.settings.AppSettingsStore.setDockHeight(appContext, dp)
+                                        }
+                                    },
+                                    // o CORPO (dp) — o clamp nasce dele
+                                    // (1.2.30: teto = corpo − 160, o default 38%)
+                                    bodyDp = with(density) { budget.viewport.toDp() }.value,
+                                    scripts = scripts,
+                                    onAudioWindow = { layout.window = WorkspaceWindow.AUDIO },
+                                )
+                            }
                         }
 
                         if (wide && layout.inspectorOpen) {
@@ -492,31 +558,11 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                     }
                 }
 
-                // 1.2.10 (FASE 3.2) — O PAINEL INFERIOR do mockup (os
-                // separadores Console/Definições/Desempenho/Animação):
-                // recolhível, dokado POR BAIXO do corpo — o viewport
-                // ENCOLHE EM ALTURA (nunca um scrim por cima dele; o
-                // invariante dos 50% é da LARGURA e segue intocado)
-                EditorBottomDock(
-                    snap = snap,
-                    bridgeOk = bridgeOk,
-                    tab = layout.bottomDockTab,
-                    onTab = { next -> layout.bottomDockTab = next },
-                    heightDp = layout.dockHeightDp,
-                    onHeightDp = { layout.dockHeightDp = it },
-                    // 1.2.16 — o CORPO inteiro (viewport+dock) em dp: o
-                    // clamp por separador NASCE dele (1.2.21: TODOS os
-                    // separadores até 50% do corpo)
-                    bodyDp = with(density) { budget.viewport.toDp() }.value,
-                    // 1.2.21 (Bloco B): o ECRÃ ÚTIL (dp) — o CHÃO ≥35% do
-                    // ecrã do dock aberto nasce daqui
-                    screenDp = maxH,
-                    // 1.2.17 (Bloco E) — a aba Assets abre os scripts no
-                    // workspace (o MESMO wiring da janela flutuante antiga)
-                    scripts = scripts,
-                    // 1.2.23 (Bloco D) — a janela de áudio (o expandir da aba)
-                    onAudioWindow = { layout.window = WorkspaceWindow.AUDIO },
-                )
+                // 1.2.30 (R-088): o DOCK SAIU daqui — vive DENTRO da coluna
+                // central (só sob a viewport; as colunas laterais até ao
+                // fundo). Era AQUI em baixo do corpo INTEIRO que ele comia
+                // a altura de TODAS as colunas (o print 1.2.29: a faixa de
+                // ~100px e a Hierarquia sem lista).
 
                 // a BARRA DE ESTADO (a barra inferior fina do briefing)
                 Box(Modifier.fillMaxWidth().height(with(density) { budget.status.toDp() })) {
@@ -682,7 +728,11 @@ private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Mo
 // ---------------------------------------------------------------------------
 
 /** o publicador da janela de Play (o molde do ViewportGeometry:
- * edge-triggered — um comando por MUDANÇA, nunca por recomposição). */
+ * edge-triggered — um comando por MUDANÇA, nunca por recomposição).
+ * 1.2.30 (R-088): + o republish() — A DEFESA DO COMANDO PERDIDO (o
+ * MESMO molde do ViewportGeometry/viewportEcho): a bridge acorda DEPOIS
+ * do 1.º layout e o playWindowRect morre no vazio; o eco play.window
+ * ok=false manda REPUBLICAR o último rect (a janela nunca fica órfã). */
 internal object PlayWindowGeometry {
     @Volatile
     private var last: IntArray? = null
@@ -698,12 +748,37 @@ internal object PlayWindowGeometry {
             "w" to w.toFloat(), "h" to h.toFloat(),
         )
     }
+
+    /** reenvia o ÚLTIMO rect publicado (o eco negativo da bridge pede —
+     * sem rect conhecido é um no-op honesto). */
+    fun republish() {
+        val r = last ?: return
+        EditorClient.send(
+            "playWindowRect",
+            "x" to r[0].toFloat(), "y" to r[1].toFloat(),
+            "w" to r[2].toFloat(), "h" to r[3].toFloat(),
+        )
+    }
 }
 
 /** A proporção da janela vem das DEFINIÇÕES DO PROJECTO (o eco da engine
  * — a fonte é o settings.goni; a UI nunca assume o que ela própria
  * mandou). O ajuste dimensional é o playWindowFit (EditorHeightBudget —
- * o espelho do playwin::fit do C++, pinado pelos DOIS lados). */
+ * o espelho do playwin::fit do C++, pinado pelos DOIS lados).
+ *
+ * 1.2.30 (R-088 · o print do dono 1.2.29 — «o interior da janela está
+ * vazio, na cor azul-escuro do painel»): O BURACO É TRANSPARENTE. A
+ * 1.2.29 tapava o jogo DUAS VEZES — o scrim `.background(bg 80%)` no
+ * ecrã INTEIRO (tapava TUDO, o jogo incluído) e a Column da janela com
+ * `.background(panel)` por baixo do buraco (o azul-escuro do print; o
+ * motor desenhava lá em baixo e o Compose tapava-o). A CURA é o modelo
+ * das faixas de insets da raiz do editor: o scrim são 4 FAIXAS que
+ * cobrem o ecrÃ MENOS o rect do buraco (playScrimBands — o ESPELHO C++
+ * pinado) e a moldura pinta SÓ o chrome — o buraco revela a superfície
+ * nativa (o jogo da engine). O CONTORNO de diagnóstico VERDE-LIMA da
+ * engine (ui/Theme.h playDiag) marca o rect no print do dono: contorno
+ * + clearColor = a engine desenhou; contorno + azul = o Compose a
+ * tapar; sem contorno = o rect nunca chegou a C++. */
 @Composable
 internal fun PlayWindowOverlay(
     activity: android.app.Activity,
@@ -712,12 +787,44 @@ internal fun PlayWindowOverlay(
     bodyH: Float,
     modifier: Modifier = Modifier,
 ) {
-    // o SCRIM SÓLIDO: o editor por baixo fica VISÍVEL e PAUSADO — nenhum
-    // toque dele atravessa (o pointerInput ocupa o caminho de hit)
+    // o rect do buraco NO ESPAÇO DO SCRIM (px) — alimenta as faixas; nasce
+    // do layout do buraco e da origem do scrim NA RAIZ (a diferença das
+    // posições na raiz = as coords locais do drawBehind)
+    var holeInScrim by remember { mutableStateOf<FloatArray?>(null) }
+    var scrimRoot by remember { mutableStateOf(Offset.Zero) }
+    // o SCRIM SÓLIDO EM FAIXAS: o editor por baixo fica VISÍVEL e PAUSADO
+    // — nenhum toque dele atravessa (o pointerInput ocupa o caminho de
+    // hit) e o JOGO vê-se pelo buraco (a superfície nativa por trás)
     Box(
         modifier
             .fillMaxSize()
-            .background(IllusionTokens.bg.copy(alpha = 0.80f))
+            .onGloballyPositioned { c -> scrimRoot = c.positionInRoot() }
+            .drawBehind {
+                val hole = holeInScrim
+                val bands = hole?.let {
+                    playScrimBands(
+                        size.width, size.height,
+                        it[0], it[1], it[2], it[3],
+                    )
+                }
+                if (bands == null) {
+                    // sem rect ainda (ou o buraco engoliu o ecrã): o scrim
+                    // cheio de sempre — a janela ainda não montou
+                    drawRect(IllusionTokens.bg.copy(alpha = 0.80f))
+                } else {
+                    for (i in 0 until 4) {
+                        val w = bands[i * 4 + 2]
+                        val h = bands[i * 4 + 3]
+                        if (w > 0f && h > 0f) {
+                            drawRect(
+                                IllusionTokens.bg.copy(alpha = 0.80f),
+                                topLeft = Offset(bands[i * 4], bands[i * 4 + 1]),
+                                size = Size(w, h),
+                            )
+                        }
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent() }
             },
@@ -729,12 +836,15 @@ internal fun PlayWindowOverlay(
         val availW = (bodyW - marginDp * 2f).coerceAtLeast(0f)
         val availH = (bodyH - marginDp * 2f - chromeDp).coerceAtLeast(0f)
         val win = playWindowFit(aspect, availW, availH)
+        // 1.2.30: SEM `.background(panel)` — a moldura pinta SÓ o chrome;
+        // o buraco é TRANSPARENTE (a superfície do jogo por trás). A
+        // moldura da janela inteira é o border de 1dp (o MESMO traço dos
+        // painéis dokados).
         Column(
             Modifier
                 .align(Alignment.Center)
                 .width(win.width.dp)
                 .height((win.height + chromeDp).dp)
-                .background(IllusionTokens.panel)
                 .border(1.dp, IllusionTokens.border),
         ) {
             // ---- o CHROME: o estado é da ENGINE (o snapshot), as ações
@@ -772,16 +882,28 @@ internal fun PlayWindowOverlay(
             // ---- O BURACO DA JANELA: a superfície do jogo (o MESMO
             // encaminhamento do ViewportHole — o tracker mapeia os IDs
             // Compose aos slots e as coords locais às da SUPERFÍCIE) ----
-            PlayWindowHole(activity, Modifier.weight(1f).fillMaxWidth())
+            PlayWindowHole(
+                activity, Modifier.weight(1f).fillMaxWidth(),
+                scrimRoot = scrimRoot,
+                onHoleInScrim = { holeInScrim = it },
+            )
         }
     }
 }
 
 /** O buraco da janela de Play — o gémeo do ViewportHole (a MESMA
  * matemática do rect na superfície: posição na janela do diálogo +
- * origem do diálogo no ecrã − origem da superfície nativa). */
+ * origem do diálogo no ecrã − origem da superfície nativa).
+ * 1.2.30: + o `onHoleInScrim` — o rect do buraco NO ESPAÇO DO SCRIM
+ * (a posição na raiz − a origem do scrim na raiz) para as FAIXAS dele
+ * (a exclusão do buraco; nada de Compose tapa o jogo). */
 @Composable
-private fun PlayWindowHole(activity: android.app.Activity, modifier: Modifier) {
+private fun PlayWindowHole(
+    activity: android.app.Activity,
+    modifier: Modifier,
+    scrimRoot: Offset = Offset.Zero,
+    onHoleInScrim: (FloatArray?) -> Unit = {},
+) {
     val view = LocalView.current
     var rectInSurface by remember { mutableStateOf<ViewportTouchRect?>(null) }
     Box(
@@ -798,8 +920,10 @@ private fun PlayWindowHole(activity: android.app.Activity, modifier: Modifier) {
                 )
                 val native = (activity as? vv.goni.VvActivity)?.nativeContentOriginOnScreen()
                 if (native == null || !originOnScreen.x.isFinite() || !originOnScreen.y.isFinite() ||
-                    coords.size.width <= 0 || coords.size.height <= 0) {
+                    coords.size.width <= 0 || coords.size.height <= 0
+                ) {
                     rectInSurface = null
+                    onHoleInScrim(null)
                     return@onGloballyPositioned
                 }
                 val surface = Offset(originOnScreen.x - native[0], originOnScreen.y - native[1])
@@ -809,6 +933,14 @@ private fun PlayWindowHole(activity: android.app.Activity, modifier: Modifier) {
                 )
                 rectInSurface = rect
                 PlayWindowGeometry.publish(rect.x, rect.y, rect.w, rect.h)
+                // 1.2.30: o rect NO ESPAÇO DO SCRIM (as faixas de exclusão)
+                val root = coords.positionInRoot()
+                onHoleInScrim(
+                    floatArrayOf(
+                        root.x - scrimRoot.x, root.y - scrimRoot.y,
+                        coords.size.width.toFloat(), coords.size.height.toFloat(),
+                    ),
+                )
             }
             .pointerInput(Unit) {
                 val tracker = ViewportTouchTracker()
@@ -896,32 +1028,29 @@ private fun EditorBottomDock(
     tab: Int,
     onTab: (Int) -> Unit,
     // 1.2.16 (Bloco D): a altura AJUSTÁVEL (dp) — a pega no topo escreve
-    // nela; o clamp por separador vive AQUI (o dono do invariante é o dock)
+    // nela; o clamp por separador vive AQUI (o dono do invariante é o dock).
+    // 1.2.30 (R-088): o valor pode ser o sentinel -1 («o dono ainda não
+    // escolheu») — o DEFAULT de 38% do corpo aplica (dockApplied)
     heightDp: Float,
     onHeightDp: (Float) -> Unit,
     bodyDp: Float,
-    // 1.2.21 (Bloco B): o ECRÃ ÚTIL inteiro (dp) — o CHÃO do dock aberto
-    // nasce DELE (≥35% do ecrã; o 96dp seco morria em 1-2 linhas de
-    // conteúdo no print do dono 1.2.19)
-    screenDp: Float,
     // 1.2.17 (Bloco E): o estado do editor de script — a aba Assets abre
     // os .voni no workspace (o MESMO wiring da janela flutuante antiga)
     scripts: ScriptWorkspaceState,
     // 1.2.23 (Bloco D): abre a JANELA de áudio (o MESMO corpo em grande)
     onAudioWindow: () -> Unit,
 ) {
-    // 1.2.21 (Bloco B · o print do dono 1.2.19: «Animação/Assets/Áudio
-    // mostram 1-2 linhas»): o CLAMP vive na dockClamp (EditorHeightBudget
-    // — a MESMA fonte que o EditorHeightBudgetTest aferra no CI): o CHÃO
-    // ≥35% do ECRÃ ÚTIL e o TETO 50% do corpo PARA TODOS os separadores
-    // (a viewport fica com ≥50% do corpo, o invariante de sempre)
-    // 1.2.28 (R-086): o separador CONSOLA (o índice 0) ganha o CHÃO das
-    // 6 LINHAS (o pedido do dono no hotfix — «a Consola mostra ≥6
-    // linhas»); os RESTANTES seguem o clamp de sempre
-    val dockRange = dockClamp(bodyDp, screenDp, console = tab == 0)
+    // 1.2.21 (Bloco B): o CLAMP vive na dockClamp (EditorHeightBudget —
+    // a MESMA fonte que o harness C++ aferra pelo ESPELHO ui/DockBudget.h).
+    // 1.2.30 (R-088 · o print do dono 1.2.29): o clamp NOVO — o TETO é
+    // corpo − 160dp (a VIEWPORT MÍNIMA manda; o chão de 35% do ecrã MORRE
+    // — era a causa da faixa de ~100px) e o DEFAULT é 38% do corpo
+    // (dockApplied: o sentinel -1 resolve; a ESCOLHA do dono persiste nas
+    // definições). O chão da CONSOLA (204 · R-086) cede quando não cabe.
+    val dockRange = dockClamp(bodyDp, console = tab == 0)
     val minDockDp = dockRange.start
     val maxDockDp = dockRange.endInclusive
-    val appliedDp = heightDp.coerceIn(minDockDp, maxDockDp)
+    val appliedDp = dockApplied(heightDp, bodyDp, console = tab == 0)
     if (tab < 0) {
         // RECOLHIDO: a fila de separadores sozinha — o peek do mockup
         Column(

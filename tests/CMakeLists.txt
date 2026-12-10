@@ -198,6 +198,15 @@ add_executable(test_core
         # "play"/"stop" a LIMPAR a janela, o setPlayAspect com a recusa
         # honesta fora da tabela)
         test_playwindow1229.cpp
+        # 1.2.30 (R-088 · o FIX do print 1.2.29): o EDGE do DrawDiag com
+        # motivo LONGO (o reason[112] truncava a cópia e o warn disparava
+        # a CADA frame — 2050 linhas no harness), o tail da Consola a 512
+        # (a frase cortada «…as cenas antigas carreg»), as FAIXAS do scrim
+        # da janela de Play (o ESPELHO do playScrimBands do Kotlin — o
+        # buraco fica LIVRE) e o ORÇAMENTO do dock (o ESPELHO do
+        # dockClamp/dockDefaultFor do Kotlin: default 38%, viewport
+        # mínima 160dp, o chão da Consola cede no C33)
+        test_fix1230.cpp
         # 1.2.27 (o HOTFIX do boot): o INJETOR POR NEEDLE (a falha
         # cirúrgica de UMA camada — água «uHalf»/vegetação «aPlant»/corda
         # «uCol» — cada uma morre sozinha e o boot tem de sobreviver) e o

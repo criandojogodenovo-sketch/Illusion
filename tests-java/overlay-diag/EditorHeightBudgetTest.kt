@@ -16,61 +16,57 @@ internal fun exerciseHeightBudget() {
     }
     check(editorFloatingBounds(720, 92) == EditorFloatingBounds(92, 576))
     check(editorFloatingBounds(180, 92) == EditorFloatingBounds(92, 88))
-    // 1.2.21 (Bloco B · o print do C33 1.2.19: «Animação/Assets/Áudio
-    // mostram 1-2 linhas»): o CLAMP do dock — o CHÃO ≥35% do ECRÃ ÚTIL e
-    // o TETO 50% do corpo PARA TODOS os separadores. No C33 (corpo 292dp
-    // · ecrã útil 360dp) o ANTES dava max ~102dp (~35% do corpo) e a
-    // fila+pega comiam 40dp → 1-2 linhas de conteúdo; o AGORA dá
-    // 126..146dp (4+ linhas úteis com a mesma chrome)
-    //
-    // 1.2.29 (o print do dono: os painéis CORTADOS a 1600×720/800×360):
-    // o CHÃO passou a ser do CONTEÚDO — o chrome (DOCK_CHROME_DP=42:
-    // a pega 12 + a fila 30) SOMA ao chão de sempre e o teto CEDE ao
-    // chão até aos 80% do corpo (o precedente da Consola da 1.2.28): a
-    // 800×360 o CORPO do separador sobe de ~84dp para ~126dp (+50%);
-    // nos ecrãs GRANDES o teto de 50% do corpo continua a mandar.
+    // 1.2.30 (R-088 · o print do dono 1.2.29 — «a viewport fica numa
+    // faixa de ~100px e a Hierarquia sem lista»): o clamp REFEITO — o
+    // chão de 35% do ECRÃ MORRE (era a causa: no C33 o chão 161-204dp
+    // PASSAVA o teto 136dp e o range DEGENERAVA num ponto fixo que
+    // comia o corpo). AS REGRAS NOVAS: o TETO = corpo − 160dp (a
+    // VIEWPORT MÍNIMA manda), capped a 80% do corpo; o CHÃO = 98dp
+    // (o chrome 42 + 2 linhas 56); o chão da CONSOLA (204 · R-086)
+    // CEDE quando não cabe; o DEFAULT = 38% do corpo.
     val c33Dock = dockClamp(292f, 360f)
-    check(kotlin.math.abs(c33Dock.start - 168f) < 0.01f)   // 35% do ecrã + o chrome 42
-    check(kotlin.math.abs(c33Dock.endInclusive - 168f) < 0.01f)   // o teto Cede ao chão (≤80% do corpo)
-    // o CORPO do separador (o dock menos o chrome) honra os 35% do ecrã
-    check(c33Dock.start - DOCK_CHROME_DP >= 360f * 0.35f - 0.01f)
-    // o CHÃO de 96dp de CONTEÚDO de sempre sobrevive nos ecrãs baixos
-    check(dockClamp(200f, 240f).start == 96f + DOCK_CHROME_DP)
-    // o TETO nunca deixa a viewport < 20% do corpo (o ceder dos 80% — o
-    // espaço 3D é sagrado) e a faixa é válida em QUALQUER par de entradas
+    check(kotlin.math.abs(c33Dock.start - 98f) < 0.01f)   // o chão comum (chrome + 2 linhas)
+    check(kotlin.math.abs(c33Dock.endInclusive - 132f) < 0.01f)   // 292 − 160 (a viewport mínima manda)
+    // O INVARIANTE NOVO: o dock NUNCA deixa a viewport abaixo de 160dp
+    check(292f - c33Dock.endInclusive >= VIEWPORT_MIN_DP - 0.01f)
+    check(c33Dock.endInclusive <= 292f * 0.80f + 0.01f)   // o teto absoluto dos 80% segue
+    // o DEFAULT de 38% CABE no range (a viewport fica com 62% ≥ 160)
+    check(kotlin.math.abs(dockDefaultFor(292f) - 292f * 0.38f) < 0.01f)
+    check(dockDefaultFor(292f) in c33Dock)
+    check(dockApplied(-1f, 292f, false) == dockDefaultFor(292f))   // o sentinel → o default
+    check(kotlin.math.abs(dockApplied(500f, 292f, false) - 132f) < 0.01f)   // o guardado CORTA no teto
+    check(kotlin.math.abs(dockApplied(20f, 292f, false) - 98f) < 0.01f)     // ...e no chão
+    // os corpos baixos: o chão CEDE ao teto (nunca o contrário — a
+    // viewport é sagrada; a faixa continua VÁLIDA em QUALQUER entrada)
     for (body in 40..700 step 20) for (screen in 40..900 step 20) {
         val c = dockClamp(body.toFloat(), screen.toFloat())
         check(c.start <= c.endInclusive)
-        check(body - c.endInclusive >= body * 0.2f - 0.01f)
+        check(body - c.endInclusive >= kotlin.math.min(body * 0.2f, VIEWPORT_MIN_DP) - 0.01f)
         check(c.endInclusive <= body * 0.80f + 0.01f)
-        // o CONTEÚDO nunca é negativo nos corpos REAIS (nos degenerados
-        // < 80dp o próprio teto dos 80% já é menor que o chrome — a
-        // defesa de sempre: a faixa continua válida)
-        if (body >= 80) {
+        if (body >= 258) {   // cabe o chão COMUM + a viewport mínima
             check(c.start >= DOCK_CHROME_DP)
+            check(body - c.endInclusive >= VIEWPORT_MIN_DP - 0.01f)
         }
     }
-    // 1.2.28 (R-086 · o pedido do dono no hotfix: «a Consola mostra ≥6
-    // linhas»): o separador CONSOLA ganha o CHÃO das 6 linhas
-    // (CONSOLE_DOCK_MIN_DP) — no C33 paisagem (corpo 292 · ecrã 360) o
-    // dock da Consola fica FIXO a 204dp (o filtro + 6 linhas cabem); os
-    // RESTANTES separadores seguem o clamp de sempre (126..146)
+    // 1.2.28 (R-086 · o chão das 6 LINHAS da Consola) + 1.2.30 (o
+    // CEDE): no C33 (corpo 292) o chão de 204 NÃO CABE sob o teto 132
+    // → CEDE (a ordem nova: a viewport mínima manda; a leitura do log
+    // recolhe-se a um toque); nos ecrãs ALTOS o 204 VIVE (corpo 500:
+    // teto 340 ≥ 204 → a Consola é RESIZÁVEL com o chão das 6 linhas)
     val c33Console = dockClamp(292f, 360f, console = true)
-    check(kotlin.math.abs(c33Console.start - CONSOLE_DOCK_MIN_DP) < 0.01f)
-    check(kotlin.math.abs(c33Console.endInclusive - CONSOLE_DOCK_MIN_DP) < 0.01f)
-    check(c33Console.start >= 204f)   // as 6 LINHAS garantidas
-    // os ecrãs generosos: a Consola volta a ser RESIZÁVEL (o teto 50% do
-    // corpo supera o chão); o chão da Consola é o MAIOR entre as 6
-    // linhas (204) e o chão de CONTEÚDO de sempre (35% do ecrã + chrome)
+    check(kotlin.math.abs(c33Console.start - 98f) < 0.01f)   // o 204 CEDE ao chão comum
+    check(kotlin.math.abs(c33Console.endInclusive - 132f) < 0.01f)
     val larga = dockClamp(500f, 568f, console = true)
-    check(kotlin.math.abs(larga.start - 240.8f) < 0.01f)   // max(204, 198.8+42)
-    check(kotlin.math.abs(larga.endInclusive - 250f) < 0.01f)
-    // os ecrãs MUITO baixos: o chão CEDE ao teto dos 80% do corpo (o 3D
-    // nunca desaparece — a mesma honra dos outros separadores)
+    check(kotlin.math.abs(larga.start - CONSOLE_DOCK_MIN_DP) < 0.01f)   // o 204 VIVE (cabe)
+    check(kotlin.math.abs(larga.endInclusive - 340f) < 0.01f)   // 500 − 160
+    // a Consola NUNCA quebra o invariante da viewport mínima
     for (body in 40..700 step 20) for (screen in 40..900 step 20) {
         val c = dockClamp(body.toFloat(), screen.toFloat(), console = true)
         check(c.start <= c.endInclusive)
         check(c.endInclusive <= body * 0.80f + 0.01f)
+        if (body >= 258) {
+            check(body - c.endInclusive >= VIEWPORT_MIN_DP - 0.01f)
+        }
     }
     val c33 = WorkspaceSize(800f, 360f)
     for (window in WorkspaceWindow.entries.filter { it != WorkspaceWindow.NONE }) {
@@ -133,5 +129,33 @@ internal fun exerciseHeightBudget() {
     check(playAspectValue("18:9") == 2f)
     check(playAspectValue("1:1") == 1f)
     check(playAspectValue("21:9") == 0f)   // fora da tabela = auto
+    // -----------------------------------------------------------------
+    // 1.2.30 (R-088) — AS FAIXAS DO SCRIM da janela de Play (o espelho
+    // do playwin::scrimBands do C++ — o pin AQUI cruza as duas margens
+    // com os MESMOS números do test_fix1230)
+    // -----------------------------------------------------------------
+    // o caso do C33: as 4 faixas cobrem o ecrã MENOS o buraco
+    val bandsC33 = playScrimBands(800f, 360f, 220f, 50f, 360f, 202.5f)
+    check(bandsC33 != null && bandsC33.size == 16)
+    if (bandsC33 != null) {
+        var soma = 0f
+        for (i in 0 until 4) {
+            check(bandsC33[i * 4 + 2] >= 0f && bandsC33[i * 4 + 3] >= 0f)
+            soma += bandsC33[i * 4 + 2] * bandsC33[i * 4 + 3]
+        }
+        check(kotlin.math.abs(soma - (800f * 360f - 360f * 202.5f)) < 1f)
+        // NENHUMA faixa interseta o INTERIOR do buraco (o jogo vê-se)
+        for (i in 0 until 4) {
+            val x0 = bandsC33[i * 4]; val y0 = bandsC33[i * 4 + 1]
+            val x1 = x0 + bandsC33[i * 4 + 2]; val y1 = y0 + bandsC33[i * 4 + 3]
+            check(!(x0 < 220f + 360f && x1 > 220f && y0 < 50f + 202.5f && y1 > 50f))
+        }
+    }
+    // o rect fora do ecrã é CLAMPADO; o buraco que engole o ecrã e o
+    // rect degenerado devolvem null OU faixas zero (as defesas)
+    check(playScrimBands(800f, 360f, 900f, 0f, 100f, 100f) == null)
+    check(playScrimBands(800f, 360f, 0f, 0f, 800f, 360f) != null)
+    check(playScrimBands(800f, 360f, Float.NaN, 0f, 100f, 100f) == null)
+    check(playScrimBands(800f, 360f, 10f, 10f, 0f, 0f) == null)
     println("Altura: viewport independente, janelas no limite e o Assets/Consola no dock")
 }

@@ -2,58 +2,76 @@ package vv.goni.editor
 
 internal data class EditorHeightBudget(val toolbar: Int, val status: Int, val viewport: Int)
 
-/** 1.2.28 (R-086 · o print do dono 1.2.27): o orçamento do separador
- * CONSOLA aberto — a pega (10dp) + a fila (30dp) + o filtro (~52dp) +
- * 6 LINHAS de log (~108dp) ≈ 204dp. O pedido do dono no hotfix: «a
- * Consola mostra ≥6 linhas (altura mínima)» — no C33 paisagem o chão
- * de sempre (126dp) dava ~2 linhas com o filtro a comer o resto. */
+/** 1.2.28 (R-086 · o print do dono 1.2.27): o chão da CONSOLA aberto —
+ * a pega (10dp) + a fila (30dp) + o filtro (~52dp) + 6 LINHAS de log
+ * (~108dp) ≈ 204dp. O pedido do dono no hotfix: «a Consola mostra ≥6
+ * linhas (altura mínima)». 1.2.30: o chão SOBREVIVE só quando CABE sob o
+ * teto (a viewport mínima manda — ver dockClamp). */
 internal const val CONSOLE_DOCK_MIN_DP = 204f
 
 /** 1.2.29 (o print do dono: os painéis de baixo CORTADOS a 1600×720 px
  * / 800×360 dp): o CHROME do dock aberto — a pega (12dp) + a fila de
- * separadores (30dp). O chão do dock passa a garantir o CONTEÚDO (o
- * chão de sempre passava a valer para o dock INTEIRO e o chrome comia
- * 42dp dele: a 800×360 o corpo útil do separador ficava em ~84dp ≈
- * 1-2 linhas — o MESMO sintoma do print 1.2.19). */
+ * separadores (30dp). */
 internal const val DOCK_CHROME_DP = 42f
+
+/** 1.2.30 (R-088 · o print do dono 1.2.29): A VIEWPORT MÍNIMA (a ordem
+ * expressa: «viewport mínima de ~160dp») — o teto do dock nasce DELA
+ * (corpo − 160); o espaço 3D é sagrado, a regra da casa. */
+internal const val VIEWPORT_MIN_DP = 160f
+
+/** 1.2.30 (R-088): O DEFAULT do dock = 38% do CORPO (a ordem expressa:
+ * «~38% da altura por defeito» — no C33 ≈ 103dp com o corpo a 272dp;
+ * a viewport fica com ~169dp ≥ 160). */
+internal const val DOCK_DEFAULT_PCT = 0.38f
+
+/** 1.2.30 (R-088): o DEFAULT do dock (dp) — o ESPELHO exato do
+ * dockbudget::defaultFor do C++ (o harness cruza os dois). */
+internal fun dockDefaultFor(bodyDp: Float): Float =
+    if (bodyDp > 0f) bodyDp * DOCK_DEFAULT_PCT else 0f
 
 /** 1.2.21 (Bloco B · o print do C33 1.2.19: «Animação/Assets/Áudio
  * mostram 1-2 linhas»): o CLAMP da altura do DOCK inferior (a pega e a
  * altura aplicada consomem ESTA função — a MESMA fonte).
  *
- * O TETO: 50% do CORPO para TODOS os separadores (a viewport fica SEMPRE
- * com ≥50% do corpo — o invariante da 1.2.16; os «outros» separadores
- * ganham o que a Animação já tinha: o teto antigo ~35% do corpo dava
- * ~102dp no C33 ≈ 1-2 linhas de conteúdo com a fila+pega a comer 40dp).
- *
- * O CHÃO: ≥35% do ECRÃ ÚTIL (no C33 ≈ 126dp ≈ 4+ linhas; o piso de 96dp
- * de sempre sobrevive nos ecrãs baixos) — mas NUNCA acima do TETO: nos
- * ecrãs MUITO baixos o chão CEDE ao invariante da viewport (o espaço 3D
- * é sagrado, a regra da casa).
- *
- * 1.2.28 (R-086): o separador CONSOLA (`console = true`) ganha o CHÃO
- * das 6 LINHAS (CONSOLE_DOCK_MIN_DP — o pedido do dono no hotfix) e o
- * teto CEDE a esse chão até aos 80% do corpo (o teto das janelas
- * flutuantes da casa): a leitura do LOG é o diagnóstico do boot — o
- * dono ABRE a Consola para LER, o dock recolhe-se a um toque; os
- * RESTANTES separadores seguem o clamp de sempre byte a byte.
- *
- * 1.2.29 — O CHÃO PASSA A SER DO CONTEÚDO: o chão de sempre (35% do
- * ecrã) soma o CHROME (DOCK_CHROME_DP) — o corpo do separador é que
- * garante as linhas, não a moldura. Nos ecrãs GRANDES nada muda (o
- * teto de 50% do corpo continua a mandar); a 800×360 o conteúdo sobe
- * de ~84dp para ~126dp (+50%) e o teto CEDE ao chão até aos 80% do
- * corpo (o MESMO precedente da Consola da 1.2.28 — painel de baixo é
- * de LER, o dock recolhe-se a um toque). */
+ * 1.2.30 (R-088 · O PRINT DO DONO 1.2.29 — «a viewport fica numa faixa
+ * de ~100px e a Hierarquia sem lista»): o clamp ANTIGO tinha o CHÃO
+ * ACIMA do TETO no C33 — o chão (35% do ecrã + chrome ≈ 161dp; a Consola
+ * 204dp) PASSAVA o teto (50% do corpo ≈ 136dp) e o range DEGENERAVA num
+ * ponto fixo: o dock comia o corpo (viewport ~68dp) e as colunas laterais
+ * espremidas ficavam sem lista. AS REGRAS NOVAS:
+ *   · o TETO = corpo − 160dp (a VIEWPORT MÍNIMA manda), limitado a 80%
+ *     do corpo (o precedente das janelas fica nos ecrãs altos);
+ *   · o CHÃO = chrome (42) + 2 linhas (56) = 98dp — o chão de 35% do
+ *     ECRÃ MORRE (era metade da causa);
+ *   · o CHÃO da CONSOLA (204 · R-086) sobrevive SÓ quando cabe sob o
+ *     teto (corpo ≥ 364dp); no C33 CEDE à viewport mínima (a ordem
+ *     nova é explícita; a leitura do log é o diagnóstico, o dock
+ *     recolhe-se a um toque);
+ *   · o chão Cede ao teto, nunca o contrário (a viewport é sagrada).
+ * O ESPELHO C++ é o dockbudget::clamp do ui/DockBudget.h — o harness
+ * pina os DOIS lados (o pin cruza-os). */
 internal fun dockClamp(
     bodyDp: Float,
-    screenDp: Float,
+    @Suppress("UNUSED_PARAMETER") screenDp: Float = 0f,
     console: Boolean = false,
 ): ClosedFloatingPointRange<Float> {
-    val contentFloor = maxOf(96f, screenDp * 0.35f) + DOCK_CHROME_DP
-    val min = if (console) maxOf(contentFloor, CONSOLE_DOCK_MIN_DP) else contentFloor
-    val max = maxOf(bodyDp * 0.50f, min).coerceAtMost(bodyDp * 0.80f)
-    return min.coerceAtMost(max)..max
+    if (bodyDp <= 0f) return 0f..0f
+    val max = minOf(bodyDp * 0.80f, bodyDp - VIEWPORT_MIN_DP).coerceAtLeast(0f)
+    var min = if (console) maxOf(98f, CONSOLE_DOCK_MIN_DP) else 98f
+    // o chão da Consola CEDE ao teto: tenta o chão COMUM (98) e, se nem
+    // ele couber, o teto (a viewport é sagrada — o ESPELHO do C++)
+    if (console && min > max) min = if (98f > max) max else 98f
+    if (min > max) min = max
+    return min..max
+}
+
+/** 1.2.30 (R-088): a ALTURA APLICADA do dock — o valor GRAVADO nas
+ * definições (>= 0; -1 = «o dono ainda não escolheu») coerido ao range,
+ * ou o DEFAULT. O ESPELHO do dockbudget::applied do C++. */
+internal fun dockApplied(savedDp: Float, bodyDp: Float, console: Boolean): Float {
+    val range = dockClamp(bodyDp, console = console)
+    val base = if (savedDp >= 0f) savedDp else dockDefaultFor(bodyDp)
+    return base.coerceIn(range.start, range.endInclusive)
 }
 
 // 1.2.17 (Bloco E · a fase de paridade): o Assets e a Consola VIVEM NO
@@ -140,4 +158,38 @@ internal fun playWindowFit(aspect: Float, availW: Float, availH: Float): Workspa
         w = h * aspect
     }
     return WorkspaceSize(w, h)
+}
+
+/** 1.2.30 (R-088 · o print do dono 1.2.29): AS FAIXAS DO SCRIM da janela
+ * de Play — o ESPELHO exato do playwin::scrimBands do C++ (o harness pina
+ * os DOIS lados). O scrim que pausa o editor são 4 FAIXAS que cobrem o
+ * ecrã MENOS o rect do buraco (o MESMO modelo das faixas de insets da
+ * raiz: «pinta só as faixas; o centro revela a superfície nativa» — o
+ * jogo da engine vê-se pelo buraco; o scrim de antes tapava TUDO e a
+ * Column da janela pintava `panel` POR CIMA — o interior azul-escuro do
+ * print).
+ *
+ * Devolve 16 floats (4 faixas × x,y,w,h — topo, fundo, esquerda,
+ * direita) ou null quando o rect é degenerado/engole o ecrã (o chamador
+ * pinta o scrim CHEIO: o Play clássico «auto» de ecrã inteiro). */
+internal fun playScrimBands(
+    screenW: Float, screenH: Float,
+    holeX: Float, holeY: Float, holeW: Float, holeH: Float,
+): FloatArray? {
+    if (screenW < 2f || screenH < 2f ||
+        !holeW.isFinite() || !holeH.isFinite() ||
+        !holeX.isFinite() || !holeY.isFinite() || holeW < 1f || holeH < 1f
+    ) return null
+    var bx = holeX; var by = holeY; var bw = holeW; var bh = holeH
+    if (bx < 0f) { bw += bx; bx = 0f }
+    if (by < 0f) { bh += by; by = 0f }
+    if (bx + bw > screenW) bw = screenW - bx
+    if (by + bh > screenH) bh = screenH - by
+    if (bw < 2f || bh < 2f) return null
+    return floatArrayOf(
+        0f, 0f, screenW, by,                                   // topo
+        0f, by + bh, screenW, screenH - (by + bh),             // fundo
+        0f, by, bx, bh,                                       // esquerda
+        bx + bw, by, screenW - (bx + bw), bh,                  // direita
+    )
 }

@@ -21,6 +21,10 @@ internal object AppSettingsStore {
     // Preserve the original Hub preference/key and share it with the editor.
     const val MOTION_KEY = "movimento_reduzido"
     private const val RENDER_KEY = "viewport_render_mode"
+    // 1.2.30 (R-088): a altura do DOCK inferior que o dono arrastou (dp;
+    // -1 = nunca escolheu — o default de 38% do corpo aplica). A escolha
+    // SOBREVIVE ao reinício da app (o pedido: «guarda a escolha»).
+    private const val DOCK_HEIGHT_KEY = "editor_dock_height_dp"
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences("illusion_hub", Context.MODE_PRIVATE)
 
@@ -34,6 +38,18 @@ internal object AppSettingsStore {
 
     fun setRender(context: Context, mode: RenderMode) {
         prefs(context).edit().putInt(RENDER_KEY, mode.wire).apply()
+    }
+
+    /** 1.2.30 (R-088): a altura gravada do dock (-1 = o default de 38%). */
+    fun dockHeight(context: Context): Float =
+        hubAttempt("ler a altura do dock") {
+            prefs(context).getFloat(DOCK_HEIGHT_KEY, -1f)
+        }.getOrDefault(-1f)
+
+    fun setDockHeight(context: Context, dp: Float) {
+        hubAttempt("gravar a altura do dock") {
+            prefs(context).edit().putFloat(DOCK_HEIGHT_KEY, dp).apply()
+        }.getOrNull()
     }
 }
 

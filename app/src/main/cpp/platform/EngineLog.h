@@ -76,7 +76,14 @@ unsigned long long errCount();
 // 0.10-M (PASSO 3B): o ATIVO lê-se SEMPRE primeiro — as linhas mais
 // RECENTES ganham à janela (o bug do «log de ontem» morreu aqui: a ordem
 // antiga lia o backup mais velho primeiro e o ativo nunca entrava).
-constexpr int kViewerLineMax = 200;   // chars por linha no viewer (labelFitted corta em px)
+// 1.2.30 (R-088 · o print do dono 1.2.29): 200→512 — as linhas do
+// DrawDiag («draw: o TIC «Nome» (Comp) NÃO desenha — <motivo>») com
+// nome+motivo compridos PASSAVAM dos 200 (o timestamp de 27 + o prefixo
+// do draw + os 124 do kMotivo ≈ 202+) e a Consola mostrava a frase
+// CORTADA a meio («…as cenas antigas carreg»). 512 carrega a linha
+// inteira (o teto do elog é 2048; o tail de 200 linhas × 512 no pior
+// caso continua um snapshot honesto).
+constexpr int kViewerLineMax = 512;   // chars por linha no viewer (labelFitted corta em px)
 
 // Optional IDs match the lines in order, even after the file is renamed by rotation.
 int readTail(std::vector<std::string>& out, int maxLines,

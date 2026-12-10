@@ -134,4 +134,48 @@ inline void fit(f32 aspect, f32 aw, f32 ah, f32& outW, f32& outH) {
     outH = h;
 }
 
+// 1.2.30 (R-088 · o print do dono 1.2.29): AS FAIXAS DO SCRIM — o scrim
+// que pausa o editor NÃO PODE TAPAR O JOGO. O PlayWindowOverlay de antes
+// pintava `.background(bg α0.80)` NO ECRÃ INTEIRO e a Column da janela
+// `.background(panel)` POR CIMA do buraco — o interior da janela ficava
+// AZUL-ESCURO do painel (o Compose a tapar; o motor desenhava lá em
+// baixo). A cura: o scrim são 4 FAIXAS (topo/fundo/esquerda/direita) que
+// cobrem o ecrã MENOS o rect do buraco (o MESMO modelo das faixas de
+// insets da raiz do editor: «pinta só as faixas reservadas; o centro
+// revela a superfície nativa»). O ESPELHO Kotlin é o playScrimBands do
+// EditorHeightBudget.kt — os DOIS lados pinados pelo harness (a soma das
+// faixas + o buraco = o ecrã; nenhuma faixa toca o buraco).
+//   out[4][4] = {{x,y,w,h} × 4: topo, fundo, esquerda, direita}
+// false = rect degenerado/fora (o chamador pinta o scrim CHEIO de antes).
+inline bool scrimBands(f32 sw, f32 sh, f32 hx, f32 hy, f32 hw, f32 hh,
+                       f32 out[4][4]) {
+    if (sw < 2.0f || sh < 2.0f || !sane(hx, hy, hw, hh)) {
+        return false;
+    }
+    // o clamp do buraco ao ecrã (o contrato do clampToContent: a janela
+    // nunca sai da superfície — as faixas nascem do rect JÁ contido)
+    f32 bx = hx, by = hy, bw = hw, bh = hh;
+    if (bx < 0.0f) { bw += bx; bx = 0.0f; }
+    if (by < 0.0f) { bh += by; by = 0.0f; }
+    if (bx + bw > sw) { bw = sw - bx; }
+    if (by + bh > sh) { bh = sh - by; }
+    if (bw < 2.0f || bh < 2.0f) {
+        return false;   // o buraco engoliu o ecrã — sem scrim (janela
+                        // cheia: o caso «auto» do Play clássico)
+    }
+    // topo: toda a largura acima do buraco
+    out[0][0] = 0.0f;      out[0][1] = 0.0f;
+    out[0][2] = sw;        out[0][3] = by;
+    // fundo: toda a largura abaixo do buraco
+    out[1][0] = 0.0f;      out[1][1] = by + bh;
+    out[1][2] = sw;        out[1][3] = sh - (by + bh);
+    // esquerda: a coluna à esquerda do buraco (só a ALTURA dele)
+    out[2][0] = 0.0f;      out[2][1] = by;
+    out[2][2] = bx;        out[2][3] = bh;
+    // direita: a coluna à direita do buraco
+    out[3][0] = bx + bw;   out[3][1] = by;
+    out[3][2] = sw - (bx + bw); out[3][3] = bh;
+    return true;
+}
+
 }} // namespace vv::playwin

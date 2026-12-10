@@ -59,6 +59,9 @@ constexpr f32 WARN[4]   = {255.0f / 255.0f, 138.0f / 255.0f, 61.0f / 255.0f, 1.0
 // (FASE UI: o par alinhado à brasa ÚNICA)
 constexpr f32 ACCENT2[4]= {224.0f / 255.0f, 68.0f / 255.0f, 15.0f / 255.0f, 1.0f};            // accent2 #E0440F (a brasa escura)
 constexpr f32 GLOW[4]   = {255.0f / 255.0f, 90.0f / 255.0f, 31.0f / 255.0f, 0.25f};           // glow #FF5A1F α0.25
+// 1.2.30 (R-088): o contorno de diagnóstico da janela de Play — o
+// verde-lima #A6E22E (ligado à tabela por static_assert, como os demais)
+constexpr f32 PLAY_DIAG[4] = {166.0f / 255.0f, 226.0f / 255.0f, 46.0f / 255.0f, 1.0f};   // playDiag #A6E22E
 static_assert(BG[0] == theme::kTheme.bg[0] && BG[2] == theme::kTheme.bg[2],
               "BG desincronizado de Theme.h — fonte única violada");
 static_assert(PANEL[1] == theme::kTheme.surface[1] &&
@@ -91,6 +94,11 @@ static_assert(GLOW[0] == theme::kTheme.glow[0] &&
                   GLOW[2] == theme::kTheme.glow[2] &&
                   GLOW[3] == theme::kTheme.glow[3],
               "GLOW desincronizado de Theme.h — fonte única violada");
+static_assert(PLAY_DIAG[0] == theme::kTheme.playDiag[0] &&
+                  PLAY_DIAG[1] == theme::kTheme.playDiag[1] &&
+                  PLAY_DIAG[2] == theme::kTheme.playDiag[2] &&
+                  PLAY_DIAG[3] == theme::kTheme.playDiag[3],
+              "PLAY_DIAG desincronizado de Theme.h — fonte única violada");
 }
 
 // UiRect vive em ui/ScrollMath.h (matemática GL-free partilhada)

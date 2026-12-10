@@ -13892,6 +13892,209 @@ int main() {
         }
     }
 
+    // ======================================================================
+    // FASE 1.2.30 — O FIX DO PRINT DO DONO 1.2.29 (R-088): a janela de
+    // Play com o interior VAZIO na cor do painel (o Compose a tapar), o
+    // aviso «componente estacionado» REPETIDO (o edge do DrawDiag partido
+    // pelo buffer 112) e o dock desproporcionado (o clamp degenerado).
+    // Os caminhos REAIS aferrados AQUI:
+    //   (1) o CONTORNO DE DIAGNÓSTICO desenhado pela ENGINE no rect
+    //       publicado (o g_playWindowDiag — o par rect→draw que o print
+    //       do dono lê: contorno+clearColor = a engine desenhou;
+    //       contorno+azul = o Compose tapa; sem contorno = o rect nunca
+    //       chegou);
+    //   (2) o AVISO «componente estacionado» UMA linha por TIC por
+    //       carregamento de cena (a 1.2.29 logava a CADA FRAME — 2050
+    //       linhas no harness: 3 TICs × ~683 frames);
+    //   (3) a LINHA INTEIRA no engine.log (o «…as cenas antigas carreg»
+    //       cortado a meio da frase);
+    //   (4) o ESPELHO Kotlin do dock e do scrim (o pin lê o FONTE — a
+    //       matemática dupla tem de bater certo nos DOIS lados).
+    // ======================================================================
+    fase("FASE 1.2.30 — o fix do print 1.2.29: o contorno da janela, o aviso a 1×/TIC, o espelho Kotlin");
+    {
+        auto sendCmd30 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump30 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        if (g_editor.playMode) {
+            (void)sendCmd30("{\"op\":\"stop\"}");
+            pump30(2);
+        }
+        g_projectReady = false;
+        g_project = Project{};
+        android_app app30;
+        std::memset(&app30, 0, sizeof(app30));
+        app30.contentRect = {0, 24, 1512, 720};
+        app30.window = reinterpret_cast<ANativeWindow*>(0x1234);
+        boottrace::resetForTest();
+        boottrace::begin("1.2.30-c33virtual");
+        onAppCmd(&app30, APP_CMD_TERM_WINDOW);
+        onAppCmd(&app30, APP_CMD_INIT_WINDOW);
+        check(g_ready, "30.0 boot completo (a base da fase)");
+
+        passo("O CONTORNO DE DIAGNÓSTICO da janela (o par rect→draw)");
+        {
+            (void)sendCmd30("{\"op\":\"play\"}");
+            pump30(2);
+            check(g_editor.playMode, "em Play");
+            g_playWindowDiag.drawn = false;   // o frame seguinte decide
+            (void)sendCmd30("{\"op\":\"playWindowRect\",\"x\":537,"
+                            "\"y\":230,\"w\":462,\"h\":260}");
+            pump30(2);
+            check(g_playWindow.valid, "a janela publicada é ACEITE");
+            check(g_playWindowDiag.drawn,
+                  "o CONTORNO de diagnóstico foi DESENHADO no frame (o "
+                  "g_playWindowDiag — o traço verde-lima que o print do "
+                  "dono lê)");
+            check(nearEqF(g_playWindowDiag.x, g_playWindow.x, 0.5f) &&
+                      nearEqF(g_playWindowDiag.y, g_playWindow.y, 0.5f) &&
+                      nearEqF(g_playWindowDiag.w, g_playWindow.w, 0.5f) &&
+                      nearEqF(g_playWindowDiag.h, g_playWindow.h, 0.5f),
+                  "o contorno está NO rect publicado (o par rect→draw "
+                  "coerente)");
+            // SEM janela o contorno NÃO existe (o Play clássico segue
+            // byte a byte — a coexistência)
+            (void)sendCmd30("{\"op\":\"stop\"}");
+            pump30(2);
+            check(!g_editor.playMode && !g_playWindowDiag.drawn,
+                  "o Stop desliga o contorno (a janela morre com o Play)");
+        }
+
+        passo("O AVISO «componente estacionado» UMA vez por TIC (o edge "
+              "que a 1.2.29 partia)");
+        {
+            const int antes = logCount("componente estacionado");
+            (void)sendCmd30("{\"op\":\"createTic\",\"preset\":\"Water\"}");
+            (void)sendCmd30(
+                "{\"op\":\"createTic\",\"preset\":\"Vegetation\"}");
+            (void)sendCmd30("{\"op\":\"createTic\",\"preset\":\"Rope\"}");
+            pump30(4);
+            const int depois = logCount("componente estacionado");
+            check(depois == antes + 3,
+                  "EXATAMENTE 3 linhas novas (uma por TIC — o contrato "
+                  "1.2.30); a 1.2.29 logava 3 POR FRAME (2050 linhas "
+                  "no harness inteiro)");
+            // a linha está INTEIRA no engine.log (o corte «…as cenas
+            // antigas carreg» do print)
+            check(logHas("carregam sem erro"),
+                  "o kMotivo chega INTEIRO ao log (o fim da frase existe)");
+            // MAIS 10 frames: NENHUMA linha nova (o edge assentou)
+            pump30(10);
+            check(logCount("componente estacionado") == depois,
+                  "10 frames depois: ZERO linhas novas (o warn não "
+                  "repete — a causa provada da repetição morreu)");
+            // a limpeza (a cena volta ao estado para as fases seguintes)
+            for (const char* nome : {"Water", "Vegetation", "Rope"}) {
+                const Handle h = g_scene.find(nome);
+                if (h.valid()) {
+                    char cmd[160];
+                    const u64 raw =
+                        (static_cast<u64>(h.generation) << 32) | h.index;
+                    std::snprintf(cmd, sizeof(cmd),
+                                  "{\"op\":\"deleteTic\",\"handle\":%llu}",
+                                  static_cast<unsigned long long>(raw));
+                    (void)sendCmd30(cmd);
+                }
+            }
+            pump30(2);
+        }
+
+        passo("O ESPELHO Kotlin do DOCK e do SCRIM (a matemática dupla "
+              "bate certo nos DOIS lados)");
+        {
+            // o pin lê o FONTE Kotlin (o molde dos gates R-078/ui-vocab:
+            // sem classpath no harness, o TEXTO é o contrato). A raiz do
+            // repo nasce do __FILE__ (tests/c33_virtual.cpp → 2 níveis)
+            std::string repoRoot = []() {
+                std::string f = __FILE__;
+                const size_t s1 = f.find_last_of('/');
+                const std::string tests = f.substr(0, s1);
+                const size_t s2 = tests.find_last_of('/');
+                return tests.substr(0, s2 + 1);
+            }();
+            auto readSrc = [&repoRoot](const char* rel) -> std::string {
+                std::FILE* fp =
+                    std::fopen((repoRoot + rel).c_str(), "rb");
+                if (!fp) return "";
+                std::string out;
+                char buf[4096];
+                size_t n = 0;
+                while ((n = std::fread(buf, 1, sizeof(buf), fp)) > 0) {
+                    out.append(buf, n);
+                }
+                std::fclose(fp);
+                return out;
+            };
+            const std::string budget = readSrc(
+                "app/src/main/java/vv/goni/editor/EditorHeightBudget.kt");
+            check(!budget.empty(),
+                  "o EditorHeightBudget.kt abre (a raiz do repo resolve)");
+            // (1) as CONSTANTES do dock novo — o espelho do DockBudget.h
+            check(budget.find("VIEWPORT_MIN_DP = 160f") !=
+                      std::string::npos,
+                  "o Kotlin declara a VIEWPORT mínima de 160dp (o espelho "
+                  "do VIEWPORT_MIN_DP do C++)");
+            check(budget.find("DOCK_DEFAULT_PCT = 0.38f") !=
+                      std::string::npos,
+                  "o Kotlin declara o DEFAULT de 38% (o espelho do "
+                  "DEFAULT_PCT do C++)");
+            check(budget.find("bodyDp - VIEWPORT_MIN_DP") !=
+                      std::string::npos,
+                  "o TETO do dock nasce da viewport mínima no Kotlin "
+                  "(o espelho do clamp do C++)");
+            check(budget.find("CONSOLE_DOCK_MIN_DP = 204f") !=
+                      std::string::npos,
+                  "o chão da Consola (R-086) continua declarado no Kotlin");
+            // (2) o playScrimBands — o ESPELHO do playwin::scrimBands
+            check(budget.find("internal fun playScrimBands") !=
+                      std::string::npos,
+                  "o playScrimBands vive no Kotlin (o espelho do "
+                  "scrimBands do C++ — os pins de test_fix1230 cruzam)");
+            // (3) O FIX do buraco transparente: a moldura da janela de
+            // Play NÃO pinta `panel` (o interior azul-escuro do print)
+            const std::string overlay = readSrc(
+                "app/src/main/java/vv/goni/editor/EditorOverlay.kt");
+            check(!overlay.empty(), "o EditorOverlay.kt abre");
+            const size_t iniFn = overlay.find(
+                "internal fun PlayWindowOverlay");
+            const size_t fimFn = overlay.find("private fun PlayWindowHole",
+                                              iniFn);
+            check(iniFn != std::string::npos &&
+                      fimFn != std::string::npos,
+                  "a PlayWindowOverlay existe no Kotlin");
+            const std::string corpoOverlay =
+                overlay.substr(iniFn, fimFn - iniFn);
+            check(corpoOverlay.find("background(IllusionTokens.panel)") ==
+                      std::string::npos,
+                  "a moldura da janela NÃO pinta `panel` (o interior "
+                  "transparente — o azul-escuro do print 1.2.29 morre)");
+            check(corpoOverlay.find("playScrimBands(") !=
+                      std::string::npos,
+                  "o scrim da janela usa as FAIXAS playScrimBands (o "
+                  "buraco fica LIVRE no Kotlin)");
+            // (4) a defesa do eco: o republish existe
+            check(overlay.find("PlayWindowGeometry.republish") !=
+                      std::string::npos,
+                  "a DEFESA DO COMANDO PERDIDO da janela (o republish pelo "
+                  "eco play.window — o molde do viewportEcho)");
+        }
+
+        passo("a higiene da fase (o storage sai para as fases seguintes)");
+        {
+            (void)sendCmd30("{\"op\":\"setOverlay\",\"on\":false}");
+            pump30(2);
+            g_projectReady = false;
+            g_project = Project{};
+            g_storage.reset();
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

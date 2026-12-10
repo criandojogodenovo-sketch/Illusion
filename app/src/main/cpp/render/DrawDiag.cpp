@@ -23,7 +23,16 @@ struct Entry {
     u64  key = 0;
     bool used = false;
     bool drawn = false;          // 1.2.20: já logou a linha POSITIVA
-    char reason[112] = {0};   // vazio = desenhou (o estado limpo)
+    // 1.2.30 (R-088 · o print do dono 1.2.29): 112→256 — O EDGE-TRIGGER
+    // PARTIA-SE nos motivos LONGOS: o snprintf guardava a cópia TRUNCADA
+    // (111 chars) e o strcmp do frame seguinte comparava o ORIGINAL
+    // (124 — o kMotivo do Parked.h) com a cópia cortada → DIFERENTE em
+    // TODOS os frames → o warn «componente estacionado» repetia-se a
+    // CADA FRAME (PROVADO no harness: 2050 linhas ≈ 3 TICs × ~683
+    // frames). 256 carrega o motivo MAIS longo da casa (o buffer do
+    // motivoAgua é 224) INTEIRO — a cópia fica IGUAL ao original e o
+    // edge assenta: UMA linha por TIC e por carregamento de cena.
+    char reason[256] = {0};   // vazio = desenhou (o estado limpo)
     char note[64] = {0};      // 1.2.26: a nota da última linha positiva
 };
 

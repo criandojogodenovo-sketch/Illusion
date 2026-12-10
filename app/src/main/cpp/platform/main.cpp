@@ -317,6 +317,26 @@ struct PlayWindowState {
 PlayWindowState    g_playWindow;
 std::atomic<i32>   g_playAspect{0};   // id da tabela playwin (0=auto)
 
+// 1.2.30 (R-088 · O PRINT DO DONO 1.2.29): o CONTORNO DE DIAGNÓSTICO da
+// janela de Play — um traço fino VERDE-LIMA (theme::PLAY_DIAG) desenhado
+// PELA ENGINE no rect publicado (em coords da SUPERFÍCIE, POR CIMA do
+// jogo e POR BAIXO do Compose). O dono distingue NO PRINT:
+//   · contorno VISÍVEL + interior com o clearColor do jogo → a engine
+//     desenhou o rect — se o dono ainda vê azul-escuro é o COMPOSE a
+//     tapar (o buraco não é transparente);
+//   · contorno INVISÍVEL → o rect NUNCA chegou a C++ (a rota
+//     playWindowRect morreu — a bridge/eco);
+//   · contorno visível + interior PRETO (sem clear) → o 3D não corre
+//     (a cena/câmara — outro diagnóstico, não o layout).
+// g_playWindowDiag guarda o rect do ÚLTIMO contorno desenhado (o harness
+// FASE 1.2.30 afere o par rect→draw SEM GPU real; o campo drawn volta a
+// false a cada frame — o draw é por frame, nunca um estado pendurado).
+struct PlayWindowDiagState {
+    bool drawn = false;
+    f32  x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+};
+PlayWindowDiagState g_playWindowDiag;
+
 
 // ---- F5-A: projeto .goni + storage -----------------------------------------
 // F5.4 (Gestor de Projetos): a raiz é a PASTA ESCOLHIDA pelo utilizador no
@@ -6819,6 +6839,9 @@ void leavePlayMode() {
                                          // (o editor volta ao rect DELE — o
                                          // buraco publicado pela UI; nunca
                                          // um rect de jogo no editor)
+    g_playWindowDiag = PlayWindowDiagState{};   // 1.2.30: o contorno idem —
+                                         // o flag nunca fica pendurado true
+                                         // depois do Play (o harness aferra)
     closePlayInputText();   // 1.2.7: o foco/teclado morrem com o Play
     g_playScroll = ui::ScrollDrag{};   // ...e o drag de scroll com ele
     g_playValue = ui::ValueWidgetDrag{};   // 1.2.22: ...e o gesto de valor
@@ -10531,6 +10554,22 @@ void frame() {
             drawGameUi(playUiW, playUiH);
         } else {
             drawGameUi(w, h);
+        }
+        // 1.2.30 (R-088) — O CONTORNO DE DIAGNÓSTICO da janela: depois do
+        // ScopedScreen (coords da SUPERFÍCIE outra vez), um traço fino no
+        // rect publicado — o par rect→draw que o print do dono lê (ver o
+        // comentário do g_playWindowDiag lá em cima). SEM blur, SEM texto,
+        // 4 quads no batch de solids da UI — o custo é o do gizmo.
+        g_playWindowDiag.drawn = false;
+        if (playWinOn) {
+            g_playWindowDiag.drawn = true;
+            g_playWindowDiag.x = g_playWindow.x;
+            g_playWindowDiag.y = g_playWindow.y;
+            g_playWindowDiag.w = g_playWindow.w;
+            g_playWindowDiag.h = g_playWindow.h;
+            g_ui.frame(g_playWindow.x, g_playWindow.y,
+                       g_playWindow.w, g_playWindow.h, 2.0f,
+                       theme::PLAY_DIAG);
         }
         drawToast();
         if (!bridge::composeOverlayActive()) {

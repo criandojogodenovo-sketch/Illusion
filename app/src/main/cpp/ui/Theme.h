@@ -173,6 +173,16 @@ struct Theme {
     f32 fireRed[4];    // #FF5A1F (A BRASA — o topo do gradiente dos ativos;
                        //  a FASE UI re-alinha o par à brasa ÚNICA do dono)
     f32 fireOrange[4]; // #E0440F (a brasa escura — o fundo do gradiente)
+    // 1.2.30 (R-088): O CONTORNO DE DIAGNÓSTICO da janela de Play (o
+    // traço fino que o dono vê NO PRINT para distinguir «a engine não
+    // desenha» de «o Compose tapa» — um verde-lima NUNCA usado no chrome)
+    f32 playDiag[4];   // #A6E22E (o contorno 2px do rect do jogo)
+    // 1.2.31: OS COLISORES VISÍVEIS (conteúdo 3D, não chrome — a MESMA
+    // exceção documentada dos eixos): sólido em VERDE físico, trigger em
+    // LARANJA de evento, o destaque do seleccionado em CIANO claro
+    f32 colliderSolid[4];     // #46A758 (o contorno do colisor físico)
+    f32 colliderTrigger[4];   // #FF8A3D (o contorno do trigger — overlap)
+    f32 colliderSelected[4];  // #5EEAD4 (o destaque do TIC seleccionado)
 };
 
 // hex→f32 normalizado (compile-time-friendly por field) — com ALPHA:
@@ -243,6 +253,12 @@ inline constexpr Theme kTheme{
     // FASE UI: o par do gradiente dos ativos RE-ALINHADO à brasa ÚNICA
     VV_RGB(255, 90, 31),    // fireRed    #FF5A1F (A BRASA — o topo)
     VV_RGB(224, 68, 15),    // fireOrange #E0440F (a brasa escura — o fundo)
+    // 1.2.30: o contorno de diagnóstico da janela de Play (#A6E22E)
+    VV_RGB(166, 226, 46),   // playDiag
+    // 1.2.31: os colisores visíveis (sólido/trigger/destaque)
+    VV_RGB(70, 167, 88),    // colliderSolid    #46A758
+    VV_RGB(255, 138, 61),   // colliderTrigger  #FF8A3D
+    VV_RGB(94, 234, 212),   // colliderSelected #5EEAD4
 };
 #undef VV_RGB
 #undef VV_RGBA
