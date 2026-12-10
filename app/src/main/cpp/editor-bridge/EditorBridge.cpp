@@ -136,6 +136,15 @@ struct Shared {
     // nunca publicou (fallback panelsRect) OU publicou lixo (o pin aferra).
     bool        viewportValid = false;
     f32         viewport[4] = {0.0f, 0.0f, 0.0f, 0.0f};  // x, y, w, h
+    // 1.2.29 — o RECT DA JANELA DE PLAY publicado pela UI Compose (px,
+    // coords da superfície) ENQUANTO o Play corre em janela sobreposta ao
+    // editor. O canal é PRÓPRIO (o viewportRect do editor continua vivo
+    // por baixo — os DOIS rects existem ao mesmo tempo, cada um no seu
+    // comando). valid=false = sem janela publicada: o main segue no Play
+    // clássico de ecrã inteiro (o harness c33_virtual e a UI C++ nunca
+    // publicam — o comportamento deles é o de sempre byte a byte).
+    bool        playWindowValid = false;
+    f32         playWindow[4] = {0.0f, 0.0f, 0.0f, 0.0f};  // x, y, w, h
     // 1.2.4.3 — a JANELA DE PERF (o perfil do «colar» do dono no C33):
     // acumula entre publishes (100 ms): o dt de CADA frameTick em ms (o
     // último/a média/o máx — o frame do MOTOR), os uploads de geometria
@@ -1093,6 +1102,59 @@ void execCommand(const Json& cmd) {
         }
         return;
     }
+    if (op == "playWindowRect") {
+        // 1.2.29 — o rect da JANELA DE PLAY (px, coords da superfície da
+        // engine) — o MESMO contrato do viewportRect (sanidade AQUI, o
+        // clamp ao content é do main.cpp; o eco volta no snapshot
+        // "play.window" para a UI confirmar que a engine ACEITOU) num
+        // canal PRÓPRIO: nunca se confunde com o buraco do editor.
+        const f32 rx = static_cast<f32>(jsonNum(get(cmd, "x")));
+        const f32 ry = static_cast<f32>(jsonNum(get(cmd, "y")));
+        const f32 rw = static_cast<f32>(jsonNum(get(cmd, "w")));
+        const f32 rh = static_cast<f32>(jsonNum(get(cmd, "h")));
+        const bool okSane =
+            std::isfinite(rx) && std::isfinite(ry) &&
+            std::isfinite(rw) && std::isfinite(rh) &&
+            rw >= 1.0f && rh >= 1.0f;
+        {
+            std::lock_guard<std::mutex> lk(S.mtx);
+            const bool changed =
+                !S.playWindowValid ||
+                S.playWindow[0] != rx || S.playWindow[1] != ry ||
+                S.playWindow[2] != rw || S.playWindow[3] != rh;
+            S.playWindowValid = okSane;
+            if (okSane) {
+                S.playWindow[0] = rx; S.playWindow[1] = ry;
+                S.playWindow[2] = rw; S.playWindow[3] = rh;
+            }
+            if (changed) S.snapshotDirty = true;
+        }
+        if (okSane) {
+            elog::info("bridge: playWindow Compose %.0fx%.0f em (%.0f,%.0f) px",
+                       (double)rw, (double)rh, (double)rx, (double)ry);
+        } else {
+            elog::error("bridge: playWindowRect invalido (%.0f,%.0f %.0fx%.0f)",
+                        (double)rx, (double)ry, (double)rw, (double)rh);
+        }
+        return;
+    }
+    if (op == "setPlayAspect") {
+        // 1.2.29 — a PROPORÇÃO da janela de jogo (Definições do Projeto).
+        // O Host valida + persiste no settings.goni + devolve o sucesso;
+        // a bridge NUNCA aceita um rótulo que a engine não confirmou (o
+        // snapshot publica o valor REAL — a UI realça o pill certo).
+        const std::string label = jsonStr(get(cmd, "aspect"));
+        if (!H.setPlayAspect) {
+            elog::error("bridge: setPlayAspect indisponível");
+            return;
+        }
+        const bool ok = H.setPlayAspect(label.c_str());
+        elog::info("bridge: playAspect '%s' %s", label.c_str(),
+                   ok ? "aplicado (settings.goni)" : "RECUSADO (fora da tabela)");
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        return;
+    }
     if (op == "select") {
         Handle h;
         if (!readHandle(cmd, "handle", h, true)) return;
@@ -1202,12 +1264,19 @@ void execCommand(const Json& cmd) {
         return;
     }
     if (op == "play") {
+        // 1.2.29: a janela da sessão ANTERIOR morre AQUI (um rect velho
+        // nunca atravessa um Play novo — a UI publica o NOVO ao montar)
+        {
+            std::lock_guard<std::mutex> lk(S.mtx);
+            S.playWindowValid = false;
+        }
         if (H.enterPlay) H.enterPlay();
         std::lock_guard<std::mutex> lk(S.mtx);
         S.snapshotDirty = true;
         return;
     }
     if (op == "stop") {
+        composePlayWindowClear();   // 1.2.29: idem no fim do Play
         if (H.leavePlay) H.leavePlay();
         std::lock_guard<std::mutex> lk(S.mtx);
         S.snapshotDirty = true;
@@ -2211,6 +2280,21 @@ bool composeViewportRect(f32 out[4]) {
     return true;
 }
 
+// 1.2.29 — a JANELA DE PLAY (o molde do composeViewportRect; o main
+// chama por frame enquanto o Play corre — o clamp ao content é DELE)
+bool composePlayWindowRect(f32 out[4]) {
+    std::lock_guard<std::mutex> lk(g.mtx);
+    if (!g.playWindowValid) return false;
+    out[0] = g.playWindow[0]; out[1] = g.playWindow[1];
+    out[2] = g.playWindow[2]; out[3] = g.playWindow[3];
+    return true;
+}
+
+void composePlayWindowClear() {
+    std::lock_guard<std::mutex> lk(g.mtx);
+    g.playWindowValid = false;
+}
+
 bool clampViewportToContent(f32 x, f32 y, f32 w, f32 h,
                             f32 cw, f32 ch, f32 out[4]) {
     // a interseção com o content-rect (a engine não desenha fora da
@@ -2350,9 +2434,26 @@ void frameTick(f32 dt) {
         put(root, "boot", std::move(b));
     }
     {
+        // 1.2.29: o eco da janela lê o estado PARTILHADO — o MESMO lock
+        // do eco do viewport (o builder corre SEM o mtx; cada bloco que
+        // lê S pega o seu)
+        std::lock_guard<std::mutex> lk(S.mtx);
         Json p = jobj();
         put(p, "mode", jbool(H.playMode && *H.playMode));
         put(p, "paused", jbool(H.paused && *H.paused));
+        // 1.2.29 — A JANELA DE PLAY: o eco do rect aceito (o par
+        // comando→eco do contrato de sempre) + a PROPORÇÃO REAL da
+        // engine (a UI realça o pill das Definições pelo valor que a
+        // ENGINE tem — nunca pelo que ela própria mandou)
+        Json w = jobj();
+        put(w, "ok", jbool(S.playWindowValid));
+        put(w, "x", jnum(S.playWindow[0]));
+        put(w, "y", jnum(S.playWindow[1]));
+        put(w, "w", jnum(S.playWindow[2]));
+        put(w, "h", jnum(S.playWindow[3]));
+        put(p, "window", std::move(w));
+        put(p, "aspect",
+            jstr(H.playAspectLabel ? H.playAspectLabel() : "auto"));
         put(root, "play", std::move(p));
     }
     put(root, "overlay", jbool(composeOverlayActive()));

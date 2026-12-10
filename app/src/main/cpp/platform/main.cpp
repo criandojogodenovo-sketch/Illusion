@@ -133,6 +133,7 @@ static const char* hostDir();
 #include "core/SceneBounds.h"   // 0.8.9: AABB da cena → far dinâmico editor+Play
 #include "core/UndoStack.h"    // 0.9.0: undo/redo por snapshot
 #include "ui/EditorUi.h"
+#include "ui/PlayWindow.h"   // 1.2.29: a matemática pura da janela de Play
 #include "ui/Strings.h"   // 0.9.6.18 (D4a): a tabela localizada (o locale do device)
 #include "ui/Toolbar.h"   // 0.9.0: top bar 56 + tab bar de modo 48 (spec D)
 #include "ui/ViewportChrome.h"   // 0.9.0: stack/toolbar inferior/triad (spec D)
@@ -300,6 +301,21 @@ VoniSystem g_voni;
 // 0.6.8: o MODO (editor↔play) vive em g_editor.playMode (EditorState) — a
 // transição completa é testável na suíte; o snapshot continua aqui.
 PlaySnapshot        g_playSnap;
+
+// 1.2.29 — O PLAY EM JANELA SOBREPOSTA (o pedido do dono: o jogo corre
+// numa janela POR CIMA do editor; o editor por baixo fica PAUSADO; o
+// Stop repõe TUDO). O rect é o publicado pela UI Compose (playWindowRect
+// pela bridge — o MESMO modelo do buraco do viewport do editor); SEM
+// publicação (o harness c33_virtual, a UI C++ clássica, a bridge velha)
+// o g_playWindow.valid fica FALSE e o Play é o de ecrã inteiro de sempre
+// BYTE A BYTE. g_playAspect é ATÓMICO porque o snapshot da bridge o lê
+// na thread do POLL (o molde dos átomos do BootTrace).
+struct PlayWindowState {
+    bool valid = false;
+    f32  x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+};
+PlayWindowState    g_playWindow;
+std::atomic<i32>   g_playAspect{0};   // id da tabela playwin (0=auto)
 
 
 // ---- F5-A: projeto .goni + storage -----------------------------------------
@@ -605,6 +621,21 @@ void handleTouch(TouchAction action, f32 x, f32 y, i32 pid) {
     }
     // The Dialog stays up in Play. Preserve its legacy route into the
     // gameplay/2D input; only write slots owned by the bridge.
+    // 1.2.29 — A JANELA DE PLAY: o toque nasce em coords da SUPERFÍCIE e
+    // a UI de jogo hit-testa no espaço LOCAL da janela (o ScopedScreen
+    // desenha lá) — a conversão é AQUI, no ÚNICO ponto de entrada. Um
+    // toque FORA da janela não é do jogo (o chrome Compose — Stop/Pausa
+    // — fica com ele; nunca chega a injectar).
+    if (g_editor.playMode && g_playWindow.valid) {
+        f32 lx = 0.0f, ly = 0.0f;
+        if (!playwin::toLocal(g_playWindow.x, g_playWindow.y,
+                              g_playWindow.w, g_playWindow.h,
+                              x, y, lx, ly)) {
+            return;
+        }
+        x = lx;
+        y = ly;
+    }
     if (action == TouchAction::Down) {
         if (!g_input.down(slot)) g_input.injectDown(slot, x, y);
     } else if (g_input.isInjected(slot)) {
@@ -2718,6 +2749,7 @@ void loadProjectSettings() {
     g_audioMaster = 1.0f;
     g_expandNodes = false;
     g_texPerfil = TexPerfil::Qualidade;
+    g_playAspect.store(0, std::memory_order_relaxed);   // 1.2.29: auto
     if (g_storage) {
         std::string text;
         // F4-Z2 (o ponto vermelho honesto): settings.goni é OPCIONAL — o
@@ -2741,6 +2773,16 @@ void loadProjectSettings() {
             if (tp != std::string::npos) {
                 g_texPerfil = texPerfilFromInt(
                     std::atoi(text.c_str() + tp + 10));
+            }
+            // 1.2.29 — A PROPORÇÃO DA JANELA DE JOGO (o id da tabela
+            // playwin: 0=auto/403/1609/1809/101; desconhecido = auto — o
+            // default honesto, nunca um crash por settings editado à mão)
+            const size_t pa = text.find("playAspect=");
+            if (pa != std::string::npos) {
+                const i32 v = static_cast<i32>(
+                    std::atoi(text.c_str() + pa + 11));
+                g_playAspect.store(playwin::aspectValue(v) > 0.0f ? v : 0,
+                                    std::memory_order_relaxed);
             }
         }
     }
@@ -2856,13 +2898,15 @@ void saveProjectSettings() {
     if (!g_storage) {
         return;
     }
-    char buf[128];
+    char buf[160];
     std::snprintf(buf, sizeof(buf),
                   "keepSource=%s\naudioMaster=%.2f\nexpandNodes=%s\n"
-                  "texPerfil=%d\n",
+                  "texPerfil=%d\nplayAspect=%d\n",
                   g_keepSource ? "1" : "0", g_audioMaster,
                   g_expandNodes ? "1" : "0",
-                  static_cast<int>(g_texPerfil));
+                  static_cast<int>(g_texPerfil),
+                  static_cast<int>(g_playAspect.load(
+                      std::memory_order_relaxed)));
     g_storage->writeText("settings.goni", buf);
 }
 
@@ -6667,6 +6711,11 @@ const char* shortTexFormat(CompressedFormat f) {
 void enterPlayMode() {
     g_editor.playMode = true;
     g_editor.paused = false;   // FASE UI B: o play arranca A CORRER
+    g_playWindow = PlayWindowState{};   // 1.2.29: a janela da sessão
+                                         // ANTERIOR morre (a UI publica a
+                                         // NOVA ao montar — sem isto o
+                                         // Play nascia JÁ recortado ao
+                                         // rect VELHO por 1-2 frames)
     editor::closeAllOverlays(g_editor);
     g_playUi.armed = false;   // 0.7.0: nenhum on-click armado atravessa a transição
     closePlayInputText();   // 1.2.7: nenhum foco atravessa a transição
@@ -6766,6 +6815,10 @@ static void npcPlayStep(f32 dt) {
 void leavePlayMode() {
     g_editor.playMode = false;
     g_editor.paused = false;   // FASE UI B: sair do play descongela o mundo
+    g_playWindow = PlayWindowState{};   // 1.2.29: a janela morre com o Play
+                                         // (o editor volta ao rect DELE — o
+                                         // buraco publicado pela UI; nunca
+                                         // um rect de jogo no editor)
     closePlayInputText();   // 1.2.7: o foco/teclado morrem com o Play
     g_playScroll = ui::ScrollDrag{};   // ...e o drag de scroll com ele
     g_playValue = ui::ValueWidgetDrag{};   // 1.2.22: ...e o gesto de valor
@@ -9347,6 +9400,55 @@ void frame() {
     // injectado (o handleTouch retorna cedo com o overlay desligado) —
     // a limpeza por transição cobre o caso real sem tocar no harness.
     const bool overlayActive = bridge::composeOverlayActive();
+    // 1.2.29 — A JANELA DE PLAY, LIDA ANTES DO 1.º LEITOR DO FRAME: o
+    // rect publicado pela UI Compose (playWindowRect) com o clamp ao
+    // content (o MESMO contrato do buraco do editor: sanidade na bridge,
+    // clamp QUEM conhece os insets). ANTES DOS FEEDS porque TODOS os
+    // leitores do input de jogo (o claim do teclado, o feed do diálogo,
+    // o feed dos TouchControls, o feed do canvas) e TODOS os draws do
+    // Play usam o MESMO espaço — o LOCAL da janela; SEM publicação (a UI
+    // C++ clássica, o harness sem o comando, a bridge velha) o
+    // g_playWindow.valid fica FALSE e TODO o Play segue no ecrã inteiro
+    // de sempre BYTE A BYTE — a coexistência, nunca a rutura.
+    if (g_editor.playMode) {
+        f32 pw[4];
+        if (bridge::composePlayWindowRect(pw) &&
+            playwin::clampToContent(pw[0], pw[1], pw[2], pw[3],
+                                    static_cast<f32>(w),
+                                    static_cast<f32>(h), pw)) {
+            if (!g_playWindow.valid ||
+                g_playWindow.x != pw[0] || g_playWindow.y != pw[1] ||
+                g_playWindow.w != pw[2] || g_playWindow.h != pw[3]) {
+                g_playWindow.x = pw[0]; g_playWindow.y = pw[1];
+                g_playWindow.w = pw[2]; g_playWindow.h = pw[3];
+                g_playWindow.valid = true;
+                elog::info("playWindow USADA %.0fx%.0f em (%.0f,%.0f) px",
+                           (double)pw[2], (double)pw[3],
+                           (double)pw[0], (double)pw[1]);
+                // o PALCO da UI de jogo mudou (o uiTree do snapshot resolve
+                // pelo uiStage = a janela): o snapshot do frame seguinte
+                // tem de nascer FRESCO — sem isto a UI lia os rects do
+                // palco VELHO (a janela monta 1-2 frames depois do comando
+                // e o Canoa/Canva via âncoras desatualizadas)
+                bridge::markSnapshotDirty();
+            }
+        } else {
+            if (g_playWindow.valid) {
+                elog::info("playWindow FECHADA (sem publicação — o Play "
+                           "segue no ecrã inteiro)");
+                bridge::markSnapshotDirty();   // idem: o palco voltou ao ecrã
+            }
+            g_playWindow.valid = false;
+        }
+    }
+    // 1.2.29 — o espaço do input/draw de jogo: em janela é o LOCAL DELA
+    // (os feeds e o draw do Play consomem ESTES valores — a fonte única
+    // do espaço); sem janela é o ecrã útil de sempre
+    const bool playWinOn =
+        g_editor.playMode && g_playWindow.valid &&
+        g_playWindow.w > 1.0f && g_playWindow.h > 1.0f;
+    const f32 playUiW = playWinOn ? g_playWindow.w : w;
+    const f32 playUiH = playWinOn ? g_playWindow.h : h;
     const bool bridgeRouteOpen =
         overlayActive && (g_editor.playMode || g_editor.uiMode);
     static bool s_bridgeRouteWasOpen = bridgeRouteOpen;   // a 1.ª observação
@@ -9358,15 +9460,20 @@ void frame() {
     s_bridgeRouteWasOpen = bridgeRouteOpen;
     bool tcDrawn = false;
     TouchControls* tcDraw = nullptr;
-    const f32 tcW = w - g_ui.safeLeft() - g_ui.safeRight();   // F4.2: área útil
-    const f32 tcH = h - g_ui.safeTop() - g_ui.safeBottom();
+    // F4.2: área útil — 1.2.29: em janela é o LOCAL DELA (o feed e o draw
+    // partilham o MESMO espaço; o toque chega convertido pelo handleTouch)
+    const f32 tcW = playWinOn ? g_playWindow.w
+                              : w - g_ui.safeLeft() - g_ui.safeRight();
+    const f32 tcH = playWinOn ? g_playWindow.h
+                              : h - g_ui.safeTop() - g_ui.safeBottom();
     // 1.2.7 (ADR-005 P1): o TECLADO in-app do InputText focado reclama os
     // seus dedos ANTES de todos (o press que nasce DENTRO do diálogo é do
     // teclado; o joystick segue LIVRE fora dele — o critério do ADR-005)
     u32 kbClaimed = 0;
     if (g_editor.playMode && g_editor.textInput &&
         g_editor.textPurpose == 19 && g_playInputTic.valid()) {
-        kbClaimed = ui::playKbClaimedSlots(g_input, w, h, g_ui.safeArea());
+        kbClaimed = ui::playKbClaimedSlots(g_input, playUiW, playUiH,
+                                           g_ui.safeArea());
     }
     // 1.2.12 (ADR-008 · FASE 5): o PAINEL DE DIÁLOGO reclama os dedos que
     // NASCEM dentro dele ANTES de todos (o critério do ADR — o joystick
@@ -9374,8 +9481,8 @@ void frame() {
     u32 dlgClaimed = 0;
     if (g_editor.playMode && g_dlg.valid()) {
         std::string dlgErr;
-        dlgClaimed = dlg::feed(g_scene, g_dlg, g_input, makeDlgHost(), w, h,
-                               g_ui.safeArea(), dlgErr);
+        dlgClaimed = dlg::feed(g_scene, g_dlg, g_input, makeDlgHost(),
+                               playUiW, playUiH, g_ui.safeArea(), dlgErr);
         if (!dlgErr.empty()) {
             elog::warn("dlg: %s", dlgErr.c_str());
         }
@@ -9388,7 +9495,8 @@ void frame() {
     // do play (depois da play bar, antes dos TouchControls)
     u32 canvasClaimed = 0;
     if (g_editor.playMode) {
-        canvasClaimed = feedCanvasPlay(w, h, kbClaimed | dlgClaimed);
+        canvasClaimed = feedCanvasPlay(playUiW, playUiH,
+                                       kbClaimed | dlgClaimed);
     } else {
         g_playUi.armed = false;
     }
@@ -9460,6 +9568,17 @@ void frame() {
             g_editor.hierW, g_editor.inspW,
             !g_editor.uiMode && editor::inspectorCollapsed(g_editor));
     }
+    // 1.2.29 — o ASPECT DO PLAY EM JANELA: a câmara de jogo projeta com
+    // a proporção da JANELA (não a do ecrã) quando ela existe; a UI de
+    // jogo desenha pelo MESMO rect (o ScopedScreen lá em baixo) — a
+    // janela é o ecrã do jogo, a regra do GRUPO D aplicada ao Play.
+    // (o g_playWindow em si é lido LÁ EM CIMA, antes dos feeds — o
+    // espaço do input e o do draw têm de ser O MESMO no frame)
+    const f32 playWinAspect =
+        (g_editor.playMode && g_playWindow.valid &&
+         g_playWindow.w > 1.0f && g_playWindow.h > 1.0f)
+            ? g_playWindow.w / g_playWindow.h
+            : 0.0f;
     // 1.2.1 — A PROVA DO RECT USADO (a cadeia de medida da instrumentação:
     // o «viewport-enviado» no Compose + o «bridge: viewport Compose» da
     // bridge dizem o que CHEGou; AQUI fica o que a engine REALMENTE usa
@@ -9783,7 +9902,11 @@ void frame() {
             camerautil::aabbFarthestDist(gameCamTr->pos, sceneMn, sceneMx));
         playCam.nearZ = camerautil::playNear(*gameCamComp, playCam.farZ);
         view = camgizmo::gameView(*gameCamTr);
-        proj = camgizmo::gameProj(playCam, w / h);
+        // 1.2.29 — em JANELA o aspect é o DELA (a proporção das Definições
+        // do Projecto é a RAZÃO do pedido do dono — o ecrã inteiro só
+        // quando não há janela publicada)
+        proj = camgizmo::gameProj(
+            playCam, playWinAspect > 0.0f ? playWinAspect : w / h);
         camEye = gameCamTr->pos;
         camFocus = length(gameCamTr->pos);   // fade do grid: dist. ao centro
     } else {
@@ -9797,7 +9920,11 @@ void frame() {
         // janela é o ecrã da câmara — antes era o aspect do ECRÃ TODO e o
         // scissor CORTAVA a faixa central: o dono via ~22% do FOV
         // horizontal no device de 800dp; o harness largo disfarçava)
-        proj = g_camera.proj(viewRect.w / viewRect.h);
+        // 1.2.29 — o fallback do orbit em PLAY (sem câmara de jogo)
+        // acompanha a JANELA quando ela existe (a mesma regra da câmara
+        // de jogo em cima)
+        proj = g_camera.proj(
+            playWinAspect > 0.0f ? playWinAspect : viewRect.w / viewRect.h);
         camEye = g_camera.eye();
         camFocus = g_camera.dist;
     }
@@ -9940,6 +10067,23 @@ void frame() {
                 }
             }
         }
+    } else if (g_playWindow.valid &&
+               g_playWindow.w > 1.0f && g_playWindow.h > 1.0f) {
+        // 1.2.29 — O PLAY EM JANELA: o MESMO recorte do editor (glViewport
+        // + scissor ao rect publicado pela UI Compose — o modelo do buraco
+        // de sempre, agora no Play). Sem 2.º contexto EGL (a proibição do
+        // briefing: o MESMO contexto, o MESMO frame — só o retângulo muda);
+        // o beginUiPass repõe o viewport cheio para a UI por cima.
+        renderX = static_cast<i32>(g_playWindow.x);
+        renderY = static_cast<i32>(h - g_playWindow.y - g_playWindow.h);
+        glViewport(renderX, renderY,
+                   static_cast<GLsizei>(g_playWindow.w),
+                   static_cast<GLsizei>(g_playWindow.h));
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(renderX, renderY,
+                  static_cast<GLsizei>(g_playWindow.w),
+                  static_cast<GLsizei>(g_playWindow.h));
+        scissor3d = true;
     }
     // 0.12-Y (3.Y-D): o relógio das NUVENS avança com o frame REAL (1× por
     // frame, nunca por passo fixo — o céu é render, não lógica).
@@ -10292,70 +10436,106 @@ void frame() {
         // TouchControls (ancorados na safe-area) + barra superior mínima.
         // ORBIT DESATIVADO (o guard playMode do editor::updateCameraOrbit já
         // correu acima — 1 dedo = controlos/botões da UI).
+        //
+        // 1.2.29 — O PLAY EM JANELA SOBREPOSTA: com a janela publicada
+        // (g_playWindow, lida LÁ EM CIMA antes dos feeds) TODA a UI de
+        // jogo corre DENTRO do rect dela — o ScopedScreen desloca a
+        // origem, zera os insets (a janela é toda útil) e recorta ao
+        // espaço LOCAL; os (sw,sh) dos chamadores passam a ser a JANELA
+        // (o playUiW/playUiH do TOPO do frame — o MESMO espaço dos
+        // feeds: o hit-test e o draw nunca divergem). O CHROME
+        // (Stop/Pausa/fps) é da UI Compose quando o overlay está ativo
+        // (a play bar C++ só no Play clássico — o MESMO contrato dos
+        // painéis do editor, que o overlay também esconde); a statusLine
+        // idem. Sem janela: o caminho de sempre BYTE A BYTE (o harness
+        // pinou-o).
         bool pauseToggled = false;   // FASE UI B: o Pause vive na play bar
-        const bool stop = editor::drawPlayBar(g_ui, g_input, w, h,
-                                              static_cast<int>(g_fps + 0.5f),
-                                              g_editor.paused, pauseToggled);
-        if (pauseToggled) {
-            // Pausar/Retomar: o mundo CONGELA (os sistemas não correm —
-            // o main loop salta os passos fixos) e o render continua
-            g_editor.paused = !g_editor.paused;
-            showToast(g_editor.paused ? "em pausa" : "a correr");
+        if (!bridge::composeOverlayActive()) {
+            // a play bar C++ (o Play clássico: sem overlay Compose, o
+            // harness c33_virtual AFERRA este caminho)
+            const bool stop = editor::drawPlayBar(g_ui, g_input, w, h,
+                                                  static_cast<int>(g_fps + 0.5f),
+                                                  g_editor.paused, pauseToggled);
+            if (pauseToggled) {
+                // Pausar/Retomar: o mundo CONGELA (os sistemas não correm —
+                // o main loop salta os passos fixos) e o render continua
+                g_editor.paused = !g_editor.paused;
+                showToast(g_editor.paused ? "em pausa" : "a correr");
+            }
+            if (stop) {
+                // Stop → EDITOR: pose restaurada (PlaySnapshot) + painéis
+                // repostos EXATAMENTE (os scrolls/seleção nunca foram tocados)
+                leavePlayMode();
+                showToast("modo editor");
+            }
         }
-        if (stop) {
-            // Stop → EDITOR: pose restaurada (PlaySnapshot) + painéis
-            // repostos EXATAMENTE (os scrolls/seleção nunca foram tocados)
-            leavePlayMode();
-            showToast("modo editor");
-        }
-        // 0.7.0: UI criável POR CIMA da cena (antes dos controlos — os
-        // botões da UI ficam por baixo do joystick/jump quando sobrepõem)
-        drawCanvasPlay(w, h);
-        // TouchControls por cima de tudo (só existem em play — o feed no
-        // início do frame já devolveu 0 claimed e tcDrawn=false no editor)
-        // 0.12-B: TODOS os TICs com TouchControls desenham (a árvore pode
-        // ter N joysticks — um por TIC; com 1 fica byte a byte)
-        if (tcDrawn) {
-            auto& tcsAll = g_scene.components().touchControls();
-            for (u32 i = 0; i < tcsAll.size(); ++i) {
-                Tic* tOwner = g_scene.get(tcsAll.owner(i));
-                if (!tOwner || !tOwner->active) {
-                    continue;
+        // 1.2.29 — o ECRÃ do jogo: em JANELA toda a UI de jogo corre no
+        // espaço LOCAL dela (o ScopedScreen desloca a origem, zera os
+        // insets — a janela é toda útil — e recorta ao rect); no Play
+        // CLÁSSICO o bloco corre SEM o ScopedScreen (os insets da
+        // safe-area continuam a mandar — byte a byte com a 1.2.28)
+        auto drawGameUi = [&](f32 sw, f32 sh) {
+            // 0.7.0: UI criável POR CIMA da cena (antes dos controlos — os
+            // botões da UI ficam por baixo do joystick/jump quando sobrepõem)
+            drawCanvasPlay(sw, sh);
+            // TouchControls por cima de tudo (só existem em play — o feed no
+            // início do frame já devolveu 0 claimed e tcDrawn=false no editor)
+            // 0.12-B: TODOS os TICs com TouchControls desenham (a árvore pode
+            // ter N joysticks — um por TIC; com 1 fica byte a byte)
+            if (tcDrawn) {
+                auto& tcsAll = g_scene.components().touchControls();
+                for (u32 i = 0; i < tcsAll.size(); ++i) {
+                    Tic* tOwner = g_scene.get(tcsAll.owner(i));
+                    if (!tOwner || !tOwner->active) {
+                        continue;
+                    }
+                    editor::drawTouchControls(g_ui, tcsAll.at(i), sw, sh);
                 }
-                editor::drawTouchControls(g_ui, tcsAll.at(i), w, h);
             }
-        }
-        // 1.2.12 (ADR-008 · FASE 5): o PAINEL DE DIÁLOGO por cima dos
-        // controlos (o vidro da casa ancorado ao fundo; os dedos dele já
-        // foram reclamados no feed — o joystick por trás está MORTO)
-        dlg::draw(g_ui, g_scene, g_dlg, w, h, g_ui.safeArea());
-        // 1.2.7 (ADR-005 P1) — o InputText FOCADO: o anel + caret no campo
-        // (por cima da UI de jogo) e o TECLADO IN-APP por cima de TUDO (o
-        // MESMO drawTextInput do editor, purpose 19 — o jogo continua a
-        // correr por trás; escrever não pausa o mundo). A escrita é AO VIVO:
-        // o delta do buffer entra no Control PELO hook onInput a cada tecla
-        // (o hook pode RECUSAR — o buffer volta ao aceite; a tecla salta)
-        if (g_playInputTic.valid() && g_editor.textInput &&
-            g_editor.textPurpose == 19) {
-            ui::drawInputFocus(g_ui, g_scene, g_playInputTic, w, h,
-                               g_ui.safeArea(), nowSeconds());
-            const int ch = editor::drawTextInput(g_ui, g_input, w, h, g_editor,
-                                                 "ENTRADA DE TEXTO");
-            g_playInputLast = ui::inputTextSync(
-                g_scene, g_playInputTic, g_editor.textBuf, g_playInputLast);
-            if (std::strcmp(g_editor.textBuf, g_playInputLast.c_str()) != 0) {
-                // o hook editou/recusou — o buffer VOLTA ao aceite
-                std::snprintf(g_editor.textBuf, sizeof(g_editor.textBuf),
-                              "%.39s", g_playInputLast.c_str());
-                g_editor.textLen = static_cast<int>(
-                    std::strlen(g_editor.textBuf));
+            // 1.2.12 (ADR-008 · FASE 5): o PAINEL DE DIÁLOGO por cima dos
+            // controlos (o vidro da casa ancorado ao fundo; os dedos dele já
+            // foram reclamados no feed — o joystick por trás está MORTO)
+            dlg::draw(g_ui, g_scene, g_dlg, sw, sh, g_ui.safeArea());
+            // 1.2.7 (ADR-005 P1) — o InputText FOCADO: o anel + caret no campo
+            // (por cima da UI de jogo) e o TECLADO IN-APP por cima de TUDO (o
+            // MESMO drawTextInput do editor, purpose 19 — o jogo continua a
+            // correr por trás; escrever não pausa o mundo). A escrita é AO VIVO:
+            // o delta do buffer entra no Control PELO hook onInput a cada tecla
+            // (o hook pode RECUSAR — o buffer volta ao aceite; a tecla salta)
+            // 1.2.29: em JANELA o teclado desenha DENTRO dela (o espaço
+            // local do jogo — as teclas dimensionam à largura da janela)
+            if (g_playInputTic.valid() && g_editor.textInput &&
+                g_editor.textPurpose == 19) {
+                ui::drawInputFocus(g_ui, g_scene, g_playInputTic, sw, sh,
+                                   g_ui.safeArea(), nowSeconds());
+                const int ch = editor::drawTextInput(g_ui, g_input, sw, sh,
+                                                     g_editor,
+                                                     "ENTRADA DE TEXTO");
+                g_playInputLast = ui::inputTextSync(
+                    g_scene, g_playInputTic, g_editor.textBuf, g_playInputLast);
+                if (std::strcmp(g_editor.textBuf, g_playInputLast.c_str()) != 0) {
+                    // o hook editou/recusou — o buffer VOLTA ao aceite
+                    std::snprintf(g_editor.textBuf, sizeof(g_editor.textBuf),
+                                  "%.39s", g_playInputLast.c_str());
+                    g_editor.textLen = static_cast<int>(
+                        std::strlen(g_editor.textBuf));
+                }
+                if (ch != 0 || !g_editor.textInput) {
+                    closePlayInputText();   // OK/X/toque fora
+                }
             }
-            if (ch != 0 || !g_editor.textInput) {
-                closePlayInputText();   // OK/X/toque fora
-            }
+        };
+        if (playWinOn) {
+            UiContext::ScopedScreen playScreen(
+                g_ui, g_playWindow.x, g_playWindow.y, playUiW, playUiH);
+            drawGameUi(playUiW, playUiH);
+        } else {
+            drawGameUi(w, h);
         }
         drawToast();
-        statusLine(st3d, stGrid);
+        if (!bridge::composeOverlayActive()) {
+            statusLine(st3d, stGrid);   // o chrome é da UI Compose com overlay
+        }
         // 0.7.1: o overlay da transição por cima de TUDO (a troca ao escuro)
         ui::transitionDraw(g_ui, g_sceneTrans, w, h);
         g_ui.endFrame();                       // submete solids + glyphs
@@ -12483,6 +12663,27 @@ static void installEditorBridgeHost() {
     bh.enterPlay = [] { enterPlayMode(); };
     bh.leavePlay = [] { leavePlayMode(); };
     bh.setPaused = [](bool p) { g_editor.paused = p; };
+    // 1.2.29 — A JANELA DE PLAY: a proporção das Definições do Projecto.
+    // O set valida pela tabela playwin (fora dela = RECUSA com false —
+    // a bridge loga e o snapshot publica o valor REAL), aplica no
+    // átomico e PERSISTE no settings.goni do projeto (o MESMO sítio do
+    // keepSource/texPerfil; sem storage = aplica em memória e diz OK —
+    // a sessão sem projeto não perde a escolha por um detalhe de I/O).
+    bh.setPlayAspect = [](const char* label) -> bool {
+        const i32 id = playwin::aspectId(label);
+        if (std::strcmp(label, "auto") != 0 && id == 0) {
+            return false;   // fora da tabela — a recusa honesta
+        }
+        g_playAspect.store(id, std::memory_order_relaxed);
+        saveProjectSettings();
+        elog::info("play: proporção da janela = %s (id %d)",
+                   playwin::aspectLabel(id), static_cast<int>(id));
+        return true;
+    };
+    bh.playAspectLabel = [] {
+        return playwin::aspectLabel(
+            g_playAspect.load(std::memory_order_relaxed));
+    };
     bh.createTicPreset = [](const char* preset) {
         // 1.1.0 — o especial «Camera» (o MESMO caminho do choice==5 do
         // plusMenu C++: TIC+Transform+CameraComp+setOnlyActiveCamera; a
@@ -12667,15 +12868,43 @@ static void installEditorBridgeHost() {
     };
     // 1.2.11 — o PALCO da UI (a resolução do jogo + os insets; a FONTE é
     // a engine — o canvas do Canva desenha NO MESMO espaço do Play)
+    // 1.2.29 — A JANELA DE PLAY: com uma PROPORÇÃO escolhida nas
+    // Definições do Projecto o palco É o rect com a proporção DELA (o
+    // fit ao content — a MESMA matemática do playwin::fit que dimensiona
+    // a janela na UI Compose): o Canva edita o jogo COMO ele corre em
+    // janela (WYSIWYG de PROPORÇÃO — as âncoras percentuais coincidem);
+    // «auto» (o default) mantém o ecrã inteiro de sempre byte a byte.
+    // Em PLAY COM JANELA publicada o palco É a janela (o espaço onde a
+    // UI de jogo realmente corre — o ScopedScreen).
     bh.uiStage = [](f32* outW, f32* outH, f32* outIns) {
         const safe::Insets& sa = g_ui.safeArea();
-        if (outW) *outW = sa.left + g_ui.contentWidthPx() + sa.right;
-        if (outH) *outH = sa.top + g_ui.contentHeightPx() + sa.bottom;
+        f32 sw = sa.left + g_ui.contentWidthPx() + sa.right;
+        f32 sh = sa.top + g_ui.contentHeightPx() + sa.bottom;
+        if (g_editor.playMode && g_playWindow.valid &&
+            g_playWindow.w > 1.0f && g_playWindow.h > 1.0f) {
+            sw = g_playWindow.w;
+            sh = g_playWindow.h;
+        } else {
+            const f32 aspect = playwin::aspectValue(
+                g_playAspect.load(std::memory_order_relaxed));
+            if (aspect > 0.0f) {
+                playwin::fit(aspect, sw, sh, sw, sh);
+            }
+        }
+        if (outW) *outW = sw;
+        if (outH) *outH = sh;
         if (outIns) {
-            outIns[0] = sa.left;
-            outIns[1] = sa.top;
-            outIns[2] = sa.right;
-            outIns[3] = sa.bottom;
+            // em janela os insets são ZERO (o espaço é TODO útil); no
+            // palco do ecrã os insets do sistema seguem a mandar
+            if (g_editor.playMode && g_playWindow.valid) {
+                outIns[0] = 0.0f; outIns[1] = 0.0f;
+                outIns[2] = 0.0f; outIns[3] = 0.0f;
+            } else {
+                outIns[0] = sa.left;
+                outIns[1] = sa.top;
+                outIns[2] = sa.right;
+                outIns[3] = sa.bottom;
+            }
         }
     };
     // 1.2.11 (FASE 4 · a aba Áudio): os CLIPES do projeto (o catálogo

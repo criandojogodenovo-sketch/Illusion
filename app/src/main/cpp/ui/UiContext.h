@@ -221,7 +221,10 @@ public:
     void drawLine(f32 x0, f32 y0, f32 x1, f32 y1, f32 thickness,
                   const f32 color[4]) {
         const u32 fv = solids_.vertexCount();
-        solids_.line(x0, y0, x1, y1, thickness,
+        // 1.2.29: a origem do ScopedScreen (0 fora dele — os gizmos do
+        // editor nunca correm dentro de um)
+        solids_.line(x0 + originX_, y0 + originY_,
+                     x1 + originX_, y1 + originY_, thickness,
                      color[0], color[1], color[2], color[3]);
         if (solids_.vertexCount() > fv) {
             recordRun(solids_, 0u, fv, solids_.vertexCount() - fv);
@@ -237,8 +240,19 @@ public:
     void quadCornersFilled(const f32 px[6], const f32 py[6],
                            const f32 color[4]) {
         const u32 fv = solids_.vertexCount();
-        solids_.quadCorners(px, py, 0.0f, 0.0f, 1.0f, 1.0f,
-                            color[0], color[1], color[2], color[3]);
+        if (originX_ != 0.0f || originY_ != 0.0f) {
+            // 1.2.29: a origem do ScopedScreen (0 fora dele)
+            f32 tx[6], ty[6];
+            for (int i = 0; i < 6; ++i) {
+                tx[i] = px[i] + originX_;
+                ty[i] = py[i] + originY_;
+            }
+            solids_.quadCorners(tx, ty, 0.0f, 0.0f, 1.0f, 1.0f,
+                                color[0], color[1], color[2], color[3]);
+        } else {
+            solids_.quadCorners(px, py, 0.0f, 0.0f, 1.0f, 1.0f,
+                                color[0], color[1], color[2], color[3]);
+        }
         if (solids_.vertexCount() > fv) {
             recordRun(solids_, 0u, fv, solids_.vertexCount() - fv);
         }
@@ -440,6 +454,47 @@ public:
     private:
         UiContext& ui_;
         UiRect     saved_;
+    };
+
+    // 1.2.29 — O ECRÃ VIRTUAL da JANELA DE PLAY: os draws que correm
+    // entre push/pop desenham num SISTEMA DE COORDENADAS LOCAL à
+    // janela (a origem desloca-se ao emitir — o clip e o hit-test ficam
+    // no espaço local, o batch sai na posição da janela na SUPERFÍCIE)
+    // com os INSETS a zero (a janela é toda útil — as barras do sistema
+    // ficam FORA dela) e o clip local {0,0,w,h}. O molde do mini-ecrã do
+    // viewport 2D (drawTouchControlsAt ox/oy), AGORA mecanismo do
+    // UiContext: a UI de jogo inteira (canvases, controlos, diálogos,
+    // teclado in-app) passa a correr «dentro» da janela sem tocar em
+    // NENHUM chamador — os (sw,sh) que recebem passam a ser a JANELA.
+    // Fora do ScopedScreen (origin 0) o comportamento é o de sempre
+    // byte a byte.
+    class ScopedScreen {
+    public:
+        ScopedScreen(UiContext& ui, f32 x, f32 y, f32 w, f32 h)
+            : ui_(ui) {
+            savedOx_ = ui.originX_;
+            savedOy_ = ui.originY_;
+            savedClip_ = ui.clip_;
+            savedSafe_ = ui.safe_;
+            ui_.originX_ = x;
+            ui_.originY_ = y;
+            ui_.clip_ = scroll::intersectRects(
+                ui.clip_, UiRect{-x, -y, w, h});   // clip em coords LOCAIS
+            ui_.safe_ = safe::Insets{};   // a janela é toda útil
+        }
+        ~ScopedScreen() {
+            ui_.originX_ = savedOx_;
+            ui_.originY_ = savedOy_;
+            ui_.clip_ = savedClip_;
+            ui_.safe_ = savedSafe_;
+        }
+        ScopedScreen(const ScopedScreen&) = delete;
+        ScopedScreen& operator=(const ScopedScreen&) = delete;
+    private:
+        UiContext&    ui_;
+        f32           savedOx_ = 0.0f, savedOy_ = 0.0f;
+        UiRect        savedClip_;
+        safe::Insets  savedSafe_;
     };
 
     // 0.7.4 — RAII da escala de texto (o viewport 2D põe/tira à volta do
@@ -659,6 +714,8 @@ public:
     bool       scrollPending_= false;       // press edge à espera de claim
     u64        pendingId_    = 0;
     UiRect     clip_         = {0.0f, 0.0f, 1e9f, 1e9f};
+    f32        originX_      = 0.0f;   // 1.2.29: o ScopedScreen (janela)
+    f32        originY_      = 0.0f;
     bool       tapValid_     = false;
     f32        tapX_ = 0.0f, tapY_ = 0.0f;
     i32        tapSlot_      = kNoScroll;   // F5.0-fix: slot dono do tap

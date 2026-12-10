@@ -1,65 +1,65 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-10 · vc: 191
+Atualizado: 2026-12-10 · vc: 192
+> 1.2.29 (O PLAY EM JANELA): a matemática PURA em
+> app/src/main/cpp/ui/PlayWindow.h (proporções/clamp/toLocal/fit — o
+> ESPELHO do playWindowFit do Kotlin) + o ScopedScreen do
+> app/src/main/cpp/ui/UiContext.h (a UI de jogo no espaço LOCAL) + o
+> canal PRÓPRIO playWindowRect/setPlayAspect em
+> app/src/main/cpp/editor-bridge/EditorBridge.cpp (o eco "play.window";
+> o play/stop LIMPA) + o g_playWindow/playUiW ANTES DOS FEEDS no
+> app/src/main/cpp/platform/main.cpp (toque superfície→local; o aspect
+> pela janela; glViewport+scissor; o uiStage = a janela) + a
+> PlayWindowOverlay em app/src/main/java/vv/goni/editor/EditorOverlay.kt
+> (o scrim + o chrome + o buraco) + o playAspect em SettingsPage.kt +
+> o DOCK_CHROME_DP em EditorHeightBudget.kt · pins em
+> tests/test_playwindow1229.cpp + a FASE 1.2.29 do tests/c33_virtual.cpp.
 > 1.2.28 (O HOTFIX DO BOOT · R-086): o boot PASSIVO — o arranque volta
 > ao nível da 1.2.25 (SEM watchdog/glcaps/anel/publishBootState no
 > caminho: app/src/main/cpp/platform/main.cpp) + o TRAÇO em
-> app/src/main/cpp/platform/BootTrace.h e BootTrace.cpp (átomicos +
-> boot-trace.txt com fwrite+fflush; o snapshot mínimo do boot nasce no
-> POLL da bridge — buildBootSnapshot em EditorBridge.cpp) + as CAMADAS
+> app/src/main/cpp/platform/BootTrace.h e BootTrace.cpp + as CAMADAS
 > ESTACIONADAS (app/src/main/cpp/core/Parked.h: a água/vegetação/corda
-> fora do boot, do registo GL e do catálogo «Criar TIC»; as cenas
-> antigas carregam e o DrawDiag avisa «componente estacionado») · pins
-> em tests/test_estabilidade1228.cpp + a FASE 1.2.28 do
-> tests/c33_virtual.cpp + o wiring1228.
+> fora do boot/registo/catálogo; o DrawDiag avisa «componente
+> estacionado») · pins em tests/test_estabilidade1228.cpp + a FASE
+> 1.2.28 do tests/c33_virtual.cpp + o wiring1228.
 > 1.2.19 (a FASE DE PARIDADE · Bloco G): o PICKER — os ops
 > assetAssign/terrainHeightmap em EditorBridge.cpp (a FONTE ÚNICA
 > applyAssetPick no Host do main.cpp; o catálogo aditivo "assets") + o
 > applyHeightmap em TerrainComp.h + o picker em InspectorPanel.kt · pins
 > em tests/test_assetpicker1219.cpp + a FASE 1.2.19 do tests/c33_virtual.cpp.
-> 1.2.16 (a FASE DE PARIDADE · Bloco D): o IMPORT da animação — o op
-> animAttachGm em EditorBridge.cpp (o attachGAnim da F3 ao selecionado)
-> + o «Importar…» + a HDragHandle do dock em AnimationWorkspace.kt e
-> EditorOverlay.kt · pins em tests/test_animimport1216.cpp.
-> 1.2.15 (Bloco C): A VERIFICAÇÃO do Ambiente (a FASE 1.2.15 do c33_virtual.cpp).
-> 1.2.14 (Bloco B): o DrawDiag.h (edge-triggered na Consola) + a
-> birthPose em RopeComp.h + o initError() dos renderers · pins em
+> 1.2.16 (Bloco D): o animAttachGm em EditorBridge.cpp + o dock
+> arrastável em AnimationWorkspace.kt/EditorOverlay.kt · pins no
+> tests/test_animimport1216.cpp. 1.2.15 (Bloco C): a VERIFICAÇÃO do
+> Ambiente (a FASE 1.2.15 do c33_virtual.cpp). 1.2.14 (Bloco B): o
+> DrawDiag.h + a birthPose em RopeComp.h · pins no
 > tests/test_drawdiag1214.cpp.
-> 1.2.13 (Bloco A): A TABELA DE REFLEXÃO em
+> 1.2.13 (Bloco A): a TABELA DE REFLEXÃO em
 > app/src/main/cpp/editor-bridge/ComponentProps.h e ComponentProps.cpp
 > (publicar E escrever; o gate R-078 afere o trio) · pins em
 > tests/test_reflexao1213.cpp.
-> 1.2.12 (FASE 5 · ADR-008 · os diálogos e os NPCs): o CONTEÚDO em
+> 1.2.12 (FASE 5 · ADR-008): o CONTEÚDO em
 > app/src/main/cpp/components/DialogComp.h + NpcComp.h · o PAINEL em
-> app/src/main/cpp/ui/DialogRuntime.h · a aba em DialogsTab.kt · a V.ONI
-> em app/src/main/cpp/voni/VoniEngineHost.h · pins em tests/test_dialogos_npc1212.cpp.
-> 1.2.11 (FASE 4 · o Canva + a aba Áudio): a aba UI em
-> app/src/main/java/vv/goni/editor/UiWorkspace.kt + a aba Áudio em
-> app/src/main/java/vv/goni/editor/AudioTab.kt · o misturador em
-> app/src/main/cpp/core/AudioEngine.h.
-> 1.2.10 (FASE 3): o I/O content:// FORA do tick em
-> app/src/main/cpp/platform/SafDispatch.h/.cpp · os mockups em
-> app/src/main/java/vv/goni/editor/IllusionPanels.kt + o dock em
-> app/src/main/java/vv/goni/editor/EditorOverlay.kt + o hub em
-> app/src/main/java/vv/goni/hub/HubPortal.kt · o Ambiente implícito no
-> populateStarter (app/src/main/cpp/core/Project.cpp).
+> app/src/main/cpp/ui/DialogRuntime.h · a aba em DialogsTab.kt · pins
+> em tests/test_dialogos_npc1212.cpp.
+> 1.2.11 (FASE 4): a aba UI em app/src/main/java/vv/goni/editor/
+> UiWorkspace.kt + a Áudio em AudioTab.kt · o misturador em
+> app/src/main/cpp/core/AudioEngine.h. 1.2.10 (FASE 3): o I/O
+> content:// FORA do tick em
+> app/src/main/cpp/platform/SafDispatch.h/.cpp · o Ambiente implícito
+> no populateStarter (app/src/main/cpp/core/Project.cpp).
 > 1.2.9 (ADR-006): A ÁGUA em app/src/main/cpp/components/WaterComp.h +
 > o render em app/src/main/cpp/render/WaterRender.cpp + A VEGETAÇÃO em
-> app/src/main/cpp/components/VegetationComp.h (+ render) · pins em
-> tests/test_agua_veg129.cpp.
-> 1.2.8 (ADR-011 · o vento): o CAMPO em app/src/main/cpp/components/WindTIC.h (a réplica GLSL em app/src/main/cpp/render/ParticleShader.h) · os PERFIS em app/src/main/cpp/components/BodyComp.h · a CORDA em app/src/main/cpp/components/RopeComp.h + app/src/main/cpp/render/RopeRender.cpp · pins em tests/test_vento128.cpp.
-
+> app/src/main/cpp/components/VegetationComp.h · pins em
+> tests/test_agua_veg129.cpp. 1.2.8 (ADR-011 · o vento): o CAMPO em
+> app/src/main/cpp/components/WindTIC.h · os PERFIS em BodyComp.h · a
+> CORDA em app/src/main/cpp/components/RopeComp.h +
+> app/src/main/cpp/render/RopeRender.cpp · pins em tests/test_vento128.cpp.
 > ANIM-IMPORT F4/F2/F1: a timeline em app/src/main/cpp/editor-bridge/AnimationBridge.cpp · a UI em app/src/main/java/vv/goni/editor/AnimationWorkspace.kt · o FBX (FbxImporter.cpp) · a PELE (GmeshV3Stream.cpp).
-> 1.2.1/1.2.0: A REPARAÇÃO DO OVERLAY — o MODELO DE MEDIDA (`viewportRect`).
-
-> 0.12-W-1: a FONTE ÚNICA WE→params (app/src/main/cpp/render/SkyRenderer.h) + a LUA/estrelas + `precision highp int;` no FS.
-> 0.12-V: a composição parent∘local tem FONTE ÚNICA no app/src/main/cpp/core/TransformSystem.h; a fórmula do gizmo no app/src/main/cpp/ui/Gizmo.h.
+> 1.2.1/1.2.0: A REPARAÇÃO DO OVERLAY — o MODELO DE MEDIDA (`viewportRect`). 0.12-W-1: a FONTE ÚNICA WE→params (app/src/main/cpp/render/SkyRenderer.h). 0.12-V: a composição parent∘local tem FONTE ÚNICA no app/src/main/cpp/core/TransformSystem.h; a fórmula do gizmo no app/src/main/cpp/ui/Gizmo.h.
 > 0.12-E: o SDF/vidro/fogo DORMENTES (app/src/main/cpp/ui/Sdf.h + app/src/main/cpp/render/SdfBatch.h — ZERO chamadores). VIVEM os 2.5D (app/src/main/cpp/ui/Noise2D.h) e o LOGO (Brand.h/.cpp).
 > Convenção de paths: TODOS os caminhos são relativos à RAIZ do repo
-> (exemplo: o registo da linguagem vive em
-> app/src/main/cpp/voni/VoniRegistry.cpp) — nunca relativo à pasta cpp/,
-> nunca só o nome da camada. O índice é ÍNDICE, não é a verdade — se
-> divergir do código, investiga, reporta, corrige. Nunca inventa.
+> (exemplo: app/src/main/cpp/voni/VoniRegistry.cpp). O índice é ÍNDICE,
+> não é a verdade — se divergir do código, investiga, reporta, corrige.
 
 ## §1 Quero... (mapa rápido)
 

@@ -134,6 +134,13 @@ struct Host {
     void  (*enterPlay)() = nullptr;
     void  (*leavePlay)() = nullptr;
     void  (*setPaused)(bool) = nullptr;
+    // 1.2.29 — A JANELA DE PLAY: a proporção das DEFINIÇÕES DO PROJECTO
+    // (a UI Compose dimensiona a janela por ELA; a persistência é do
+    // settings.goni do projeto — o MESMO sítio do keepSource/texPerfil).
+    // setPlayAspect devolve false se o rótulo não está na tabela (a
+    // recusa honesta: o snapshot publica o valor REAL da engine).
+    bool  (*setPlayAspect)(const char* label) = nullptr;
+    const char* (*playAspectLabel)() = nullptr;
 
     // 1.1.0 — UNDO/REDO (os MESMOS g_undo dos botões C++; os canUndo/
     // canRedo são os campos do EditorState que o main refresca por frame)
@@ -330,6 +337,18 @@ bool composeViewportRect(f32 out[4]);
 // devolve true se o rect saiu utilizável (out preenchido).
 bool clampViewportToContent(f32 x, f32 y, f32 w, f32 h,
                             f32 cw, f32 ch, f32 out[4]);
+
+// 1.2.29 — A JANELA DE PLAY SOBREPOSTA: a UI Compose publica o rect da
+// janela do jogo (px, coords da SUPERFÍCIE) pelo comando "playWindowRect"
+// ENQUANTO o Play corre — o canal é PRÓPRIO (nunca o viewportRect do
+// editor: o buraco do editor continua publicado POR BAIXO da janela).
+// devolve false se não há janela válida publicada (o main segue no Play
+// clássico de ecrã inteiro — o comportamento de sempre byte a byte).
+bool composePlayWindowRect(f32 out[4]);
+
+// 1.2.29 — esvazia a janela publicada (o fim do Play: o op "stop" da
+// bridge chama — um rect VELHO nunca atravessa uma sessão de Play nova).
+void composePlayWindowClear();
 
 } // namespace bridge
 } // namespace vv

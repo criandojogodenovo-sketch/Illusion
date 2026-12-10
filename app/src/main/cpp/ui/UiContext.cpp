@@ -74,22 +74,24 @@ bool UiContext::emitTo(QuadBatch& b, f32 x, f32 y, f32 w, f32 h,
         const f32 ca = xformCos_, sa = xformSin_;
         const f32 dx0 = cl.x - xformCx_, dy0 = cl.y - xformCy_;
         const f32 dx1 = cl.x + cl.w - xformCx_, dy1 = cl.y + cl.h - xformCy_;
-        const f32 x0 = xformCx_ + dx0 * ca - dy0 * sa;
-        const f32 y0 = xformCy_ + dx0 * sa + dy0 * ca;
-        const f32 x1 = xformCx_ + dx0 * ca - dy1 * sa;
-        const f32 y1 = xformCy_ + dx0 * sa + dy1 * ca;
-        const f32 x2 = xformCx_ + dx1 * ca - dy1 * sa;
-        const f32 y2 = xformCy_ + dx1 * sa + dy1 * ca;
-        const f32 x3 = xformCx_ + dx1 * ca - dy0 * sa;
-        const f32 y3 = xformCy_ + dx1 * sa + dy0 * ca;
+        // 1.2.29: a origem do ScopedScreen entra DEPOIS da rotação (o
+        // elemento gira no espaço LOCAL da janela e a janela desloca)
+        const f32 x0 = originX_ + xformCx_ + dx0 * ca - dy0 * sa;
+        const f32 y0 = originY_ + xformCy_ + dx0 * sa + dy0 * ca;
+        const f32 x1 = originX_ + xformCx_ + dx0 * ca - dy1 * sa;
+        const f32 y1 = originY_ + xformCy_ + dx0 * sa + dy1 * ca;
+        const f32 x2 = originX_ + xformCx_ + dx1 * ca - dy1 * sa;
+        const f32 y2 = originY_ + xformCy_ + dx1 * sa + dy1 * ca;
+        const f32 x3 = originX_ + xformCx_ + dx1 * ca - dy0 * sa;
+        const f32 y3 = originY_ + xformCy_ + dx1 * sa + dy0 * ca;
         const f32 px[6] = {x0, x1, x2, x0, x2, x3};
         const f32 py[6] = {y0, y1, y2, y0, y2, y3};
         b.quadCorners(px, py, cl.u0, cl.v0, cl.u1, cl.v1,
                       color[0], color[1], color[2], color[3]);
         return true;
     }
-    b.quad(cl.x, cl.y, cl.w, cl.h, cl.u0, cl.v0, cl.u1, cl.v1,
-           color[0], color[1], color[2], color[3]);
+    b.quad(cl.x + originX_, cl.y + originY_, cl.w, cl.h, cl.u0, cl.v0,
+           cl.u1, cl.v1, color[0], color[1], color[2], color[3]);
     return true;
 }
 
@@ -116,10 +118,21 @@ void UiContext::emitGlyphCorners(QuadBatch& b, const f32 px[6], const f32 py[6],
         f32 rx[6], ry[6];
         for (u32 i = 0; i < 6; ++i) {
             const f32 dx = px[i] - xformCx_, dy = py[i] - xformCy_;
-            rx[i] = xformCx_ + dx * ca - dy * sa;
-            ry[i] = xformCy_ + dx * sa + dy * ca;
+            rx[i] = originX_ + xformCx_ + dx * ca - dy * sa;
+            ry[i] = originY_ + xformCy_ + dx * sa + dy * ca;
         }
         b.quadCorners(rx, ry, u0, v0, u1, v1,
+                      color[0], color[1], color[2], color[3]);
+        return;
+    }
+    if (originX_ != 0.0f || originY_ != 0.0f) {
+        // 1.2.29: a origem do ScopedScreen (o glifo nasce no espaço local)
+        f32 tx[6], ty[6];
+        for (u32 i = 0; i < 6; ++i) {
+            tx[i] = px[i] + originX_;
+            ty[i] = py[i] + originY_;
+        }
+        b.quadCorners(tx, ty, u0, v0, u1, v1,
                       color[0], color[1], color[2], color[3]);
         return;
     }
@@ -365,8 +378,8 @@ bool UiContext::emitGradientV(QuadBatch& b, f32 x, f32 y, f32 w, f32 h,
         cTop[i] = top[i] + (bottom[i] - top[i]) * t0;
         cBot[i] = top[i] + (bottom[i] - top[i]) * t1;
     }
-    b.quadGradientV(cl.x, cl.y, cl.w, cl.h, cl.u0, cl.v0, cl.u1, cl.v1,
-                    cTop, cBot);
+    b.quadGradientV(cl.x + originX_, cl.y + originY_, cl.w, cl.h,
+                    cl.u0, cl.v0, cl.u1, cl.v1, cTop, cBot);
     return true;
 }
 
@@ -1033,6 +1046,17 @@ void UiContext::emitQuadCornersClipped(const f32 px[6], const f32 py[6],
     if (mxX < clip_.x || mnX >= clip_.x + clip_.w ||
         mxY < clip_.y || mnY >= clip_.y + clip_.h) {
         return;   // totalmente fora do clip
+    }
+    if (originX_ != 0.0f || originY_ != 0.0f) {
+        // 1.2.29: a origem do ScopedScreen
+        f32 tx[6], ty[6];
+        for (u32 i = 0; i < 6; ++i) {
+            tx[i] = px[i] + originX_;
+            ty[i] = py[i] + originY_;
+        }
+        solids_.quadCorners(tx, ty, 0.0f, 0.0f, 1.0f, 1.0f,
+                            color[0], color[1], color[2], color[3]);
+        return;
     }
     solids_.quadCorners(px, py, 0.0f, 0.0f, 1.0f, 1.0f,
                         color[0], color[1], color[2], color[3]);

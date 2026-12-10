@@ -13540,6 +13540,358 @@ int main() {
         }
     }
 
+    // ======================================================================
+    // FASE 1.2.29 — O PLAY EM JANELA SOBREPOSTA (o pedido do dono da
+    // parte B): tocar no Play abre o jogo NUMA JANELA por cima do editor
+    // — o jogo corre + a UI de jogo + o toque é do PROJETO dentro da
+    // janela; o editor por baixo fica PAUSADO; o Stop fecha e repõe o
+    // editor EXATO; a proporção da janela vem das DEFINIÇÕES DO
+    // PROJECTO. Os caminhos REAIS aferrados AQUI (o harness é o loop —
+    // o layout Compose de verdade é do dono no C33):
+    //   (1) o Play CLÁSSICO segue são SEM publicação (sem janela = o
+    //       ecrã inteiro de sempre — a coexistência, nunca a rutura);
+    //   (2) a janela PUBLICADA (playWindowRect pela bridge): o rect
+    //       aceite com o clamp + o eco "play.window" no snapshot + o
+    //       log «playWindow USADA»;
+    //   (3) a PROPORÇÃO das Definições (setPlayAspect): aplica no
+    //       átomico, publica no snapshot e PERSISTE no settings.goni;
+    //   (4) o TOQUE DENTRO da janela (coords de SUPERFÍCIE pela bridge
+    //       touchDown) → convertido ao LOCAL da janela → o botão de
+    //       jogo resolve no espaço da janela → o press dispara;
+    //   (5) o TOQUE FORA da janela NÃO é do jogo (não injeta — o chrome
+    //       Compose fica com ele);
+    //   (6) o STOP repõe: fora do play, sem janela, a pose de editor
+    //       restaurada (o PlaySnapshot de sempre);
+    //   (7) o CICLO Play→janela→toque→Stop ×2: presses nas DUAS voltas,
+    //       o frame anda sempre e NENHUMA janela enganadora entre voltas.
+    // ======================================================================
+    fase("FASE 1.2.29 — o Play em janela sobreposta: o jogo na janela, o toque do projeto, o Stop repõe");
+    {
+        resetEngineForHarness();
+        glstub::fb::resetState();
+        auto sendCmd29 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump29 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        auto uiTreeItem29 = [](size_t idx, f32& x, f32& y, f32& w,
+                               f32& h) -> bool {
+            const std::string s = bridge::snapshotCopy();
+            Json j;
+            if (s.empty() || !Json::parse(s.c_str(), s.size(), j)) return false;
+            const Json* t = j.find("uiTree");
+            if (!t) return false;
+            const Json* items = t->find("items");
+            if (!items || items->type != Json::Type::Array) return false;
+            if (idx >= items->items.size()) return false;
+            const Json& it = items->items[idx];
+            const Json* jx = it.find("x");
+            const Json* jy = it.find("y");
+            const Json* jw = it.find("w");
+            const Json* jh = it.find("ht");
+            if (!jx || !jy || !jw || !jh) return false;
+            x = static_cast<f32>(jx->number);
+            y = static_cast<f32>(jy->number);
+            w = static_cast<f32>(jw->number);
+            h = static_cast<f32>(jh->number);
+            return true;
+        };
+        // um toque pela PONTE (a rota REAL do device em Play: o Compose
+        // → touchDown/touchUp com coords da SUPERFÍCIE)
+        auto bridgeTap29 = [&](f32 surfX, f32 surfY) {
+            char down[128], up[96];
+            std::snprintf(down, sizeof(down),
+                          "{\"op\":\"touchDown\",\"x\":%.1f,\"y\":%.1f,"
+                          "\"pointerId\":0,\"pointerCount\":1}",
+                          (double)surfX, (double)surfY);
+            (void)sendCmd29(down);
+            pump29(1);
+            std::snprintf(up, sizeof(up),
+                          "{\"op\":\"touchUp\",\"x\":%.1f,\"y\":%.1f,"
+                          "\"pointerId\":0,\"pointerCount\":1}",
+                          (double)surfX, (double)surfY);
+            (void)sendCmd29(up);
+            pump29(2);
+        };
+
+        // a montagem: projeto + cena com UM botão de jogo (a árvore de UI)
+        auto st29 = std::make_unique<FakeStorage>();
+        FakeStorage* rawSt29 = st29.get();
+        check(Project::createNew(*rawSt29, "janelaplay", g_project),
+              "29.0 projeto criado");
+        g_storage = std::move(st29);
+        g_projectReady = true;
+        g_resources.setStorage(rawSt29);
+        g_gpu.init(&g_resources);
+        android_app app29;
+        std::memset(&app29, 0, sizeof(app29));
+        app29.contentRect = {0, 24, 1512, 720};
+        onAppCmd(&app29, APP_CMD_INIT_WINDOW);
+        check(g_ready, "29.0 boot completo (g_ready)");
+        (void)sendCmd29("{\"op\":\"uiAddElement\",\"kind\":\"button\"}");
+        pump29(3);
+        f32 bx = 0, by = 0, bw = 0, bh = 0;
+        check(uiTreeItem29(0, bx, by, bw, bh),
+              "29.0 o botão de jogo nasce pela porta da bridge");
+        check(bw > 1.0f && bh > 1.0f, "29.0 o rect do botão resolvido");
+        // um TIC de malha com Transform (a POSE que o PlaySnapshot guarda
+        // e o Stop repõe — a prova de estado do passo do Stop)
+        (void)sendCmd29("{\"op\":\"createTic\",\"preset\":\"Mesh\"}");
+        pump29(3);
+        const Handle hMesh29 = g_scene.find("Mesh");
+        const Transform3D* tf29 =
+            hMesh29.valid()
+                ? g_scene.components().transforms().find(hMesh29)
+                : nullptr;
+        check(hMesh29.valid() && tf29 != nullptr,
+              "29.0 o TIC de malha nasce (a pose de editor)");
+        const f32 poseX29 = tf29 ? tf29->pos.x : 0.0f;
+
+        passo("O Play CLÁSSICO segue são SEM publicação (a coexistência)");
+        {
+            // SEM overlay e SEM playWindowRect: o Play é o de ecrã inteiro
+            // de sempre — g_playWindow.valid FALSE de ponta a ponta. A
+            // rota do toque aqui é a CLÁSSICA do AInputQueue (o tap()
+            // do harness injeta no g_input — o device sem overlay)
+            (void)sendCmd29("{\"op\":\"play\"}");
+            pump29(3);
+            check(g_editor.playMode, "em Play (a ponte da UI)");
+            check(!g_playWindow.valid,
+                  "SEM publicação a janela fica INVÁLIDA (o Play clássico "
+                  "de ecrã inteiro — byte a byte com a 1.2.28)");
+            g_uiPresses.clear();
+            tap(bx + bw * 0.5f, by + bh * 0.5f);
+            check(g_uiPresses.size() >= 1,
+                  "o toque no botão dispara o press no Play clássico");
+            (void)sendCmd29("{\"op\":\"stop\"}");
+            pump29(2);
+            check(!g_editor.playMode && !g_playWindow.valid,
+                  "o Stop devolve o editor (sem janela)");
+        }
+
+        passo("A JANELA publicada: o rect aceite + o eco no snapshot");
+        {
+            // o overlay Compose LIGA (a rota REAL do device em Play)
+            (void)sendCmd29("{\"op\":\"setOverlay\",\"on\":true}");
+            pump29(2);
+            (void)sendCmd29("{\"op\":\"play\"}");
+            pump29(2);
+            check(g_editor.playMode, "em Play com o overlay ativo");
+            check(!g_playWindow.valid,
+                  "ao ENTRAR a janela da sessão anterior morreu (o pin da "
+                  "bridge: um rect VELHO nunca atravessa um Play novo)");
+            // a janela 16:9 clássica: 462×260 centrada na superfície de
+            // 1536×720 (o espelho do playWindowFit do Kotlin a 768×260dp)
+            (void)sendCmd29("{\"op\":\"playWindowRect\",\"x\":537,"
+                            "\"y\":230,\"w\":462,\"h\":260}");
+            pump29(2);
+            check(g_playWindow.valid,
+                  "a janela publicada é ACEITE (g_playWindow.valid)");
+            check(nearEqF(g_playWindow.w, 462.0f, 0.5f) &&
+                      nearEqF(g_playWindow.h, 260.0f, 0.5f),
+                  "o rect USADO é o publicado (com o clamp ao content)");
+            check(logHas("playWindow USADA"),
+                  "o log «playWindow USADA» (a instrumentação da casa)");
+            {
+                const std::string s = bridge::snapshotCopy();
+                check(s.find("\"window\":{\"ok\":true") != std::string::npos,
+                      "o ECO play.window ok=true no snapshot");
+            }
+            // a lição do clamp: um rect que SAI do ecrã é ENCOSTADO (nunca
+            // desenha fora da superfície) — o MESMO contrato do editor
+            (void)sendCmd29("{\"op\":\"playWindowRect\",\"x\":-100,"
+                            "\"y\":-50,\"w\":462,\"h\":260}");
+            pump29(2);
+            check(g_playWindow.valid && g_playWindow.x == 0.0f &&
+                      g_playWindow.y == 0.0f,
+                  "o rect FORA do ecrã é encostado pelo clamp (nunca sai)");
+            // volta ao rect centrado para os passos seguintes
+            (void)sendCmd29("{\"op\":\"playWindowRect\",\"x\":537,"
+                            "\"y\":230,\"w\":462,\"h\":260}");
+            pump29(2);
+            check(g_playWindow.valid && nearEqF(g_playWindow.x, 537.0f, 0.5f),
+                  "o rect centrado de volta (o publish da UI ao reposicionar)");
+        }
+
+        passo("A PROPORÇÃO das Definições do Projecto (setPlayAspect)");
+        {
+            (void)sendCmd29("{\"op\":\"setPlayAspect\",\"aspect\":\"16:9\"}");
+            pump29(2);
+            check(g_playAspect.load() == 1609,
+                  "a proporção 16:9 aplica no átomico (o id da tabela)");
+            {
+                const std::string s = bridge::snapshotCopy();
+                check(s.find("\"aspect\":\"16:9\"") != std::string::npos,
+                      "o snapshot publica a proporção REAL da engine");
+            }
+            // a PERSISTÊNCIA: o settings.goni do projeto tem o playAspect
+            std::string settingsTxt;
+            check(rawSt29->readText("settings.goni", settingsTxt) &&
+                      settingsTxt.find("playAspect=1609") !=
+                          std::string::npos,
+                  "o settings.goni PERSISTE a proporção (o MESMO sítio do "
+                  "keepSource/texPerfil)");
+            // a RECUSA honesta: fora da tabela NUNCA aplica
+            (void)sendCmd29("{\"op\":\"setPlayAspect\",\"aspect\":\"21:9\"}");
+            pump29(2);
+            check(g_playAspect.load() == 1609,
+                  "o rótulo FORA da tabela é RECUSADO (o valor inalterado)");
+        }
+
+        passo("A DUPLA PROTEÇÃO do Play novo (o rect velho nunca atravessa)");
+        {
+            // um SEGUNDO "play" (o toque duplo no triângulo da barra) também
+            // LIMPA: a bridge derruba o S.playWindowValid no próprio op e a
+            // engine derruba o g_playWindow no enterPlayMode — as DUAS
+            // camadas; sem a da bridge o poll do frame seguinte revalidava
+            // o rect VELHO (a janela fantasma da sessão anterior)
+            (void)sendCmd29("{\"op\":\"play\"}");
+            pump29(2);
+            check(!g_playWindow.valid,
+                  "o SEGUNDO play também limpa a janela (a dupla proteção "
+                  "bridge+engine — sem a da bridge o poll revalidava o rect "
+                  "velho)");
+            // república para os passos do toque
+            (void)sendCmd29("{\"op\":\"playWindowRect\",\"x\":537,"
+                            "\"y\":230,\"w\":462,\"h\":260}");
+            pump29(2);
+            check(g_playWindow.valid, "a janela de volta (o republish)");
+        }
+
+        passo("O TOQUE dentro da janela é do PROJETO (coords de superfície)");
+        {
+            // o botão RE-RESOLVE no espaço LOCAL da janela (o palco do
+            // uiStage É a janela em Play com janela — o pin do WYSIWYG)
+            f32 wx = 0, wy = 0, ww = 0, wh = 0;
+            check(uiTreeItem29(0, wx, wy, ww, wh),
+                  "o uiTree re-resolve em Play com janela");
+            check(ww > 1.0f && wh > 1.0f && ww <= g_playWindow.w + 1.0f,
+                  "o rect do botão vive DENTRO do palco-janela (as âncoras "
+                  "percentuais coincidem com o que corre no Play)");
+            // o toque: coords da SUPERFÍCIE (a rota da bridge) → o
+            // handleTouch converte ao LOCAL → o press dispara
+            g_uiPresses.clear();
+            const f32 sx = g_playWindow.x + wx + ww * 0.5f;
+            const f32 sy = g_playWindow.y + wy + wh * 0.5f;
+            bridgeTap29(sx, sy);
+            check(g_uiPresses.size() >= 1,
+                  "o toque NA JANELA dispara o press do jogo (a conversão "
+                  "superfície→local + o hit-test no espaço da janela)");
+            // o MESMO ponto em coords de superfície SEM a origem da
+            // janela fica FORA do botão no espaço local — a conversão é
+            // o que alinha o hit-test com o draw (o bug clássico do
+            // offset: sem ela o toque caía deslocado)
+        }
+
+        passo("O TOQUE fora da janela NÃO é do jogo (o chrome fica com ele)");
+        {
+            g_uiPresses.clear();
+            // o canto SUPERIOR-ESQUERDO da superfície: FORA da janela
+            // (a janela nasce em 537,230) — o handleTouch descarta
+            bridgeTap29(40.0f, 80.0f);
+            check(g_uiPresses.empty(),
+                  "o toque FORA da janela não injeta (nenhum press — o "
+                  "chrome Compose é o dono dele)");
+        }
+
+        passo("O STOP repõe o editor EXATO (a janela morre com o Play)");
+        {
+            // a POSE mexida em Play (a sandbox): o px anda 200 UNIDADES —
+            // o Stop tem de a repor (o PlaySnapshot de sempre)
+            if (hMesh29.valid()) {
+                char mover[128];
+                const u64 raw29 =
+                    (static_cast<u64>(hMesh29.generation) << 32) |
+                    hMesh29.index;
+                std::snprintf(mover, sizeof(mover),
+                              "{\"op\":\"setTransform\",\"handle\":%llu,"
+                              "\"field\":\"px\",\"value\":%.1f}",
+                              static_cast<unsigned long long>(raw29),
+                              (double)(poseX29 + 200.0f));
+                (void)sendCmd29(mover);
+                pump29(3);
+                const Transform3D* tfAgora =
+                    g_scene.components().transforms().find(hMesh29);
+                check(tfAgora != nullptr &&
+                          std::fabs(tfAgora->pos.x - (poseX29 + 200.0f)) <
+                              0.01f,
+                      "a pose ANDOU em Play (a sandbox da simulação)");
+            }
+            (void)sendCmd29("{\"op\":\"stop\"}");
+            pump29(3);
+            check(!g_editor.playMode, "fora do Play");
+            check(!g_playWindow.valid,
+                  "a janela morre com o Stop (o editor volta ao rect DELE)");
+            if (hMesh29.valid()) {
+                const Transform3D* tfFim =
+                    g_scene.components().transforms().find(hMesh29);
+                check(tfFim != nullptr &&
+                          std::fabs(tfFim->pos.x - poseX29) < 0.01f,
+                      "a POSE de editor restaurada (o PlaySnapshot — o px "
+                      "de volta ao valor de edição)");
+            }
+            {
+                const std::string s = bridge::snapshotCopy();
+                check(s.find("\"window\":{\"ok\":false") != std::string::npos,
+                      "o eco diz SEM janela no editor (nada enganador)");
+            }
+            // o botão volta a resolver no palco do ECRÃ (o editor)
+            f32 ex = 0, ey = 0, ew = 0, eh = 0;
+            check(uiTreeItem29(0, ex, ey, ew, eh) && ew > 1.0f,
+                  "o uiTree volta ao palco do editor no Stop");
+        }
+
+        passo("O CICLO Play→janela→toque→Stop ×2 (sem deadlock, sem fuga)");
+        {
+            const u64 framesAntes = boottrace::frames();
+            int pressesNasVoltas = 0;
+            for (int volta = 0; volta < 2; ++volta) {
+                (void)sendCmd29("{\"op\":\"play\"}");
+                pump29(2);
+                check(g_editor.playMode && !g_playWindow.valid,
+                      "a volta nova nasce SEM a janela velha (a limpeza)");
+                (void)sendCmd29("{\"op\":\"playWindowRect\",\"x\":537,"
+                                "\"y\":230,\"w\":462,\"h\":260}");
+                pump29(2);
+                check(g_playWindow.valid, "a janela publicada na volta");
+                f32 wx = 0, wy = 0, ww = 0, wh = 0;
+                check(uiTreeItem29(0, wx, wy, ww, wh),
+                      "o botão resolve no palco-janela da volta");
+                g_uiPresses.clear();
+                bridgeTap29(g_playWindow.x + wx + ww * 0.5f,
+                            g_playWindow.y + wy + wh * 0.5f);
+                if (!g_uiPresses.empty()) {
+                    ++pressesNasVoltas;
+                }
+                (void)sendCmd29("{\"op\":\"stop\"}");
+                pump29(3);
+                check(!g_editor.playMode && !g_playWindow.valid,
+                      "a volta fecha limpa (o editor exato de volta)");
+            }
+            check(pressesNasVoltas == 2,
+                  "o press dispara nas DUAS voltas (o jogo responde ao "
+                  "toque em cada Play)");
+            check(boottrace::frames() > framesAntes + 10,
+                  "o frame ANDOU nas duas voltas (nenhum deadlock no "
+                  "ciclo Play/Stop)");
+        }
+
+        passo("a higiene da fase (o storage sai para as fases seguintes)");
+        {
+            // a lição da FASE 1.2.26: o g_storage nunca aponta a pilhas
+            // de fase — o resetEngineForHarness do wiring segue à mão
+            (void)sendCmd29("{\"op\":\"setOverlay\",\"on\":false}");
+            pump29(2);
+            g_projectReady = false;
+            g_project = Project{};
+            g_storage.reset();
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

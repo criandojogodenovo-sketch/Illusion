@@ -80,6 +80,10 @@ fun ProjectSettingsBody(onClose: () -> Unit, modifier: Modifier = Modifier) {
     SettingsPage(onClose = onClose, inEditor = true,
         telemetry = snapshot.viewportRender.takeIf { live },
         lighting = snapshot.authoredLighting.takeIf { live },
+        // 1.2.29 — a PROPORÇÃO da janela de jogo (o eco da engine: a fonte
+        // é o settings.goni do projeto — a UI realça o pill que a ENGINE
+        // tem, nunca o que ela própria mandou)
+        playAspect = snapshot.play.aspect,
         modifier = modifier)
 }
 
@@ -90,6 +94,7 @@ internal fun SettingsPage(
     inEditor: Boolean = false,
     telemetry: ViewportRender? = null,
     lighting: AuthoredLighting? = null,
+    playAspect: String = "auto",
 ) {
     val context = LocalContext.current
     val state by rememberAppSettings()
@@ -114,6 +119,7 @@ internal fun SettingsPage(
                 ) {
                     Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         RenderSettings(state.render, inEditor, telemetry, weakDevice)
+                        PlayWindowSettings(playAspect)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         QualitySettings(inEditor, lighting)
@@ -125,11 +131,40 @@ internal fun SettingsPage(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     RenderSettings(state.render, inEditor, telemetry, weakDevice)
+                    PlayWindowSettings(playAspect)
                     QualitySettings(inEditor, lighting)
                     GeneralSettings()
                 }
             }
         }
+    }
+}
+
+/** 1.2.29 — A JANELA DE JOGO (o pedido do dono: a proporção do Play
+ * em janela vem das DEFINIÇÕES DO PROJECTO). O pill ativo é o ECO da
+ * engine (o settings.goni do projeto — persiste entre sessões); o toque
+ * manda o setPlayAspect e o realce SÓ muda quando a engine confirmar
+ * (a UI nunca assume o que ela própria mandou). A recusa honesta: um
+ * rótulo fora da tabela nunca chega a sair daqui (a lista É a tabela). */
+@Composable
+private fun PlayWindowSettings(playAspect: String) {
+    Section("Janela de jogo")
+    Note("A proporção da janela ao tocar em Play. «Ecrã» usa o ecrã inteiro.")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        vv.goni.editor.PLAY_ASPECTS.forEach { label ->
+            androidx.compose.runtime.key(label) {
+                HubPill(
+                    if (label == "auto") "Ecrã" else label,
+                    active = label == playAspect,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    EditorClient.send("setPlayAspect", "aspect" to label)
+                }
+            }
+        }
+    }
+    if (playAspect !in vv.goni.editor.PLAY_ASPECTS) {
+        Note("Proporção desconhecida ('$playAspect') — a engine decide.", warning = true)
     }
 }
 

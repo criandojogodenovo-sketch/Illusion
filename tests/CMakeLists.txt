@@ -190,6 +190,14 @@ add_executable(test_core
         # plantas») e o ANEL de eventos do loop (a linha «loop:» + os
         # últimos 20 — o que o dump do detector passa a mostrar)
         test_estabilidade1228.cpp
+        # 1.2.29 (a JANELA DE PLAY): a tabela das proporções (o id w*100+h
+        # do settings.goni), o sane/clamp do rect publicado, o toLocal do
+        # toque (superfície→janela; fora = não é do jogo), o fit ESPELHO do
+        # playWindowFit do Kotlin (os DOIS lados têm de bater certo) e os
+        # ops da bridge (playWindowRect com o eco "play.window", o
+        # "play"/"stop" a LIMPAR a janela, o setPlayAspect com a recusa
+        # honesta fora da tabela)
+        test_playwindow1229.cpp
         # 1.2.27 (o HOTFIX do boot): o INJETOR POR NEEDLE (a falha
         # cirúrgica de UMA camada — água «uHalf»/vegetação «aPlant»/corda
         # «uCol» — cada uma morre sozinha e o boot tem de sobreviver) e o

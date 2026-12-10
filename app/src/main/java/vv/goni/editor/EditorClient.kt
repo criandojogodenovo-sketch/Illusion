@@ -135,8 +135,21 @@ data class InspectorState(
     val components: List<TicComponent>,
 )
 
-/** O estado de play da engine. */
-data class PlayState(val mode: Boolean, val paused: Boolean)
+/** O estado de play da engine.
+ *
+ * 1.2.29 — A JANELA DE PLAY SOBREPOSTA: `window` é o ECO do rect que a
+ * engine ACEITOU (o par comando→eco do contrato de sempre; ok=false =
+ * a engine ainda sem janela — o Play clássico de ecrã inteiro) e
+ * `aspect` é a PROPORÇÃO REAL da engine (a fonte é o settings.goni do
+ * projeto via bridge — a UI nunca assume o que ela própria mandou). */
+data class PlayState(
+    val mode: Boolean,
+    val paused: Boolean,
+    val windowOk: Boolean = false,
+    val windowX: Float = 0f, val windowY: Float = 0f,
+    val windowW: Float = 0f, val windowH: Float = 0f,
+    val aspect: String = "auto",
+)
 
 /** 1.2.0 — o ECO do rect do viewport (a engine ACEITOU o rect publicado?). */
 data class ViewportEcho(
@@ -800,6 +813,12 @@ object EditorClient {
             play = PlayState(
                 play?.optBoolean("mode", false) ?: false,
                 play?.optBoolean("paused", false) ?: false,
+                windowOk = play?.optJSONObject("window")?.optBoolean("ok", false) ?: false,
+                windowX = play?.optJSONObject("window")?.optDouble("x", 0.0)?.toFloat() ?: 0f,
+                windowY = play?.optJSONObject("window")?.optDouble("y", 0.0)?.toFloat() ?: 0f,
+                windowW = play?.optJSONObject("window")?.optDouble("w", 0.0)?.toFloat() ?: 0f,
+                windowH = play?.optJSONObject("window")?.optDouble("h", 0.0)?.toFloat() ?: 0f,
+                aspect = play?.optString("aspect", "auto") ?: "auto",
             ),
             overlay = o.optBoolean("overlay", false),
             viewportEcho = o.optJSONObject("viewport")?.let { vp ->

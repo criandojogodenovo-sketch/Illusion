@@ -39,6 +39,8 @@ package vv.goni.editor
 // (adb logcat -s ILLUSION/OVERLAY).
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -58,9 +60,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -77,8 +81,10 @@ import vv.goni.settings.EditorSettingsWindow
 import vv.goni.settings.ProjectSettingsBody
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,6 +93,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import vv.goni.hub.HubIconButton
@@ -529,6 +536,20 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
             if (settingsOpen) {
                 EditorSettingsWindow(onClose = { settingsOpen = false })
             }
+            // 1.2.29 — A JANELA DE PLAY SOBREPOSTA (o pedido do dono): o
+            // jogo POR CIMA de tudo — o esqueleto do editor fica composto
+            // por baixo (o estado dos painéis sobrevive por construção) e
+            // o SCRIM pausa-o; o Stop (o chrome da janela OU o trio da
+            // barra de topo — ambos mandam o MESMO comando «stop») repõe
+            // o editor EXATO. Montada POR ÚLTIMO = o topo do z-order.
+            if (snap.play.mode) {
+                PlayWindowOverlay(
+                    activity = activity,
+                    snap = snap,
+                    bodyW = maxW,
+                    bodyH = maxH,
+                )
+            }
         }
     }
 }
@@ -644,6 +665,199 @@ private fun ViewportHole(activity: android.app.Activity, modifier: Modifier = Mo
                     }
                 }
             }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// 1.2.29 — O PLAY EM JANELA SOBREPOSTA (o pedido do dono): tocar no Play
+// abre o jogo NUMA JANELA por cima do editor — o jogo corre + a UI de
+// jogo + o toque é do PROJETO dentro da janela; o editor por baixo fica
+// PAUSADO (um SCRIM SÓLIDO — NUNCA blur por frame, a proibição do
+// briefing); o Stop fecha e repõe o editor EXATO (o esqueleto de painéis
+// NUNCA se desmonta — o estado sobrevive por construção).
+// A janela é o MESMO modelo do buraco do viewport: o rect é PUBLICADO à
+// engine (`playWindowRect`, px, coords da superfície — o canal PRÓPRIO,
+// nunca o viewportRect do editor) e os toques que nascem DENTRO dela
+// viajam à bridge no MESMO formato do buraco (o ViewportTouchTracker).
+// ---------------------------------------------------------------------------
+
+/** o publicador da janela de Play (o molde do ViewportGeometry:
+ * edge-triggered — um comando por MUDANÇA, nunca por recomposição). */
+internal object PlayWindowGeometry {
+    @Volatile
+    private var last: IntArray? = null
+
+    fun publish(x: Int, y: Int, w: Int, h: Int) {
+        if (w < 1 || h < 1) return
+        val r = intArrayOf(x, y, w, h)
+        last?.let { if (it contentEquals r) return }
+        last = r
+        EditorClient.send(
+            "playWindowRect",
+            "x" to x.toFloat(), "y" to y.toFloat(),
+            "w" to w.toFloat(), "h" to h.toFloat(),
+        )
+    }
+}
+
+/** A proporção da janela vem das DEFINIÇÕES DO PROJECTO (o eco da engine
+ * — a fonte é o settings.goni; a UI nunca assume o que ela própria
+ * mandou). O ajuste dimensional é o playWindowFit (EditorHeightBudget —
+ * o espelho do playwin::fit do C++, pinado pelos DOIS lados). */
+@Composable
+internal fun PlayWindowOverlay(
+    activity: android.app.Activity,
+    snap: EditorSnapshot,
+    bodyW: Float,   // dp do corpo (dentro dos insets)
+    bodyH: Float,
+    modifier: Modifier = Modifier,
+) {
+    // o SCRIM SÓLIDO: o editor por baixo fica VISÍVEL e PAUSADO — nenhum
+    // toque dele atravessa (o pointerInput ocupa o caminho de hit)
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(IllusionTokens.bg.copy(alpha = 0.80f))
+            .pointerInput(Unit) {
+                awaitPointerEventScope { while (true) awaitPointerEvent() }
+            },
+    ) {
+        val aspect = playAspectValue(snap.play.aspect)
+        // as margens da janela (a moldura) + o chrome (a barra do topo)
+        val marginDp = 16f
+        val chromeDp = 44f
+        val availW = (bodyW - marginDp * 2f).coerceAtLeast(0f)
+        val availH = (bodyH - marginDp * 2f - chromeDp).coerceAtLeast(0f)
+        val win = playWindowFit(aspect, availW, availH)
+        Column(
+            Modifier
+                .align(Alignment.Center)
+                .width(win.width.dp)
+                .height((win.height + chromeDp).dp)
+                .background(IllusionTokens.panel)
+                .border(1.dp, IllusionTokens.border),
+        ) {
+            // ---- o CHROME: o estado é da ENGINE (o snapshot), as ações
+            // são os MESMOS comandos do trio ▶/⏸/■ da barra de topo ----
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(chromeDp.dp)
+                    .background(IllusionTokens.panelAlt)
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = snap.sceneName.ifEmpty { snap.projectName.ifEmpty { "jogo" } } +
+                        " · " + if (snap.play.paused) "em pausa" else "a correr",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (snap.play.paused) IllusionTokens.warn else IllusionTokens.ok,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                )
+                PlayChromeButton(
+                    if (snap.play.paused) IllusionIcons.play else IllusionIcons.pause,
+                    if (snap.play.paused) "retomar" else "pausa",
+                    tint = IllusionTokens.warn,
+                ) {
+                    EditorClient.send("pause")
+                }
+                PlayChromeButton(
+                    IllusionIcons.stop, "stop",
+                    tint = IllusionTokens.danger,
+                ) {
+                    EditorClient.send("stop")
+                }
+            }
+            // ---- O BURACO DA JANELA: a superfície do jogo (o MESMO
+            // encaminhamento do ViewportHole — o tracker mapeia os IDs
+            // Compose aos slots e as coords locais às da SUPERFÍCIE) ----
+            PlayWindowHole(activity, Modifier.weight(1f).fillMaxWidth())
+        }
+    }
+}
+
+/** O buraco da janela de Play — o gémeo do ViewportHole (a MESMA
+ * matemática do rect na superfície: posição na janela do diálogo +
+ * origem do diálogo no ecrã − origem da superfície nativa). */
+@Composable
+private fun PlayWindowHole(activity: android.app.Activity, modifier: Modifier) {
+    val view = LocalView.current
+    var rectInSurface by remember { mutableStateOf<ViewportTouchRect?>(null) }
+    Box(
+        modifier
+            .onGloballyPositioned { coords ->
+                val posInWindow = coords.positionInWindow()
+                val viewInWindow = IntArray(2)
+                val viewOnScreen = IntArray(2)
+                view.getLocationInWindow(viewInWindow)
+                view.getLocationOnScreen(viewOnScreen)
+                val originOnScreen = Offset(
+                    posInWindow.x - viewInWindow[0] + viewOnScreen[0],
+                    posInWindow.y - viewInWindow[1] + viewOnScreen[1],
+                )
+                val native = (activity as? vv.goni.VvActivity)?.nativeContentOriginOnScreen()
+                if (native == null || !originOnScreen.x.isFinite() || !originOnScreen.y.isFinite() ||
+                    coords.size.width <= 0 || coords.size.height <= 0) {
+                    rectInSurface = null
+                    return@onGloballyPositioned
+                }
+                val surface = Offset(originOnScreen.x - native[0], originOnScreen.y - native[1])
+                val rect = ViewportTouchRect(
+                    surface.x.roundToInt(), surface.y.roundToInt(),
+                    coords.size.width, coords.size.height,
+                )
+                rectInSurface = rect
+                PlayWindowGeometry.publish(rect.x, rect.y, rect.w, rect.h)
+            }
+            .pointerInput(Unit) {
+                val tracker = ViewportTouchTracker()
+                fun forward(samples: List<ViewportTouch>, count: Int, rect: ViewportTouchRect?) {
+                    samples.forEach { t ->
+                        EditorClient.send(t.action.command, "x" to t.surfaceX, "y" to t.surfaceY,
+                            "pointerId" to t.slot, "pointerCount" to count)
+                    }
+                }
+                awaitEachGesture {
+                    try {
+                        do {
+                            val event = awaitPointerEvent()
+                            val rect = rectInSurface
+                            val samples = event.changes.mapNotNull { change ->
+                                tracker.change(change.id.value, change.previousPressed, change.pressed,
+                                    change.isConsumed, change.position.x, change.position.y, rect)
+                                    ?.also { change.consume() }
+                            }
+                            forward(samples, event.changes.count { it.pressed || it.previousPressed }, rect)
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        val cancelled = tracker.cancelAll()
+                        forward(cancelled, cancelled.size, rectInSurface)
+                    }
+                }
+            },
+    )
+}
+
+/** O botão-ícone do chrome da janela de Play (o ToolIcon da barra de
+ * topo é PRIVADO de EditorTopBar.kt; este é o MESMO molde — alvo de
+ * toque 40dp, a lei da casa — ao tamanho do chrome 32dp). */
+@Composable
+private fun PlayChromeButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Icon(
+        imageVector = icon,
+        contentDescription = label,
+        tint = tint,
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .padding(4.dp),
     )
 }
 

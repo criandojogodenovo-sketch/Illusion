@@ -1,9 +1,9 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-10 · vc: 191 · 1.2.28 — O HOTFIX DO BOOT: O CAMINHO
-CRÍTICO VOLTA À 1.2.25 + AS CAMADAS ESTACIONADAS (RELATORIO-1.2.28.md
-· R-086); aguarda o dono no C33 (a lista §6 do relatório — o ecrã real
-é dele; a parte B/1.2.29 só arranca depois do teste).
+Atualizado: 2026-12-10 · vc: 192 · 1.2.29 — O PLAY EM JANELA SOBREPOSTA
++ OS PAINÉIS A 1600×720 (RELATORIO-1.2.29.md); as DUAS releases (a 1.2.28
+do boot + esta) aguardam o dono no C33 (as listas §6 dos relatórios — o
+ecrã real é dele; a ordem «para no fim da B» está cumprida).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -12,6 +12,16 @@ CRÍTICO VOLTA À 1.2.25 + AS CAMADAS ESTACIONADAS (RELATORIO-1.2.28.md
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.2.29 (vc 192) — O PLAY EM JANELA + OS PAINÉIS (RELATORIO-1.2.29.md)**:
+  o Play abre o jogo NUMA JANELA por cima do editor PAUSADO (o canal
+  PRÓPRIO playWindowRect na bridge; o ScopedScreen do UiContext: a UI de
+  jogo no espaço LOCAL; o toque superfície→local no handleTouch; o
+  aspect da câmara pela janela; o chrome da UI Compose) + a PROPORÇÃO
+  nas Definições do Projecto (setPlayAspect persiste no settings.goni;
+  o palco do Canva segue o FIT) + o CHÃO do dock passa a ser do
+  CONTEÚDO (DOCK_CHROME_DP — os painéis a 800×360 com ~126dp úteis).
+  PROVADO no harness (test_playwindow1229 + FASE 1.2.29: 1366/0 + 4
+  mutantes vermelho→verde); **NÃO VERIFICADO no C33** (a lista §6).
 - **1.2.28 (vc 191) — O HOTFIX DO BOOT · R-086**: o print do dono
   1.2.27/190 (o boot para DEPOIS do áudio; nunca 6/6) — o caminho
   crítico VOLTA À 1.2.25 (sem watchdog/glcaps/anel/publishBootState;
@@ -24,19 +34,12 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   o passo se voltar a parar). **NÃO VERIFICADO no C33** (a lista §6
   do RELATORIO; a parte B/1.2.29 — Play sobreposto + painéis — só
   depois do teste).
-- **1.2.27 (vc 190) — O HOTFIX DO BOOT (RELATORIO-1.2.27.md · R-085)**:
-  o print do dono 1.2.26 («a engine nunca chega a arrancar») — as 3
-  camadas NUNCA-FATAIS (só o renderer aborta) + o TETO do watchdog
-  (2 retries → ERRO ESTÁVEL; o INIT REAL recomeça) + o BOOT VISÍVEL
-  (o snapshot mínimo publishBootState + o campo boot + o Kotlin
-  bootStalled 5 s — a linha do projeto DIZ o passo/motivo) + os
-  MARCADORES BOOT n/N no engine.log (a Consola lê-os). **REGRESSOU no
-  C33 (o print 1.2.27: para depois do áudio) — a cura é a 1.2.28.**
-- **1.2.26 (vc 189) — A ESTABILIDADE (Bloco 1 · R-084)**: as camadas
-  ropes/agua/vegetacao ENTRAM na bootLayers + o FALLBACK SIMPLES
-  garantido + o WATCHDOG do boot + o dump com a linha «loop:»
-  (EngineLoopDiag.h — TUDO REVERTIDO pela 1.2.28; a R-084 fica
-  histórica). **REGRESSOU no C33.**
+- **1.2.27 (vc 190) + 1.2.26 (vc 189) — OS HOTFIX DO BOOT QUE
+  REGRESSARAM (R-085/R-084 · RELATORIO-1.2.27.md)**: as 3 camadas
+  NUNCA-FATAIS + o WATCHDOG com TETO + o BOOT VISÍVEL
+  (publishBootState/bootStalled) + os MARCADORES BOOT n/N — o print
+  1.2.27 (para depois do áudio) PROVOU a regressão; a 1.2.28 reverteu
+  TUDO (EngineLoopDiag apagado; a R-084 fica histórica).
 - **1.2.25 (vc 188) — O ADENDO V.ONI (Bloco F)**: o tic.COMPONENTE.campo
   pela MESMA tabela do Inspector + o attach pelo núcleo da bridge + a
   PALAVRA PROIBIDA saiu do produto. 7 pins + FASE 1.2.25.
@@ -52,41 +55,31 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   Slider/Toggle/BarraDeVida (kinds 11..13 · a ABI no fim) + as props
   pela tabela (28→31) + o Canva; LIÇÃO: a varredura varre TODOS os
   símbolos-compose do diff. 5 pins + FASE 1.2.22.
-
 - **1.2.21 (vc 184) — O LAYOUT DO C33 (Bloco B)**: a toolbar COMPACTA
   e RECOLHÍVEL · a `dockClamp` PURA (35%/50%) · os rótulos numa linha.
-
 - **1.2.20 (vc 183) — O NASCIMENTO À FRENTE + O NPC + A LINHA POSITIVA
   (Bloco A)**: o `birthPos` no preset, o NPC ganha o cubo e o
   `reportDrawn` loga o par honesto. 4 pins + FASE 1.2.20.
-
 - **1.2.19 (vc 182) — O PICKER DE ASSETS + O HEIGHTMAP (Bloco G)**: o
   picker + o assetAssign + o terrainHeightmap; LIÇÃO: os IMPORTS
   Compose em falta (as 1.2.16–1.2.18 saem SEM APK).
-
 - **1.2.18 (vc 181) — O SELETOR DE COR (Bloco F)**: o seletor compacto
   (amostra + hex + 4 sliders) — a matemática no ColorMath.kt PURO.
-
 - **1.2.17 (vc 180) — O DOCK CONSOLA/ASSETS (Bloco E)**: o Assets é o
   7.º separador do dock; as janelas flutuantes MORREM (clamp ~35%).
-
 - **1.2.16 (vc 179) — O IMPORT DA ANIMAÇÃO + O DOCK REDIMENSIONÁVEL
   (Bloco D)**: o animAttachGm anexa o .gm ao SELECIONADO (retargeting
   POR NOME) + a HDragHandle do dock. 4 pins + FASE 1.2.16.
-
 - **1.2.15 (vc 178) — O AMBIENTE IMPLÍCITO: A VERIFICAÇÃO (Bloco C)**:
   a FASE prova o CONJUNTO no device. 9 checks.
 - **1.2.14 (vc 177) — O DIAGNÓSTICO DO «PORQUÊ NÃO DESENHA» (Bloco B)**:
   o DrawDiag edge-triggered na Consola + a birthPose da corda. 5 pins.
-
 - **1.2.13 (vc 176) — A TABELA DE REFLEXÃO DO INSPECTOR (Bloco A)**:
   o ComponentProps.h/.cpp NOVO — publicar E escrever pela MESMA tabela
   (23 componentes · 148 campos; o R-078 afere contra ela).
-
 - **1.2.12 (vc 175) — OS DIÁLOGOS E OS NPCs (FASE 5 · ADR-008)**: o
   DialogComp + o NpcComp + a aba Diálogos + o **R-083** (o unmapFile64
   cortava a página do VIZINHO). 9 pins.
-
 - **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4)**: o Canva + a
   aba Áudio + o playSound com bus e o uiPressed(). 7 pins.
 - **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3)**: o SafDispatch +
@@ -125,7 +118,6 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   no RELATORIO-1.2.3.md, com a REPARAÇÃO CI da herança do merge 1.2.2 —
   o CANCEL cego dos toques; a corrida §4.1 vive no passo TSAN):
   **NÃO VERIFICADO em ecrã real**.
-
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL**: o tema
   NÃO-flutuante + insets UMA vez; o EditorMeasure; o gate do layout.
 
