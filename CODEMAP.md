@@ -1,6 +1,17 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-11 · vc: 193
+Atualizado: 2026-12-11 · vc: 194
+> 1.2.31 (OS COLISORES VISÍVEIS + A ANIMAÇÃO POR CANAIS): o gizmo em
+> app/src/main/cpp/ui/ColliderGizmo.h NOVO (o collect PURO: caixa/OBB
+> 12 · esfera 72 · cápsula 52; o world do Transform3D traz o PAI) + o
+> clipLine FONTE ÚNICA no app/src/main/cpp/ui/Gizmo.h (o LightGizmo
+> delega) + os tokens collider* no app/src/main/cpp/ui/Theme.h + a
+> session «colliders» no app/src/main/cpp/platform/main.cpp (o eco na
+> EditorBridge.cpp) + a caixa default do attach no REGISTO do
+> app/src/main/cpp/core/ComponentStore.cpp (o R-078 intacto; o NPC
+> pelo add-with-init no Presets.cpp) + os chips P/R/E no
+> AnimationWorkspace.kt (as prefs no AppSettings.kt) · pins em
+> tests/test_colliders1231.cpp + a FASE 1.2.31 do c33_virtual.cpp.
 > 1.2.30 (O FIX DO PRINT 1.2.29 · R-088): o buraco TRANSPARENTE da
 > janela de Play + o scrim em FAIXAS (playScrimBands:
 > app/src/main/cpp/ui/PlayWindow.h ↔ EditorHeightBudget.kt) + o

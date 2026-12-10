@@ -23,6 +23,9 @@
 #include "math/Math.h"
 #include "core/Types.h"
 #include "ui/Theme.h"   // 0.9.6.10: os eixos ligam à fonte única (R-030)
+#include "ui/ScrollMath.h"   // 1.2.31: o UiRect do clipLine
+#include <algorithm>
+#include <cmath>
 
 namespace vv {
 
@@ -189,6 +192,34 @@ Vec3 grabHit(const Grab& g, f32 px, f32 py, f32 sw, f32 sh, bool& anyHit);
 // default 0,0 = o ecrã todo — os testes e o Play ficam IGUAIS)
 bool projectPoint(const Mat4& vp, const Vec3& p, f32 sw, f32 sh,
                   f32& sx, f32& sy, f32 ox = 0.0f, f32 oy = 0.0f);
+
+// 1.2.31 — o recorte de linha ao rect da viewport (a FONTE ÚNICA — nasce
+// do LightGizmo, que passa a delegar AQUI; o ColliderGizmo usa a MESMA).
+// Clipping paramétrico no espaço do ecrã: encolhe o segmento [a,b] ao
+// rect com o PAD (metade do traço — o quad desenhado fica DENTRO).
+// false = o segmento inteiro fora do rect (nada a desenhar).
+inline bool clipLine(f32& ax, f32& ay, f32& bx, f32& by,
+                     const UiRect& rect, f32 pad) {
+    const f32 dx = bx - ax, dy = by - ay;
+    if (!std::isfinite(dx) || !std::isfinite(dy)) return false;
+    f32 from = 0.0f, to = 1.0f;
+    auto bound = [&](f32 p, f32 q) {
+        if (p == 0.0f) return q >= 0.0f;
+        const f32 t = q / p;
+        if (p < 0.0f) from = std::max(from, t);
+        else to = std::min(to, t);
+        return from <= to;
+    };
+    if (!bound(-dx, ax - rect.x - pad) ||
+        !bound(dx, rect.x + rect.w - pad - ax) ||
+        !bound(-dy, ay - rect.y - pad) ||
+        !bound(dy, rect.y + rect.h - pad - ay)) return false;
+    bx = ax + dx * to;
+    by = ay + dy * to;
+    ax += dx * from;
+    ay += dy * from;
+    return true;
+}
 
 // distância (px) do ponto ao SEGMENTO projetado (a,b em ecrã)
 f32 distToSegmentPx(f32 px, f32 py, f32 ax, f32 ay, f32 bx, f32 by);

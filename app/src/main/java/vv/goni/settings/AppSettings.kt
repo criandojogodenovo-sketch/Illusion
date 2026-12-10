@@ -25,6 +25,10 @@ internal object AppSettingsStore {
     // -1 = nunca escolheu — o default de 38% do corpo aplica). A escolha
     // SOBREVIVE ao reinício da app (o pedido: «guarda a escolha»).
     private const val DOCK_HEIGHT_KEY = "editor_dock_height_dp"
+    // 1.2.31: o toggle «Mostrar colisores» (default ON no editor — o draw
+    // é estruturalmente OFF em Play; a pref viaja à engine no arranque do
+    // overlay e o botão grava a escolha do dono)
+    private const val COLLIDERS_KEY = "editor_show_colliders"
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences("illusion_hub", Context.MODE_PRIVATE)
 
@@ -49,6 +53,36 @@ internal object AppSettingsStore {
     fun setDockHeight(context: Context, dp: Float) {
         hubAttempt("gravar a altura do dock") {
             prefs(context).edit().putFloat(DOCK_HEIGHT_KEY, dp).apply()
+        }.getOrNull()
+    }
+
+    /** 1.2.31: o «Mostrar colisores» (default ON — o editor nasce com o
+     * wireframe dos colisores visível). */
+    fun showColliders(context: Context): Boolean =
+        hubAttempt("ler o mostrar colisores") {
+            prefs(context).getBoolean(COLLIDERS_KEY, true)
+        }.getOrDefault(true)
+
+    fun setShowColliders(context: Context, on: Boolean) {
+        hubAttempt("gravar o mostrar colisores") {
+            prefs(context).edit().putBoolean(COLLIDERS_KEY, on).apply()
+        }.getOrNull()
+    }
+
+    /** 1.2.31 — A GRAVAÇÃO POR CANAIS da animação: a máscara P/R/E que o
+     * dono escolheu no «Gravar» da timeline (bit 1 = Posição, 2 =
+     * Rotação, 4 = Escala; default 7 = os três — o comportamento de
+     * sempre num clique). */
+    private const val ANIM_CHANNELS_KEY = "anim_record_channels"
+
+    fun animChannels(context: Context): Int =
+        hubAttempt("ler os canais de gravação") {
+            prefs(context).getInt(ANIM_CHANNELS_KEY, 0b111)
+        }.getOrDefault(0b111)
+
+    fun setAnimChannels(context: Context, mask: Int) {
+        hubAttempt("gravar os canais de gravação") {
+            prefs(context).edit().putInt(ANIM_CHANNELS_KEY, mask).apply()
         }.getOrNull()
     }
 }

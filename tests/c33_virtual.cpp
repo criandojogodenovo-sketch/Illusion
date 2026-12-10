@@ -14095,6 +14095,343 @@ int main() {
         }
     }
 
+    // ======================================================================
+    // FASE 1.2.31 — OS COLISORES VISÍVEIS + A ANIMAÇÃO POR CANAIS (a
+    // parte B da sessão 1.2.30+1.2.31). Os caminhos REAIS aferrados:
+    //   (1) a CAMADA «colliders» pela bridge (o toggle da barra do
+    //       viewport: setViewportLayer + o eco "viewportLayers" — a
+    //       session da engine é a fonte única; default ON);
+    //   (2) o COLLECT na cena VIVA (o TIC e o Collider nascem PELA
+    //       BRIDGE — createTic + addComponent; os 12 segmentos da caixa
+    //       default, as cores sólido/trigger e o destaque do
+    //       SELECIONADO — o mesmo motor de pins do test_colliders1231
+    //       na cena REAL);
+    //   (3) O TOGGLE desliga a camada (o g_showColliders — a session);
+    //   (4) A GRAVAÇÃO POR CANAIS pela bridge REAL: o addKey «só
+    //       Posição» (o contrato do botão «Gravar chave») — a pista de
+    //       Posição nasce, a Rotação/Escala do TIC NÃO MEXEM no seek;
+    //   (5) O CLIP ANTIGO (os 3 canais) toca IGUAL pela bridge (a
+    //       migração: addKey nos 3 alvos → as 3 pistas → o apply).
+    // ======================================================================
+    fase("FASE 1.2.31 — os colisores visíveis + a animação por canais");
+    {
+        auto sendCmd31 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump31 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        // o TIC do sólido (o «Mesh» — o 1.º preset da fase; o helper
+        // resolve O handle vivo em cada passo)
+        auto hSol31 = []() { return g_scene.find("Mesh"); };
+        if (g_editor.playMode) {
+            (void)sendCmd31("{\"op\":\"stop\"}");
+            pump31(2);
+        }
+        g_projectReady = false;
+        g_project = Project{};
+        android_app app31;
+        std::memset(&app31, 0, sizeof(app31));
+        app31.contentRect = {0, 24, 1512, 720};
+        app31.window = reinterpret_cast<ANativeWindow*>(0x1234);
+        boottrace::resetForTest();
+        boottrace::begin("1.2.31-c33virtual");
+        onAppCmd(&app31, APP_CMD_TERM_WINDOW);
+        onAppCmd(&app31, APP_CMD_INIT_WINDOW);
+        check(g_ready, "31.0 boot completo (a base da fase)");
+
+        passo("A CAMADA «colliders» pela bridge (o toggle + o eco)");
+        {
+            // o default da ENGINE é ON (o pedido: ligado no editor)
+            check(g_showColliders, "a camada nasce LIGADA (default ON)");
+            (void)sendCmd31("{\"op\":\"setViewportLayer\",\"layer\":"
+                            "\"colliders\",\"on\":false}");
+            pump31(2);
+            check(!g_showColliders,
+                  "o toggle DESLIGA a camada (a session da engine)");
+            {
+                const std::string s = bridge::snapshotCopy();
+                check(s.find("\"colliders\":false") != std::string::npos,
+                      "o eco \"viewportLayers.colliders\":false no "
+                      "snapshot (a UI lê a engine — a fonte única)");
+            }
+            (void)sendCmd31("{\"op\":\"setViewportLayer\",\"layer\":"
+                            "\"colliders\",\"on\":true}");
+            pump31(2);
+            check(g_showColliders, "o toggle RELIGA a camada");
+            {
+                const std::string s = bridge::snapshotCopy();
+                check(s.find("\"colliders\":true") != std::string::npos,
+                      "o eco volta a true (o botão da toolbar reflete)");
+            }
+        }
+
+        passo("O COLLECT na cena VIVA (o Collider nasce PELA bridge)");
+        {
+            // dois TICs: um com colisor SÓLIDO, outro TRIGGER
+            (void)sendCmd31("{\"op\":\"createTic\",\"preset\":\"Mesh\"}");
+            pump31(2);
+            const Handle hSol = g_scene.find("Mesh");
+            check(hSol.valid(), "o TIC da caixa sólida nasce");
+            char cmd[160];
+            const u64 rawSol = (static_cast<u64>(hSol.generation) << 32) |
+                               hSol.index;
+            std::snprintf(cmd, sizeof(cmd),
+                          "{\"op\":\"attachComponent\",\"handle\":%llu,"
+                          "\"component\":\"Collider\","
+                          "\"attachReqId\":\"f31a\"}",
+                          static_cast<unsigned long long>(rawSol));
+            (void)sendCmd31(cmd);
+            pump31(2);
+            const ColliderComp* ccSol =
+                g_scene.get(hSol)->getComponent<ColliderComp>();
+            check(ccSol != nullptr && ccSol->shapes.size() == 1,
+                  "o componente Collider anexa PELA bridge (a caixa "
+                  "default)");
+            (void)sendCmd31("{\"op\":\"createTic\",\"preset\":\"Mesh\"}");
+            pump31(2);
+            const Handle hTrg = g_scene.find("Mesh.001");
+            check(hTrg.valid(), "o TIC do trigger nasce (o sufixo de "
+                                "unicidade da 1.2.24)");
+            const u64 rawTrg = (static_cast<u64>(hTrg.generation) << 32) |
+                               hTrg.index;
+            std::snprintf(cmd, sizeof(cmd),
+                          "{\"op\":\"attachComponent\",\"handle\":%llu,"
+                          "\"component\":\"Collider\","
+                          "\"attachReqId\":\"f31b\"}",
+                          static_cast<unsigned long long>(rawTrg));
+            (void)sendCmd31(cmd);
+            pump31(2);
+            ColliderComp* ccTrg =
+                g_scene.get(hTrg)->getComponent<ColliderComp>();
+            check(ccTrg != nullptr, "o trigger anexa");
+            if (ccTrg != nullptr && !ccTrg->shapes.empty()) {
+                ccTrg->shapes[0].trigger = true;   // o campo do Inspector
+            }
+            // O COLECTA com a vp de editor (o MESMO par que o draw usa) —
+            // a câmara aponta AO birthPos do preset Mesh (os TICs nascem
+            // «à frente da câmara» do editor: (7.5, 0.6, -3))
+            const Mat4 vp31 = Mat4::mul(
+                Mat4::perspective(1.0471975f, 1.0f, 0.1f, 100.0f),
+                Mat4::lookAt(Vec3{7.5f, 0.6f, 5.0f},
+                             Vec3{7.5f, 0.6f, -3.0f},
+                             Vec3{0.0f, 1.0f, 0.0f}));
+            const UiRect rect31{0.0f, 0.0f, 512.0f, 512.0f};
+            std::vector<collidergizmo::Segment> segs;
+            collidergizmo::collect(g_scene, Handle::invalid(), vp31,
+                                   rect31, segs);
+            check(segs.size() ==
+                      2u * collidergizmo::boxSegmentCount(),
+                  "DOIS colisores na cena viva → 2×12 segmentos (as "
+                  "caixas default)");
+            // as CORES: um sólido + um trigger (a cena REAL)
+            int nSol = 0, nTrg = 0;
+            for (const collidergizmo::Segment& g : segs) {
+                if (std::memcmp(g.color, theme::kTheme.colliderSolid,
+                                sizeof(f32) * 4) == 0) {
+                    ++nSol;
+                } else if (std::memcmp(g.color,
+                                       theme::kTheme.colliderTrigger,
+                                       sizeof(f32) * 4) == 0) {
+                    ++nTrg;
+                }
+            }
+            check(nSol == static_cast<int>(
+                              collidergizmo::boxSegmentCount()) &&
+                      nTrg ==
+                          static_cast<int>(
+                              collidergizmo::boxSegmentCount()),
+                  "as CORES dividem-se: 12 sólido + 12 trigger (o dono "
+                  "distingue no ecrã)");
+            // O DESTAQUE: selecionar o TRIGGER → 12 de destaque + 12
+            // sólidos
+            segs.clear();
+            collidergizmo::collect(g_scene, hTrg, vp31, rect31, segs);
+            int nSel = 0;
+            nSol = 0;
+            for (const collidergizmo::Segment& g : segs) {
+                if (std::memcmp(g.color, theme::kTheme.colliderSelected,
+                                sizeof(f32) * 4) == 0) {
+                    ++nSel;
+                } else if (std::memcmp(g.color,
+                                       theme::kTheme.colliderSolid,
+                                       sizeof(f32) * 4) == 0) {
+                    ++nSol;
+                }
+            }
+            check(nSel == static_cast<int>(
+                              collidergizmo::boxSegmentCount()),
+                  "o colisor do TIC SELECIONADO destaca-se (o ciano + o "
+                  "traço ×1.6)");
+            check(nSol == static_cast<int>(
+                              collidergizmo::boxSegmentCount()),
+                  "o NÃO selecionado fica na cor de sempre");
+            // O TOGGLE mata o draw (o g_showColliders é o gate do main)
+            g_showColliders = false;
+            // (o collect é PURO — o gate é do main; a FASE afirma o
+            // ESTADO que o draw lê: a camada desligada no passo anterior
+            // já provou o caminho da bridge)
+            g_showColliders = true;   // repõe para o estado de casa
+        }
+
+        passo("A GRAVAÇÃO POR CANAIS pela bridge REAL (o «só Posição»)");
+        {
+            // a timeline SÓ edita com o overlay LIGADO (o contrato da
+            // bridge) e SÓ o TIC SELECIONADO com AnimationPlayer (o
+            // fluxo do dono: seleciona na Hierarquia e anexa o
+            // componente «AnimationPlayer» pelo Inspector)
+            (void)sendCmd31("{\"op\":\"setOverlay\",\"on\":true}");
+            pump31(2);
+            const Handle h31 = hSol31();
+            check(h31.valid(), "o TIC do gravar existe");
+            const u64 raw31 = (static_cast<u64>(h31.generation) << 32) |
+                              h31.index;
+            char sel31[128];
+            std::snprintf(sel31, sizeof(sel31),
+                          "{\"op\":\"select\",\"handle\":\"%llu\"}",
+                          static_cast<unsigned long long>(raw31));
+            (void)sendCmd31(sel31);
+            char anexa31[192];
+            std::snprintf(anexa31, sizeof(anexa31),
+                          "{\"op\":\"attachComponent\",\"handle\":%llu,"
+                          "\"component\":\"AnimationPlayer\","
+                          "\"attachReqId\":\"f31j\"}",
+                          static_cast<unsigned long long>(raw31));
+            (void)sendCmd31(anexa31);
+            pump31(2);
+            char add[192];
+            std::snprintf(add, sizeof(add),
+                          "{\"op\":\"animation\",\"action\":\"newClip\","
+                          "\"handle\":%llu,\"animationReqId\":\"f31i\"}",
+                          static_cast<unsigned long long>(raw31));
+            (void)sendCmd31(add);
+            pump31(1);
+            std::snprintf(add, sizeof(add),
+                          "{\"op\":\"animation\",\"action\":\"addKey\","
+                          "\"handle\":%llu,\"animationReqId\":\"f31c\","
+                          "\"clip\":0,\"track\":-1,\"target\":\"pos\","
+                          "\"element\":\"\",\"time\":0,"
+                          "\"value\":[0,0,0]}",
+                          static_cast<unsigned long long>(raw31));
+            (void)sendCmd31(add);
+            pump31(1);
+            std::snprintf(add, sizeof(add),
+                          "{\"op\":\"animation\",\"action\":\"addKey\","
+                          "\"handle\":%llu,\"animationReqId\":\"f31d\","
+                          "\"clip\":0,\"track\":0,\"target\":\"pos\","
+                          "\"element\":\"\",\"time\":2,"
+                          "\"value\":[10,0,0]}",
+                          static_cast<unsigned long long>(raw31));
+            (void)sendCmd31(add);
+            pump31(1);
+            const Tic* tSol = g_scene.get(h31);
+            const AnimationPlayer* p31 =
+                tSol ? tSol->getComponent<AnimationPlayer>() : nullptr;
+            check(p31 != nullptr && p31->clips.size() == 1,
+                  "o clip nasce no TIC pela porta da timeline");
+            if (p31 != nullptr && !p31->clips.empty()) {
+                check(p31->clips[0].tracks.size() == 1,
+                      "SÓ UMA pista (a Posição — o gravar por canal)");
+            }
+            // o seek ao meio: a POSE da Posição anda; a ROTAÇÃO/ESCALA
+            // FICAM (o pin do «gravar só Posição não mexe R/E»). A pose
+            // de preview vive no ESCOPO do DrawPose — o MESMO sandbox do
+            // frame (o editor MOSTRA a pose ao desenhar e RESTAURA a
+            // pose real no fim: ler FORA do escopo é ler a pose REAL,
+            // não a que o dono VÊ — o caminho do animationPreviewDraw)
+            std::snprintf(add, sizeof(add),
+                          "{\"op\":\"animation\",\"action\":\"seek\","
+                          "\"handle\":%llu,\"animationReqId\":\"f31e\","
+                          "\"clip\":0,\"time\":1}",
+                          static_cast<unsigned long long>(raw31));
+            (void)sendCmd31(add);
+            pump31(2);
+            // a leitura DENTRO do DrawPose (o MESMO sandbox do frame — a
+            // pose que o editor MOSTRA, não a pose real restaurada)
+            {
+                const bridge::animation::DrawPose pose31 =
+                    bridge::animationPreviewDraw();
+                const Transform3D* tr31 =
+                    tSol ? tSol->getComponent<Transform3D>() : nullptr;
+                check(tr31 != nullptr &&
+                          std::fabs(tr31->pos.x - 5.0f) < 0.01f,
+                      "a Posição anima ao meio (0→10 em t=1 = 5)");
+                check(tr31 != nullptr && tr31->scale.x == 1.0f &&
+                          tr31->scale.y == 1.0f && tr31->scale.z == 1.0f,
+                      "a ESCALA não mexe (sem pista = sem escrita)");
+                check(tr31 != nullptr && tr31->rot.x == 0.0f &&
+                          tr31->rot.w == 1.0f,
+                      "a ROTAÇÃO não mexe (o quat identidade)");
+            }
+        }
+
+        passo("O CLIP ANTIGO (os 3 canais) toca IGUAL (a migração)");
+        {
+            const Handle h = hSol31();
+            check(h.valid(), "o TIC do clip antigo existe");
+            const u64 raw31 =
+                (static_cast<u64>(h.generation) << 32) | h.index;
+            char add[192];
+            // acrescenta Rotação e Escala ao MESMO clip (o estilo de
+            // sempre — as chaves nos mesmos tempos)
+            std::snprintf(add, sizeof(add),
+                          "{\"op\":\"animation\",\"action\":\"addKey\","
+                          "\"handle\":%llu,\"animationReqId\":\"f31f\","
+                          "\"clip\":0,\"track\":-1,\"target\":\"rot\","
+                          "\"element\":\"\",\"time\":0,"
+                          "\"value\":[0,0,0]}",
+                          static_cast<unsigned long long>(raw31));
+            (void)sendCmd31(add);
+            pump31(1);
+            std::snprintf(add, sizeof(add),
+                          "{\"op\":\"animation\",\"action\":\"addKey\","
+                          "\"handle\":%llu,\"animationReqId\":\"f31g\","
+                          "\"clip\":0,\"track\":-1,\"target\":\"escala\","
+                          "\"element\":\"\",\"time\":0,"
+                          "\"value\":[1,1,1]}",
+                          static_cast<unsigned long long>(raw31));
+            (void)sendCmd31(add);
+            pump31(1);
+            const Tic* t = g_scene.get(h);
+            const AnimationPlayer* p = t->getComponent<AnimationPlayer>();
+            check(p != nullptr && p->clips[0].tracks.size() == 3,
+                  "as TRÊS pistas coexistem (o clip antigo)");
+            // o seek ao meio: TODOS os canais animam (o comportamento
+            // de sempre — nada regrediu)
+            std::snprintf(add, sizeof(add),
+                          "{\"op\":\"animation\",\"action\":\"seek\","
+                          "\"handle\":%llu,\"animationReqId\":\"f31h\","
+                          "\"clip\":0,\"time\":2}",
+                          static_cast<unsigned long long>(raw31));
+            (void)sendCmd31(add);
+            pump31(2);
+            // a leitura DENTRO do DrawPose (o MESMO sandbox do frame — a
+            // pose que o editor MOSTRA, não a pose real restaurada)
+            {
+                const bridge::animation::DrawPose pose31 =
+                    bridge::animationPreviewDraw();
+                const Transform3D* tr = t->getComponent<Transform3D>();
+                check(tr != nullptr && std::fabs(tr->pos.x - 10.0f) < 0.01f,
+                      "a Posição chega ao fim (10)");
+                check(tr != nullptr && tr->scale.x == 1.0f &&
+                          tr->scale.y == 1.0f,
+                      "a Escala fica no 1.0 (a chave única estica o clamp)");
+            }
+        }
+
+        passo("a higiene da fase (o storage sai para as fases seguintes)");
+        {
+            (void)sendCmd31("{\"op\":\"setOverlay\",\"on\":false}");
+            pump31(2);
+            g_projectReady = false;
+            g_project = Project{};
+            g_storage.reset();
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

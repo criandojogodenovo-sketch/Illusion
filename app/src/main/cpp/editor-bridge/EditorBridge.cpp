@@ -2516,6 +2516,11 @@ void frameTick(f32 dt) {
         bool on = false;
         if (H.viewportLayer("grid", &on)) put(layers, "grid", jbool(on));
         if (H.viewportLayer("gizmos", &on)) put(layers, "gizmos", jbool(on));
+        // 1.2.31: a camada dos COLISORES visíveis (o toggle da barra do
+        // viewport lê A ENGINE — a fonte única de sempre)
+        if (H.viewportLayer("colliders", &on)) {
+            put(layers, "colliders", jbool(on));
+        }
         put(root, "viewportLayers", std::move(layers));
     }
     // 1.2.11 (FASE 4 · o Canva do dono): a ÁRVORE DE UI com os rects

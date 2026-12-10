@@ -84,7 +84,23 @@ ComponentStore::ComponentStore(Scene* owner) : scene_(owner) {
         return resolveTic(s.scene_, h) && s.add<Light>(h) != nullptr;
     });
     registry_.add("Collider", [](ComponentStore& s, Handle h) {   // 1.2.6 (ADR-001) — SEMPRE NO FIM (ids intactos)
-        return resolveTic(s.scene_, h) && s.add<ColliderComp>(h) != nullptr;
+        // 1.2.31 (os colisores visíveis): o ATTACH PELA BRIDGE nasce
+        // com a CAIXA default — «nunca um Collider SEM formas» no
+        // caminho da UI (o PhysicsSystem ignorá-lo-ia, o Inspector
+        // leria a shape 0 INEXISTENTE e o gizmo não teria o que
+        // desenhar). Este lambda é o caminho por NOME (a UI Compose, o
+        // editor C++, a V.ONI e o LOAD); o serializer repõe as shapes
+        // do ficheiro DEPOIS (o fillColliderComp faz o clear antes de
+        // preencher — o default nunca vaza para o .goni). O ciclo de
+        // vida attach() fica DE FORA de propósito: o contrato R-078 da
+        // 1.2.13 (um Collider nascido vazio publica SÓ «nshapes»)
+        // continua o de sempre para quem cria direto (presets/pins).
+        ColliderComp* col =
+            resolveTic(s.scene_, h) ? s.add<ColliderComp>(h) : nullptr;
+        if (col && col->shapes.empty()) {
+            col->shapes.push_back(ColliderComp::Shape{});
+        }
+        return col != nullptr;
     });
     registry_.add("RopeComp", [](ComponentStore& s, Handle h) {   // 1.2.8 (ADR-011) — NO FIM (ids intactos: o Collider é o 19)
         return resolveTic(s.scene_, h) && s.add<RopeComp>(h) != nullptr;

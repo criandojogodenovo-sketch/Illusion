@@ -1,10 +1,10 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-11 · vc: 193 · 1.2.30 — O FIX DO PRINT 1.2.29
-(R-088 · RELATORIO-1.2.30.md): a janela de Play com o buraco
-TRANSPARENTE + o contorno de diagnóstico + o dock a 38%/viewport
-≥160dp + a Consola inteira e o aviso a 1×/TIC; aguarda o dono no C33
-(a lista §6 — a 1.2.31 dos colisores/canis segue na MESMA sessão).
+Atualizado: 2026-12-11 · vc: 194 · 1.2.31 — OS COLISORES VISÍVEIS +
+A ANIMAÇÃO POR CANAIS (RELATORIO-1.2.31.md): o wireframe de CADA
+Collider no viewport (4 formatos · sólido/trigger/destaque · o pai
+respeitado) + os chips P/R/E da gravação por canal; aguarda o dono no
+C33 (a lista §4 — com a 1.2.30/193, o 2.º ponto de teste da sessão).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -13,41 +13,39 @@ TRANSPARENTE + o contorno de diagnóstico + o dock a 38%/viewport
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.2.31 (vc 194) — OS COLISORES VISÍVEIS + A ANIMAÇÃO POR CANAIS
+  (RELATORIO-1.2.31.md)**: (B1) o `ui/ColliderGizmo.h` NOVO — o collect
+  PURO (caixa/OBB 12 · esfera 72 · cápsula 52; o world do Transform3D
+  traz o PAI; o clipLine passa a `gizmo::clipLine` FONTE ÚNICA) + os
+  tokens colliderSolid/Trigger/Selected no Theme (static_assert) + a
+  session «colliders» pela bridge (o toggle da toolbar + a pref, default
+  ON no editor, NUNCA em Play) + a caixa default do attach PELA BRIDGE
+  (o lambda do REGISTO — o contrato R-078 do nascido vazio INTACTO; o
+  preset NPC com a esfera pelo add-with-init); (B2) os chips P/R/E + o
+  «Gravar chave» (um addKey POR canal — o motor é por-alvo desde a
+  1.2.10; a máscara persiste) + a FASE corrigida ao DrawPose (a pose de
+  preview vive no escopo do frame). PROVADO no harness
+  (test_colliders1231: 7 pins + FASE 1.2.31: 1410/0 + M-B1/B2/B3
+  vermelho→verde; suite 1549 OK c/ a ambiental; kotlinc 280=280);
+  **NÃO VERIFICADO no C33** (a lista §4).
 - **1.2.30 (vc 193) — O FIX DO PRINT 1.2.29 · R-088
-  (RELATORIO-1.2.30.md)**: o interior VAZIO da janela de Play era o
-  COMPOSE a tapar (o scrim no ecrã inteiro + o `.background(panel)` da
-  moldura — o buraco fica TRANSPARENTE com o scrim em 4 FAIXAS:
-  playScrimBands Kotlin↔C++) + o CONTORNO de diagnóstico verde-lima da
-  engine (o par rect→draw que o print lê) + o republish pelo eco
-  play.window + o DOCK refeito (38% default · viewport mínima 160dp ·
-  o chão da Consola CEDE · só sob a viewport · persiste nas defs) + a
-  Consola INTEIRA (DrawDiag reason 112→256 — o EDGE que repetia o aviso
-  a CADA frame, provado: 2050 linhas — e kViewerLineMax 200→512). Sem
-  tocar no boot. PROVADO no harness (test_fix1230 + FASE 1.2.30:
-  1386/0 + 4 mutantes vermelho→verde; suite 1543 c/ a ambiental R-039);
-  **NÃO VERIFICADO no C33** (a lista §6 — o print do dono lê o contorno).
-- **1.2.29 (vc 192) — O PLAY EM JANELA + OS PAINÉIS (RELATORIO-1.2.29.md)**:
-  o Play abre o jogo NUMA JANELA sobre o editor PAUSADO (o canal PRÓPRIO
-  playWindowRect; o ScopedScreen da UI de jogo; o toque superfície→local;
-  o aspect pela janela; a PROPORÇÃO nas Definições persiste no
-  settings.goni). PROVADO no harness (test_playwindow1229 + FASE
-  1.2.29: 1366/0); o print do dono provou o MOTOR a arrancar e a
-  JANELA a abrir — e os 3 defeitos que a 1.2.30 corrige (R-088).
-- **1.2.28 (vc 191) — O HOTFIX DO BOOT · R-086**: o print do dono
-  1.2.27/190 (o boot para DEPOIS do áudio; nunca 6/6) — o caminho
-  crítico VOLTA À 1.2.25 + Água/Vegetação/Corda ESTACIONADAS
-  (core/Parked.h — fora do boot/registo/catálogo; cenas antigas sem
-  crash + «componente estacionado») + o cabeçalho de 2 linhas e a
-  Consola com chão de 6 linhas. CAUSA NÃO PROVADA (a hipótese: o
-  publishBootState no meio do arranque; o boot-trace diz o
-  passo se voltar a parar). **NÃO VERIFICADO no C33** (a lista §6
-  do RELATORIO; a parte B/1.2.29 — Play sobreposto + painéis — só
-  depois do teste).
+  (RELATORIO-1.2.30.md)**: o interior VAZIO da janela era o COMPOSE a
+  tapar — o buraco TRANSPARENTE (o scrim em 4 FAIXAS) + o contorno
+  verde-lima + o DOCK refeito (38% · viewport ≥160dp · persiste) + a
+  Consola inteira (o aviso a 1×/TIC; antes eram 2050 linhas). Harness
+  1386/0 + 4 mutantes; **NÃO VERIFICADO no C33** (a lista §6).
+- **1.2.29 (vc 192) — O PLAY EM JANELA (RELATORIO-1.2.29.md)**: o jogo
+  NUMA JANELA sobre o editor pausado (o canal playWindowRect; o toque
+  local; o aspect pela janela). O print do dono provou o MOTOR e a
+  JANELA — e os 3 defeitos que a 1.2.30 corrige (R-088).
+- **1.2.28 (vc 191) — O HOTFIX DO BOOT · R-086**: o print 1.2.27 (o
+  boot para DEPOIS do áudio) — o caminho crítico VOLTA À 1.2.25 +
+  Água/Vegetação/Corda ESTACIONADAS (core/Parked.h; «componente
+  estacionado»). CAUSA NÃO PROVADA (a hipótese: o publishBootState).
+  **NÃO VERIFICADO no C33**.
 - **1.2.27 (vc 190) + 1.2.26 (vc 189) — OS HOTFIX DO BOOT QUE
-  REGRESSARAM (R-085/R-084 · RELATORIO-1.2.27.md)**: as 3 camadas
-  NUNCA-FATAIS + o WATCHDOG + o BOOT VISÍVEL + os MARCADORES BOOT n/N
-  — o print 1.2.27 PROVOU a regressão; a 1.2.28 reverteu TUDO
-  (EngineLoopDiag apagado; a R-084 fica histórica).
+  REGRESSARAM (R-085/R-084)**: as camadas NUNCA-FATAIS + o watchdog —
+  o print 1.2.27 PROVOU a regressão; a 1.2.28 reverteu TUDO.
 - **1.2.25 (vc 188) — O ADENDO V.ONI (Bloco F)**: o tic.COMPONENTE.campo
   pela MESMA tabela do Inspector + o attach pelo núcleo da bridge + a
   PALAVRA PROIBIDA saiu do produto. 7 pins + FASE 1.2.25.

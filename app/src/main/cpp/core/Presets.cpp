@@ -295,14 +295,17 @@ Handle createTicFromPreset(Scene& scene, PresetKind kind,
             mrNpc->material = material;
         }
         tic->addComponent<NpcComp>();
-        ColliderComp* col = tic->addComponent<ColliderComp>();
-        if (col) {
-            ColliderComp::Shape s;
-            s.form = ColliderComp::Form::Sphere;
-            s.radius = 3.0f;
-            s.trigger = true;   // a área de deteção (overlap SEM resposta)
-            col->shapes.push_back(s);
-        }
+        // 1.2.31: a caixa default do ATTACH vive no REGISTO (o caminho
+        // da bridge/UI — «nunca um Collider SEM formas» lá); o preset
+        // traz a forma PRÓPRIA pelo add-with-init: a esfera trigger
+        // chega INTEIRA (um shape, o de sempre desde a 1.2.12)
+        ColliderComp col;
+        ColliderComp::Shape s;
+        s.form = ColliderComp::Form::Sphere;
+        s.radius = 3.0f;
+        s.trigger = true;   // a área de deteção (overlap SEM resposta)
+        col.shapes.push_back(s);
+        tic->addComponent<ColliderComp>(col);
         return h;
     }
 

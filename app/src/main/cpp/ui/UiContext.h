@@ -62,6 +62,12 @@ constexpr f32 GLOW[4]   = {255.0f / 255.0f, 90.0f / 255.0f, 31.0f / 255.0f, 0.25
 // 1.2.30 (R-088): o contorno de diagnóstico da janela de Play — o
 // verde-lima #A6E22E (ligado à tabela por static_assert, como os demais)
 constexpr f32 PLAY_DIAG[4] = {166.0f / 255.0f, 226.0f / 255.0f, 46.0f / 255.0f, 1.0f};   // playDiag #A6E22E
+// 1.2.31: os colisores visíveis (conteúdo 3D, não chrome — a MESMA
+// exceção documentada dos eixos): sólido verde, trigger laranja, o
+// destaque do seleccionado ciano claro
+constexpr f32 COLLIDER_SOLID[4]    = {70.0f / 255.0f, 167.0f / 255.0f, 88.0f / 255.0f, 1.0f};    // #46A758
+constexpr f32 COLLIDER_TRIGGER[4]  = {255.0f / 255.0f, 138.0f / 255.0f, 61.0f / 255.0f, 1.0f};   // #FF8A3D
+constexpr f32 COLLIDER_SELECTED[4] = {94.0f / 255.0f, 234.0f / 255.0f, 212.0f / 255.0f, 1.0f};  // #5EEAD4
 static_assert(BG[0] == theme::kTheme.bg[0] && BG[2] == theme::kTheme.bg[2],
               "BG desincronizado de Theme.h — fonte única violada");
 static_assert(PANEL[1] == theme::kTheme.surface[1] &&
@@ -99,6 +105,21 @@ static_assert(PLAY_DIAG[0] == theme::kTheme.playDiag[0] &&
                   PLAY_DIAG[2] == theme::kTheme.playDiag[2] &&
                   PLAY_DIAG[3] == theme::kTheme.playDiag[3],
               "PLAY_DIAG desincronizado de Theme.h — fonte única violada");
+static_assert(COLLIDER_SOLID[0] == theme::kTheme.colliderSolid[0] &&
+                  COLLIDER_SOLID[1] == theme::kTheme.colliderSolid[1] &&
+                  COLLIDER_SOLID[2] == theme::kTheme.colliderSolid[2] &&
+                  COLLIDER_SOLID[3] == theme::kTheme.colliderSolid[3],
+              "COLLIDER_SOLID desincronizado de Theme.h — fonte única violada");
+static_assert(COLLIDER_TRIGGER[0] == theme::kTheme.colliderTrigger[0] &&
+                  COLLIDER_TRIGGER[1] == theme::kTheme.colliderTrigger[1] &&
+                  COLLIDER_TRIGGER[2] == theme::kTheme.colliderTrigger[2] &&
+                  COLLIDER_TRIGGER[3] == theme::kTheme.colliderTrigger[3],
+              "COLLIDER_TRIGGER desincronizado de Theme.h — fonte única violada");
+static_assert(COLLIDER_SELECTED[0] == theme::kTheme.colliderSelected[0] &&
+                  COLLIDER_SELECTED[1] == theme::kTheme.colliderSelected[1] &&
+                  COLLIDER_SELECTED[2] == theme::kTheme.colliderSelected[2] &&
+                  COLLIDER_SELECTED[3] == theme::kTheme.colliderSelected[3],
+              "COLLIDER_SELECTED desincronizado de Theme.h — fonte única violada");
 }
 
 // UiRect vive em ui/ScrollMath.h (matemática GL-free partilhada)

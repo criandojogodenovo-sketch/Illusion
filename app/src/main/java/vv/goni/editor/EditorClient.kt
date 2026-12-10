@@ -171,10 +171,14 @@ data class ViewportRender(
  * "viewportLayers" {"grid":bool,"gizmos":bool}. Objeto ADITIVO — a
  * bridge velha não o publica (null = o default honesto da casa: grelha
  * e gizmos LIGADOS).
+ * 1.2.31 — a camada «colliders» (os colisores visíveis): default ON
+ * no editor; a persistência é da UI (pref editor_show_colliders) e a
+ * ENGINE é a fonte do estado de sessão (o toggle lê o snapshot).
  */
 data class ViewportLayers(
     val grid: Boolean = true,
     val gizmos: Boolean = true,
+    val colliders: Boolean = true,
 )
 
 /** fase/terreno T2 — o estado da ESCULTURA (os params vivem NA ENGINE;
@@ -848,6 +852,7 @@ object EditorClient {
                     ViewportLayers(
                         grid = layers.optBoolean("grid", true),
                         gizmos = layers.optBoolean("gizmos", true),
+                        colliders = layers.optBoolean("colliders", true),
                     )
                 }
             }.getOrNull(),

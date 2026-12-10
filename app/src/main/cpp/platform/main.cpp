@@ -141,6 +141,7 @@ static const char* hostDir();
 #include "ui/SettingsPage.h"   // 0.9.0: página de Settings (spec I)
 #include "ui/CamGizmo.h"   // 0.7.7: frustum/handles/câmara de jogo
 #include "ui/LightGizmo.h"
+#include "ui/ColliderGizmo.h"   // 1.2.31: os colisores visíveis no editor
 #include "ui/Gizmo.h"
 #include "ui/Timeline.h"   // 0.8.0 (F7): editor de timeline da animação
 #include "ui/FontAtlas.h"
@@ -336,6 +337,15 @@ struct PlayWindowDiagState {
     f32  x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
 };
 PlayWindowDiagState g_playWindowDiag;
+
+// 1.2.31 — OS COLISORES VISÍVEIS: o toggle da camada «colliders» da
+// barra do viewport (session na ENGINE — o MESMO modelo session-only
+// do grid/gizmos; o DEFAULT ligado e a PERSISTÊNCIA são da UI Compose:
+// a pref editor_show_colliders empurra o valor ao LIGAR o overlay e o
+// botão grava a escolha). O DRAW é estruturalmente SÓ do editor 3D
+// (nunca em Play — o contrato do lightgizmo; «desligado no Play» de
+// graça).
+bool g_showColliders = true;
 
 
 // ---- F5-A: projeto .goni + storage -----------------------------------------
@@ -10613,6 +10623,18 @@ void frame() {
             lightgizmo::draw(g_ui, g_scene, g_editor.selected, vp, viewRect,
                              g_camera.eye(), g_editor.playMode, g_editor.uiMode);
         }
+        // 1.2.31 — OS COLISORES VISÍVEIS (o wireframe de CADA Collider:
+        // as 4 formas, offset/tamanho/rotação/pai respeitados; sólido
+        // verde / trigger laranja / o selecionado destacado). A camada é
+        // a session «colliders» (default ON no editor; o toggle grava a
+        // pref na UI Compose); o draw é SÓ do editor 3D — nunca em Play
+        // nem no modo UI (o contrato do lightgizmo); SEM blur, as linhas
+        // entram NO BATCH de solids da UI (o custo do gizmo de sempre)
+        if (!modalCs && g_showColliders && !g_editor.playMode &&
+            !g_editor.uiMode) {
+            collidergizmo::draw(g_ui, g_scene, g_editor.selected, vp,
+                                viewRect);
+        }
         if (!modalCs &&
             (!gldbg::g_masks.master || gldbg::g_masks.gizmos) &&
             g_gizmoMode.mode != editor::toolbar::kGizmoModeSelect &&
@@ -10677,6 +10699,12 @@ void frame() {
         camgizmo::drawAll(g_ui, g_scene, vp, w, h, g_editor.selected,
                           g_camera.eye(), viewRect.w, viewRect.h,
                           viewRect.x, viewRect.y);
+    }
+    // 1.2.31 — OS COLISORES VISÍVEIS no editor C++ clássico também (a
+    // camada é da SESSÃO da engine — as duas UIs veem o MESMO toggle)
+    if (!modalOpen && g_showColliders && !g_editor.playMode &&
+        !g_editor.uiMode) {
+        collidergizmo::draw(g_ui, g_scene, g_editor.selected, vp, viewRect);
     }
     if (!modalOpen &&
         (!gldbg::g_masks.master || gldbg::g_masks.gizmos)) {
@@ -12842,6 +12870,10 @@ static void installEditorBridgeHost() {
             if (outOn) *outOn = !gldbg::g_masks.master || gldbg::g_masks.gizmos;
             return true;
         }
+        if (std::strcmp(layer, "colliders") == 0) {
+            if (outOn) *outOn = g_showColliders;
+            return true;
+        }
         return false;
     };
     bh.setViewportLayer = [](const char* layer, bool on) -> bool {
@@ -12855,6 +12887,15 @@ static void installEditorBridgeHost() {
             gldbg::g_masks.master = true;
             gldbg::g_masks.gizmos = on;
             elog::info("bridge: camada 'gizmos' = %s (session)",
+                       on ? "on" : "off");
+            return true;
+        }
+        if (std::strcmp(layer, "colliders") == 0) {
+            // 1.2.31: OS COLISORES VISÍVEIS — o toggle da barra do
+            // viewport (session na engine; o DEFAULT e a persistência
+            // são da UI Compose — o botão grava a pref e empurra AQUI)
+            g_showColliders = on;
+            elog::info("bridge: camada 'colliders' = %s (session)",
                        on ? "on" : "off");
             return true;
         }

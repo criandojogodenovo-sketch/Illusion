@@ -39,6 +39,15 @@ public:
         OBB = 3,      // caixa orientada (rot local do shape)
     };
 
+    // 1.2.31 (os colisores visíveis): a CAIXA default do ATTACH PELA
+    // BRIDGE vive NO REGISTO (ComponentStore.cpp — o caminho por NOME
+    // que a UI, a V.ONI e o load usam), NÃO no ciclo de vida attach():
+    // o contrato R-078 da 1.2.13 diz que um Collider nascido VAZIO
+    // publica SÓ «nshapes» (a condição de visibilidade honesta — os
+    // pins reflexao_condicoes_de_visibilidade/publish_os_ids_de_sempre
+    // aferram-no); quem traz as formas PRÓPRIAS (presets, pins) usa o
+    // add-with-init — o attach nunca vê dados incompletos.
+
     struct Shape {
         Form form = Form::Box;
         Vec3 center{0.0f, 0.0f, 0.0f};       // centro local

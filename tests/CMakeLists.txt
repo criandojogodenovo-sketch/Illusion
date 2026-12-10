@@ -207,6 +207,14 @@ add_executable(test_core
         # dockClamp/dockDefaultFor do Kotlin: default 38%, viewport
         # mínima 160dp, o chão da Consola cede no C33)
         test_fix1230.cpp
+        # 1.2.31: OS COLISORES VISÍVEIS (o collect PURO do
+        # ui/ColliderGizmo.h: a contagem por formato — caixa 12/OBB 12/
+        # esfera 72/cápsula 52 — as cores sólido/trigger/destaque, o PAI
+        # (world = parentWorld∘TRS), o offset/rotação/tamanho + o
+        # Inspector à hora, o clipLine fonte única) + A ANIMAÇÃO POR
+        # CANAIS (gravar só Posição não mexe R/E; o clip ANTIGO toca
+        # igual — a migração; a mistura não regrediu)
+        test_colliders1231.cpp
         # 1.2.27 (o HOTFIX do boot): o INJETOR POR NEEDLE (a falha
         # cirúrgica de UMA camada — água «uHalf»/vegetação «aPlant»/corda
         # «uCol» — cada uma morre sozinha e o boot tem de sobreviver) e o

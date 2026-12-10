@@ -384,6 +384,23 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
             }
         }
 
+        // 1.2.31 — o «Mostrar colisores»: a PREF do dono viaja à engine
+        // QUANDO a bridge acorda (o default da engine é ON; a escolha
+        // persistida manda — o botão da toolbar grava nela e a engine é
+        // a fonte do estado de sessão no snapshot)
+        LaunchedEffect(bridgeOk) {
+            if (bridgeOk) {
+                runCatching {
+                    val on = vv.goni.settings.AppSettingsStore
+                        .showColliders(appContext)
+                    EditorClient.send(
+                        "setViewportLayer", "layer" to "colliders",
+                        "on" to on,
+                    )
+                }
+            }
+        }
+
         val usefulPx = with(density) { maxHeight.roundToPx() }
         val budget = with(density) {
             editorHeightBudget(usefulPx, IllusionDims.topBarH.roundToPx(), IllusionDims.statusH.roundToPx())

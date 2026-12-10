@@ -328,6 +328,10 @@ fun ViewportToolbar(
     // ("viewportLayers"; a bridge velha não a publica — ligada é o default
     // honesto da casa, lido com runCatching)
     val gridOn = runCatching { snap.viewportLayers?.grid }.getOrNull() ?: true
+    // 1.2.31 — o contexto para gravar a pref do «Mostrar colisores» (o
+    // onClick não é composable: captura-se AQUI, ao nível do composable)
+    val appCtx = androidx.compose.ui.platform.LocalContext.current
+        .applicationContext
     if (!toolsOpen) {
         // 1.2.21 — RECOLHIDA: a pílula de UM botão (o chevron ABRE a fila;
         // a viewport ganha o alto inteiro de volta)
@@ -429,6 +433,27 @@ fun ViewportToolbar(
             active = gridOn,
         ) {
             EditorClient.send("setViewportLayer", "layer" to "grid", "on" to !gridOn)
+        }
+
+        // 1.2.31 — o «MOSTRAR COLISORES»: o wireframe de cada Collider no
+        // viewport do editor (sólido verde / trigger laranja / o TIC
+        // selecionado destacado). O estado de sessão vive NA ENGINE (o eco
+        // "viewportLayers.colliders" do snapshot — a fonte única); a
+        // ESCOLHA do dono persiste nas definições (a pref volta a aplicar
+        // -se no arranque do overlay). O draw é SÓ do editor (nunca em
+        // Play — desligado no Play por construção).
+        val collidersOn = runCatching {
+            snap.viewportLayers?.colliders
+        }.getOrNull() ?: true
+        ViewportToolIcon(
+            IllusionIcons.collider, "mostrar colisores",
+            active = collidersOn,
+        ) {
+            val on = !collidersOn
+            EditorClient.send("setViewportLayer", "layer" to "colliders", "on" to on)
+            runCatching {
+                vv.goni.settings.AppSettingsStore.setShowColliders(appCtx, on)
+            }
         }
 
         // repor câmara (o «Repor câmara» da 0.12-Z2 F2) — DEPOIS da grelha,

@@ -171,6 +171,16 @@ object IllusionIcons {
         moveTo(12f, 13f); lineTo(12f, 20f)
         moveTo(6f, 20f); lineTo(18f, 20f)
     }
+    // 1.2.31 — o «Mostrar colisores»: o cubo em WIREFRAME (as 3 faces
+    // visíveis de uma caixa 3D — o MESMO desenho que o gizmo faz no
+    // viewport)
+    val collider: ImageVector get() = icon("collider") {
+        moveTo(5f, 8f); lineTo(5f, 16f); lineTo(13f, 20f)
+        lineTo(13f, 12f); lineTo(5f, 8f); close()
+        moveTo(5f, 8f); lineTo(11f, 4f); lineTo(19f, 8f)
+        lineTo(13f, 12f)
+        moveTo(19f, 8f); lineTo(19f, 16f); lineTo(13f, 20f)
+    }
     val ui: ImageVector get() = icon("ui") {
         // o retângulo de UI + o cursor
         moveTo(3f, 5f); lineTo(21f, 5f); lineTo(21f, 19f); lineTo(3f, 19f); close()

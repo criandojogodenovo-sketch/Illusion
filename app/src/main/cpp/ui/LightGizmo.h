@@ -14,27 +14,11 @@ namespace vv::lightgizmo {
 
 // Parametric screen-space line clipping. drawLine itself has no clip;
 // inset by half the stroke so the drawn quad stays inside the viewport.
+// 1.2.31: a implementação mudou-se para gizmo::clipLine (a FONTE ÚNICA —
+// o ColliderGizmo usa a MESMA matemática); isto fica como alias estável.
 inline bool clipLine(f32& ax, f32& ay, f32& bx, f32& by,
                      const UiRect& rect, f32 pad) {
-    const f32 dx = bx - ax, dy = by - ay;
-    if (!std::isfinite(dx) || !std::isfinite(dy)) return false;
-    f32 from = 0.0f, to = 1.0f;
-    auto bound = [&](f32 p, f32 q) {
-        if (p == 0.0f) return q >= 0.0f;
-        const f32 t = q / p;
-        if (p < 0.0f) from = std::max(from, t);
-        else to = std::min(to, t);
-        return from <= to;
-    };
-    if (!bound(-dx, ax - rect.x - pad) ||
-        !bound(dx, rect.x + rect.w - pad - ax) ||
-        !bound(-dy, ay - rect.y - pad) ||
-        !bound(dy, rect.y + rect.h - pad - ay)) return false;
-    bx = ax + dx * to;
-    by = ay + dy * to;
-    ax += dx * from;
-    ay += dy * from;
-    return true;
+    return gizmo::clipLine(ax, ay, bx, by, rect, pad);
 }
 
 // Selected light only: the transform gizmo still owns interaction.

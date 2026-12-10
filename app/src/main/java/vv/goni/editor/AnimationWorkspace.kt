@@ -153,6 +153,20 @@ private fun AnimationTimeline(
     var fromPick by remember(insp.handle, state.active) { mutableStateOf<Int?>(null) }
     var toPick by remember(insp.handle, state.active) { mutableStateOf<Int?>(null) }
     var transDur by remember(insp.handle, state.active) { mutableFloatStateOf(0.3f) }
+    // 1.2.31 — A GRAVAÇÃO POR CANAIS (o pedido do dono: «ao gravar, o dono
+    // escolhe quais canais gravar (P/R/E)»): a máscara P/R/E persiste
+    // nas definições (default 7 = os três, o comportamento de sempre)
+    val appCtx = LocalContext.current.applicationContext
+    // (o tipo EXPLÍCITO Int: o `and`/`xor` da máscara resolvem contra a
+    // DECLARAÇÃO — sem depender da inferência do delegado)
+    var recMask: Int by remember {
+        mutableStateOf(vv.goni.settings.AppSettingsStore.animChannels(appCtx))
+    }
+    fun persistRecMask() {
+        runCatching {
+            vv.goni.settings.AppSettingsStore.setAnimChannels(appCtx, recMask)
+        }
+    }
     DisposableEffect(insp.handle) {
         onDispose { runCatching { AnimationWire.stop(insp.handle) } }
     }
@@ -376,6 +390,83 @@ private fun AnimationTimeline(
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
                 color = IllusionTokens.sapphireSoft)
             TimelineButton("+", canEdit && speedUp > state.speed) { dispatch("setSpeed", "speed" to speedUp) }
+        }
+        // 1.2.31 — A GRAVAÇÃO POR CANAIS (o pedido do dono: «o keyframe
+        // passa a ser POR CANAL — ao gravar, o dono escolhe quais canais
+        // gravar (P/R/E) e vê pistas separadas na timeline»). A POSA vem
+        // do Inspector (o TRS corrente do TIC — o MESMO prefill do «+
+        // Chave»); cada canal marcado grava UMA chave NA SUA pista ao
+        // tempo do cursor (o addKey da engine é POR ALVO: cria a pista se
+        // faltar e ATUALIZA a chave no mesmo tempo — a interpolação é por
+        // canal desde sempre, os tracks são independentes). Os chips P/R/E
+        // persistem nas definições; os canais DESMARCADOS NÃO MEXEM (o
+        // pin do harness: gravar só Posição deixa Rotação/Escala intactas).
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Gravar:", style = MaterialTheme.typography.labelMedium, color = IllusionTokens.sapphireSoft)
+            TimelineButton(
+                if (recMask and 0b001 != 0) "✓ Posição" else "Posição",
+                canEdit,
+            ) {
+                recMask = recMask xor 0b001; persistRecMask()
+            }
+            TimelineButton(
+                if (recMask and 0b010 != 0) "✓ Rotação" else "Rotação",
+                canEdit,
+            ) {
+                recMask = recMask xor 0b010; persistRecMask()
+            }
+            TimelineButton(
+                if (recMask and 0b100 != 0) "✓ Escala" else "Escala",
+                canEdit,
+            ) {
+                recMask = recMask xor 0b100; persistRecMask()
+            }
+            val canRecord = canEdit && insp.hasTransform && recMask != 0 && clip != null
+            TimelineButton("Gravar chave", canRecord) {
+                if (busy || inPlay) return@TimelineButton
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        // os canais marcados, EM SEQUÊNCIA (o protocolo da
+                        // bridge é um pedido→um eco; o dispatch comum
+                        // bloqueia — aqui os addKey viajam um a um)
+                        val canais = buildList {
+                            if (recMask and 0b001 != 0) add(AnimationTarget.POSITION)
+                            if (recMask and 0b010 != 0) add(AnimationTarget.ROTATION)
+                            if (recMask and 0b100 != 0) add(AnimationTarget.SCALE)
+                        }
+                        for (alvo in canais) {
+                            val valores = when (alvo) {
+                                AnimationTarget.POSITION -> listOf(insp.px, insp.py, insp.pz)
+                                AnimationTarget.ROTATION -> listOf(insp.rx, insp.ry, insp.rz)
+                                else -> listOf(insp.sx, insp.sy, insp.sz)
+                            }
+                            val arr = JSONArray().apply {
+                                valores.forEach { put(it.toDouble()) }
+                            }
+                            val pista = state.tracks.firstOrNull {
+                                it.target == alvo && it.element.isBlank()
+                            }?.index
+                            error = AnimationWire.command(
+                                "addKey", insp.handle,
+                                "clip" to state.active, "track" to pista,
+                                "target" to alvo.wire, "element" to "",
+                                "time" to state.cursor, "value" to arr,
+                            )
+                            if (error != null) break
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (falha: Exception) {
+                        error = "Não foi possível comunicar com a engine."
+                        runCatching { Log.w("EditorAnimation", "gravar por canais", falha) }
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
         }
         error?.let { Text(it, color = IllusionTokens.danger, style = MaterialTheme.typography.labelMedium) }
         animImportMsg?.let {
