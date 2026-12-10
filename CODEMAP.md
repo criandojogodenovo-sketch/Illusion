@@ -2,59 +2,44 @@
 
 Atualizado: 2026-12-11 · vc: 193
 > 1.2.30 (O FIX DO PRINT 1.2.29 · R-088): o buraco TRANSPARENTE da
-> janela de Play + o scrim em FAIXAS (o ESPELHO playScrimBands em
+> janela de Play + o scrim em FAIXAS (playScrimBands:
 > app/src/main/cpp/ui/PlayWindow.h ↔ EditorHeightBudget.kt) + o
-> CONTORNO de diagnóstico (g_playWindowDiag no platform/main.cpp · o
-> token playDiag no ui/Theme.h) + o DOCK (o ESPELHO dockbudget no
-> app/src/main/cpp/ui/DockBudget.h ↔ dockClamp/dockApplied do Kotlin;
-> o dock DENTRO da coluna central no EditorOverlay.kt; a pref
-> editor_dock_height_dp em settings/AppSettings.kt) + o aviso a 1×/TIC
-> (render/DrawDiag.cpp reason 256) e a Consola INTEIRA
-> (platform/EngineLog.h kViewerLineMax 512) · pins em
-> tests/test_fix1230.cpp + a FASE 1.2.30 do tests/c33_virtual.cpp.
+> CONTORNO de diagnóstico (g_playWindowDiag em
+> app/src/main/cpp/platform/main.cpp · playDiag em
+> app/src/main/cpp/ui/Theme.h) + o DOCK (o ESPELHO em
+> app/src/main/cpp/ui/DockBudget.h ↔ dockClamp/dockApplied; o dock só
+> sob a viewport no EditorOverlay.kt; a pref editor_dock_height_dp em
+> AppSettings.kt) + o aviso a 1×/TIC (app/src/main/cpp/render/DrawDiag.cpp
+> reason 256) e a Consola INTEIRA (app/src/main/cpp/platform/EngineLog.h
+> kViewerLineMax 512) · pins em tests/test_fix1230.cpp + a FASE 1.2.30
+> do tests/c33_virtual.cpp.
 > 1.2.29 (O PLAY EM JANELA): a matemática PURA em
-> app/src/main/cpp/ui/PlayWindow.h (proporções/clamp/toLocal/fit — o
-> ESPELHO do playWindowFit do Kotlin) + o ScopedScreen do UiContext.h
-> (a UI de jogo no espaço LOCAL) + o canal PRÓPRIO playWindowRect/
-> setPlayAspect no EditorBridge.cpp (o eco "play.window") + o
-> g_playWindow/playUiW ANTES DOS FEEDS no platform/main.cpp + a
-> PlayWindowOverlay no EditorOverlay.kt · pins em
-> tests/test_playwindow1229.cpp + a FASE 1.2.29 do tests/c33_virtual.cpp.
+> app/src/main/cpp/ui/PlayWindow.h (o ESPELHO do playWindowFit) + o
+> ScopedScreen no app/src/main/cpp/ui/UiContext.h + o canal PRÓPRIO
+> playWindowRect/setPlayAspect em
+> app/src/main/cpp/editor-bridge/EditorBridge.cpp (o eco "play.window")
+> + o g_playWindow ANTES DOS FEEDS em
+> app/src/main/cpp/platform/main.cpp + a PlayWindowOverlay no
+> EditorOverlay.kt · pins em tests/test_playwindow1229.cpp + a FASE
+> 1.2.29 do tests/c33_virtual.cpp.
 > 1.2.28 (O HOTFIX DO BOOT · R-086): o boot PASSIVO (a 1.2.25 — SEM
-> watchdog/glcaps/publishBootState: platform/main.cpp) + o TRAÇO em
-> platform/BootTrace.h/.cpp + as CAMADAS ESTACIONADAS (core/Parked.h —
-> água/vegetação/corda fora do boot/registo/catálogo; o DrawDiag avisa
-> «componente estacionado») · pins em tests/test_estabilidade1228.cpp
-> + a FASE 1.2.28 do tests/c33_virtual.cpp + o wiring1228.
-> 1.2.19 (a FASE DE PARIDADE · Bloco G): o PICKER — os ops
-> assetAssign/terrainHeightmap em EditorBridge.cpp (a FONTE ÚNICA
-> applyAssetPick no Host do main.cpp; o catálogo aditivo "assets") + o
-> applyHeightmap em TerrainComp.h + o picker em InspectorPanel.kt ·
-> pins em test_assetpicker1219.cpp + a FASE 1.2.19 do c33_virtual.cpp.
-> 1.2.16 (Bloco D): o animAttachGm em EditorBridge.cpp + o dock
-> arrastável em AnimationWorkspace.kt/EditorOverlay.kt · pins no
-> tests/test_animimport1216.cpp. 1.2.15 (Bloco C): a VERIFICAÇÃO do
-> Ambiente (a FASE 1.2.15 do c33_virtual.cpp). 1.2.14 (Bloco B): o
-> DrawDiag.h + a birthPose em RopeComp.h (pins no test_drawdiag1214).
-> 1.2.13 (Bloco A): a TABELA DE REFLEXÃO em
-> app/src/main/cpp/editor-bridge/ComponentProps.h e ComponentProps.cpp
-> (publicar E escrever; o gate R-078 afere o trio) · pins em
-> tests/test_reflexao1213.cpp.
-> 1.2.12 (FASE 5 · ADR-008): o CONTEÚDO em
-> app/src/main/cpp/components/DialogComp.h + NpcComp.h · o PAINEL em
-> app/src/main/cpp/ui/DialogRuntime.h · a aba em DialogsTab.kt · pins
-> em tests/test_dialogos_npc1212.cpp.
-> 1.2.11 (FASE 4): a aba UI em app/src/main/java/vv/goni/editor/
-> UiWorkspace.kt + a Áudio em AudioTab.kt · o misturador em
-> app/src/main/cpp/core/AudioEngine.h. 1.2.10 (FASE 3): o I/O
-> content:// FORA do tick em app/src/main/cpp/platform/SafDispatch.h
-> + o Ambiente implícito no populateStarter (core/Project.cpp).
-> 1.2.9 (ADR-006): A ÁGUA em components/WaterComp.h + o render em
-> render/WaterRender.cpp + A VEGETAÇÃO em components/VegetationComp.h
-> (pins em tests/test_agua_veg129.cpp). 1.2.8 (ADR-011 · o vento): o
-> CAMPO em components/WindTIC.h · os PERFIS em BodyComp.h · a CORDA em
-> components/RopeComp.h + render/RopeRender.cpp (pins em
-> tests/test_vento128.cpp).
+> watchdog/glcaps/publishBootState) + o TRAÇO em
+> app/src/main/cpp/platform/BootTrace.h/.cpp + as CAMADAS ESTACIONADAS
+> (app/src/main/cpp/core/Parked.h — água/vegetação/corda fora do
+> boot/registo/catálogo) · pins em tests/test_estabilidade1228.cpp.
+> 1.2.19: o PICKER (assetAssign/terrainHeightmap em
+> app/src/main/cpp/editor-bridge/EditorBridge.cpp + o picker em
+> InspectorPanel.kt). 1.2.16: o animAttachGm + o dock arrastável em
+> AnimationWorkspace.kt. 1.2.13: a TABELA DE REFLEXÃO em
+> app/src/main/cpp/editor-bridge/ComponentProps.h/.cpp (o gate R-078).
+> 1.2.12: os DIÁLOGOS/NPC (DialogComp.h + NpcComp.h +
+> app/src/main/cpp/ui/DialogRuntime.h + DialogsTab.kt). 1.2.11: a aba
+> UI (UiWorkspace.kt) + o misturador (app/src/main/cpp/core/AudioEngine.h).
+> 1.2.10: o I/O content:// em app/src/main/cpp/platform/SafDispatch.h
+> + o Ambiente no app/src/main/cpp/core/Project.cpp. 1.2.9: A ÁGUA
+> (app/src/main/cpp/components/WaterComp.h + WaterRender.cpp) + A
+> VEGETAÇÃO (VegetationComp.h). 1.2.8: o VENTO (WindTIC.h) + a CORDA
+> (RopeComp.h + RopeRender.cpp).
 > ANIM-IMPORT F4/F2/F1: a timeline em app/src/main/cpp/editor-bridge/AnimationBridge.cpp · a UI em app/src/main/java/vv/goni/editor/AnimationWorkspace.kt · o FBX (FbxImporter.cpp) · a PELE (GmeshV3Stream.cpp).
 > 1.2.1/1.2.0: A REPARAÇÃO DO OVERLAY — o MODELO DE MEDIDA (`viewportRect`). 0.12-W-1: a FONTE ÚNICA WE→params (app/src/main/cpp/render/SkyRenderer.h). 0.12-V: a composição parent∘local tem FONTE ÚNICA no app/src/main/cpp/core/TransformSystem.h; a fórmula do gizmo no app/src/main/cpp/ui/Gizmo.h.
 > 0.12-E: o SDF/vidro/fogo DORMENTES (app/src/main/cpp/ui/Sdf.h + app/src/main/cpp/render/SdfBatch.h — ZERO chamadores). VIVEM os 2.5D (app/src/main/cpp/ui/Noise2D.h) e o LOGO (Brand.h/.cpp).
