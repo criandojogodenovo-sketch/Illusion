@@ -1,11 +1,10 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-12 · vc: 195 · 1.3.0 — O FLUXO DE NÍVEIS + OS
-GLIFOS DE ÍCONES (RELATORIO-1.3.0.md): as CENAS no Compose (criar/
-renomear/duplicar/apagar/trocar pela bridge — a troca GRAVA antes) + o
-diálogo do AUTO-SAVE com eco + o glifo do SOM e o losango dos campos no
-ramo compose (a linha TPS arranca — AUDITORIA-TPS §15); aguarda o dono
-no C33 (a lista §5 do relatório).
+Atualizado: 2026-12-12 · vc: 196 · 1.3.1 — O CharacterBody DE JOGO
+(RELATORIO-1.3.1.md): os parâmetros POR CORPO no Inspector (defaults =
+o de sempre) + aceleração/degraus/coyote/slope — a parte B da linha
+TPS; a 1.3.0 (195) fechou as cenas + o auto-save + os glifos; ambas
+aguardam o dono no C33 (as listas §5 dos relatórios).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -14,6 +13,20 @@ no C33 (a lista §5 do relatório).
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.3.1 (vc 196) — O CharacterBody DE JOGO (RELATORIO-1.3.1.md; a
+  linha TPS §2)**: os 11 parâmetros POR CORPO no BodyComp (speed/jump/
+  gravity/accel/friction/airControl/stepOffset/coyoteTime/jumpCut/
+  slopeLimit/faceMove — defaults = o comportamento de sempre, gravados
+  SÓ quando != default) + o tick do Character refeito: aceleração/atrito
+  (0 = instantâneo), airControl, coyote, salto variável, o DEGRAU (o
+  passo bloqueado tenta de +step), o SLOPE LIMIT contra o heightfield
+  (o sweep lateral + o deslize da rampa), o PROBE do chão com a normal
+  (groundNormal no runtime) e a rotação para o movimento. PROVADO no
+  harness (test_charbody131 NOVO: 9 pins — defaults byte a byte, degrau
+  0,3, rampa 45/30, coyote, salto variável, normal, faceMove, round-trip
+  + FASE 1.3.1 do c33_virtual: a gravidade por corpo pelo INSPECTOR
+  chega ao Play — 1455/0 + a mutação R-090 vermelho→verde; as golden
+  INTOCADAS).
 - **1.3.0 (vc 195) — O FLUXO DE NÍVEIS + OS GLIFOS (RELATORIO-1.3.0.md;
   a linha TPS)**: (A1) os 5 ops de CENA na bridge (por ÍNDICE; os MESMOS
   motores do main.cpp:2308-2612 — a troca GRAVA a atual antes: nada se
@@ -30,59 +43,16 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   com o TIC Bau a sobreviver às trocas + a mutação R-089 vermelho→verde
   — o duplicar sem registo no manifesto é Apanhado); **NÃO VERIFICADO
   no C33** (a lista §5).
-- **1.2.31 (vc 194) — OS COLISORES VISÍVEIS + A ANIMAÇÃO POR CANAIS
-  (RELATORIO-1.2.31.md)**: (B1) o `ui/ColliderGizmo.h` NOVO — o collect
-  PURO (caixa/OBB 12 · esfera 72 · cápsula 52; o world do Transform3D
-  traz o PAI; o clipLine passa a `gizmo::clipLine` FONTE ÚNICA) + os
-  tokens colliderSolid/Trigger/Selected no Theme (static_assert) + a
-  session «colliders» pela bridge (o toggle da toolbar + a pref, default
-  ON no editor, NUNCA em Play) + a caixa default do attach PELA BRIDGE
-  (o lambda do REGISTO — o contrato R-078 do nascido vazio INTACTO; o
-  preset NPC com a esfera pelo add-with-init); (B2) os chips P/R/E + o
-  «Gravar chave» (um addKey POR canal — o motor é por-alvo desde a
-  1.2.10; a máscara persiste) + a FASE corrigida ao DrawPose (a pose de
-  preview vive no escopo do frame). PROVADO no harness
-  (test_colliders1231: 7 pins + FASE 1.2.31: 1410/0 + M-B1/B2/B3
-  vermelho→verde; suite 1549 OK c/ a ambiental; kotlinc 280=280);
-  **NÃO VERIFICADO no C33** (a lista §4).
-- **1.2.30 (vc 193) — O FIX DO PRINT 1.2.29 · R-088
-  (RELATORIO-1.2.30.md)**: o interior VAZIO da janela era o COMPOSE a
-  tapar — o buraco TRANSPARENTE (o scrim em 4 FAIXAS) + o contorno
-  verde-lima + o DOCK refeito (38% · viewport ≥160dp · persiste) + a
-  Consola inteira (o aviso a 1×/TIC; antes eram 2050 linhas). Harness
-  1386/0 + 4 mutantes; **NÃO VERIFICADO no C33** (a lista §6).
-- **1.2.29 (vc 192) — O PLAY EM JANELA (RELATORIO-1.2.29.md)**: o jogo
-  NUMA JANELA sobre o editor pausado (o canal playWindowRect; o toque
-  local; o aspect pela janela). O print do dono provou o MOTOR e a
-  JANELA — e os 3 defeitos que a 1.2.30 corrige (R-088).
-- **1.2.28 (vc 191) — O HOTFIX DO BOOT · R-086**: o print 1.2.27 (o
-  boot para DEPOIS do áudio) — o caminho crítico VOLTA À 1.2.25 +
-  Água/Vegetação/Corda ESTACIONADAS (core/Parked.h; «componente
-  estacionado»). CAUSA NÃO PROVADA (a hipótese: o publishBootState).
-  **NÃO VERIFICADO no C33**.
-- **1.2.27 (vc 190) + 1.2.26 (vc 189) — OS HOTFIX DO BOOT QUE
-  REGRESSARAM (R-085/R-084)**: as camadas NUNCA-FATAIS + o watchdog —
-  o print 1.2.27 PROVOU a regressão; a 1.2.28 reverteu TUDO.
-- **1.2.25 (vc 188) — O ADENDO V.ONI (Bloco F)**: o tic.COMPONENTE.campo
-  pela MESMA tabela do Inspector + o attach pelo núcleo da bridge + a
-  PALAVRA PROIBIDA saiu do produto. 7 pins + FASE 1.2.25.
-- **1.2.24 (vc 187) — OS NOMES INGLESES DOS TICS (Bloco E)**: os CINCO
-  presets PT nascem EN (Terrain/Rope/Water/Vegetation/Dialog — kinds e
-  ORDEM intactos) e os PT viram ALIASES do createTic (os projectos
-  antigos não partem); pin preset_1224 + FASE 1.2.24 (catálogo).
-- **1.2.23 (vc 186) — A JANELA DE ÁUDIO (Bloco D)**: o enum ganha a
-  WorkspaceWindow.AUDIO + o botão na aba + a janela com o MESMO corpo
-  em GRANDE; pin no EditorHeightBudgetTest.
-
-- **1.2.22 (vc 185) — OS WIDGETS DE VALOR + O CANVA (Bloco C)**: o
-  Slider/Toggle/BarraDeVida (kinds 11..13 · a ABI no fim) + as props
-  pela tabela (28→31) + o Canva; LIÇÃO: a varredura varre TODOS os
-  símbolos-compose do diff. 5 pins + FASE 1.2.22.
-- **1.2.21 (vc 184) — O LAYOUT DO C33 (Bloco B)**: a toolbar COMPACTA
-  e RECOLHÍVEL · a `dockClamp` PURA (35%/50%) · os rótulos numa linha.
-- **1.2.20 (vc 183) — O NASCIMENTO À FRENTE + O NPC + A LINHA POSITIVA
-  (Bloco A)**: o `birthPos` no preset, o NPC ganha o cubo e o
-  `reportDrawn` loga o par honesto. 4 pins + FASE 1.2.20.
+- **1.2.20–1.2.31 (vc 183–194) — OS BLOCOS A..H DA PARIDADE + OS
+  HOTFIX DO BOOT + O PLAY EM JANELA + OS COLISORES**: o birthPos/NPC ·
+  a toolbar compacta e o dockClamp · o Slider/Toggle/BarraDeVida + o
+  Canva · a janela de Áudio · os nomes INGLESES dos presets (os PT
+  viram aliases) · o adendo V.ONI (a reflexão tic.COMPONENTE.campo) · o
+  hotfix R-086 (o boot passivo + as camadas ESTACIONADAS no
+  core/Parked.h — a causa NÃO provada) · o Play em JANELA (o canal
+  playWindowRect) · o fix R-088 (o buraco TRANSPARENTE + o scrim em
+  faixas + o DOCK refeito) · o ColliderGizmo (os colisores visíveis) +
+  a gravação POR CANAIS P/R/E (os relatórios de cada um).
 - **1.2.10–1.2.19 (vc 173–182) — A FASE DE PARIDADE A..H**: o SafDispatch
   + o WorldEnvironment IMPLÍCITO (R-080) · o Canva + a aba Áudio · os
   Diálogos/NPC (R-083) · a TABELA de reflexão ComponentProps (R-078) · o

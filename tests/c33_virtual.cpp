@@ -14670,6 +14670,164 @@ int main() {
         }
     }
 
+    // FASE 1.3.1 — O CharacterBody DE JOGO pela PONTE INTEIRA (a parte B
+    // da linha TPS — AUDITORIA-TPS §2): os parâmetros POR CORPO editados
+    // no INSPECTOR (o op setComponentProp da bridge) CHEGAM à física em
+    // Play — dois players, um com a gravidade POR CORPO a 5 (cai LENTO),
+    // o outro com o default 18 (cai RÁPIDO); o degrau e o coyote ficam
+    // nos pins do harness (test_charbody131.cpp — a física pura).
+    fase("FASE 1.3.1 — o CharacterBody pela ponte: a gravidade por corpo no Inspector chega ao Play");
+    {
+        auto sendCmd31b = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump31b = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        if (g_editor.playMode) {
+            (void)sendCmd31b("{\"op\":\"stop\"}");
+            pump31b(2);
+        }
+        g_projectReady = false;
+        g_project = Project{};
+        auto st31 = std::make_unique<FakeStorage>();
+        FakeStorage* rawSt31 = st31.get();
+        check(Project::createNew(*rawSt31, "tps131", g_project),
+              "31b.0 projeto criado no storage");
+        g_scene.clear();
+        g_storage = std::move(st31);
+        g_projectReady = true;
+        g_resources.setStorage(rawSt31);
+        android_app app31b;
+        std::memset(&app31b, 0, sizeof(app31b));
+        app31b.contentRect = {0, 24, 1512, 720};
+        app31b.window = reinterpret_cast<ANativeWindow*>(0x1234);
+        boottrace::resetForTest();
+        boottrace::begin("1.3.1-c33virtual");
+        onAppCmd(&app31b, APP_CMD_TERM_WINDOW);
+        onAppCmd(&app31b, APP_CMD_INIT_WINDOW);
+        check(g_ready, "31b.0 boot completo (a base da fase)");
+
+        passo("dois players + o terreno: a montagem pela bridge");
+        {
+            (void)sendCmd31b("{\"op\":\"createTic\",\"preset\":\"Terrain\"}");
+            pump31b(2);
+            (void)sendCmd31b(
+                "{\"op\":\"createTic\",\"preset\":\"PlayerBody3D\"}");
+            pump31b(2);
+            const Handle hLento = g_scene.find("PlayerBody3D");
+            check(hLento.valid(), "o player Lento nasceu (PlayerBody3D)");
+            (void)sendCmd31b(
+                "{\"op\":\"renameTic\",\"name\":\"Lento\",\"handle\":" +
+                std::to_string((static_cast<u64>(hLento.generation) << 32) |
+                               hLento.index) +
+                "}");
+            pump31b(2);
+            (void)sendCmd31b(
+                "{\"op\":\"createTic\",\"preset\":\"PlayerBody3D\"}");
+            pump31b(2);
+            const Handle hNormal = g_scene.find("PlayerBody3D");
+            check(hNormal.valid(),
+                  "o player Normal nasceu (o sufixo de unicidade)");
+            (void)sendCmd31b(
+                "{\"op\":\"renameTic\",\"name\":\"Normal\",\"handle\":" +
+                std::to_string((static_cast<u64>(hNormal.generation) << 32) |
+                               hNormal.index) +
+                "}");
+            pump31b(2);
+            // ambos AO AR (y=4): o Lento em x=-2, o Normal em x=+2
+            const u64 rawLento = (static_cast<u64>(hLento.generation) << 32) |
+                                 hLento.index;
+            const u64 rawNormal =
+                (static_cast<u64>(hNormal.generation) << 32) | hNormal.index;
+            char cmd[128];
+            std::snprintf(cmd, sizeof(cmd),
+                          "{\"op\":\"setTransform\",\"handle\":%llu,"
+                          "\"field\":\"py\",\"value\":4.0}",
+                          static_cast<unsigned long long>(rawLento));
+            (void)sendCmd31b(cmd);
+            std::snprintf(cmd, sizeof(cmd),
+                          "{\"op\":\"setTransform\",\"handle\":%llu,"
+                          "\"field\":\"px\",\"value\":-2.0}",
+                          static_cast<unsigned long long>(rawLento));
+            (void)sendCmd31b(cmd);
+            std::snprintf(cmd, sizeof(cmd),
+                          "{\"op\":\"setTransform\",\"handle\":%llu,"
+                          "\"field\":\"py\",\"value\":4.0}",
+                          static_cast<unsigned long long>(rawNormal));
+            (void)sendCmd31b(cmd);
+            std::snprintf(cmd, sizeof(cmd),
+                          "{\"op\":\"setTransform\",\"handle\":%llu,"
+                          "\"field\":\"px\",\"value\":2.0}",
+                          static_cast<unsigned long long>(rawNormal));
+            (void)sendCmd31b(cmd);
+            pump31b(2);
+            // a GRAVIDADE POR CORPO no Lento: 5 (o Normal fica no 18)
+            std::snprintf(cmd, sizeof(cmd),
+                          "{\"op\":\"setComponentProp\",\"handle\":%llu,"
+                          "\"component\":\"BodyComp\",\"prop\":\"grav\","
+                          "\"value\":5}",
+                          static_cast<unsigned long long>(rawLento));
+            (void)sendCmd31b(cmd);
+            pump31b(2);
+        }
+
+        passo("o Play: o Lento cai a 5, o Normal a 18 (a prop chegou)");
+        {
+            (void)sendCmd31b("{\"op\":\"play\"}");
+            pump31b(2);
+            check(g_editor.playMode && g_physics.enabled,
+                  "o Play ligou (a física avança)");
+            // os PASSOS FIXOS: o MESMO passo do android_main real chamado
+            // DIRETO (o padrão do npcPlayStep do harness — o g_systems só
+            // se REGISTA no android_main, que o replay não corre; 36
+            // passos = 0,6 s)
+            for (int i = 0; i < 36; ++i) {
+                g_physics.tick(g_scene, 1.0f / 60.0f);
+                if (g_editor.playMode && !g_editor.paused) {
+                    npcPlayStep(1.0f / 60.0f);
+                }
+            }
+            (void)sendCmd31b("{\"op\":\"pause\"}");
+            pump31b(2);
+            const Tic* tl = g_scene.get(g_scene.find("Lento"));
+            const Tic* tn = g_scene.get(g_scene.find("Normal"));
+            check(tl && tn, "os dois players vivos após o Play");
+            if (tl && tn) {
+                const Transform3D* trL =
+                    tl->getComponent<Transform3D>();
+                const Transform3D* trN =
+                    tn->getComponent<Transform3D>();
+                const BodyComp* bcL = tl->getComponent<BodyComp>();
+                const BodyComp* bcN = tn->getComponent<BodyComp>();
+                check(bcL && bcL->gravity < 6.0f && bcL->gravity > 4.0f,
+                      "a gravidade POR CORPO 5 está no BodyComp do Lento "
+                      "(o caminho Inspector→bridge→componente)");
+                check(bcN && bcN->gravity > 17.0f,
+                      "o Normal segue no default 18 (o de sempre)");
+                // 0,6 s de queda (ainda no AR, partiram de y=4):
+                // grav 5 → caiu ~0,9 (y ≈ 3,1) · grav 18 → caiu ~3,2 (y
+                // ≈ 0,8, já perto do chão) — a DIFERENÇA é a prova viva
+                check(trL && trL->pos.y > 2.4f,
+                      "o Lento cai LENTO (grav 5: y > 2,4)");
+                check(trN && trN->pos.y < trL->pos.y - 1.0f,
+                      "o Normal caiu MAIS que o Lento (a grav 18 manda)");
+            }
+            (void)sendCmd31b("{\"op\":\"stop\"}");
+            pump31b(2);
+        }
+
+        passo("a higiene da fase (o storage sai)");
+        {
+            g_projectReady = false;
+            g_project = Project{};
+            g_storage.reset();
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

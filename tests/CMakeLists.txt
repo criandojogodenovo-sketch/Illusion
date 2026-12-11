@@ -215,6 +215,11 @@ add_executable(test_core
         # CANAIS (gravar só Posição não mexe R/E; o clip ANTIGO toca
         # igual — a migração; a mistura não regrediu)
         test_colliders1231.cpp
+        # 1.3.1 (a linha TPS): o CharacterBody de jogo — os parâmetros
+        # por corpo (defaults = o comportamento de sempre), a aceleração,
+        # o degrau, o coyote, o salto variável, o slope limit + o deslize,
+        # a normal do probe e a rotação para o movimento
+        test_charbody131.cpp
         # 1.2.27 (o HOTFIX do boot): o INJETOR POR NEEDLE (a falha
         # cirúrgica de UMA camada — água «uHalf»/vegetação «aPlant»/corda
         # «uCol» — cada uma morre sozinha e o boot tem de sobreviver) e o

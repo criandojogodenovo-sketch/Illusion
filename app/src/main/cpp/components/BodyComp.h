@@ -108,6 +108,34 @@ public:
     f32 restitution = 0.0f;
     static constexpr f32 kRestitutionMinSpeed = 1.0f;   // u/s (o limiar)
 
+    // ---- 1.3.1 (a linha TPS — AUDITORIA-TPS §2): OS PARÂMETROS POR CORPO
+    // do CharacterBody de jogo. OS DEFAULTS REPRODUZEM O COMPORTAMENTO DE
+    // SEMPRE (as constantes globais do PhysicsSystem + o overwrite
+    // INSTANTÂNEO da velocidade): speed/jump/gravity IGUAIS aos globais;
+    // accel=0/friction=0 = instantâneo (o overwrite de sempre);
+    // airControl=1 = controlo total no ar; step=0 = sem degraus;
+    // coyote=0 = sem graça; jumpCut=0 = salto fixo; slope=90 = tudo sobe
+    // (o repouso vertical de sempre); faceMove=false = a física NUNCA
+    // rodou o corpo. Serializados SÓ quando != default (o .goni de sempre
+    // fica byte a byte — o contrato da casa).
+    f32 speed      = 5.0f;    // u/s horizontais com input (o charSpeed global)
+    f32 jumpSpeed  = 7.0f;    // o impulso do salto (u/s — o global)
+    f32 gravity    = 18.0f;   // u/s² da QUEDA do Character (o global)
+    f32 accel      = 0.0f;    // u/s² até à velocidade alvo (0 = instantâneo)
+    f32 friction   = 0.0f;    // u/s² a abrandar SEM input (0 = instantâneo)
+    f32 airControl = 1.0f;    // 0..1 — a ESCALA da resposta no ar (com accel)
+    f32 stepOffset = 0.0f;    // u — degraus que SOBEM sem saltar (0 = off)
+    f32 coyoteTime = 0.0f;    // s — a graça do salto após deixar o chão
+    f32 jumpCut    = 0.0f;    // 0..1 — o corte da subida ao LARGAR o botão
+    f32 slopeLimit = 90.0f;   // graus — acima disto NÃO sobe e DESLIZA
+    bool faceMove  = false;   // virar o corpo para a direção do movimento
+
+    // ---- 1.3.1 — o RUNTIME do CharacterBody (NÃO serializado — o contrato
+    // de velocity/grounded: corpo novo nasce em repouso e virado a +Z)
+    Vec3 groundNormal{0.0f, 1.0f, 0.0f};   // a normal do PROBE do chão
+    f32  coyoteLeft = 0.0f;                // a graça que resta (s)
+    bool jumpWasDown = false;              // o botão no tick anterior (o corte)
+
     // ---- 1.2.6 (ADR-001 P3) — EVENTOS DE COLISÃO (runtime, NÃO serializado)
     // O PhysicsSystem escreve; a V.ONI lê pelas funções hit()/entered()/
     // exited() (o consumo é 1×: ler "gasta" o evento). O evento regista-se

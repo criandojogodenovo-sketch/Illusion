@@ -558,6 +558,42 @@ void appendComponentJson(Json& arr, const BodyComp* b) {
         c.addMember("windp", Json::makeNumber(
                              static_cast<f64>(static_cast<u8>(b->windProfile))));
     }
+    // 1.3.1 (a linha TPS): os PARÂMETROS POR CORPO do CharacterBody —
+    // SÓ os != default (o .goni de sempre fica byte a byte; o default
+    // reproduz o comportamento dos globais de sempre)
+    if (b->speed != 5.0f) {
+        c.addMember("spd", Json::makeNumber(b->speed));
+    }
+    if (b->jumpSpeed != 7.0f) {
+        c.addMember("jmp", Json::makeNumber(b->jumpSpeed));
+    }
+    if (b->gravity != 18.0f) {
+        c.addMember("grav", Json::makeNumber(b->gravity));
+    }
+    if (b->accel != 0.0f) {
+        c.addMember("acc", Json::makeNumber(b->accel));
+    }
+    if (b->friction != 0.0f) {
+        c.addMember("fri", Json::makeNumber(b->friction));
+    }
+    if (b->airControl != 1.0f) {
+        c.addMember("airc", Json::makeNumber(b->airControl));
+    }
+    if (b->stepOffset != 0.0f) {
+        c.addMember("step", Json::makeNumber(b->stepOffset));
+    }
+    if (b->coyoteTime != 0.0f) {
+        c.addMember("coy", Json::makeNumber(b->coyoteTime));
+    }
+    if (b->jumpCut != 0.0f) {
+        c.addMember("jcut", Json::makeNumber(b->jumpCut));
+    }
+    if (b->slopeLimit != 90.0f) {
+        c.addMember("slope", Json::makeNumber(b->slopeLimit));
+    }
+    if (b->faceMove) {
+        c.addMember("facem", Json::makeBool(true));
+    }
     arr.addItem(std::move(c));
 }
 
@@ -861,6 +897,55 @@ void fillBodyComp(BodyComp* b, const Json& comp) {
         b->windProfile = (wp >= 1 && wp <= 4)
                              ? static_cast<WindProfile>(wp)
                              : WindProfile::Nenhum;
+    }
+    // 1.3.1 (a linha TPS): os parâmetros POR CORPO (ausentes = os
+    // defaults = o comportamento de sempre; a defesa nega o lixo)
+    if (const Json* j = comp.find("spd");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        b->speed = static_cast<f32>(j->number > 0.0 ? j->number : 5.0);
+    }
+    if (const Json* j = comp.find("jmp");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        b->jumpSpeed = static_cast<f32>(j->number > 0.0 ? j->number : 7.0);
+    }
+    if (const Json* j = comp.find("grav");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        b->gravity = static_cast<f32>(j->number > 0.0 ? j->number : 18.0);
+    }
+    if (const Json* j = comp.find("acc");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        b->accel = static_cast<f32>(j->number > 0.0 ? j->number : 0.0);
+    }
+    if (const Json* j = comp.find("fri");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        b->friction = static_cast<f32>(j->number > 0.0 ? j->number : 0.0);
+    }
+    if (const Json* j = comp.find("airc");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        b->airControl = static_cast<f32>(
+            j->number < 0.0 ? 0.0 : (j->number > 1.0 ? 1.0 : j->number));
+    }
+    if (const Json* j = comp.find("step");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        b->stepOffset = static_cast<f32>(j->number > 0.0 ? j->number : 0.0);
+    }
+    if (const Json* j = comp.find("coy");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        b->coyoteTime = static_cast<f32>(j->number > 0.0 ? j->number : 0.0);
+    }
+    if (const Json* j = comp.find("jcut");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        b->jumpCut = static_cast<f32>(
+            j->number < 0.0 ? 0.0 : (j->number > 1.0 ? 1.0 : j->number));
+    }
+    if (const Json* j = comp.find("slope");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        b->slopeLimit = static_cast<f32>(
+            j->number < 0.0 ? 0.0 : (j->number > 90.0 ? 90.0 : j->number));
+    }
+    if (const Json* j = comp.find("facem");
+        j && j->type == Json::Type::Bool) {
+        b->faceMove = j->boolean;
     }
     const Json* js = comp.find("shape");
     const char* shape = (js && js->type == Json::Type::String) ? js->string.c_str() : "";

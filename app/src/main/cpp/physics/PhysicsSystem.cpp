@@ -743,25 +743,285 @@ void PhysicsSystem::tick(Scene& scene, f32 dt) {
             }
             // sem fonte → o TIC não recebe input (fica parado, só gravidade)
         }
+        // 1.3.1 (a linha TPS — AUDITORIA-TPS §2): OS PARÂMETROS POR CORPO.
+        // Um BodyComp default reproduz o COMPORTAMENTO DE SEMPRE (os
+        // globais + o overwrite instantâneo + o salto só no chão).
+        BodyComp* bc131 = comps[bi];
+        const f32 speed131 =
+            bc131 ? (bc131->speed > 0.0f ? bc131->speed : charSpeed) : charSpeed;
+        const f32 jumpSpd131 = bc131 ? bc131->jumpSpeed : jumpSpeed;
+        const f32 grav131 = bc131 ? bc131->gravity : gravity;
+        const f32 accel131 = bc131 ? bc131->accel : 0.0f;
+        const f32 fric131 = bc131 ? bc131->friction : 0.0f;
+        const f32 airC131 =
+            bc131 ? (bc131->airControl < 0.0f ? 0.0f
+                     : bc131->airControl > 1.0f ? 1.0f : bc131->airControl)
+                  : 1.0f;
+        const f32 step131 =
+            bc131 ? (bc131->stepOffset > 0.0f ? bc131->stepOffset : 0.0f) : 0.0f;
+        const f32 coyote131 =
+            bc131 ? (bc131->coyoteTime > 0.0f ? bc131->coyoteTime : 0.0f) : 0.0f;
+        const f32 jcut131 =
+            bc131 ? (bc131->jumpCut < 0.0f ? 0.0f
+                     : bc131->jumpCut > 1.0f ? 1.0f : bc131->jumpCut)
+                  : 0.0f;
+        const f32 slope131 =
+            bc131 ? (bc131->slopeLimit < 0.0f ? 0.0f
+                     : bc131->slopeLimit > 90.0f ? 90.0f : bc131->slopeLimit)
+                  : 90.0f;
         const Vec3 want = frame.right * ax.x + frame.fwd * ax.y;
-        w.velocity.x = want.x * charSpeed;
-        w.velocity.z = want.z * charSpeed;
-        if (wantsJump && w.grounded) {
-            w.velocity.y = jumpSpeed;
+        // (a) a ACELERAÇÃO/ATRITO até ao alvo (accel=0 = o overwrite
+        // instantâneo de sempre — byte a byte nos corpos default)
+        const f32 targetX = want.x * speed131;
+        const f32 targetZ = want.z * speed131;
+        if (accel131 <= 0.0f) {
+            w.velocity.x = targetX;
+            w.velocity.z = targetZ;
+        } else {
+            const f32 rate =
+                ((want.x != 0.0f || want.z != 0.0f) ? accel131 : fric131) *
+                (w.grounded ? 1.0f : airC131);
+            const f32 maxD = rate * dt;
+            w.velocity.x = w.velocity.x < targetX
+                ? (w.velocity.x + maxD > targetX ? targetX : w.velocity.x + maxD)
+                : (w.velocity.x - maxD < targetX ? targetX : w.velocity.x - maxD);
+            w.velocity.z = w.velocity.z < targetZ
+                ? (w.velocity.z + maxD > targetZ ? targetZ : w.velocity.z + maxD)
+                : (w.velocity.z - maxD < targetZ ? targetZ : w.velocity.z - maxD);
         }
-        w.velocity.y -= gravity * dt;
+        // (b) o COYOTE: a graça do salto após deixar o chão
+        if (bc131) {
+            if (w.grounded) {
+                bc131->coyoteLeft = coyote131;
+            } else if (bc131->coyoteLeft > 0.0f) {
+                bc131->coyoteLeft -= dt;
+                if (bc131->coyoteLeft < 0.0f) {
+                    bc131->coyoteLeft = 0.0f;
+                }
+            }
+        }
+        const bool canJump = w.grounded || (bc131 && bc131->coyoteLeft > 0.0f);
+        if (wantsJump && canJump) {
+            w.velocity.y = jumpSpd131;
+            if (bc131) {
+                bc131->coyoteLeft = 0.0f;   // gastou a graça
+            }
+        }
+        // (c) o SALTO VARIÁVEL: largar o botão CORTA a subida (0 = o
+        // salto fixo de sempre)
+        if (bc131 && jcut131 > 0.0f) {
+            if (bc131->jumpWasDown && !wantsJump && w.velocity.y > 0.0f) {
+                w.velocity.y *= (1.0f - jcut131);
+            }
+            bc131->jumpWasDown = wantsJump;
+        }
+        w.velocity.y -= grav131 * dt;
         if (w.velocity.y < -kMaxFallSpeed) {
             w.velocity.y = -kMaxFallSpeed;
+        }
+        // (d) o SLOPE LIMIT contra o heightfield: acima do limite a
+        // componente SUBIDA do passo sai (o corpo desliza pelo corte da
+        // encosta — o sweep lateral que faltava, AUDITORIA §2); 90 = o
+        // repouso vertical de sempre (tudo sobe)
+        if (slope131 < 90.0f) {
+            f32 hNow = 0.0f, hNext = 0.0f;
+            const f32 px = w.velocity.x * dt;
+            const f32 pz = w.velocity.z * dt;
+            bool hasNow = false, hasNext = false;
+            for (const TerrainGround& g : grounds) {
+                if (!hasNow) {
+                    const f32 h = terrain::terrainWorldHeight(
+                        *g.tc, *g.tr, w.center.x, w.center.z);
+                    if (h > -1e29f) { hNow = h; hasNow = true; }
+                }
+                if (!hasNext) {
+                    const f32 h = terrain::terrainWorldHeight(
+                        *g.tc, *g.tr, w.center.x + px, w.center.z + pz);
+                    if (h > -1e29f) { hNext = h; hasNext = true; }
+                }
+            }
+            const f32 dxz = std::sqrt(px * px + pz * pz);
+            const f32 limitTan = std::tan(slope131 * 0.017453293f);
+            if (hasNow && hasNext && dxz > 1e-6f && limitTan < 1e6f &&
+                hNext - hNow > limitTan * dxz) {
+                // o gradiente da encosta (a direção da MÁXIMA subida em XZ)
+                f32 hx1 = 0.0f, hx2 = 0.0f, hz1 = 0.0f, hz2 = 0.0f;
+                bool hasGx = false, hasGz = false;
+                for (const TerrainGround& g : grounds) {
+                    const f32 e = 0.25f;
+                    if (!hasGx) {
+                        const f32 a = terrain::terrainWorldHeight(
+                            *g.tc, *g.tr, w.center.x - e, w.center.z);
+                        const f32 b = terrain::terrainWorldHeight(
+                            *g.tc, *g.tr, w.center.x + e, w.center.z);
+                        if (a > -1e29f && b > -1e29f) {
+                            hx1 = a;
+                            hx2 = b;
+                            hasGx = true;
+                        }
+                    }
+                    if (!hasGz) {
+                        const f32 a = terrain::terrainWorldHeight(
+                            *g.tc, *g.tr, w.center.x, w.center.z - e);
+                        const f32 b = terrain::terrainWorldHeight(
+                            *g.tc, *g.tr, w.center.x, w.center.z + e);
+                        if (a > -1e29f && b > -1e29f) {
+                            hz1 = a;
+                            hz2 = b;
+                            hasGz = true;
+                        }
+                    }
+                }
+                if (hasGx && hasGz) {
+                    Vec3 grad{(hx2 - hx1) / 0.5f, 0.0f, (hz2 - hz1) / 0.5f};
+                    const f32 gl = std::sqrt(grad.x * grad.x + grad.z * grad.z);
+                    if (gl > 1e-6f) {
+                        grad.x /= gl;
+                        grad.z /= gl;
+                        const f32 up =
+                            w.velocity.x * grad.x + w.velocity.z * grad.z;
+                        if (up > 0.0f) {
+                            w.velocity.x -= grad.x * up;
+                            w.velocity.z -= grad.z * up;
+                        }
+                    }
+                }
+            }
+            // (d2) o DESLIZE da rampa: NO chão com a encosta acima do
+            // limite, a gravidade TANGENCIAL puxa para baixo da encosta
+            // (a normal do PROBE do tick anterior diz a inclinação)
+            if (bc131 && w.grounded) {
+                const f32 ny = bc131->groundNormal.y < 0.0f
+                    ? 0.0f
+                    : (bc131->groundNormal.y > 1.0f ? 1.0f
+                                                    : bc131->groundNormal.y);
+                const f32 ang = std::acos(ny);
+                if (ang > slope131 * 0.017453293f + 1e-3f) {
+                    const f32 nxz = std::sqrt(
+                        bc131->groundNormal.x * bc131->groundNormal.x +
+                        bc131->groundNormal.z * bc131->groundNormal.z);
+                    if (nxz > 1e-6f) {
+                        const f32 pull = grav131 * std::sin(ang) * dt;
+                        w.velocity.x += (bc131->groundNormal.x / nxz) * pull;
+                        w.velocity.z += (bc131->groundNormal.z / nxz) * pull;
+                    }
+                }
+            }
         }
         // Rigid entra como OBSTÁCULO (o player não atravessa a bola) — sem
         // transferência de momento: o empurrão na F4 é feito editando a
         // velocity do Rigid no Inspector (colisão primitiva, sem solver)
         touched.clear();
-        moveBody(w, w.velocity * dt, bodies, true, true, true, &touched);
+        // (e) o DEGRAU (step offset): o passo horizontal BLOQUEADO tenta
+        // de NOVO a partir de +step e assenta de volta (0 = off — o move
+        // de sempre, byte a byte)
+        if (step131 > 0.0f && w.grounded) {
+            const Vec3 start = w.center;
+            const Vec3 delta = w.velocity * dt;
+            moveBody(w, delta, bodies, true, true, true, &touched);
+            const f32 wantXZ = std::sqrt(delta.x * delta.x + delta.z * delta.z);
+            const f32 gotA = std::sqrt((w.center.x - start.x) *
+                                           (w.center.x - start.x) +
+                                       (w.center.z - start.z) *
+                                           (w.center.z - start.z));
+            if (wantXZ > 1e-6f && gotA < wantXZ - 1e-5f) {
+                const WorldBody attemptA = w;   // o slide de sempre (guarda)
+                translate(w, start - w.center);
+                translate(w, Vec3{0.0f, step131, 0.0f});
+                moveBody(w, delta, bodies, true, true, true, nullptr);
+                moveBody(w, Vec3{0.0f, -(step131 + kContactSkin * 2.0f), 0.0f},
+                         bodies, true, true, true, nullptr);
+                const f32 gotB = std::sqrt(
+                    (w.center.x - start.x) * (w.center.x - start.x) +
+                    (w.center.z - start.z) * (w.center.z - start.z));
+                if (gotB <= gotA + 1e-5f) {
+                    w = attemptA;   // o degrau não ajudou: repõe o slide
+                }
+            }
+        } else {
+            moveBody(w, w.velocity * dt, bodies, true, true, true, &touched);
+        }
         recordHits(scene, touched, comps[bi]);
         terrainRest(w);   // fase/terreno T4: o chão do heightfield
         if (w.grounded && w.velocity.y < 0.0f) {
             w.velocity.y = 0.0f;
+        }
+        // (f) o PROBE do chão: a NORMAL da superfície por baixo do corpo
+        // (o gradiente do heightfield; senão o sweep descendente curto
+        // contra as shapes) — exposta no runtime do BodyComp
+        if (bc131) {
+            bc131->groundNormal = Vec3{0.0f, 1.0f, 0.0f};
+            bool probed = false;
+            for (const TerrainGround& g : grounds) {
+                const f32 th = terrain::terrainWorldHeight(
+                    *g.tc, *g.tr, w.center.x, w.center.z);
+                if (th < -1e29f) {
+                    continue;
+                }
+                f32 bottomY = w.center.y - w.r;
+                if (w.kind == 2 && w.hh > 0.0f) {
+                    bottomY = std::min(w.segA.y, w.segB.y) - w.r;
+                } else if (w.kind == 1) {
+                    bottomY = w.center.y - w.he.y;
+                }
+                if (bottomY - th > kContactSkin + 0.1f) {
+                    continue;   // longe do chão deste terreno
+                }
+                // o gradiente → a normal do heightfield
+                const f32 e = 0.25f;
+                const f32 hxa = terrain::terrainWorldHeight(
+                    *g.tc, *g.tr, w.center.x - e, w.center.z);
+                const f32 hxb = terrain::terrainWorldHeight(
+                    *g.tc, *g.tr, w.center.x + e, w.center.z);
+                const f32 hza = terrain::terrainWorldHeight(
+                    *g.tc, *g.tr, w.center.x, w.center.z - e);
+                const f32 hzb = terrain::terrainWorldHeight(
+                    *g.tc, *g.tr, w.center.x, w.center.z + e);
+                if (hxa > -1e29f && hxb > -1e29f && hza > -1e29f && hzb > -1e29f) {
+                    Vec3 n{-(hxb - hxa) / (2.0f * e), 1.0f,
+                           -(hzb - hza) / (2.0f * e)};
+                    const f32 nl = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+                    if (nl > 1e-6f) {
+                        bc131->groundNormal =
+                            Vec3{n.x / nl, n.y / nl, n.z / nl};
+                    }
+                }
+                probed = true;
+                break;
+            }
+            if (!probed) {
+                // as shapes: um sweep descendente curto
+                SweepResult bestP;
+                bool hitP = false;
+                for (const WorldBody& ob : bodies) {
+                    if (ob.owner == w.owner || ob.type != BodyType::Static) {
+                        continue;
+                    }
+                    const SweepResult r = sweepVariant(
+                        w, Vec3{0.0f, -(kContactSkin + 0.05f), 0.0f}, ob);
+                    if (r.hit && (!hitP || r.toi < bestP.toi)) {
+                        bestP = r;
+                        hitP = true;
+                    }
+                }
+                if (hitP) {
+                    bc131->groundNormal = bestP.normal;
+                }
+            }
+        }
+        // (g) a ROTAÇÃO do corpo para a direção do movimento (a física
+        // NUNCA escrevia rot — o flag default desligado mantém o de sempre)
+        if (bc131 && bc131->faceMove) {
+            const f32 hsp = std::sqrt(w.velocity.x * w.velocity.x +
+                                      w.velocity.z * w.velocity.z);
+            if (hsp > 0.05f) {
+                if (Transform3D* tr = store.transforms().find(w.owner)) {
+                    const f32 yaw = std::atan2(w.velocity.x, w.velocity.z);
+                    tr->rot = Quat::fromEuler(0.0f, yaw, 0.0f);
+                    tr->worldDirty = true;
+                    tr->updateWorld();
+                }
+            }
         }
         writeBack(w);
     }

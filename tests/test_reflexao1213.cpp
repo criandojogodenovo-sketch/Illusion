@@ -212,7 +212,10 @@ TEST(reflexao_publish_os_ids_de_sempre) {
     EXPECT((propIdsOf(j, "BodyComp") ==
             std::vector<std::string>{
                 "type", "shape", "velx", "vely", "grounded", "rest",
-                "windp"}));
+                "windp",
+                // 1.3.1: os parâmetros POR CORPO do CharacterBody
+                "spd", "jmp", "grav", "acc", "fri", "airc", "step",
+                "coy", "jcut", "slope", "facem"}));
     // o colisor COM forma esfera: form/cx/cy/cz/r/trigger/mask (sem he/hh)
     EXPECT((propIdsOf(j, "Collider") ==
             std::vector<std::string>{

@@ -1275,3 +1275,16 @@ Prova de mutação (mutacao-R030a-vermelho.txt): `0x2196F3` (o azul órfão da s
 | Teste sentinela | `tests/c33_virtual.cpp` FASE 1.3.0 (o passo «O CICLO criar/duplicar/renomear/trocar/apagar»): criar/renomear/trocar/apagar + o duplicar com os três efeitos; `tests/test_editor_bridge.cpp` `bridge_cenas_os_5_ops_a_lista_e_o_autosave` (a passagem de argumentos + as recusas) |
 | Prova de mutação | **M-R-089** (o `push_back` comentado): a FASE 1.3.0 fica VERMELHA («a main duplicada em main.001» — o manifesto sem a linha); REPOSTO: VERDE. Colada no RELATORIO-1.3.0.md §4 |
 | Padrão proibido | «cena escrita no disco sem a linha no manifesto (o ficheiro órfão não é cena — o duplicate/registo andam SEMPRE de mãos dadas)» |
+
+## R-090 · O COYOTE CONCEDE-SE AO POUSAR (a graça entre o chão e a expiração) (1.3.1)
+
+| | |
+|---|---|
+| ID | R-090 |
+| Reportado | A MUTAÇÃO da 1.3.1 (a sentinela do CharacterBody de jogo — AUDITORIA-TPS §2): conceder o coyote só ao SALTAR (ou nunca ao pousar) mata a graça — o jogador que corre e cai duma borda perde o salto que a janela promete |
+| Sintoma vigiado | com coyoteTime > 0, o salto DISPARA dentro da janela após deixar o chão (e NÃO dispara depois dela expirar) |
+| Causa (ficheiro:linha) | A MUTAÇÃO: em `physics/PhysicsSystem.cpp` (o bloco (b) do tick do Character), trocar o `bc131->coyoteLeft = coyote131` do `if (w.grounded)` por `= 0.0f` — a graça nunca é concedida |
+| Fix | O código de sempre da 1.3.1 já está certo (a graça ATRIBUI-SE ao pousar, DECREMENTA fora do chão e GASTA-SE ao saltar); a SENTINELA é o pin `charbody131_coyote` (tests/test_charbody131.cpp) |
+| Teste sentinela | `tests/test_charbody131.cpp` (9 pins: defaults byte a byte · aceleração/atrito · degrau 0,3 · rampa 45/30 + deslize · coyote dentro/fora · salto variável · normal do probe · faceMove · round-trip) + a FASE 1.3.1 do c33_virtual (a gravidade por corpo pelo Inspector chega ao Play) |
+| Prova de mutação | **M-R-090** (o `coyoteLeft = 0.0f` no pousar): o pin FICA VERMELHO («o coyote dá o salto DENTRO da janela»); REPOSTO: VERDE. Colada no RELATORIO-1.3.1.md §4 |
+| Padrão proibido | «a graça do coyote concedida em qualquer sítio que não o POUSAR (grounded) — a janela vive entre deixar o chão e expirar» |

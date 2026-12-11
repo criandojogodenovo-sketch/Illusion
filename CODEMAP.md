@@ -1,17 +1,24 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-12 · vc: 195
-> 1.3.0 (O FLUXO DE NÍVEIS + OS GLIFOS — a linha TPS): os 5 ops de CENA
-> por ÍNDICE + o campo "scenes" e o ask "autosave" no snapshot em
-> app/src/main/cpp/editor-bridge/EditorBridge.cpp (os hooks no EditorBridge.h
-> apontam aos MESMOS motores do
-> app/src/main/cpp/platform/main.cpp; o núcleo do auto-save em
-> autosavePerformRecovery/Discard) + o glifo do SOM e o
-> losango drawFieldIconGlyph no ramo COMPOSE do main.cpp (a session
-> «icons» + a pref editor_show_icons) + o menu «Cenas» em
-> app/src/main/java/vv/goni/editor/SceneManagerDialog.kt (o botão na
-> EditorTopBar.kt; o diálogo do auto-save no EditorOverlay.kt) · pins em
-> tests/test_editor_bridge.cpp + a FASE 1.3.0 do tests/c33_virtual.cpp.
+Atualizado: 2026-12-12 · vc: 196
+> 1.3.1 (O CharacterBody DE JOGO): os 11 parâmetros POR CORPO em
+> app/src/main/cpp/components/BodyComp.h (defaults = o de sempre; o
+> round-trip no app/src/main/cpp/core/SceneSerializer.cpp grava SÓ o
+> não-default) + o tick do CHARACTER refeito (a..g: aceleração/coyote/
+> salto variável/slope limit + deslize/degrau/probe da normal/faceMove)
+> em app/src/main/cpp/physics/PhysicsSystem.cpp + os props na tabela
+> app/src/main/cpp/editor-bridge/ComponentProps.cpp (kBodyComp 18) ·
+> pins em tests/test_charbody131.cpp + a FASE 1.3.1 do
+> tests/c33_virtual.cpp.
+> 1.3.0 (O FLUXO DE NÍVEIS + OS GLIFOS): os 5 ops de CENA por ÍNDICE + o
+> campo "scenes"/o ask "autosave" no snapshot em
+> app/src/main/cpp/editor-bridge/EditorBridge.cpp (os hooks apontam aos
+> motores do app/src/main/cpp/platform/main.cpp; o núcleo do auto-save
+> em autosavePerformRecovery/Discard) + o glifo do SOM e o losango
+> drawFieldIconGlyph no ramo COMPOSE (a session «icons») + o menu
+> «Cenas» em app/src/main/java/vv/goni/editor/SceneManagerDialog.kt ·
+> pins em tests/test_editor_bridge.cpp + a FASE 1.3.0 do
+> tests/c33_virtual.cpp.
 > 1.2.31 (OS COLISORES VISÍVEIS + A ANIMAÇÃO POR CANAIS): o gizmo em
 > app/src/main/cpp/ui/ColliderGizmo.h NOVO (o collect PURO: caixa/OBB
 > 12 · esfera 72 · cápsula 52; o world do Transform3D traz o PAI) + o
@@ -37,22 +44,16 @@ Atualizado: 2026-12-12 · vc: 195
 > do tests/c33_virtual.cpp.
 > 1.2.29 (O PLAY EM JANELA): a matemática PURA em
 > app/src/main/cpp/ui/PlayWindow.h (o ESPELHO do playWindowFit) + o
-> ScopedScreen no app/src/main/cpp/ui/UiContext.h + o canal PRÓPRIO
-> playWindowRect/setPlayAspect em
+> canal PRÓPRIO playWindowRect em
 > app/src/main/cpp/editor-bridge/EditorBridge.cpp (o eco "play.window")
-> + o g_playWindow ANTES DOS FEEDS em
-> app/src/main/cpp/platform/main.cpp + a PlayWindowOverlay no
-> EditorOverlay.kt · pins em tests/test_playwindow1229.cpp + a FASE
-> 1.2.29 do tests/c33_virtual.cpp.
-> 1.2.28 (O HOTFIX DO BOOT · R-086): o boot PASSIVO + o TRAÇO em
-> app/src/main/cpp/platform/BootTrace.h/.cpp + as CAMADAS ESTACIONADAS
-> (app/src/main/cpp/core/Parked.h) · pins em tests/test_estabilidade1228.cpp.
-> 1.2.8–1.2.19 (A PARIDADE + OS ADRs): o PICKER e a TABELA DE REFLEXÃO
-> em app/src/main/cpp/editor-bridge/ (ComponentProps.h/.cpp · o gate
-> R-078) · os DIÁLOGOS/NPC (DialogComp.h + NpcComp.h + DialogsTab.kt) ·
-> o Canva/Áudio (UiWorkspace.kt + AudioEngine.h) · o SafDispatch.h · o
-> Ambiente implícito (Project.cpp) · a ÁGUA/VEGETAÇÃO (WaterComp.h/
-> VegetationComp.h) · o VENTO/CORDA (WindTIC.h/RopeComp.h).
+> + a PlayWindowOverlay no EditorOverlay.kt · pins em
+> tests/test_playwindow1229.cpp + a FASE 1.2.29 do c33_virtual.
+> 1.2.8–1.2.28 (OS ADRs + A PARIDADE + O HOTFIX DO BOOT): a TABELA DE
+> REFLEXÃO em app/src/main/cpp/editor-bridge/ComponentProps.h/.cpp (o
+> gate R-078) · os DIÁLOGOS/NPC (DialogComp.h + DialogsTab.kt) · o
+> Canva/Áudio (UiWorkspace.kt) · o SafDispatch.h · o Ambiente implícito
+> (Project.cpp) · ÁGUA/VEGETAÇÃO/VENTO/CORDA (WaterComp.h e irmãos) · as
+> CAMADAS ESTACIONADAS (Parked.h) + o TRAÇO (BootTrace.h).
 > ANIM-IMPORT F4/F2/F1: a timeline em app/src/main/cpp/editor-bridge/AnimationBridge.cpp · a UI em app/src/main/java/vv/goni/editor/AnimationWorkspace.kt · o FBX (FbxImporter.cpp) · a PELE (GmeshV3Stream.cpp).
 > 1.2.1/1.2.0: A REPARAÇÃO DO OVERLAY — o MODELO DE MEDIDA (`viewportRect`). 0.12-W-1: a FONTE ÚNICA WE→params (app/src/main/cpp/render/SkyRenderer.h). 0.12-V: a composição parent∘local tem FONTE ÚNICA no app/src/main/cpp/core/TransformSystem.h; a fórmula do gizmo no app/src/main/cpp/ui/Gizmo.h.
 > 0.12-E: o SDF/vidro/fogo DORMENTES (app/src/main/cpp/ui/Sdf.h + app/src/main/cpp/render/SdfBatch.h — ZERO chamadores). VIVEM os 2.5D (app/src/main/cpp/ui/Noise2D.h) e o LOGO (Brand.h/.cpp).

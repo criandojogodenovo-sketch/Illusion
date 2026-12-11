@@ -559,6 +559,32 @@ const PropDesc kBodyComp[] = {
                static_cast<BodyComp*>(c)->windProfile = p;
                return true;
            }),
+    // 1.3.1 (a linha TPS — AUDITORIA-TPS §2): os parâmetros POR CORPO do
+    // CharacterBody (defaults = o comportamento de sempre; editáveis com
+    // as clamps de defesa da tabela de sempre)
+    num("spd", "velocidade", readF32<BodyComp, &BodyComp::speed>,
+        writeF32<BodyComp, &BodyComp::speed>, 0.1, 50.0, 0.1),
+    num("jmp", "salto", readF32<BodyComp, &BodyComp::jumpSpeed>,
+        writeF32<BodyComp, &BodyComp::jumpSpeed>, 0.0, 30.0, 0.1),
+    num("grav", "gravidade", readF32<BodyComp, &BodyComp::gravity>,
+        writeF32<BodyComp, &BodyComp::gravity>, 0.0, 60.0, 0.5),
+    num("acc", "aceleração", readF32<BodyComp, &BodyComp::accel>,
+        writeF32<BodyComp, &BodyComp::accel>, 0.0, 100.0, 0.5),
+    num("fri", "atrito", readF32<BodyComp, &BodyComp::friction>,
+        writeF32<BodyComp, &BodyComp::friction>, 0.0, 100.0, 0.5),
+    num("airc", "controlo no ar", readF32<BodyComp, &BodyComp::airControl>,
+        writeF32<BodyComp, &BodyComp::airControl>, 0.0, 1.0, 0.05),
+    num("step", "degraus", readF32<BodyComp, &BodyComp::stepOffset>,
+        writeF32<BodyComp, &BodyComp::stepOffset>, 0.0, 2.0, 0.05),
+    num("coy", "coyote (s)", readF32<BodyComp, &BodyComp::coyoteTime>,
+        writeF32<BodyComp, &BodyComp::coyoteTime>, 0.0, 1.0, 0.05),
+    num("jcut", "corte do salto", readF32<BodyComp, &BodyComp::jumpCut>,
+        writeF32<BodyComp, &BodyComp::jumpCut>, 0.0, 1.0, 0.05),
+    num("slope", "rampa máx (°)", readF32<BodyComp, &BodyComp::slopeLimit>,
+        writeF32<BodyComp, &BodyComp::slopeLimit>, 0.0, 90.0, 1.0),
+    boolean("facem", "virar ao andar",
+            readBool<BodyComp, &BodyComp::faceMove>,
+            writeBool<BodyComp, &BodyComp::faceMove>),
 };
 
 // ---------------------------------------------------------------------------
@@ -1681,7 +1707,7 @@ const CompDesc kAllComps[] = {
      nullptr},
     {"Light", "Luz", kLight, 7, nullptr, nullptr, lightAfterSet},
     {"Camera", "Câmara", kCamera, 6, nullptr, nullptr, nullptr},
-    {"BodyComp", "Corpo 3D", kBodyComp, 7, nullptr, nullptr, nullptr},
+    {"BodyComp", "Corpo 3D", kBodyComp, 18, nullptr, nullptr, nullptr},
     {"Collider", "Colisores", kCollider, 10, nullptr, nullptr, nullptr},
     {"RopeComp", "Corda", kRopeComp, 3, nullptr, nullptr, nullptr},
     {"AguaComp", "Água", kAguaComp, 4, nullptr, nullptr, aguaAfterSet},
@@ -1724,7 +1750,7 @@ const CompDesc kAllComps[] = {
 static_assert(sizeof(kMeshRenderer) / sizeof(PropDesc) == 14, "MeshRenderer");
 static_assert(sizeof(kLight) / sizeof(PropDesc) == 7, "Light");
 static_assert(sizeof(kCamera) / sizeof(PropDesc) == 6, "Camera");
-static_assert(sizeof(kBodyComp) / sizeof(PropDesc) == 7, "BodyComp");
+static_assert(sizeof(kBodyComp) / sizeof(PropDesc) == 18, "BodyComp");
 static_assert(sizeof(kCollider) / sizeof(PropDesc) == 10, "Collider");
 static_assert(sizeof(kAguaComp) / sizeof(PropDesc) == 4, "AguaComp");
 static_assert(sizeof(kVegetationComp) / sizeof(PropDesc) == 5, "Vegetacao");
