@@ -63,6 +63,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -302,6 +303,7 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
     val scripts = rememberScriptWorkspace()
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var uiWorkspaceOpen by rememberSaveable { mutableStateOf(false) }   // 1.2.11: o Canva
+    var scenesOpen by rememberSaveable { mutableStateOf(false) }   // 1.3.0: as cenas
     val density = LocalDensity.current
     val layoutDir = LocalLayoutDirection.current
     // 1.2.30 (R-088): o contexto da APLICAÇÃO — a altura do dock
@@ -388,6 +390,9 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
         // QUANDO a bridge acorda (o default da engine é ON; a escolha
         // persistida manda — o botão da toolbar grava nela e a engine é
         // a fonte do estado de sessão no snapshot)
+        // 1.3.0 — o «Mostrar ícones» pelo MESMO canal (a pref
+        // editor_show_icons; o altifalante do Som + o losango dos TICs
+        // de campo)
         LaunchedEffect(bridgeOk) {
             if (bridgeOk) {
                 runCatching {
@@ -396,6 +401,14 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                     EditorClient.send(
                         "setViewportLayer", "layer" to "colliders",
                         "on" to on,
+                    )
+                }
+                runCatching {
+                    val icons = vv.goni.settings.AppSettingsStore
+                        .showIcons(appContext)
+                    EditorClient.send(
+                        "setViewportLayer", "layer" to "icons",
+                        "on" to icons,
                     )
                 }
             }
@@ -423,6 +436,7 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                         },
                         onUiEditor = { uiWorkspaceOpen = true },   // 1.2.11: o Canva
                         onSettings = { settingsOpen = true },
+                        onScenes = { scenesOpen = true },   // 1.3.0: as cenas
                         onExitEditor = {
                             activity.finish()
                         },
@@ -598,6 +612,45 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
             UiWorkspace(visible = uiWorkspaceOpen, onDismiss = { uiWorkspaceOpen = false })
             if (settingsOpen) {
                 EditorSettingsWindow(onClose = { settingsOpen = false })
+            }
+            // 1.3.0 (AUDITORIA-TPS §6/§15) — O GESTOR DE CENAS (criar/
+            // trocar/renomear/duplicar/apagar; a lista vive no snapshot
+            // "scenes" — a bridge velha não o publica e o diálogo não
+            // abre, o fallback honesto de sempre)
+            if (scenesOpen) {
+                snap.scenes?.let { scenes ->
+                    SceneManagerDialog(scenes, onDismiss = { scenesOpen = false })
+                }
+            }
+            // 1.3.0 (AUDITORIA-TPS §0.3) — O DIÁLOGO DE RECUPERAÇÃO DO
+            // AUTO-SAVE no Compose: com o overlay ligado o diálogo C++
+            // nunca corre e o pedido (armado 1× no boot) morria calado —
+            // risco de perda silenciosa de trabalho. O campo "autosave"
+            // só existe quando há pedido; as escolhas vão pelos ops e o
+            // eco do snapshot fecha o diálogo. A escolha é OBRIGATÓRIA
+            // (o toque fora não decide — o MESMO contrato do diálogo C++:
+            // devolve sem destruir, o autosave fica para a próxima).
+            if (snap.autosave?.ask == true) {
+                EditorAlertDialog(
+                    onDismissRequest = { runCatching { /* sem decisão */ } },
+                    title = { Text("Recuperação do auto-save") },
+                    text = {
+                        Text(
+                            "Foi encontrado trabalho não guardado deste projeto " +
+                                "(mais recente que a cena gravada). Recuperar?",
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            runCatching { EditorClient.send("autosaveRecover") }
+                        }) { Text("Recuperar") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            runCatching { EditorClient.send("autosaveDiscard") }
+                        }) { Text("Descartar") }
+                    },
+                )
             }
             // 1.2.29 — A JANELA DE PLAY SOBREPOSTA (o pedido do dono): o
             // jogo POR CIMA de tudo — o esqueleto do editor fica composto

@@ -1,10 +1,11 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-11 · vc: 194 · 1.2.31 — OS COLISORES VISÍVEIS +
-A ANIMAÇÃO POR CANAIS (RELATORIO-1.2.31.md): o wireframe de CADA
-Collider no viewport (4 formatos · sólido/trigger/destaque · o pai
-respeitado) + os chips P/R/E da gravação por canal; aguarda o dono no
-C33 (a lista §4 — com a 1.2.30/193, o 2.º ponto de teste da sessão).
+Atualizado: 2026-12-12 · vc: 195 · 1.3.0 — O FLUXO DE NÍVEIS + OS
+GLIFOS DE ÍCONES (RELATORIO-1.3.0.md): as CENAS no Compose (criar/
+renomear/duplicar/apagar/trocar pela bridge — a troca GRAVA antes) + o
+diálogo do AUTO-SAVE com eco + o glifo do SOM e o losango dos campos no
+ramo compose (a linha TPS arranca — AUDITORIA-TPS §15); aguarda o dono
+no C33 (a lista §5 do relatório).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -13,6 +14,22 @@ C33 (a lista §4 — com a 1.2.30/193, o 2.º ponto de teste da sessão).
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.3.0 (vc 195) — O FLUXO DE NÍVEIS + OS GLIFOS (RELATORIO-1.3.0.md;
+  a linha TPS)**: (A1) os 5 ops de CENA na bridge (por ÍNDICE; os MESMOS
+  motores do main.cpp:2308-2612 — a troca GRAVA a atual antes: nada se
+  perde) + o menu «Cenas» no Compose (criar/renomear inline/duplicar/
+  apagar com 2.º toque; a ATIVA recusada com o motivo) + a lista
+  "scenes"{active,list} no snapshot (nomes de exibição); (A2) o diálogo
+  do AUTO-SAVE com eco (o campo "autosave"{ask} + autosaveRecover/
+  Discard → o NÚCLEO PARTILHADO autosavePerformRecovery/Discard — o
+  MESMO código do diálogo C++, extraído do draw); (A3) o glifo do SOM
+  (drawAudioGlyph) + o losango drawFieldIconGlyph NOVO (Vento/Diálogo/
+  Clima SEM emissor; luz NÃO seleccionada) no ramo COMPOSE + a camada
+  «icons» (default ON; a pref editor_show_icons persiste). PROVADO no
+  harness (pin bridge_cenas… + FASE 1.3.0 do c33_virtual: o ciclo REAL
+  com o TIC Bau a sobreviver às trocas + a mutação R-089 vermelho→verde
+  — o duplicar sem registo no manifesto é Apanhado); **NÃO VERIFICADO
+  no C33** (a lista §5).
 - **1.2.31 (vc 194) — OS COLISORES VISÍVEIS + A ANIMAÇÃO POR CANAIS
   (RELATORIO-1.2.31.md)**: (B1) o `ui/ColliderGizmo.h` NOVO — o collect
   PURO (caixa/OBB 12 · esfera 72 · cápsula 52; o world do Transform3D
@@ -66,39 +83,17 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 - **1.2.20 (vc 183) — O NASCIMENTO À FRENTE + O NPC + A LINHA POSITIVA
   (Bloco A)**: o `birthPos` no preset, o NPC ganha o cubo e o
   `reportDrawn` loga o par honesto. 4 pins + FASE 1.2.20.
-- **1.2.19 (vc 182) — O PICKER DE ASSETS + O HEIGHTMAP (Bloco G)**: o
-  picker + o assetAssign + o terrainHeightmap; LIÇÃO: os IMPORTS
-  Compose em falta (as 1.2.16–1.2.18 saem SEM APK).
-- **1.2.18 (vc 181) — O SELETOR DE COR (Bloco F)**: o seletor compacto
-  (amostra + hex + 4 sliders) — a matemática no ColorMath.kt PURO.
-- **1.2.17 (vc 180) — O DOCK CONSOLA/ASSETS (Bloco E)**: o Assets é o
-  7.º separador do dock; as janelas flutuantes MORREM (clamp ~35%).
-- **1.2.16 (vc 179) — O IMPORT DA ANIMAÇÃO + O DOCK REDIMENSIONÁVEL
-  (Bloco D)**: o animAttachGm anexa o .gm ao SELECIONADO (retargeting
-  POR NOME) + a HDragHandle do dock. 4 pins + FASE 1.2.16.
-- **1.2.15 (vc 178) — O AMBIENTE IMPLÍCITO: A VERIFICAÇÃO (Bloco C)**:
-  a FASE prova o CONJUNTO no device. 9 checks.
-- **1.2.14 (vc 177) — O DIAGNÓSTICO DO «PORQUÊ NÃO DESENHA» (Bloco B)**:
-  o DrawDiag edge-triggered na Consola + a birthPose da corda. 5 pins.
-- **1.2.13 (vc 176) — A TABELA DE REFLEXÃO DO INSPECTOR (Bloco A)**:
-  o ComponentProps.h/.cpp NOVO — publicar E escrever pela MESMA tabela
-  (23 componentes · 148 campos; o R-078 afere contra ela).
-- **1.2.12 (vc 175) — OS DIÁLOGOS E OS NPCs (FASE 5 · ADR-008)**: o
-  DialogComp + o NpcComp + a aba Diálogos + o **R-083** (o unmapFile64
-  cortava a página do VIZINHO). 9 pins.
-- **1.2.11 (vc 174) — O CANVA E A ABA ÁUDIO (FASE 4)**: o Canva + a
-  aba Áudio + o playSound com bus e o uiPressed(). 7 pins.
-- **1.2.10 (vc 173) — ESTABILIDADE + VISUAL (FASE 3)**: o SafDispatch +
-  o hub dos mockups + o WorldEnvironment IMPLÍCITO. R-080.
-- **1.2.9 (vc 172) — A ÁGUA E A VEGETAÇÃO (ADR-006)**: o TIC Água
-  (waveHeightAt) + o TIC Vegetação + o aguaAltura(). 18 pins.
-- **1.2.8 (vc 171) — O VENTO E OS PERFIS (ADR-011)**: o windAt + os
-  perfis + a corda verlet + o windForce(). 21 pins.
-- **1.2.7 (vc 170) — OS WIDGETS DE JOGO (ADR-005)**: InputText/ScrollVert.
-- **1.2.6 (vc 169) — A FASE A/B (ADR-001/004)**: o Collider + triggers +
-  hit()/entered()/exited()/raycast() à V.ONI + o «acao2». 17 pins.
-- **1.2.5 (vc 168) — OS 10 ADRs + A V.ONI FASE 1**: destroy(alvo) SOFT +
-  playSound/stopSound; 15 pins; a LIÇÃO ABI (virtuals no FIM da vtable).
+- **1.2.10–1.2.19 (vc 173–182) — A FASE DE PARIDADE A..H**: o SafDispatch
+  + o WorldEnvironment IMPLÍCITO (R-080) · o Canva + a aba Áudio · os
+  Diálogos/NPC (R-083) · a TABELA de reflexão ComponentProps (R-078) · o
+  DrawDiag · a verificação do Ambiente · o animAttachGm + o dock · o dock
+  Consola/Assets · o seletor de cor · o picker de assets + o heightmap
+  (LIÇÃO: os IMPORTS Compose em falta — as 1.2.16–1.2.18 saem SEM APK).
+- **1.2.5–1.2.9 (vc 168–172) — OS 10 ADRs + A V.ONI FASE 1 + A FÍSICA
+  A/B + OS WIDGETS + O VENTO + A ÁGUA**: destroy SOFT · o Collider +
+  triggers + hit/entered/exited/raycast + «acao2» · InputText/ScrollVert
+  · o windAt + os perfis + a corda verlet · a Água/Vegetação
+  (waveHeightAt/aguaAltura).
 - **1.2.4.x (vc 163..167) — A INTEGRAÇÃO E AS REPARAÇÕES**: a
   INTEGRAÇÃO 1.2.4 FECHADA (RELATORIO-1.2.4.md) · 1.2.4.1 o registo
   CORRIGIDO · 1.2.4.2 o «Criar TIC» no host do gémeo (R-077) · 1.2.4.3

@@ -236,6 +236,34 @@ struct Host {
     // "texture"; assetAt devolve nullptr fora da faixa.
     u32   (*assetCount)(const char* kind) = nullptr;
     const char* (*assetAt)(const char* kind, u32 i) = nullptr;
+    // 1.3.0 (AUDITORIA-TPS §6/§15) — AS CENAS NO COMPOSE: os MESMOS
+    // motores dos menus C++ (createSceneNamed/renameSceneInProject/
+    // duplicateSceneInProject/deleteSceneInProject/doSwitchScene — tudo
+    // no main.cpp; ZERO semântica nova na engine). A UI lista por
+    // sceneAt (o REL de scenes/; o nome de exibição é basename sem
+    // extensão) e troca por ÍNDICE (o índice do manifesto — mais robusto
+    // que nome). O switch GRAVA a cena atual antes (o contrato de
+    // sempre do doSwitchScene: nada se perde na troca); o delete recusa
+    // a cena ATIVA (ative outra primeiro — a MESMA regra do menu C++;
+    // o 2.º toque de confirmação é da UI Compose).
+    u32   (*sceneCount)() = nullptr;
+    bool  (*sceneAt)(u32 i, const char** outRel) = nullptr;
+    u32   (*activeSceneIndex)() = nullptr;
+    bool  (*sceneCreate)(const char* name) = nullptr;   // cria E ativa
+    bool  (*sceneRename)(u32 idx, const char* newName) = nullptr;
+    bool  (*sceneDuplicate)(u32 idx) = nullptr;         // SEM ativar
+    bool  (*sceneDelete)(u32 idx) = nullptr;            // 2.º toque é da UI
+    bool  (*sceneSwitch)(u32 idx) = nullptr;            // guarda a atual
+    // 1.3.0 (AUDITORIA-TPS §0.3) — O DIÁLOGO DE RECUPERAÇÃO DO AUTO-SAVE
+    // no Compose: com o overlay ligado o caminho clássico NUNCA corre e
+    // o pedido do g_editor.autoAsk morria calado (risco de perda
+    // silenciosa de trabalho). O snapshot publica o pedido; as escolhas
+    // chamam o MESMO código do diálogo C++ (autosaveRecover =
+    // loadAutosave + migração + baseline do dirty; autosaveDiscard =
+    // remove do ficheiro).
+    bool  (*autosaveAskActive)() = nullptr;
+    bool  (*autosaveRecover)() = nullptr;
+    void  (*autosaveDiscard)() = nullptr;
     // 1.2.28 (R-086 · O BOOT PASSIVO): os hooks engineLoopDiag (1.2.26) e
     // bootState (1.2.27) SAÍRAM — o anel EngineLoopDiag foi revertido e o
     // campo "boot" do snapshot nasce dos ATÓMICOS do platform/BootTrace.h

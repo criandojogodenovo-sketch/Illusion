@@ -347,6 +347,15 @@ PlayWindowDiagState g_playWindowDiag;
 // graça).
 bool g_showColliders = true;
 
+// 1.3.0 (AUDITORIA-TPS §0/§1) — OS GLIFOS DE ÍCONES: o altifalante do
+// TIC de Som (+ esfera do raio posicional) e o losango pequeno dos TICs
+// de campo sem desenho próprio (Vento/Diálogo/Clima; luz NÃO selecionada)
+// voltam ao ramo COMPOSE (a perda-tipo da migração: o glifo de áudio só
+// corria no caminho clássico e o Som movia-se ÀS CEGAS pelo gizmo). O
+// MESMO modelo do g_showColliders: session na ENGINE, default ligado,
+// a pref editor_show_icons da UI Compose empurra o valor ao acordar.
+bool g_showIcons = true;
+
 
 // ---- F5-A: projeto .goni + storage -----------------------------------------
 // F5.4 (Gestor de Projetos): a raiz é a PASTA ESCOLHIDA pelo utilizador no
@@ -5596,6 +5605,63 @@ void drawAudioGlyph(UiContext& ui, const Mat4& vp, f32 sw, f32 sh, const Tic& t,
     }
 }
 
+// 1.3.0 (AUDITORIA-TPS §1 — «os invisíveis») — O LOSANGO DOS TICs DE
+// CAMPO: um ícone pequeno (4 linhas, ~7 px) na posição dos TICs que NÃO
+// desenham nada próprio na viewport — Vento (WindTIC), Diálogo
+// (DialogComp) e Climatizador (AmbientEnvironment SEM ParticleEmitter no
+// mesmo TIC — os presets Rain/Snow/Storm desenham o próprio jorro) — e
+// das LUZES NÃO selecionadas (a selecionada tem o gizmo completo do
+// LightGizmo; as outras só se denunciavam pela luz projetada). O glifo é
+// de LOCALIZAÇÃO (encontrar/agarrar pelo gizmo), NÃO é preview de
+// alcance — os anéis/cones do LightGizmo continuam SÓ da selecionada.
+static void drawFieldIconGlyph(UiContext& ui, const Mat4& vp, f32 sw, f32 sh,
+                               const Tic& t, f32 vw, f32 vh, f32 ox, f32 oy,
+                               Handle selected) {
+    const Transform3D* tr = t.getComponent<Transform3D>();
+    if (!tr || !t.active) {
+        return;
+    }
+    // o tipo pela presença de componentes (a MESMA noção de TIC da casa)
+    const bool isWind = t.getComponent<WindTIC>() != nullptr;
+    const bool isDialog = t.getComponent<DialogComp>() != nullptr;
+    const bool isWeather = t.getComponent<AmbientEnvironment>() != nullptr &&
+                           t.getComponent<ParticleEmitter>() == nullptr;
+    const Light* lt = t.getComponent<Light>();
+    const bool isLight = lt != nullptr && t.handle != selected;
+    if (!isWind && !isDialog && !isWeather && !isLight) {
+        return;
+    }
+    const f32 mw = (vw > 1.0f && vh > 1.0f) ? vw : sw;
+    const f32 mh = (vw > 1.0f && vh > 1.0f) ? vh : sh;
+    f32 cx = 0.0f, cy = 0.0f;
+    if (!gizmo::projectPoint(vp, tr->pos, mw, mh, cx, cy, ox, oy)) {
+        return;
+    }
+    // as cores dos tipos (glifo de editor — o padrão local do
+    // drawAudioGlyph/lightgizmo; o chrome da UI continua no Theme.h)
+    f32 col[4] = {0.62f, 0.80f, 0.95f, 1.0f};   // vento: azul-céu
+    if (isDialog) {
+        col[0] = 0.55f; col[1] = 0.92f; col[2] = 0.70f;   // diálogo: verde-água
+    } else if (isWeather) {
+        col[0] = 0.85f; col[1] = 0.78f; col[2] = 0.98f;   // clima: lilás
+    } else if (isLight) {
+        col[0] = 0.98f; col[1] = 0.85f; col[2] = 0.45f;   // luz: âmbar suave
+    }
+    // o losango (4 segmentos; ~7 px de meia-largura — leitura ao alcance
+    // do dedo sem competir com os wireframes dos colisores)
+    const f32 r = 7.0f;
+    ui.drawLine(cx - r, cy, cx, cy - r, 2.0f, col);
+    ui.drawLine(cx, cy - r, cx + r, cy, 2.0f, col);
+    ui.drawLine(cx + r, cy, cx, cy + r, 2.0f, col);
+    ui.drawLine(cx, cy + r, cx - r, cy, 2.0f, col);
+    // a LUZ ganha o traço central (o «fio» da lâmpada — distingue-a do
+    // vento à primeira vista entre os dois losangos azul/âmbar)
+    if (isLight) {
+        ui.drawLine(cx - r * 0.45f, cy + r * 0.45f, cx + r * 0.45f,
+                    cy - r * 0.45f, 2.0f, col);
+    }
+}
+
 // F5-E: MeshData do cubo procedural (export do TIC sem asset importado)
 MeshData cubeToMeshData() {
     const CubeMeshData c = makeCube(1.0f);
@@ -5953,6 +6019,44 @@ void autoSaveOnSceneLoaded() {
         elog::info("autosave: nada a recuperar (sem autosave, sem datas "
                    "conhecidas, ou o principal está atual)");
     }
+}
+
+// 1.3.0 (AUDITORIA-TPS §0.3) — O NÚCLEO das ESCOLHAS do diálogo do
+// auto-save, FORA do draw: o caminho clássico (drawAutosaveDialog) e a
+// bridge Compose (ops autosaveRecover/autosaveDiscard) chamam o MESMO
+// código — a recuperação é o loadAutosave + a migração + o baseline do
+// dirty; a falha APAGA o ficheiro (o principal intacto); o descarte é
+// o remove. Devolvem o resultado para o eco da bridge (o toast é daqui).
+bool autosavePerformRecovery() {
+    if (!g_storage || !g_projectReady) {
+        return false;
+    }
+    const SceneSerializer::LoadCtx ctx = makeLoadCtx();
+    if (g_project.loadAutosave(*g_storage, g_scene, ctx)) {
+        postLoadMigrateAndFixup();
+        autoSaveOnSceneLoaded();   // o baseline do dirty renasce
+        editor::clearSelection(g_editor);
+        g_editor.autoAsk = false;
+        showToast("trabalho recuperado do auto-save");
+        elog::info("autosave: RECUPERADO pelo dono (%u tics)",
+                   (unsigned)g_scene.count());
+        return true;
+    }
+    showToast("o auto-save está corrompido — descartado");
+    elog::error("autosave: o load do RECUPERAR falhou — o ficheiro sai "
+                "(o principal intacto)");
+    g_storage->remove(autosave::kAutosaveFile);
+    g_editor.autoAsk = false;
+    return false;
+}
+
+void autosavePerformDiscard() {
+    if (g_storage) {
+        g_storage->remove(autosave::kAutosaveFile);
+    }
+    g_editor.autoAsk = false;
+    showToast("auto-save descartado");
+    elog::info("autosave: DESCARTADO pelo dono");
 }
 
 void autoSaveTick(double realDt) {
@@ -10635,6 +10739,28 @@ void frame() {
             collidergizmo::draw(g_ui, g_scene, g_editor.selected, vp,
                                 viewRect);
         }
+        // 1.3.0 (AUDITORIA-TPS §0/§1) — OS GLIFOS DE ÍCONES no ramo
+        // compose (a perda-tipo da migração: o altifalante do Som só
+        // corria no caminho clássico e o TIC movia-se ÀS CEGAS). A
+        // camada «icons» (default ON; o toggle da barra persiste a pref
+        // na UI Compose) cobre o drawAudioGlyph (altifalante + esfera do
+        // raio posicional — o MESMO glifo de sempre) e o losango pequeno
+        // dos TICs de campo (Vento/Diálogo/Clima; luz NÃO selecionada).
+        // SÓ no editor 3D — o MESMO contrato do caminho clássico (nunca
+        // em Play nem no modo UI).
+        if (!modalCs && g_showIcons && !g_editor.playMode &&
+            !g_editor.uiMode) {
+            const Mat4 iconVp =
+                Mat4::mul(g_camera.proj(viewRect.w / viewRect.h),
+                          g_camera.view());
+            g_scene.forEachActive([&](Tic& t) {
+                drawAudioGlyph(g_ui, iconVp, w, h, t, viewRect.w,
+                               viewRect.h, viewRect.x, viewRect.y);
+                drawFieldIconGlyph(g_ui, iconVp, w, h, t, viewRect.w,
+                                   viewRect.h, viewRect.x, viewRect.y,
+                                   g_editor.selected);
+            });
+        }
         if (!modalCs &&
             (!gldbg::g_masks.master || gldbg::g_masks.gizmos) &&
             g_gizmoMode.mode != editor::toolbar::kGizmoModeSelect &&
@@ -12492,30 +12618,15 @@ void frame() {
     // autosave.goni por cima da cena (o MESMO loadText do .goni principal
     // + o pós-load da casa); [Descartar] apaga o ficheiro. O toque fora
     // devolve 2 SEM destruir (o autosave fica para a próxima).
+    // 1.3.0: o CORPO das escolhas vive em autosavePerformRecovery/Discard
+    // (partilhado com a bridge Compose — o MESMO código nos dois caminhos).
     if (g_editor.autoAsk) {
         const int ch = editor::drawAutosaveDialog(g_ui, g_input, w, h,
                                                   g_editor);
         if (ch == 1) {
-            const SceneSerializer::LoadCtx ctx = makeLoadCtx();
-            if (g_project.loadAutosave(*g_storage, g_scene, ctx)) {
-                postLoadMigrateAndFixup();
-                autoSaveOnSceneLoaded();   // o baseline do dirty renasce
-                editor::clearSelection(g_editor);
-                showToast("trabalho recuperado do auto-save");
-                elog::info("autosave: RECUPERADO pelo dono (%u tics)",
-                           (unsigned)g_scene.count());
-            } else {
-                showToast("o auto-save está corrompido — descartado");
-                elog::error("autosave: o load do RECUPERAR falhou — o "
-                            "ficheiro sai (o principal intacto)");
-                g_storage->remove(autosave::kAutosaveFile);
-            }
-            g_editor.autoAsk = false;
+            autosavePerformRecovery();
         } else if (ch == 2) {
-            g_storage->remove(autosave::kAutosaveFile);
-            g_editor.autoAsk = false;
-            showToast("auto-save descartado");
-            elog::info("autosave: DESCARTADO pelo dono");
+            autosavePerformDiscard();
         }
     }
 
@@ -12874,6 +12985,13 @@ static void installEditorBridgeHost() {
             if (outOn) *outOn = g_showColliders;
             return true;
         }
+        // 1.3.0 — A CAMADA «icons» (os glifos de editor: o altifalante do
+        // Som + o losango dos TICs de campo; o MESMO modelo session-only
+        // do colliders — default ON, a pref persiste na UI Compose)
+        if (std::strcmp(layer, "icons") == 0) {
+            if (outOn) *outOn = g_showIcons;
+            return true;
+        }
         return false;
     };
     bh.setViewportLayer = [](const char* layer, bool on) -> bool {
@@ -12896,6 +13014,13 @@ static void installEditorBridgeHost() {
             // são da UI Compose — o botão grava a pref e empurra AQUI)
             g_showColliders = on;
             elog::info("bridge: camada 'colliders' = %s (session)",
+                       on ? "on" : "off");
+            return true;
+        }
+        // 1.3.0 — A CAMADA «icons» (o MESMO modelo do colliders)
+        if (std::strcmp(layer, "icons") == 0) {
+            g_showIcons = on;
+            elog::info("bridge: camada 'icons' = %s (session)",
                        on ? "on" : "off");
             return true;
         }
@@ -13296,6 +13421,64 @@ static void installEditorBridgeHost() {
     // mínimo E o completo) nasce dos ATÓMICOS do BootTrace lidos pela
     // PRÓPRIA bridge (o snapshot mínimo na thread do POLL — ver
     // bridge::snapshotCopy; a engine NÃO toma um mutex durante o boot).
+    // 1.3.0 (AUDITORIA-TPS §6/§15) — AS CENAS: os MESMOS motores dos
+    // menus C++ (nada de semântica nova; os toasts continuam a sair da
+    // engine — a UI Compose correlaciona pelo eco fs). O retorno é o
+    // efeito OBSERVÁVEL (a lista/ativa mudaram) — as funções de motor
+    // são void com toast, o observável é honesto e barato.
+    bh.sceneCount = []() -> u32 {
+        return g_projectReady ? static_cast<u32>(g_project.scenes.size()) : 0u;
+    };
+    bh.sceneAt = [](u32 i, const char** outRel) -> bool {
+        if (!g_projectReady || i >= g_project.scenes.size()) return false;
+        if (outRel) *outRel = g_project.scenes[i].c_str();
+        return true;
+    };
+    bh.activeSceneIndex = []() -> u32 {
+        return g_projectReady ? g_project.activeScene : 0u;
+    };
+    bh.sceneCreate = [](const char* name) -> bool {
+        if (!g_projectReady || !g_storage || !name || !name[0]) return false;
+        const u32 before = static_cast<u32>(g_project.scenes.size());
+        createSceneNamed(name);   // guarda a atual + cria + ativa + manifesto
+        return static_cast<u32>(g_project.scenes.size()) > before;
+    };
+    bh.sceneRename = [](u32 idx, const char* name) -> bool {
+        if (!g_projectReady || !g_storage || !name || !name[0]) return false;
+        if (idx >= g_project.scenes.size()) return false;
+        const std::string before = g_project.scenes[idx];
+        renameSceneInProject(idx, name);   // copia→escreve→remove o velho
+        return g_project.scenes[idx] != before;
+    };
+    bh.sceneDuplicate = [](u32 idx) -> bool {
+        if (!g_projectReady || !g_storage) return false;
+        if (idx >= g_project.scenes.size()) return false;
+        const u32 before = static_cast<u32>(g_project.scenes.size());
+        duplicateSceneInProject(idx);   // «main.001» SEM roubar o foco
+        return static_cast<u32>(g_project.scenes.size()) > before;
+    };
+    bh.sceneDelete = [](u32 idx) -> bool {
+        if (!g_projectReady || !g_storage) return false;
+        if (idx >= g_project.scenes.size()) return false;
+        const u32 before = static_cast<u32>(g_project.scenes.size());
+        deleteSceneInProject(idx);   // recusa a ATIVA (toasts da engine)
+        return static_cast<u32>(g_project.scenes.size()) < before;
+    };
+    bh.sceneSwitch = [](u32 idx) -> bool {
+        if (!g_projectReady || !g_storage) return false;
+        if (idx >= g_project.scenes.size() || idx == g_project.activeScene) {
+            return false;
+        }
+        doSwitchScene(idx);   // GRAVA a cena atual ANTES (nada se perde)
+        return g_project.activeScene == idx;
+    };
+    // 1.3.0 (AUDITORIA-TPS §0.3) — O DIÁLOGO DO AUTO-SAVE na bridge: o
+    // pedido é o g_editor.autoAsk (armado 1× no boot pelo decide()); as
+    // escolhas chamam o MESMO núcleo do diálogo C++ (as funções novas
+    // partilhadas — zero cópia de lógica)
+    bh.autosaveAskActive = [] { return g_editor.autoAsk; };
+    bh.autosaveRecover = [] { return autosavePerformRecovery(); };
+    bh.autosaveDiscard = [] { autosavePerformDiscard(); };
     bridge::install(bh);
 }
 

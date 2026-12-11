@@ -29,6 +29,11 @@ internal object AppSettingsStore {
     // é estruturalmente OFF em Play; a pref viaja à engine no arranque do
     // overlay e o botão grava a escolha do dono)
     private const val COLLIDERS_KEY = "editor_show_colliders"
+    // 1.3.0 (AUDITORIA-TPS §0): o toggle «Mostrar ícones» (os glifos de
+    // editor — o altifalante do Som + o losango dos TICs de campo; o
+    // MESMO modelo do colliders: default ON, draw OFF em Play por
+    // construção)
+    private const val ICONS_KEY = "editor_show_icons"
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences("illusion_hub", Context.MODE_PRIVATE)
 
@@ -66,6 +71,19 @@ internal object AppSettingsStore {
     fun setShowColliders(context: Context, on: Boolean) {
         hubAttempt("gravar o mostrar colisores") {
             prefs(context).edit().putBoolean(COLLIDERS_KEY, on).apply()
+        }.getOrNull()
+    }
+
+    /** 1.3.0: o «Mostrar ícones» (default ON — o editor nasce com os glifos
+     * do Som e dos TICs de campo visíveis). */
+    fun showIcons(context: Context): Boolean =
+        hubAttempt("ler o mostrar ícones") {
+            prefs(context).getBoolean(ICONS_KEY, true)
+        }.getOrDefault(true)
+
+    fun setShowIcons(context: Context, on: Boolean) {
+        hubAttempt("gravar o mostrar ícones") {
+            prefs(context).edit().putBoolean(ICONS_KEY, on).apply()
         }.getOrNull()
     }
 

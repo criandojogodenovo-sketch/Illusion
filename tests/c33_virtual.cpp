@@ -14432,6 +14432,244 @@ int main() {
         }
     }
 
+    // FASE 1.3.0 — AS CENAS NA BRIDGE + O DIÁLOGO DO AUTO-SAVE + OS GLIFOS
+    // DE ÍCONES (a PARTE A do jogo-modelo TPS — AUDITORIA-TPS §0/§6/§15):
+    // o CICLO REAL (criar/duplicar/renomear/trocar/apagar) pelos ops da
+    // bridge com os MOTORES DE SEMPRE do main.cpp (nada de semântica nova),
+    // a troca que GRAVA (nada se perde), o ask do auto-save acorda o
+    // snapshot e as 2 escolhas chamam o MESMO núcleo do diálogo C++, e o
+    // glifo do Som + o losango dos campos voltam ao ramo compose (a
+    // perda-tipo da migração — o audit §0).
+    fase("FASE 1.3.0 — as cenas na bridge + o auto-save + os glifos de ícones");
+    {
+        auto sendCmd30 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump30 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        if (g_editor.playMode) {
+            (void)sendCmd30("{\"op\":\"stop\"}");
+            pump30(2);
+        }
+        g_projectReady = false;
+        g_project = Project{};
+        // o projeto REAL: manifesto + a cena main com um TIC Bau (a prova
+        // viva de que a TROCA gravou — o TIC tem de voltar ao regressar)
+        auto st30 = std::make_unique<FakeStorage>();
+        FakeStorage* rawSt30 = st30.get();
+        check(Project::createNew(*rawSt30, "tps", g_project),
+              "30.0 projeto criado no storage");
+        {
+            g_scene.clear();   // os TICs da fase ANTERIOR não entram na main
+            const Handle hBau = g_scene.create("Bau");
+            g_scene.get(hBau)->addComponent<Transform3D>();
+            check(g_project.saveActiveScene(*rawSt30, g_scene),
+                  "30.0 cena main gravada com o Bau");
+            g_scene.clear();
+        }
+        g_storage = std::move(st30);
+        g_projectReady = true;
+        g_resources.setStorage(rawSt30);
+        android_app app30;
+        std::memset(&app30, 0, sizeof(app30));
+        app30.contentRect = {0, 24, 1512, 720};
+        app30.window = reinterpret_cast<ANativeWindow*>(0x1234);
+        boottrace::resetForTest();
+        boottrace::begin("1.3.0-c33virtual");
+        onAppCmd(&app30, APP_CMD_TERM_WINDOW);
+        onAppCmd(&app30, APP_CMD_INIT_WINDOW);
+        check(g_ready, "30.0 boot completo (a base da fase)");
+        check(g_scene.find("Bau").valid(),
+              "30.0 o boot carregou a cena main (o Bau veio do .goni)");
+
+        passo("O CICLO criar/duplicar/renomear/trocar/apagar (os motores de sempre)");
+        {
+            // CRIAR: a nova cena nasce ATIVA e o .goni dela existe
+            (void)sendCmd30("{\"op\":\"sceneCreate\",\"name\":\"nivel2\"}");
+            pump30(2);
+            check(g_project.scenes.size() == 2 &&
+                      g_project.activeScene == 1 &&
+                      g_project.scenes[1] == "scenes/nivel2.goni",
+                  "a cena nivel2 criada E ativa no manifesto");
+            check(rawSt30->exists("scenes/nivel2.goni"),
+                  "o .goni da nivel2 escrito no storage");
+            // a TROCA GRAVOU a main antes (o Bau continua no ficheiro)
+            {
+                std::string texto;
+                check(rawSt30->readText("scenes/main.goni", texto) &&
+                          texto.find("Bau") != std::string::npos,
+                      "a main foi GRAVADA antes da troca (o Bau no ficheiro)");
+            }
+            // DUPLICAR: «main.001» Godot-style SEM roubar o foco
+            (void)sendCmd30("{\"op\":\"sceneDuplicate\",\"idx\":0}");
+            pump30(2);
+            check(g_project.scenes.size() == 3 &&
+                      g_project.activeScene == 1 &&
+                      g_project.scenes[2] == "scenes/main.001.goni" &&
+                      rawSt30->exists("scenes/main.001.goni"),
+                  "a main duplicada em main.001 (a cópia não ativa)");
+            // RENOMEAR: o ficheiro muda de nome e o manifesto aponta o novo
+            (void)sendCmd30(
+                "{\"op\":\"sceneRename\",\"idx\":2,\"name\":\"boss\"}");
+            pump30(2);
+            check(g_project.scenes[2] == "scenes/boss.goni" &&
+                      rawSt30->exists("scenes/boss.goni") &&
+                      !rawSt30->exists("scenes/main.001.goni"),
+                  "a main.001 renomeada para boss (copia→escreve→remove)");
+            // TROCAR: nada se perde — muda-se o TIC Prova na main, sai,
+            // volta, e o Prova continua lá (a troca gravou a saída)
+            {
+                (void)sendCmd30(
+                    "{\"op\":\"sceneSwitch\",\"idx\":0}");   // main
+                pump30(3);
+                check(g_project.activeScene == 0 &&
+                          g_scene.find("Bau").valid(),
+                      "a troca para main carregou o Bau");
+                (void)sendCmd30("{\"op\":\"createTic\",\"preset\":\"Mesh\"}");
+                pump30(2);
+                check(g_scene.find("Mesh").valid(),
+                      "o TIC Prova nasceu na main (Mesh)");
+                (void)sendCmd30("{\"op\":\"sceneSwitch\",\"idx\":1}");
+                pump30(3);
+                check(g_project.activeScene == 1 &&
+                          !g_scene.find("Mesh").valid(),
+                      "a troca para nivel2 esvaziou a cena (a main saiu)");
+                (void)sendCmd30("{\"op\":\"sceneSwitch\",\"idx\":0}");
+                pump30(3);
+                check(g_scene.find("Mesh").valid() &&
+                          g_scene.find("Bau").valid(),
+                      "o regresso à main traz o Bau E o Mesh (nada se perdeu)");
+            }
+            // APAGAR: a ATIVA é recusada; a boss sai do disco e do manifesto
+            (void)sendCmd30("{\"op\":\"sceneDelete\",\"idx\":0}");
+            pump30(2);
+            check(g_project.scenes.size() == 3,
+                  "apagar a cena ATIVA é RECUSADO (a regra de sempre)");
+            (void)sendCmd30("{\"op\":\"sceneDelete\",\"idx\":2}");
+            pump30(2);
+            check(g_project.scenes.size() == 2 &&
+                      !rawSt30->exists("scenes/boss.goni"),
+                  "a boss apagada (ficheiro + linha do manifesto)");
+            // o SNAPSHOT publica a lista com os nomes de exibição
+            {
+                const std::string s = bridge::snapshotCopy();
+                check(s.find("\"scenes\"") != std::string::npos &&
+                          s.find("\"active\":0") != std::string::npos,
+                      "o eco \"scenes\" com a ativa 0 no snapshot");
+                // a lista EXATA (a ordem do manifesto, nomes de exibição)
+                check(s.find("\"list\":[\"main\",\"nivel2\"]") != std::string::npos,
+                      "a lista com os nomes de exibição (main, nivel2)");
+            }
+        }
+
+        passo("O DIÁLOGO DO AUTO-SAVE pela bridge (o ask + as 2 escolhas)");
+        {
+            // o ask acorda o campo ADITIVO do snapshot (o armadilho
+            // DIRETO não marca o snapshot dirty — o op de sempre marca e
+            // o eco nasce no MESMO tick; no device o poll de 100ms apanha
+            // o campo de qualquer forma)
+            g_editor.autoAsk = true;
+            (void)sendCmd30("{\"op\":\"setGizmoMode\",\"mode\":0}");
+            pump30(1);
+            {
+                const std::string s = bridge::snapshotCopy();
+                check(s.find("\"autosave\"") != std::string::npos &&
+                          s.find("\"ask\":true") != std::string::npos,
+                      "o pedido \"autosave\":{\"ask\":true} no snapshot");
+            }
+            // um trabalho NÃO GUARDADO real: o TIC Perdido + o autosave
+            {
+                const Handle hPerd = g_scene.create("Perdido");
+                g_scene.get(hPerd)->addComponent<Transform3D>();
+                check(g_project.saveAutosave(*g_storage, g_scene),
+                      "o autosave.goni gravado com o Perdido");
+                check(rawSt30->exists(autosave::kAutosaveFile),
+                      "o ficheiro autosave.goni existe no storage");
+                check(g_scene.destroy(hPerd), "o Perdido sai da memória");
+            }
+            // RECUPERAR: o MESMO núcleo do diálogo C++ (loadAutosave+fixup)
+            (void)sendCmd30("{\"op\":\"autosaveRecover\"}");
+            pump30(2);
+            check(g_scene.find("Perdido").valid(),
+                  "o trabalho VOLTOU pela bridge (o Perdido recuperado)");
+            check(!g_editor.autoAsk,
+                  "o pedido desarmou (a escolha foi feita)");
+            {
+                const std::string s = bridge::snapshotCopy();
+                check(s.find("\"autosave\"") == std::string::npos,
+                      "o campo autosave SUMIU do snapshot (nada pendente)");
+            }
+            // DESCARTAR: o ficheiro sai
+            g_editor.autoAsk = true;
+            (void)sendCmd30("{\"op\":\"setGizmoMode\",\"mode\":0}");
+            check(g_project.saveAutosave(*g_storage, g_scene),
+                  "o autosave re-armado com ficheiro novo");
+            (void)sendCmd30("{\"op\":\"autosaveDiscard\"}");
+            pump30(2);
+            check(!rawSt30->exists(autosave::kAutosaveFile),
+                  "o autosave.goni DESCARTADO (o ficheiro saiu)");
+            check(!g_editor.autoAsk, "o pedido desarmou de novo");
+        }
+
+        passo("OS GLIFOS DE ÍCONES no ramo compose (a perda-tipo devolvida)");
+        {
+            // o ramo compose LIGADO (o overlay de sempre das fases recentes)
+            (void)sendCmd30("{\"op\":\"setOverlay\",\"on\":true}");
+            pump30(2);
+            check(g_showIcons, "a camada «icons» nasce LIGADA (default ON)");
+            // um TIC de Som e um de Vento à vista da câmara (a origem)
+            (void)sendCmd30("{\"op\":\"resetCamera\"}");
+            (void)sendCmd30("{\"op\":\"createTic\",\"preset\":\"Audio\"}");
+            pump30(2);
+            (void)sendCmd30("{\"op\":\"createTic\",\"preset\":\"Wind\"}");
+            pump30(2);
+            check(g_scene.find("Audio").valid() && g_scene.find("Wind").valid(),
+                  "os TICs de Som e Vento nasceram pela bridge");
+            // ON: o batch de solids do frame TEM a geometria dos glifos
+            pump30(1);
+            const u32 vOn = g_ui.solidsForTest().vertexCount();
+            // OFF: os glifos SAEM do batch (a contagem desce)
+            (void)sendCmd30(
+                "{\"op\":\"setViewportLayer\",\"layer\":\"icons\",\"on\":false}");
+            pump30(2);
+            check(!g_showIcons, "o toggle DESLIGA a camada na engine");
+            const u32 vOff = g_ui.solidsForTest().vertexCount();
+            check(vOn > vOff,
+                  "com a camada OFF os glifos somem do batch (o altifalante "
+                  "+ o losango)");
+            {
+                const std::string s = bridge::snapshotCopy();
+                check(s.find("\"icons\":false") != std::string::npos,
+                      "o eco \"viewportLayers.icons\":false no snapshot");
+            }
+            // ON de volta: a geometria regressa + o eco
+            (void)sendCmd30(
+                "{\"op\":\"setViewportLayer\",\"layer\":\"icons\",\"on\":true}");
+            pump30(2);
+            check(g_showIcons, "o toggle RELIGA a camada");
+            check(g_ui.solidsForTest().vertexCount() >= vOn,
+                  "os glifos voltam ao batch com ON");
+            {
+                const std::string s = bridge::snapshotCopy();
+                check(s.find("\"icons\":true") != std::string::npos,
+                      "o eco volta a true (o botão da toolbar reflete)");
+            }
+        }
+
+        passo("a higiene da fase (o storage sai para o fim do harness)");
+        {
+            (void)sendCmd30("{\"op\":\"setOverlay\",\"on\":false}");
+            pump30(2);
+            g_projectReady = false;
+            g_project = Project{};
+            g_storage.reset();
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

@@ -174,11 +174,37 @@ data class ViewportRender(
  * 1.2.31 — a camada «colliders» (os colisores visíveis): default ON
  * no editor; a persistência é da UI (pref editor_show_colliders) e a
  * ENGINE é a fonte do estado de sessão (o toggle lê o snapshot).
+ * 1.3.0 — a camada «icons» (o altifalante do Som + o losango dos TICs
+ * de campo): o MESMO modelo do colliders (default ON, pref da UI).
  */
 data class ViewportLayers(
     val grid: Boolean = true,
     val gizmos: Boolean = true,
     val colliders: Boolean = true,
+    val icons: Boolean = true,
+)
+
+/**
+ * 1.3.0 (AUDITORIA-TPS §6) — A LISTA DE CENAS do manifesto (o menu
+ * «Cenas» da UI Compose): "scenes" {"active":N,"list":[nomes]} — os
+ * nomes são os de EXIBIÇÃO (basename sem extensão) e os ops trocam por
+ * ÍNDICE. Objeto ADITIVO: a bridge velha não o publica (null = o menu
+ * das cenas não aparece — o fallback honesto de sempre).
+ */
+data class ScenesState(
+    val active: Int,
+    val list: List<String>,
+)
+
+/**
+ * 1.3.0 (AUDITORIA-TPS §0.3) — O PEDIDO DE RECUPERAÇÃO DO AUTO-SAVE:
+ * o campo "autosave" {"ask":true} SÓ existe quando a engine tem
+ * trabalho não guardado mais recente que o principal (o g_editor.autoAsk
+ * armado 1× no boot). O diálogo Compose pergunta; as escolhas voltam
+ * pelos ops autosaveRecover/autosaveDiscard.
+ */
+data class AutosaveAsk(
+    val ask: Boolean,
 )
 
 /** fase/terreno T2 — o estado da ESCULTURA (os params vivem NA ENGINE;
@@ -438,6 +464,8 @@ data class EditorSnapshot(
     val dialogs: DialogsTabState? = null,  // 1.2.12 (FASE 5) — a aba Diálogos
     val boot: BootState? = null,   // 1.2.27 (HOTFIX) — o arranque visível
     val assets: AssetsCatalog = AssetsCatalog(),  // 1.2.19 (Bloco G) — o picker do Inspector
+    val scenes: ScenesState? = null,   // 1.3.0 — o menu «Cenas»
+    val autosave: AutosaveAsk? = null,   // 1.3.0 — o diálogo de recuperação
 )
 
 private fun emptySnapshot() = EditorSnapshot(
@@ -853,7 +881,33 @@ object EditorClient {
                         grid = layers.optBoolean("grid", true),
                         gizmos = layers.optBoolean("gizmos", true),
                         colliders = layers.optBoolean("colliders", true),
+                        icons = layers.optBoolean("icons", true),
                     )
+                }
+            }.getOrNull(),
+            // 1.3.0 — A LISTA DE CENAS (o menu «Cenas»; o objeto é ADITIVO
+            // — a bridge velha não o publica e o menu fica escondido)
+            scenes = runCatching {
+                o.optJSONObject("scenes")?.let { sc ->
+                    val arr = sc.optJSONArray("list")
+                    ScenesState(
+                        active = sc.optInt("active", 0),
+                        list = if (arr != null) {
+                            (0 until arr.length()).mapNotNull { i ->
+                                runCatching { arr.optString(i, "") }.getOrNull()
+                                    ?.takeIf { it.isNotEmpty() }
+                            }
+                        } else {
+                            emptyList()
+                        },
+                    )
+                }
+            }.getOrNull(),
+            // 1.3.0 — O PEDIDO DO AUTO-SAVE (o campo só existe quando há
+            // trabalho a recuperar — o diálogo Compose acorda por ele)
+            autosave = runCatching {
+                o.optJSONObject("autosave")?.let { au ->
+                    AutosaveAsk(ask = au.optBoolean("ask", false))
                 }
             }.getOrNull(),
             // fase/terreno T2 — a escultura (o objeto é ADITIVO: a bridge

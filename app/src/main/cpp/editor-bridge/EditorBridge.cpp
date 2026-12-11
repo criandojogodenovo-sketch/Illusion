@@ -1586,6 +1586,99 @@ void execCommand(const Json& cmd) {
         if (S.fsResults.size() > 8) S.fsResults.erase(S.fsResults.begin());
         return;
     }
+    // 1.3.0 (AUDITORIA-TPS §6/§15) — AS CENAS NO COMPOSE: os MESMOS
+    // motores dos menus C++ pela Host (criar/renomear/duplicar/apagar/
+    // trocar). O resultado viaja no anel fs (a UI faz o toast); o
+    // switch GRAVA a cena atual antes (nada se perde — o contrato de
+    // sempre); o delete recusa a ATIVA (a engine devolve false).
+    if (op == "sceneCreate" || op == "sceneRename" || op == "sceneDuplicate" ||
+        op == "sceneDelete" || op == "sceneSwitch") {
+        bool ok = false;
+        bool hooked = false;
+        if (op == "sceneCreate") {
+            const std::string name = jsonStr(get(cmd, "name"));
+            if (name.empty() || name.size() > 48) {
+                Json r; fsErr(r, reqId, "nome de cena invalido");
+                std::lock_guard<std::mutex> lk(S.mtx);
+                S.fsResults.push_back(std::move(r));
+                if (S.fsResults.size() > 8) S.fsResults.erase(S.fsResults.begin());
+                S.snapshotDirty = true;
+                return;
+            }
+            if (H.sceneCreate) { hooked = true; ok = H.sceneCreate(name.c_str()); }
+        } else {
+            // os restantes ops todos trabalham por ÍNDICE do manifesto
+            const f64 rawIdx = jsonNum(get(cmd, "idx"));
+            if (rawIdx < 0.0 || rawIdx > 65535.0 || rawIdx != std::floor(rawIdx)) {
+                Json r; fsErr(r, reqId, "indice de cena invalido");
+                std::lock_guard<std::mutex> lk(S.mtx);
+                S.fsResults.push_back(std::move(r));
+                if (S.fsResults.size() > 8) S.fsResults.erase(S.fsResults.begin());
+                S.snapshotDirty = true;
+                return;
+            }
+            const u32 idx = static_cast<u32>(rawIdx);
+            if (op == "sceneRename") {
+                const std::string name = jsonStr(get(cmd, "name"));
+                if (name.empty() || name.size() > 48) {
+                    Json r; fsErr(r, reqId, "nome de cena invalido");
+                    std::lock_guard<std::mutex> lk(S.mtx);
+                    S.fsResults.push_back(std::move(r));
+                    if (S.fsResults.size() > 8) S.fsResults.erase(S.fsResults.begin());
+                    S.snapshotDirty = true;
+                    return;
+                }
+                if (H.sceneRename) { hooked = true; ok = H.sceneRename(idx, name.c_str()); }
+            } else if (op == "sceneDuplicate") {
+                if (H.sceneDuplicate) { hooked = true; ok = H.sceneDuplicate(idx); }
+            } else if (op == "sceneDelete") {
+                if (H.sceneDelete) { hooked = true; ok = H.sceneDelete(idx); }
+            } else {   // sceneSwitch
+                if (H.sceneSwitch) { hooked = true; ok = H.sceneSwitch(idx); }
+            }
+        }
+        if (!hooked) return;   // host velho: a UI nunca devia pedir
+        {
+            std::lock_guard<std::mutex> lk(S.mtx);
+            // só o CREATE e o SWITCH gravam a cena ATIVA (o motor escreve
+            // o ficheiro dela antes da troca) — o rename/delete/duplicate
+            // tocam o MANIFESTO e não limpam o dirty das edições em curso
+            if (ok && (op == "sceneCreate" || op == "sceneSwitch")) {
+                S.dirty = false;
+            }
+            S.snapshotDirty = true;
+        }
+        Json r;
+        if (ok) fsOk(r, reqId, jstr("ok"));
+        else    fsErr(r, reqId, "a engine recusou (ver consola — cena ativa apagada? nome duplicado?)");
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.fsResults.push_back(std::move(r));
+        if (S.fsResults.size() > 8) S.fsResults.erase(S.fsResults.begin());
+        return;
+    }
+    // 1.3.0 (AUDITORIA-TPS §0.3) — AS ESCOLHAS DO DIÁLOGO DO AUTO-SAVE
+    // (o MESMO código do diálogo C++ pela Host; o ask nasce no snapshot)
+    if (op == "autosaveRecover") {
+        bool ok = false;
+        if (H.autosaveRecover) ok = H.autosaveRecover();
+        Json r;
+        if (ok) fsOk(r, reqId, jstr("recuperado"));
+        else    fsErr(r, reqId, "o auto-save está corrompido — descartado");
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.fsResults.push_back(std::move(r));
+        if (S.fsResults.size() > 8) S.fsResults.erase(S.fsResults.begin());
+        S.snapshotDirty = true;
+        return;
+    }
+    if (op == "autosaveDiscard") {
+        if (H.autosaveDiscard) H.autosaveDiscard();
+        Json r; fsOk(r, reqId, jstr("descartado"));
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.fsResults.push_back(std::move(r));
+        if (S.fsResults.size() > 8) S.fsResults.erase(S.fsResults.begin());
+        S.snapshotDirty = true;
+        return;
+    }
     if (op == "reparentTic") {
         Handle child, parent;
         if (!readHandle(cmd, "handle", child) ||
@@ -2416,6 +2509,40 @@ void frameTick(f32 dt) {
         put(p, "scene", jstr(H.activeScene ? H.activeScene() : ""));
         put(root, "project", std::move(p));
     }
+    // 1.3.0 (AUDITORIA-TPS §6) — A LISTA DE CENAS (o menu «Cenas» da UI
+    // Compose: o manifesto é a FONTE ÚNICA). Os nomes publicados são os
+    // de EXIBIÇÃO (basename do rel sem extensão — o MESMO rótulo do menu
+    // C++); os ops trocam por ÍNDICE (o manifesto pode ter nomes com
+    // pontos — «main.001» — e o índice nunca ambigua).
+    if (H.sceneCount && H.sceneAt && H.activeSceneIndex) {
+        Json sc = jobj();
+        put(sc, "active", jnum(H.activeSceneIndex()));
+        Json arr = jarr();
+        const u32 n = H.sceneCount();
+        for (u32 i = 0; i < n; ++i) {
+            const char* rel = nullptr;
+            if (H.sceneAt(i, &rel) && rel && rel[0]) {
+                // basename sem extensão (apresentação — o MESMO filtro do
+                // sceneDisplayName; o rel cru nunca sai da bridge)
+                const char* slash = std::strrchr(rel, '/');
+                const char* base = slash ? slash + 1 : rel;
+                const char* dot = std::strrchr(base, '.');
+                const size_t len = dot && dot > base
+                    ? static_cast<size_t>(dot - base) : std::strlen(base);
+                arr.addItem(jstr(std::string(base, len)));
+            }
+        }
+        put(sc, "list", std::move(arr));
+        put(root, "scenes", std::move(sc));
+    }
+    // 1.3.0 (AUDITORIA-TPS §0.3) — O PEDIDO DE RECUPERAÇÃO DO AUTO-SAVE
+    // (o diálogo C++ não corre com o overlay; a UI Compose pergunta pelo
+    // MESMO g_editor.autoAsk — o campo SÓ existe quando há pedido)
+    if (H.autosaveAskActive && H.autosaveAskActive()) {
+        Json au = jobj();
+        put(au, "ask", jbool(true));
+        put(root, "autosave", std::move(au));
+    }
     // 1.2.28 (R-086 · O BOOT PASSIVO): o estado do arranque no snapshot
     // COMPLETO — o MESMO campo "boot" do snapshot mínimo do poll (a UI lê
     // UM formato). Nasce dos ATÓMICOS do BootTrace (o hook bootState da
@@ -2520,6 +2647,11 @@ void frameTick(f32 dt) {
         // viewport lê A ENGINE — a fonte única de sempre)
         if (H.viewportLayer("colliders", &on)) {
             put(layers, "colliders", jbool(on));
+        }
+        // 1.3.0: a camada dos GLIFOS DE ÍCONES (o altifalante do Som +
+        // o losango dos TICs de campo — o MESMO modelo do colliders)
+        if (H.viewportLayer("icons", &on)) {
+            put(layers, "icons", jbool(on));
         }
         put(root, "viewportLayers", std::move(layers));
     }

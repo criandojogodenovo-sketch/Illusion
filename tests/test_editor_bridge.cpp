@@ -169,6 +169,23 @@ struct TestHost {
     Handle reparentLastParent;
     Handle undoRet = Handle::invalid(), redoRet = Handle::invalid();
     bool saveRet = true;
+    // 1.2.31 — a camada «colliders» + 1.3.0 a «icons» (o eco do snapshot
+    // publica as duas — o MESMO modelo do grid/gizmos)
+    bool layerColliders = true, layerIcons = true;
+    // 1.3.0 — os gravadores dos ops de CENA (a lista/ativa e os 5 ops)
+    std::vector<std::string> scenesList;
+    u32 activeSceneIdx = 0;
+    int sceneCreateCalls = 0, sceneRenameCalls = 0, sceneDuplicateCalls = 0;
+    int sceneDeleteCalls = 0, sceneSwitchCalls = 0;
+    std::string sceneCreateName, sceneRenameName;
+    u32 sceneRenameIdx = 0, sceneDuplicateIdx = 0, sceneDeleteIdx = 0;
+    u32 sceneSwitchIdx = 0;
+    bool sceneCreateRet = true, sceneRenameRet = true;
+    bool sceneDuplicateRet = true, sceneDeleteRet = true, sceneSwitchRet = true;
+    // 1.3.0 — o diálogo do auto-save (o ask no snapshot + as 2 escolhas)
+    bool autosaveAskState = false;
+    int autosaveRecoverCalls = 0, autosaveDiscardCalls = 0;
+    bool autosaveRecoverRet = true;
 
     bridge::Host host();
 };
@@ -231,6 +248,15 @@ inline bridge::Host TestHost::host() {
                 if (outOn) *outOn = g_th->layerGizmos;
                 return true;
             }
+            // 1.2.31/1.3.0 — as camadas novas (o espelho do hook da engine)
+            if (std::strcmp(layer, "colliders") == 0) {
+                if (outOn) *outOn = g_th->layerColliders;
+                return true;
+            }
+            if (std::strcmp(layer, "icons") == 0) {
+                if (outOn) *outOn = g_th->layerIcons;
+                return true;
+            }
             return false;
         };
         h.setViewportLayer = [](const char* layer, bool on) -> bool {
@@ -248,8 +274,62 @@ inline bridge::Host TestHost::host() {
                 g_th->lastLayerOn = on;
                 return true;
             }
+            if (std::strcmp(layer, "colliders") == 0) {
+                g_th->layerColliders = on;
+                g_th->lastLayer = layer;
+                g_th->lastLayerOn = on;
+                return true;
+            }
+            if (std::strcmp(layer, "icons") == 0) {
+                g_th->layerIcons = on;
+                g_th->lastLayer = layer;
+                g_th->lastLayerOn = on;
+                return true;
+            }
             return false;
         };
+        // 1.3.0 — AS CENAS + O AUTO-SAVE (os gravadores dos ops novos)
+        h.sceneCount = []() -> u32 {
+            return static_cast<u32>(g_th->scenesList.size());
+        };
+        h.sceneAt = [](u32 i, const char** outRel) -> bool {
+            if (i >= g_th->scenesList.size()) return false;
+            if (outRel) *outRel = g_th->scenesList[i].c_str();
+            return true;
+        };
+        h.activeSceneIndex = []() -> u32 { return g_th->activeSceneIdx; };
+        h.sceneCreate = [](const char* name) -> bool {
+            ++g_th->sceneCreateCalls;
+            g_th->sceneCreateName = name ? name : "";
+            return g_th->sceneCreateRet;
+        };
+        h.sceneRename = [](u32 idx, const char* name) -> bool {
+            ++g_th->sceneRenameCalls;
+            g_th->sceneRenameIdx = idx;
+            g_th->sceneRenameName = name ? name : "";
+            return g_th->sceneRenameRet;
+        };
+        h.sceneDuplicate = [](u32 idx) -> bool {
+            ++g_th->sceneDuplicateCalls;
+            g_th->sceneDuplicateIdx = idx;
+            return g_th->sceneDuplicateRet;
+        };
+        h.sceneDelete = [](u32 idx) -> bool {
+            ++g_th->sceneDeleteCalls;
+            g_th->sceneDeleteIdx = idx;
+            return g_th->sceneDeleteRet;
+        };
+        h.sceneSwitch = [](u32 idx) -> bool {
+            ++g_th->sceneSwitchCalls;
+            g_th->sceneSwitchIdx = idx;
+            return g_th->sceneSwitchRet;
+        };
+        h.autosaveAskActive = [] { return g_th->autosaveAskState; };
+        h.autosaveRecover = [] {
+            ++g_th->autosaveRecoverCalls;
+            return g_th->autosaveRecoverRet;
+        };
+        h.autosaveDiscard = [] { ++g_th->autosaveDiscardCalls; };
         // 1.1.0 — os ponteiros novos (undo/redo/duplicate/save/reparent/snap)
         h.canUndo = &g_th->canUndo;
         h.canRedo = &g_th->canRedo;
@@ -529,11 +609,18 @@ TEST(bridge_gizmo_selecionar_e_camadas_do_viewport) {
     // as camadas: a grelha DESLIGA e o snapshot reflete (a fonte única)
     s = tickForSnapshot(th, "{\"op\":\"setViewportLayer\",\"layer\":\"grid\",\"on\":false}");
     EXPECT(th.layerSetCalls == 1 && !th.layerGrid);
-    EXPECT(s.find("\"viewportLayers\":{\"grid\":false,\"gizmos\":true}") != std::string::npos);
+    EXPECT(s.find("\"viewportLayers\":{\"grid\":false,\"gizmos\":true,\"colliders\":true,\"icons\":true}") != std::string::npos);
     // liga de volta; e a camada desconhecida é RECUSADA honesta (sem crash)
     s = tickForSnapshot(th, "{\"op\":\"setViewportLayer\",\"layer\":\"grid\",\"on\":true}");
     EXPECT(th.layerGrid);
-    EXPECT(s.find("\"viewportLayers\":{\"grid\":true,\"gizmos\":true}") != std::string::npos);
+    EXPECT(s.find("\"viewportLayers\":{\"grid\":true,\"gizmos\":true,\"colliders\":true,\"icons\":true}") != std::string::npos);
+    // 1.3.0 — a camada «icons» (o glifo do Som + o losango dos campos)
+    s = tickForSnapshot(th, "{\"op\":\"setViewportLayer\",\"layer\":\"icons\",\"on\":false}");
+    EXPECT(!th.layerIcons);
+    EXPECT(s.find("\"icons\":false") != std::string::npos);
+    s = tickForSnapshot(th, "{\"op\":\"setViewportLayer\",\"layer\":\"icons\",\"on\":true}");
+    EXPECT(th.layerIcons);
+    EXPECT(s.find("\"icons\":true") != std::string::npos);
     tickForSnapshot(th, "{\"op\":\"setViewportLayer\",\"layer\":\"cenario\",\"on\":true}");
     EXPECT(th.lastLayer != "cenario");   // a desconhecida NÃO passou
     // o comando sem host instalado não crasha (o recuso honesto da bridge)
@@ -2020,5 +2107,100 @@ TEST(bridge_script_refuses_unsafe_paths_storage_failure_and_stale_handles) {
     EXPECT(!scriptOK(execScriptCommand("scriptOpen", 308, {}, "long.voni")));
     th.storage.files["binary.voni"] = std::string("a\0b", 3);
     EXPECT(!scriptOK(execScriptCommand("scriptOpen", 309, {}, "binary.voni")));
+    bridge::shutdown();
+}
+
+// ---------------------------------------------------------------------------
+// 1.3.0 (AUDITORIA-TPS §6/§0) — AS CENAS + O DIÁLOGO DO AUTO-SAVE NA BRIDGE
+// Os 5 ops chegam ao Host (os MESMOS motores dos menus C++ no device), a
+// LISTA publica no snapshot com os nomes de EXIBIÇÃO (basename sem
+// extensão), o ask do auto-save acorda o campo aditivo e as 2 escolhas
+// chamam o Host; os índices/nomes inválidos são RECUSADOS honestos.
+// ---------------------------------------------------------------------------
+TEST(bridge_cenas_os_5_ops_a_lista_e_o_autosave) {
+    bridge::shutdown();
+    TestHost th;
+    bridge::install(th.host());
+    bridge::frameTick(0.0f);
+
+    // --- os 5 OPS chegam ao Host com os argumentos CERTOS ---------------
+    Json r = fsReply(th, R"({"op":"sceneCreate","name":"nivel2","reqId":201})", 201);
+    EXPECT(th.sceneCreateCalls == 1 && th.sceneCreateName == "nivel2");
+    EXPECT(r.find("ok") && r.find("ok")->boolean);   // o eco positivo do anel fs
+    r = fsReply(th, R"({"op":"sceneRename","idx":1,"name":"boss","reqId":202})", 202);
+    EXPECT(th.sceneRenameCalls == 1 && th.sceneRenameIdx == 1 &&
+           th.sceneRenameName == "boss");
+    r = fsReply(th, R"({"op":"sceneDuplicate","idx":0,"reqId":203})", 203);
+    EXPECT(th.sceneDuplicateCalls == 1 && th.sceneDuplicateIdx == 0);
+    r = fsReply(th, R"({"op":"sceneSwitch","idx":2,"reqId":204})", 204);
+    EXPECT(th.sceneSwitchCalls == 1 && th.sceneSwitchIdx == 2);
+    r = fsReply(th, R"({"op":"sceneDelete","idx":3,"reqId":205})", 205);
+    EXPECT(th.sceneDeleteCalls == 1 && th.sceneDeleteIdx == 3);
+
+    // a RECUSA da engine (a cena ATIVA não se apaga etc.) viaja no eco
+    th.sceneDeleteRet = false;
+    r = fsReply(th, R"({"op":"sceneDelete","idx":0,"reqId":206})", 206);
+    EXPECT(r.find("ok") && !r.find("ok")->boolean);
+    EXPECT(r.find("err") &&
+           r.find("err")->string.find("recusou") != std::string::npos);
+    th.sceneDeleteRet = true;
+
+    // --- as VALIDAÇÕES da própria bridge (antes de acordar o Host) ------
+    const int calls =
+        th.sceneCreateCalls + th.sceneRenameCalls + th.sceneDuplicateCalls +
+        th.sceneDeleteCalls + th.sceneSwitchCalls;
+    r = fsReply(th, R"({"op":"sceneCreate","name":"","reqId":207})", 207);
+    EXPECT(r.find("ok") && !r.find("ok")->boolean);
+    r = fsReply(th, R"({"op":"sceneRename","idx":-1,"name":"x","reqId":208})", 208);
+    EXPECT(r.find("ok") && !r.find("ok")->boolean);
+    r = fsReply(th, R"({"op":"sceneSwitch","idx":2.5,"reqId":209})", 209);
+    EXPECT(r.find("ok") && !r.find("ok")->boolean);
+    EXPECT(th.sceneCreateCalls + th.sceneRenameCalls + th.sceneSwitchCalls +
+           th.sceneDuplicateCalls + th.sceneDeleteCalls == calls);   // nada passou
+
+    // --- a LISTA no snapshot (nomes de EXIBIÇÃO: basename sem extensão) --
+    th.scenesList = {"scenes/main.goni", "scenes/boss.001.goni",
+                     "scenes/fim.goni"};
+    th.activeSceneIdx = 1;
+    const std::string s =
+        tickForSnapshot(th, "{\"op\":\"setGizmoMode\",\"mode\":0}");
+    EXPECT(s.find("\"scenes\"") != std::string::npos);
+    EXPECT(s.find("\"active\":1") != std::string::npos);
+    // a lista NA ORDEM do manifesto, com os nomes de exibição
+    EXPECT(s.find("\"list\":[\"main\",\"boss.001\",\"fim\"]") != std::string::npos);
+    // sem cenas no host (a bridge velha): o campo fica VAZIO e honesto
+    th.scenesList.clear();
+    const std::string s2 =
+        tickForSnapshot(th, "{\"op\":\"setGizmoMode\",\"mode\":0}");
+    EXPECT(s2.find("\"scenes\"") == std::string::npos || s2.find("\"list\":[]") != std::string::npos);
+
+    // --- o AUTO-SAVE: o ask acorda o campo; as escolhas chamam o Host ---
+    const std::string s3 =
+        tickForSnapshot(th, "{\"op\":\"setGizmoMode\",\"mode\":0}");
+    EXPECT(s3.find("\"autosave\"") == std::string::npos);   // sem pedido: sem campo
+    th.autosaveAskState = true;
+    const std::string s4 =
+        tickForSnapshot(th, "{\"op\":\"setGizmoMode\",\"mode\":0}");
+    EXPECT(s4.find("\"autosave\"") != std::string::npos);
+    EXPECT(s4.find("\"ask\":true") != std::string::npos);
+    r = fsReply(th, R"({"op":"autosaveRecover","reqId":210})", 210);
+    EXPECT(th.autosaveRecoverCalls == 1);
+    EXPECT(r.find("data") && r.find("data")->string == "recuperado");
+    th.autosaveRecoverRet = false;   // o ficheiro corrompido: eco honesto
+    r = fsReply(th, R"({"op":"autosaveRecover","reqId":211})", 211);
+    EXPECT(r.find("err") &&
+           r.find("err")->string.find("corrompido") != std::string::npos);
+    th.autosaveRecoverRet = true;
+    r = fsReply(th, R"({"op":"autosaveDiscard","reqId":212})", 212);
+    EXPECT(th.autosaveDiscardCalls == 1);
+    EXPECT(r.find("data") && r.find("data")->string == "descartado");
+
+    // o comando sem host instalado não crasha (o recuso honesto da bridge)
+    bridge::shutdown();
+    bridge::install(bridge::Host{});
+    tickForSnapshot(th, R"({"op":"sceneCreate","name":"x","reqId":213})");
+    tickForSnapshot(th, R"({"op":"sceneSwitch","idx":0,"reqId":214})");
+    tickForSnapshot(th, R"({"op":"autosaveRecover","reqId":215})");
+    tickForSnapshot(th, R"({"op":"autosaveDiscard","reqId":216})");
     bridge::shutdown();
 }

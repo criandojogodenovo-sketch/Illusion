@@ -1,6 +1,17 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-11 · vc: 194
+Atualizado: 2026-12-12 · vc: 195
+> 1.3.0 (O FLUXO DE NÍVEIS + OS GLIFOS — a linha TPS): os 5 ops de CENA
+> por ÍNDICE + o campo "scenes" e o ask "autosave" no snapshot em
+> app/src/main/cpp/editor-bridge/EditorBridge.cpp (os hooks no EditorBridge.h
+> apontam aos MESMOS motores do
+> app/src/main/cpp/platform/main.cpp; o núcleo do auto-save em
+> autosavePerformRecovery/Discard) + o glifo do SOM e o
+> losango drawFieldIconGlyph no ramo COMPOSE do main.cpp (a session
+> «icons» + a pref editor_show_icons) + o menu «Cenas» em
+> app/src/main/java/vv/goni/editor/SceneManagerDialog.kt (o botão na
+> EditorTopBar.kt; o diálogo do auto-save no EditorOverlay.kt) · pins em
+> tests/test_editor_bridge.cpp + a FASE 1.3.0 do tests/c33_virtual.cpp.
 > 1.2.31 (OS COLISORES VISÍVEIS + A ANIMAÇÃO POR CANAIS): o gizmo em
 > app/src/main/cpp/ui/ColliderGizmo.h NOVO (o collect PURO: caixa/OBB
 > 12 · esfera 72 · cápsula 52; o world do Transform3D traz o PAI) + o
@@ -33,24 +44,15 @@ Atualizado: 2026-12-11 · vc: 194
 > app/src/main/cpp/platform/main.cpp + a PlayWindowOverlay no
 > EditorOverlay.kt · pins em tests/test_playwindow1229.cpp + a FASE
 > 1.2.29 do tests/c33_virtual.cpp.
-> 1.2.28 (O HOTFIX DO BOOT · R-086): o boot PASSIVO (a 1.2.25 — SEM
-> watchdog/glcaps/publishBootState) + o TRAÇO em
+> 1.2.28 (O HOTFIX DO BOOT · R-086): o boot PASSIVO + o TRAÇO em
 > app/src/main/cpp/platform/BootTrace.h/.cpp + as CAMADAS ESTACIONADAS
-> (app/src/main/cpp/core/Parked.h — água/vegetação/corda fora do
-> boot/registo/catálogo) · pins em tests/test_estabilidade1228.cpp.
-> 1.2.19: o PICKER (assetAssign/terrainHeightmap em
-> app/src/main/cpp/editor-bridge/EditorBridge.cpp + o picker em
-> InspectorPanel.kt). 1.2.16: o animAttachGm + o dock arrastável em
-> AnimationWorkspace.kt. 1.2.13: a TABELA DE REFLEXÃO em
-> app/src/main/cpp/editor-bridge/ComponentProps.h/.cpp (o gate R-078).
-> 1.2.12: os DIÁLOGOS/NPC (DialogComp.h + NpcComp.h +
-> app/src/main/cpp/ui/DialogRuntime.h + DialogsTab.kt). 1.2.11: a aba
-> UI (UiWorkspace.kt) + o misturador (app/src/main/cpp/core/AudioEngine.h).
-> 1.2.10: o I/O content:// em app/src/main/cpp/platform/SafDispatch.h
-> + o Ambiente no app/src/main/cpp/core/Project.cpp. 1.2.9: A ÁGUA
-> (app/src/main/cpp/components/WaterComp.h + WaterRender.cpp) + A
-> VEGETAÇÃO (VegetationComp.h). 1.2.8: o VENTO (WindTIC.h) + a CORDA
-> (RopeComp.h + RopeRender.cpp).
+> (app/src/main/cpp/core/Parked.h) · pins em tests/test_estabilidade1228.cpp.
+> 1.2.8–1.2.19 (A PARIDADE + OS ADRs): o PICKER e a TABELA DE REFLEXÃO
+> em app/src/main/cpp/editor-bridge/ (ComponentProps.h/.cpp · o gate
+> R-078) · os DIÁLOGOS/NPC (DialogComp.h + NpcComp.h + DialogsTab.kt) ·
+> o Canva/Áudio (UiWorkspace.kt + AudioEngine.h) · o SafDispatch.h · o
+> Ambiente implícito (Project.cpp) · a ÁGUA/VEGETAÇÃO (WaterComp.h/
+> VegetationComp.h) · o VENTO/CORDA (WindTIC.h/RopeComp.h).
 > ANIM-IMPORT F4/F2/F1: a timeline em app/src/main/cpp/editor-bridge/AnimationBridge.cpp · a UI em app/src/main/java/vv/goni/editor/AnimationWorkspace.kt · o FBX (FbxImporter.cpp) · a PELE (GmeshV3Stream.cpp).
 > 1.2.1/1.2.0: A REPARAÇÃO DO OVERLAY — o MODELO DE MEDIDA (`viewportRect`). 0.12-W-1: a FONTE ÚNICA WE→params (app/src/main/cpp/render/SkyRenderer.h). 0.12-V: a composição parent∘local tem FONTE ÚNICA no app/src/main/cpp/core/TransformSystem.h; a fórmula do gizmo no app/src/main/cpp/ui/Gizmo.h.
 > 0.12-E: o SDF/vidro/fogo DORMENTES (app/src/main/cpp/ui/Sdf.h + app/src/main/cpp/render/SdfBatch.h — ZERO chamadores). VIVEM os 2.5D (app/src/main/cpp/ui/Noise2D.h) e o LOGO (Brand.h/.cpp).

@@ -89,6 +89,7 @@ fun EditorTopBar(
     onExitEditor: () -> Unit,
     onClassicUi: () -> Unit,
     onUiEditor: () -> Unit = {},   // 1.2.11 (FASE 4): o Canva do dono
+    onScenes: () -> Unit = {},   // 1.3.0: o gestor de cenas
 ) {
     fun activeTint(active: Boolean) =
         if (active) IllusionTokens.sapphire else IllusionTokens.textSecondary
@@ -120,6 +121,10 @@ fun EditorTopBar(
         TopBarAction(IllusionIcons.save, "guardar", activeTint(snap.dirty)) {
             EditorClient.send("saveScene")
         },
+        // 1.3.0 (AUDITORIA-TPS §6) — O GESTOR DE CENAS (criar/trocar/
+        // renomear/duplicar/apagar no Compose — a maior lacuna de fluxo do
+        // TPS; a lista vem do snapshot "scenes")
+        TopBarAction(IllusionIcons.sceneIcon, "cenas", IllusionTokens.textPrimary, onClick = onScenes),
         TopBarAction(IllusionIcons.script, "editor de script", onClick = onScriptEditor),
         // 1.2.11 (FASE 4) — o CANVA: a aba UI estilo Canva (janela própria)
         TopBarAction(IllusionIcons.gridView, "editor de UI", onClick = onUiEditor),
@@ -453,6 +458,26 @@ fun ViewportToolbar(
             EditorClient.send("setViewportLayer", "layer" to "colliders", "on" to on)
             runCatching {
                 vv.goni.settings.AppSettingsStore.setShowColliders(appCtx, on)
+            }
+        }
+
+        // 1.3.0 (AUDITORIA-TPS §0/§1) — O «MOSTRAR ÍCONES»: o altifalante
+        // do TIC de Som (+ esfera do raio) e o losango dos TICs de campo
+        // (Vento/Diálogo/Clima; luz não selecionada) na viewport do editor
+        // — a perda-tipo da migração devolvida ao ramo compose. O MESMO
+        // modelo do «Mostrar colisores» (a engine é a fonte do estado de
+        // sessão no snapshot; a pref persiste nas definições da UI).
+        val iconsOn = runCatching {
+            snap.viewportLayers?.icons
+        }.getOrNull() ?: true
+        ViewportToolIcon(
+            IllusionIcons.audio, "mostrar ícones",
+            active = iconsOn,
+        ) {
+            val on = !iconsOn
+            EditorClient.send("setViewportLayer", "layer" to "icons", "on" to on)
+            runCatching {
+                vv.goni.settings.AppSettingsStore.setShowIcons(appCtx, on)
             }
         }
 
