@@ -26,38 +26,21 @@ Atualizado: 2026-12-13 · vc: 197
 > app/src/main/cpp/editor-bridge/ComponentProps.cpp (kBodyComp 18) ·
 > pins em tests/test_charbody131.cpp + a FASE 1.3.1 do
 > tests/c33_virtual.cpp.
-> 1.3.0 (O FLUXO DE NÍVEIS + OS GLIFOS): os 5 ops de CENA por ÍNDICE + o
-> campo "scenes"/o ask "autosave" no snapshot em
-> app/src/main/cpp/editor-bridge/EditorBridge.cpp (os hooks apontam aos
-> motores do app/src/main/cpp/platform/main.cpp; o núcleo do auto-save
-> em autosavePerformRecovery/Discard) + o glifo do SOM e o losango
+> 1.3.0 (O FLUXO DE NÍVEIS + OS GLIFOS): os 5 ops de CENA por ÍNDICE +
+> o campo "scenes"/o ask "autosave" no snapshot (os hooks aos motores
+> do main.cpp; o núcleo do auto-save em
+> autosavePerformRecovery/Discard) + o glifo do SOM e o losango
 > drawFieldIconGlyph no ramo COMPOSE (a session «icons») + o menu
-> «Cenas» em app/src/main/java/vv/goni/editor/SceneManagerDialog.kt ·
-> pins em tests/test_editor_bridge.cpp + a FASE 1.3.0 do
-> tests/c33_virtual.cpp.
-> 1.2.31 (OS COLISORES VISÍVEIS + A ANIMAÇÃO POR CANAIS): o gizmo em
-> app/src/main/cpp/ui/ColliderGizmo.h NOVO (o collect PURO: caixa/OBB
-> 12 · esfera 72 · cápsula 52; o world do Transform3D traz o PAI) + o
-> clipLine FONTE ÚNICA no app/src/main/cpp/ui/Gizmo.h (o LightGizmo
-> delega) + os tokens collider* no app/src/main/cpp/ui/Theme.h + a
-> session «colliders» no app/src/main/cpp/platform/main.cpp (o eco na
-> EditorBridge.cpp) + a caixa default do attach no REGISTO do
-> app/src/main/cpp/core/ComponentStore.cpp (o R-078 intacto; o NPC
-> pelo add-with-init no Presets.cpp) + os chips P/R/E no
-> AnimationWorkspace.kt (as prefs no AppSettings.kt) · pins em
-> tests/test_colliders1231.cpp + a FASE 1.2.31 do c33_virtual.cpp.
+> «Cenas» no SceneManagerDialog.kt · pins em tests/test_editor_bridge.cpp.
+1.2.31 (OS COLISORES VISÍVEIS + A ANIMAÇÃO POR CANAIS): o gizmo
+> ColliderGizmo.h + a session «colliders» (o eco na EditorBridge.cpp) +
+> o clipLine FONTE ÚNICA no Gizmo.h · os chips P/R/E no
+> AnimationWorkspace.kt · pins em tests/test_colliders1231.cpp.
 > 1.2.30 (O FIX DO PRINT 1.2.29 · R-088): o buraco TRANSPARENTE da
-> janela de Play + o scrim em FAIXAS (playScrimBands:
-> app/src/main/cpp/ui/PlayWindow.h ↔ EditorHeightBudget.kt) + o
-> CONTORNO de diagnóstico (g_playWindowDiag em
-> app/src/main/cpp/platform/main.cpp · playDiag em
-> app/src/main/cpp/ui/Theme.h) + o DOCK (o ESPELHO em
-> app/src/main/cpp/ui/DockBudget.h ↔ dockClamp/dockApplied; o dock só
-> sob a viewport no EditorOverlay.kt; a pref editor_dock_height_dp em
-> AppSettings.kt) + o aviso a 1×/TIC (app/src/main/cpp/render/DrawDiag.cpp
-> reason 256) e a Consola INTEIRA (app/src/main/cpp/platform/EngineLog.h
-> kViewerLineMax 512) · pins em tests/test_fix1230.cpp + a FASE 1.2.30
-> do tests/c33_virtual.cpp.
+> janela de Play + o scrim em FAIXAS (PlayWindow.h ↔
+> EditorHeightBudget.kt) + o CONTORNO de diagnóstico (main.cpp) + o
+> DOCK (DockBudget.h ↔ dockClamp; o dock só sob a viewport no
+> EditorOverlay.kt) · pins em tests/test_fix1230.cpp.
 > 1.2.29 (O PLAY EM JANELA): a matemática PURA em
 > app/src/main/cpp/ui/PlayWindow.h (o ESPELHO do playWindowFit) + o
 > canal PRÓPRIO playWindowRect em
