@@ -467,19 +467,21 @@ private fun isDescendantHandle(
     ancestor: Long,
     maybeChild: Long,
 ): Boolean {
+    // DECLARADO ANTES do uso (as funções LOCAIS do Kotlin só são visíveis
+    // a partir da linha da declaração — o under precisa do anyIn)
+    fun anyIn(list: List<TicNode>): Boolean {
+        for (n in list) {
+            if (n.handle == maybeChild) return true
+            if (anyIn(n.children)) return true
+        }
+        return false
+    }
     fun under(list: List<TicNode>): Boolean {
         for (n in list) {
             if (n.handle == ancestor) {
                 return anyIn(n.children)
             }
             if (under(n.children)) return true
-        }
-        return false
-    }
-    fun anyIn(list: List<TicNode>): Boolean {
-        for (n in list) {
-            if (n.handle == maybeChild) return true
-            if (anyIn(n.children)) return true
         }
         return false
     }
