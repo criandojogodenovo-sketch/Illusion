@@ -2436,8 +2436,40 @@ static bool voniTransitionHook(const std::string& from, const std::string& to,
     return false;
 }
 
+// 1.3.2 (a linha TPS · §4 da AUDITORIA-TPS) — A MIGRAÇÃO DO «AMBIENTE»:
+// a HIPÓTESE (a) do dono CONFIRMADA pelo código — os projetos de ANTES da
+// 1.2.10 (e as cenas vazias do editor) carregam SEM nenhum Environment:
+// o céu corre no default da casa (env==nullptr — procedural tod 12,
+// cobertura 0.3) mas SEM DONO — nada na Hierarquia, nada no Inspector.
+// A MIGRAÇÃO (a ADIÇÃO pura, o padrão do fixup das refs — nada se perde):
+// cria o TIC «Ambiente» com o céu DA CASA (skyType PROCEDURAL + a
+// COBERTURA SEM DONO kNoEnvCoverage + o tod 12 do default do campo) —
+// PÍXEL A PÍXEL o céu que a cena JÁ TINHA (o default da casa), agora
+// com dono editável. O ambient fica no DEFAULT 1.0 do campo (o valor
+// que env==nullptr aplicava — o lit não muda o byte do ambient); o
+// skyCyc liga-se ao contrato da W-1 (o WE procedural sincroniza a luz
+// com o sol — a decisão de arquitetura documentada, não regressão).
+// Devolve o TIC criado; nullptr = a cena JÁ TEM um Environment (a
+// migração é ADITIVA E IDEMPOTENTE — nunca toca numa cena com dono).
+static Tic* ensureSceneAmbienteTic(Scene& scene) {
+    // a cena JÁ TEM dono? A checagem é por EXISTÊNCIA de componente,
+    // ativo ou não: uma cena com Environment (mesmo inativo) tem dono —
+    // a decisão de o ativar é do dono da cena, não da migração.
+    if (scene.components().environments().size() > 0) {
+        return nullptr;
+    }
+    Tic& tic = *scene.get(scene.create("Ambiente"));
+    tic.addComponent<Transform3D>();   // pos {0,0,0} — o MESMO do starter
+    Environment& env = *tic.addComponent<Environment>();
+    env.skyType = Environment::kSkyTypeProcedural;
+    env.cloudCoverage = Environment::kNoEnvCoverage;
+    return &tic;
+}
+
 // CRIA uma cena nova com nome (teclado in-app): guarda a atual, regista a
 // nova no manifesto (ativa) e escreve o .goni VAZIO dela
+// 1.3.2: a cena nova NASCE COM O «AMBIENTE» (a mesma regra do createNew —
+// ver o ensureSceneAmbienteTic abaixo)
 void createSceneNamed(const std::string& name) {
     if (!g_projectReady || !g_storage || name.empty()) {
         return;
@@ -2467,6 +2499,12 @@ void createSceneNamed(const std::string& name) {
     primMeshesToGrave();   // 0.8.10: posse da cena antiga p/ cova
     g_scene.clear();
     editor::clearSelection(g_editor);
+    // 1.3.2 — a cena nova NASCE COM O «AMBIENTE» (o MESMO contrato do
+    // createNew/populateStarter: qualquer projeto/cena novo tem o céu
+    // COM DONO desde o 1.º frame — o céu da casa (procedural, cobertura
+    // kNoEnvCoverage) editável no Inspector; SEM isto a cena nova voltava
+    // ao env==nullptr (o céu existe mas SEM dono — a lacuna §4)
+    ensureSceneAmbienteTic(g_scene);
     const bool ok = g_project.saveActiveScene(*g_storage, g_scene) &&
                     g_project.saveManifest(*g_storage);
     armThumbCapture();   // 0.9.0/0.9.6.19 (D16): o ponto único de armação
@@ -4793,6 +4831,81 @@ bool browserImportAudio(const fileapi::DirEntry& e) {
 // aviso diz o que usar; outra coisa → o aviso do formato. Devolve FALSE
 // só quando o browser deve CONTINUAR ABERTO (ficheiro desapareceu — o
 // MESMO contrato do browserImportFile).
+// 1.3.2 (a linha TPS · §4) — O NÚCLEO COMUM do import do HDRI: o
+// browserImportHdri do editor C++ e o op «envHdri» da bridge chamam o
+// MESMO código (o padrão da casa desde a 1.3.0 — zero cópia de lógica).
+// Recebe o Environment DO ALVO + o nome do ficheiro (para o stem
+// sanitizado e a extensão) + o caminho de LOG + os bytes JÁ lidos.
+// Escreve o rel textures/hdri_<stem>.png (colisão → -2, -3…), o
+// hdriPath e o ambient da MÉDIA CPU (as fontes puras do Environment.h).
+// Devolve true = aplicado; false = recusado (out diz o porquê — o texto
+// é do toast do C++ / do resultado da UI Compose, SEM duplicar).
+static bool hdriImportApply(Environment& env, Tic& tsel,
+                            const char* fileName, const char* srcForLog,
+                            const std::vector<u8>& bytes,
+                            char* out, size_t outCap) {
+    // a extensão decide (o local lowerExt — o FileApi não exporta o seu)
+    std::string ext;
+    {
+        const size_t dot = std::string(fileName).rfind('.');
+        if (dot != std::string::npos && dot + 1 < std::strlen(fileName)) {
+            ext = std::string(fileName).substr(dot + 1);
+            for (char& c : ext) {
+                c = static_cast<char>(
+                    std::tolower(static_cast<unsigned char>(c)));
+            }
+        }
+    }
+    if (ext != "png") {
+        std::snprintf(out, outCap,
+                      "HDRI: .%s fora do escopo — usa PNG equirect 2:1",
+                      ext.empty() ? "(sem extensão)" : ext.c_str());
+        elog::warn("environment: HDRI '%s' recusado (extensão .%s — o "
+                   "decoder da casa é PNG; o .hdr precisa do RGBE)",
+                   srcForLog, ext.c_str());
+        return false;
+    }
+    // valida ANTES de escrever: um PNG ilegível nunca entra no projeto
+    RawImage probe;
+    std::string perr;
+    if (!loadPng(bytes.data(), bytes.size(), probe, perr)) {
+        std::snprintf(out, outCap, "PNG inválido: %.40s", perr.c_str());
+        elog::error("environment: HDRI '%s' inválido — %s", srcForLog,
+                    perr.c_str());
+        return false;
+    }
+    // nome sanitizado + colisão (hdri_<stem>.png; existe → sufixo -2, -3)
+    const std::string stem = convert::sanitizeName(
+        std::string(fileName).substr(0, std::string(fileName).size() -
+                                             ext.size() - 1));
+    std::string rel = "textures/hdri_" + stem + ".png";
+    for (int tryN = 2; g_storage->exists(rel) && tryN < 100; ++tryN) {
+        char buf[16];
+        std::snprintf(buf, sizeof(buf), "-%d", tryN);
+        rel = "textures/hdri_" + stem + buf + ".png";
+    }
+    if (!g_storage->makeDirs("textures") ||
+        !g_storage->writeBytes(rel, bytes.data(), bytes.size())) {
+        std::snprintf(out, outCap, "gravar HDRI falhou (engine.log)");
+        elog::error("environment: writeBytes '%s' FALHOU", rel.c_str());
+        return false;
+    }
+    env.hdriPath = rel;
+    // o ambient sai da MÉDIA CPU (as MESMAS fontes puras do apply de
+    // sempre — o PNG acabado de ler É a média, sem segundo I/O)
+    {
+        f32 avg[3];
+        averageColor(probe.rgba.data(), probe.width, probe.height, avg);
+        env.ambient = ambientFromAvg(avg);
+    }
+    refreshCatalog();   // o PNG entra no catálogo (o seletor de texturas vê)
+    std::snprintf(out, outCap, "HDRI aplicado: %.48s", rel.c_str());
+    elog::info("environment: HDRI '%s' → %s (ambient %.2f, TIC '%s')",
+               srcForLog, rel.c_str(), (double)env.ambient,
+               tsel.name.c_str());
+    return true;
+}
+
 bool browserImportHdri(const fileapi::DirEntry& e) {
     if (!g_storage || e.isDir) {
         return true;
@@ -4810,17 +4923,6 @@ bool browserImportHdri(const fileapi::DirEntry& e) {
             !fileapi::listDirEntries(g_browser.cwd, g_browser.entries);
         return false;
     }
-    // a extensão decide (o local lowerExt — o FileApi não exporta o seu)
-    std::string ext;
-    {
-        const size_t dot = e.name.rfind('.');
-        if (dot != std::string::npos && dot + 1 < e.name.size()) {
-            ext = e.name.substr(dot + 1);
-            for (char& c : ext) {
-                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            }
-        }
-    }
     Tic* tsel = g_scene.get(g_editor.selected);
     Environment* env =
         tsel ? tsel->getComponent<Environment>() : nullptr;
@@ -4831,17 +4933,6 @@ bool browserImportHdri(const fileapi::DirEntry& e) {
                    e.path.c_str());
         return true;
     }
-    if (ext != "png") {
-        char msg[128];
-        std::snprintf(msg, sizeof(msg),
-                      "HDRI: .%s fora do escopo — usa PNG equirect 2:1",
-                      ext.empty() ? "(sem extensão)" : ext.c_str());
-        showToast(msg);
-        elog::warn("environment: HDRI '%s' recusado (extensão .%s — o "
-                   "decoder da casa é PNG; o .hdr precisa do RGBE)",
-                   e.path.c_str(), ext.c_str());
-        return true;
-    }
     std::vector<u8> bytes;
     if (!fileapi::readAll(e.path, bytes) || bytes.empty()) {
         showToast("leitura falhou (causa no engine.log)");
@@ -4849,49 +4940,12 @@ bool browserImportHdri(const fileapi::DirEntry& e) {
                     e.path.c_str());
         return true;
     }
-    // valida ANTES de escrever: um PNG ilegível nunca entra no projeto
-    RawImage probe;
-    std::string perr;
-    if (!loadPng(bytes.data(), bytes.size(), probe, perr)) {
-        char msg[96];
-        std::snprintf(msg, sizeof(msg), "PNG inválido: %.40s", perr.c_str());
-        showToast(msg);
-        elog::error("environment: HDRI '%s' inválido — %s", e.path.c_str(),
-                    perr.c_str());
-        return true;
-    }
-    // nome sanitizado + colisão (hdri_<stem>.png; existe → sufixo -2, -3)
-    const std::string stem = convert::sanitizeName(
-        e.name.substr(0, e.name.size() - ext.size() - 1));
-    std::string rel = "textures/hdri_" + stem + ".png";
-    for (int tryN = 2; g_storage->exists(rel) && tryN < 100; ++tryN) {
-        char buf[16];
-        std::snprintf(buf, sizeof(buf), "-%d", tryN);
-        rel = "textures/hdri_" + stem + buf + ".png";
-    }
-    if (!g_storage->makeDirs("textures") ||
-        !g_storage->writeBytes(rel, bytes.data(), bytes.size())) {
-        showToast("gravar HDRI falhou (engine.log)");
-        elog::error("environment: writeBytes '%s' FALHOU", rel.c_str());
-        return true;
-    }
-    env->hdriPath = rel;
-    // o ambient sai da MÉDIA CPU (as MESMAS fontes puras do apply de
-    // sempre — o PNG acabado de ler É a média, sem segundo I/O)
-    {
-        f32 avg[3];
-        averageColor(probe.rgba.data(), probe.width, probe.height, avg);
-        env->ambient = ambientFromAvg(avg);
-    }
-    refreshCatalog();   // o PNG entra no catálogo (o seletor de texturas vê)
     char msg[96];
-    std::snprintf(msg, sizeof(msg), "HDRI aplicado: %.48s",
-                  rel.c_str());
+    hdriImportApply(*env, *tsel, e.name.c_str(), e.path.c_str(), bytes,
+                    msg, sizeof(msg));
     showToast(msg);
-    elog::info("environment: HDRI '%s' → %s (ambient %.2f, TIC '%s')",
-               e.path.c_str(), rel.c_str(), static_cast<double>(env->ambient),
-               tsel->name.c_str());
-    return true;
+    return true;   // o browser do C++ FECHA nos dois casos (o contrato de
+                    // antes: o toast diz o que aconteceu)
 }
 
 // 0.12-Y-F1 — o IMPORT da TEXTURA DA PARTÍCULA (o irmão do
@@ -6158,6 +6212,26 @@ void postLoadMigrateAndFixup() {
         // persiste as refs novas já (o próximo save é o do dono — este é o
         // "em silêncio": abrir o projeto velho NÃO pede nada a ninguém)
         g_project.saveActiveScene(*g_storage, g_scene);
+        refreshCatalog();
+    }
+    // 2.5) 1.3.2 (a linha TPS · §4) — A MIGRAÇÃO DO «AMBIENTE»: a cena
+    // carregada SEM nenhum Environment (projetos de antes da 1.2.10 e as
+    // cenas vazias do editor) ganha o TIC com o céu DA CASA — a ADIÇÃO
+    // pura (nenhum byte existente muda), persiste JÁ (o MESMO «em
+    // silêncio» das refs) e o baseline do auto-save corre DEPOIS disto
+    // no boot (o dump já contém o TIC — nenhum dirty fantasma).
+    if (Tic* amb = ensureSceneAmbienteTic(g_scene)) {
+        const char* cena =
+            g_project.activeScenePath()
+                ? g_project.activeScenePath()->c_str()
+                : "?";
+        elog::info(
+            "cena: migracao 1.3.2 — '%s' sem WorldEnvironment; o TIC "
+            "'Ambiente' criado (procedural, cobertura %.2f, tod 12)",
+            cena, (double)Environment::kNoEnvCoverage);
+        g_project.saveActiveScene(*g_storage, g_scene);
+        // a Hierarquia da UI renasce no snapshot do próximo tick (a
+        // listagem é da cena VIVA — o MESMO padrão do refreshCatalog)
         refreshCatalog();
     }
     // 3) .gm irmão de cada ref .gmesh → clips + esqueleto
@@ -13479,6 +13553,68 @@ static void installEditorBridgeHost() {
     bh.autosaveAskActive = [] { return g_editor.autoAsk; };
     bh.autosaveRecover = [] { return autosavePerformRecovery(); };
     bh.autosaveDiscard = [] { autosavePerformDiscard(); };
+    // 1.3.2 (AUDITORIA-TPS §0 · PARTE C) — A PARIDADE DO EDITOR C++: os
+    // MESMOS caminhos dos menus C++ (o toast vive DENTRO de cada função —
+    // o padrão da casa desde a 1.1.0); os PONTEIROS de estado publicam o
+    // eco no snapshot (o padrão do snapValue).
+    bh.alignCamToView = [](char* msg, size_t cap) -> bool {
+        (void)msg;
+        (void)cap;   // o texto é do TOAST (o MESMO do ch==5 do ⋮ do C++)
+        Tic* t = g_scene.get(g_editor.selected);
+        Transform3D* tr = t ? t->getComponent<Transform3D>() : nullptr;
+        if (!t || !tr) {
+            showToast("seleciona um TIC com transform (a câmara)");
+            return false;
+        }
+        camgizmo::alignToView(*tr, g_camera);
+        showToast("câmara alinhada à vista");
+        elog::info("editor: câmara '%s' alinhada à vista (bridge)",
+                   t->name.c_str());
+        return true;
+    };
+    // a MÃOZINHA: o g_editor.panMode é o gate do updateCameraOrbit (o
+    // toque do buraco JÁ chega lá pela bridge — faltava o interruptor)
+    bh.setPanMode = [](bool on) { g_editor.panMode = on; };
+    bh.panMode = &g_editor.panMode;
+    // o COLAR do clipboard (o choice 11 do menu ≡: pasteAsNew + o undo
+    // DENTRO; o clipboard arma-se no duplicateTic — o contrato do C++)
+    bh.pasteTic = []() -> Handle {
+        if (!g_clipValid) {
+            showToast("nada para colar (duplica um TIC primeiro)");
+            return Handle::invalid();
+        }
+        const editor::TicSnap before;   // vazio = criação (o MESMO do menu)
+        const Handle h = editor::pasteAsNew(g_scene, g_clipSnap);
+        if (h.valid()) {
+            g_undo.push(before, editor::snapTic(g_scene, h), h);
+            editor::selectTic(g_editor, h);
+            showToast("TIC colado");
+        }
+        return h;
+    };
+    bh.clipArmed = &g_clipValid;
+    // o HDRI pela bridge (o NÚCLEO PARTILHADO do browserImportHdri — o
+    // MESMO código nos DOIS caminhos; o staged do picker SAF chega por
+    // src ABSOLUTO, o contrato do terrainHeightmap/fsImport)
+    bh.envHdri = [](Handle tic, const char* src, char* msg,
+                    size_t cap) -> bool {
+        Tic* t = g_scene.get(tic);
+        Environment* env = t ? t->getComponent<Environment>() : nullptr;
+        if (!t || !env) {
+            std::snprintf(msg, cap, "seleciona um TIC WorldEnvironment");
+            return false;
+        }
+        std::vector<u8> bytes;
+        if (!fileapi::readAll(src, bytes) || bytes.empty()) {
+            std::snprintf(msg, cap, "leitura falhou (causa no engine.log)");
+            elog::error("environment: leitura do HDRI '%s' FALHOU (bridge)",
+                        src);
+            return false;
+        }
+        const char* slash = std::strrchr(src, '/');
+        const char* base = slash ? slash + 1 : src;
+        return hdriImportApply(*env, *t, base, src, bytes, msg, cap);
+    };
     bridge::install(bh);
 }
 

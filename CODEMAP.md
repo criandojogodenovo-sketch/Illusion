@@ -1,6 +1,22 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-12 · vc: 196
+Atualizado: 2026-12-13 · vc: 197
+> 1.3.2 (A PARIDADE DO EDITOR C++ + O CÉU COM DONO): o kNoEnvCoverage
+> (a FONTE ÚNICA da cobertura sem dono) em
+> app/src/main/cpp/components/Environment.h (o SkyRenderer.h referencia-
+> -a) + o STARTER PROCEDURAL em app/src/main/cpp/core/Project.cpp + a
+> MIGRAÇÃO DO «AMBIENTE» (ensureSceneAmbienteTic no
+> app/src/main/cpp/platform/main.cpp · o passo 2.5 do
+> postLoadMigrateAndFixup · o createSceneNamed semeia a cena nova) + os
+> ops de paridade na bridge (setPanMode/alignCamToView/pasteTic em
+> app/src/main/cpp/editor-bridge/EditorBridge.cpp — os hooks em
+> bh.* no main.cpp; o eco "panMode"/"clip" no snapshot) + o HDRI pela
+> bridge (o NÚCLEO PARTILHADO hdriImportApply no main.cpp · o op «envHdri»
+> · o botão EnvHdriActions no InspectorPanel.kt) + as ENTRAS
+> Collider/RopeComp no kCompMeta + o drag-reparent/multi-seleção/Colar em
+> app/src/main/java/vv/goni/editor/HierarchyPanel.kt + a mãozinha/align na
+> EditorTopBar.kt · pins em tests/test_editor_bridge.cpp + a FASE 1.3.2 do
+> tests/c33_virtual.cpp.
 > 1.3.1 (O CharacterBody DE JOGO): os 11 parâmetros POR CORPO em
 > app/src/main/cpp/components/BodyComp.h (defaults = o de sempre; o
 > round-trip no app/src/main/cpp/core/SceneSerializer.cpp grava SÓ o

@@ -247,6 +247,17 @@ object IllusionIcons {
         moveTo(12f, 21f); lineTo(12f, 15f)
         moveTo(12f, 15f); lineTo(19f, 15f)
     }
+    // 1.3.2 — a MÃOZINHA: o PAN de 1 dedo (a 6.ª ferramenta do rail do
+    // C++; o toggle da toolbar Compose lê o eco «editor.panMode»)
+    val hand: ImageVector get() = icon("hand") {
+        moveTo(8f, 13f); lineTo(8f, 7f)
+        moveTo(12f, 13f); lineTo(12f, 4.5f)
+        moveTo(16f, 13f); lineTo(16f, 7f)
+        moveTo(8f, 13f); curveTo(8f, 18.6f, 10f, 20.4f, 12f, 20.4f)
+        curveTo(14f, 20.4f, 16f, 18.6f, 16f, 13f)
+        moveTo(8f, 15.6f); curveTo(5.6f, 15.2f, 4.3f, 13f, 5.3f, 11.2f)
+        lineTo(7.6f, 8.6f)
+    }
     val importIcon: ImageVector get() = icon("import") {
         moveTo(12f, 3.5f); lineTo(12f, 14f)
         moveTo(8f, 10.5f); lineTo(12f, 14.5f); lineTo(16f, 10.5f)

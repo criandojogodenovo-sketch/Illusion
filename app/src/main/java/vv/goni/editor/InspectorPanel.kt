@@ -386,6 +386,13 @@ private fun ComponentSection(
             if (comp.name == "TerrenoComp") {
                 TerrainHeightmapActions(handle)
             }
+            // 1.3.2 (AUDITORIA-TPS §4 · «o gap real: o HDRI») — O IMPORT DO
+            // HDRI do WorldEnvironment no Compose: o prop «hdri» da reflexão
+            // continua SÓ DE LEITURA (a amostra mostra o ref); o IMPORT é
+            // que faltava (vivia só no navegador do editor C++)
+            if (comp.name == "Environment") {
+                EnvHdriActions(handle)
+            }
             // 1.2.10 (FASE 3.2) — a SUB-SECÇÃO «MATERIAL» do MeshRenderer: o
             // caption «Material» da 1.2.4.3 promove-se a secção recolhível
             // (o MESMO agrupamento do mockup do dono — os 5 SLOTS de
@@ -1158,6 +1165,66 @@ private fun AssetPickerDialog(
             TextButton(onClick = { runCatching(onDismiss) }) { Text("Fechar") }
         },
     )
+}
+
+// ---------------------------------------------------------------------------
+// 1.3.2 (AUDITORIA-TPS §4 · «o gap real: o HDRI») — O IMPORT DO HDRI do
+// WorldEnvironment: o seletor SAF (o MESMO pickProjectImport das abas) →
+// o op envHdri (o NÚCLEO PARTILHADO do browserImportHdri da engine: copia
+// para textures/hdri_*.png, escreve o hdriPath + o ambient da MÉDIA CPU —
+// «no Compose não se conseguia importar um HDRI»)
+// ---------------------------------------------------------------------------
+@Composable
+private fun EnvHdriActions(handle: Long) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var msg by remember(handle) { mutableStateOf<String?>(null) }
+    var busy by remember(handle) { mutableStateOf(false) }
+
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        OutlinedButton(
+            onClick = {
+                runCatching {
+                    val activity = ctx.animEditorActivity()
+                    when {
+                        activity == null ->
+                            msg = "Não foi possível abrir o seletor de ficheiros."
+                        else -> {
+                            busy = true
+                            msg = null
+                            activity.pickProjectImport { path, _, failure ->
+                                when {
+                                    failure != null -> { msg = failure; busy = false }
+                                    path != null -> scope.launch {
+                                        runCatching {
+                                            EditorClient.importEnvHdri(handle, path)
+                                        }.onSuccess { err -> msg = err }
+                                            .onFailure {
+                                                msg = "Não foi possível comunicar com a engine."
+                                            }
+                                        busy = false
+                                    }
+                                    else -> busy = false
+                                }
+                            }
+                        }
+                    }
+                }.onFailure { msg = "Não foi possível abrir o seletor." }
+            },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(if (busy) "A importar…" else "Importar HDRI (PNG equirect)…") }
+        msg?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = IllusionTokens.warn,
+            )
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -115,18 +115,35 @@ void populateStarter(Scene& scene, ProjectStarter starter) {
     // QUALQUER projeto novo nasce com o TIC "Ambiente" (o céu/skybox visível
     // e editável no Inspector desde o 1.º frame; o vazio de antes era o
     // céu da casa SEM dono). Os projetos ANTIGOS não mudam um byte (o
-    // populate corre SÓ no createNew — a compat é do .goni, não do starter)
+    // populate corre SÓ no createNew — a compat é do .goni, não do starter).
+    //
+    // 1.3.2 (a linha TPS · §4 da AUDITORIA-TPS) — O CÉU EXISTE DESDE O 1.º
+    // FRAME: a 1.2.10 nasceu o TIC mas o skyType ficou no DEFAULT DO CAMPO
+    // (SÓLIDO) — o gate do main (env!=nullptr && skyType==PROCEDURAL)
+    // NUNCA dispara e o quad do céu NEM EXISTE (a tela é o clear navy).
+    // Era o sintoma do dono «não vejo as nuvens procedurais». A CORTE:
+    // o TIC nasce PROCEDURAL com a COBERTURA SEM DONO (kNoEnvCoverage —
+    // o valor da casa do W-1) — o céu de um projeto NOVO é PÍXEL A PÍXEL
+    // o da era C++ (o default da casa quando env==nullptr), agora com
+    // dono editável. As cenas ANTIGAS gravadas não mudam (o skyType delas
+    // vem do .goni — a compat é do ficheiro, não do starter).
     if (starter != ProjectStarter::Basic && !platform) {
         Environment& empty = *starterTic(scene, "Ambiente", {0, 0, 0})
                                   .addComponent<Environment>();
+        empty.skyType = Environment::kSkyTypeProcedural;
+        empty.cloudCoverage = Environment::kNoEnvCoverage;
         empty.ambient = 1.15f;
         return;
     }
     Tic& camera = starterTic(scene, "Camera", platform ? Vec3{0, 4, 8} : Vec3{0, 2, 4});
     camera.getComponent<Transform3D>()->rot = Quat::fromEuler(platform ? -0.28f : -0.35f, 0, 0);
     camera.addComponent<CameraComp>();
+    // 1.3.2: o MESMO corte do ramo de cima — o TIC nasce PROCEDURAL com a
+    // cobertura sem dono (o céu da era C++ píxel a píxel, com dono editável)
     Environment& environment = *starterTic(scene, "Ambiente", {0, 0, 0})
                                     .addComponent<Environment>();
+    environment.skyType = Environment::kSkyTypeProcedural;
+    environment.cloudCoverage = Environment::kNoEnvCoverage;
     environment.ambient = 1.15f;
 
     if (!platform) {

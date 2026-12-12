@@ -264,6 +264,18 @@ struct Host {
     bool  (*autosaveAskActive)() = nullptr;
     bool  (*autosaveRecover)() = nullptr;
     void  (*autosaveDiscard)() = nullptr;
+    // 1.3.2 (AUDITORIA-TPS §0 · a PARTE C) — A PARIDADE DO EDITOR C++:
+    // as 4 linhas «FALTA» da matriz §0 + o HDRI de §4. Os hooks chamam o
+    // MESMO código dos menus C++ (o toast vive DENTRO da função apontada);
+    // os PONTEIROS de estado publicam o eco no snapshot «editor» (o
+    // padrão do snapValue — a UI nunca hardcoda).
+    bool  (*alignCamToView)(char* msg, size_t cap) = nullptr;  // o ch==5 ⋮
+    void  (*setPanMode)(bool on) = nullptr;   // a MÃOZINHA (1 dedo = pan)
+    const bool* panMode = nullptr;            // &g_editor.panMode
+    Handle (*pasteTic)() = nullptr;           // o pasteAsNew + undo do menu
+    const bool* clipArmed = nullptr;          // &g_clipValid (o eco «clip»)
+    bool  (*envHdri)(Handle tic, const char* src,
+                     char* msg, size_t cap) = nullptr;  // o núcleo do browser
     // 1.2.28 (R-086 · O BOOT PASSIVO): os hooks engineLoopDiag (1.2.26) e
     // bootState (1.2.27) SAÍRAM — o anel EngineLoopDiag foi revertido e o
     // campo "boot" do snapshot nasce dos ATÓMICOS do platform/BootTrace.h

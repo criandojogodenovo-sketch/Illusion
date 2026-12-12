@@ -15,6 +15,7 @@ package vv.goni.editor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 
 import androidx.compose.foundation.layout.Box
@@ -41,7 +42,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,9 +69,85 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
         flattenTree(snap.hierarchy, query, collapsed.value).distinctBy { it.node.handle }
     }
 
+    // 1.3.2 (AUDITORIA-TPS §0 · PARTE C) — A MULTI-SELEÇÃO (o conjunto
+    // ≤16 da EditorState C++ · ui/EditorUi.cpp:1298): o toque no ÍCONE DE
+    // TIPO alterna no conjunto (o MESMO gesto do C++); o chip «N ×» do
+    // cabeçalho LIMPA (volta à seleção simples). Os handles mortos saem
+    // por COMPACÇÃO (a vista derivada embaixo); a troca de cena recomeça
+    // (o conjunto da cena velha não atravessa — o contrato do C++).
+    val multi = remember { mutableStateOf(setOf<Long>()) }
+    val allHandles = remember(snap.hierarchy) { collectHandles(snap.hierarchy) }
+    val multiLive = multi.value.filterTo(LinkedHashSet()) { it in allHandles }
+
+    // 1.3.2 — O REPARENT POR DRAG (a EditorUi.cpp:1222 do C++ com o
+    // fantasma): o arrasto ARRANCA NA LONGA-PRENSÃO (não rouba o scroll);
+    // o alvo LEGAL acende (descendente de si próprio não é); o drop no
+    // VAZIO da lista é a RAIZ (o MESMO «Mover para a raiz»); o fora da
+    // lista CANCELA (o release de nunca aplicar a meio gesto).
+    var dragSrc by remember { mutableStateOf<Long?>(null) }
+    // null = nenhum (fora da lista — CANCELA) · -1 = o VAZIO da lista (raiz)
+    var dropTgt by remember { mutableStateOf<Long?>(null) }
+    val rowRects = remember { java.util.HashMap<Long, androidx.compose.ui.geometry.Rect>() }
+    var panelRect by remember {
+        mutableStateOf(androidx.compose.ui.geometry.Rect(0f, 0f, 0f, 0f))
+    }
+    fun hitRow(rootX: Float, rootY: Float): Long? {
+        var best: Long? = null
+        var bestArea = Float.MAX_VALUE
+        for ((h, r) in rowRects) {
+            if (h !in allHandles) continue          // o rect de uma linha morta
+            if (rootX >= r.left && rootX <= r.right && rootY >= r.top && rootY <= r.bottom) {
+                val area = r.width * r.height
+                if (area < bestArea) { best = h; bestArea = area }
+            }
+        }
+        return best
+    }
+    fun dropAt(pos: androidx.compose.ui.geometry.Offset): Long? {
+        if (dragSrc == null) return null
+        val x = panelRect.left + pos.x
+        val y = panelRect.top + pos.y
+        val inside = x >= panelRect.left && x <= panelRect.right &&
+            y >= panelRect.top && y <= panelRect.bottom
+        if (!inside) return null          // FORA da lista CANCELA (o release não aplica)
+        return hitRow(x, y) ?: -1L       // o VÃO da lista é a RAIZ (o drop no vazio)
+    }
+    fun dropLegal(src: Long, tgt: Long?): Boolean = when (tgt) {
+        null -> false
+        -1L -> hasParent(snap.hierarchy, src)   // o vazio só sobe QUEM tem pai
+        src -> false
+        else -> !isDescendantHandle(snap.hierarchy, ancestor = src, maybeChild = tgt)
+    }
+    fun applyDrop() {
+        val src = dragSrc
+        val tgt = dropTgt
+        if (src == null || tgt == null || !dropLegal(src, tgt)) return
+        EditorClient.send(
+            "reparentTic",
+            "handle" to src,
+            "parent" to (if (tgt == -1L) 0L else tgt),   // 0 = a raiz (o drop no vazio)
+        )
+    }
+
     // Uma única área de scroll: mesmo numa gaveta baixa, a pesquisa e o +
     // não ocupam todo o espaço disponível para a árvore.
-    LazyColumn(modifier.fillMaxSize()) {
+    LazyColumn(
+        modifier
+            .fillMaxSize()
+            .onGloballyPositioned { panelRect = it.boundsInRoot() }
+            .pointerInput(flat) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { pos ->
+                        val h = hitRow(panelRect.left + pos.x, panelRect.top + pos.y)
+                        dragSrc = h
+                        dropTgt = h
+                    },
+                    onDrag = { ch, _ -> dropTgt = dropAt(ch.position) },
+                    onDragEnd = { applyDrop(); dragSrc = null; dropTgt = null },
+                    onDragCancel = { dragSrc = null; dropTgt = null },
+                )
+            },
+    ) {
         item(key = EditorRowType.HierarchyChrome.key("header")) {
             // o cabeçalho + o + DA CRIAÇÃO (o catálogo da engine)
             Row(
@@ -91,6 +172,22 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                         .weight(1f)
                         .padding(start = 8.dp),
                 )
+                // o chip da MULTI-SELEÇÃO («N ×» limpa — o MESMO do cabeçalho
+                // C++); só nasce com ≥1 no conjunto VIVO (sem espaço, não
+                // desenha — o contrato do hierChipSlot)
+                if (multiLive.isNotEmpty()) {
+                    Text(
+                        "${multiLive.size} ×",
+                        style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                        color = IllusionTokens.sapphire,
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                            .clickableDep { multi.value = emptySet() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .semantics { contentDescription = "limpar a multi-seleção" },
+                    )
+                }
                 IconButton(
                     onClick = { showPresets = true },
                     modifier = Modifier.size(32.dp),
@@ -146,6 +243,11 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                 TicRow(
                     row = row,
                     selectedHandle = snap.selection,
+                    inMulti = row.node.handle in multiLive,
+                    multiEmpty = multiLive.isEmpty(),
+                    isDragSrc = dragSrc == row.node.handle,
+                    isDropTarget = dropTgt == row.node.handle &&
+                        dropLegal(dragSrc ?: row.node.handle, dropTgt),
                     hasChildren = row.node.children.isNotEmpty(),
                     collapsed = collapsed.value.contains(row.node.handle),
                     onToggleCollapse = {
@@ -159,18 +261,28 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                     onSelect = {
                         EditorClient.send("select", "handle" to it)
                     },
+                    onToggleMulti = {
+                        // o ALTERNAR no conjunto (≤16 — o teto da EditorState
+                        // C++); o conjunto VIVO é a vista derivada em cima
+                        val h = row.node.handle
+                        multi.value =
+                            if (h in multi.value) multi.value - h
+                            else if (multi.value.size < 16) multi.value + h
+                            else multi.value   // o tete cheio recusa calado
+                    },
                     onToggleVisible = {
                         EditorClient.send(
                             "setTicVisible", "handle" to it, "visible" to null,
                         )
                     },
                     onAction = { actionTic = row.node },
+                    onReportBounds = { r -> rowRects[row.node.handle] = r },
                 )
             }
         }
     }
 
-    // as ações do TIC (renomear/duplicar/reparent à raiz/apagar)
+    // as ações do TIC (renomear/duplicar/colar/reparent à raiz/apagar)
     actionTic?.let { tic ->
         EditorAlertDialog(
             onDismissRequest = { actionTic = null },
@@ -190,6 +302,18 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                         EditorClient.send("duplicateTic", "handle" to tic.handle)
                         actionTic = null
                     }) { Text("Duplicar") }
+                    // 1.3.2 — o COLAR DO CLIPBOARD (o choice 11 do menu ≡ do
+                    // C++): o duplicateTic ARMA o clipboard (o contrato do
+                    // C++ — duplicar E armazenar); o pasteTic cola com undo.
+                    // O botão DESLIGADO honesto quando não há nada (o eco
+                    // «editor.clip» — nunca um botão fingido)
+                    TextButton(
+                        onClick = {
+                            EditorClient.send("pasteTic")
+                            actionTic = null
+                        },
+                        enabled = snap.editor.clip,
+                    ) { Text(if (snap.editor.clip) "Colar TIC" else "Colar (clipboard vazio)") }
                     if (hasParent(snap.hierarchy, tic.handle)) {
                         TextButton(onClick = {
                             // o reparent À RAIZ (o drop no vazio do editor C++)
@@ -322,29 +446,83 @@ private fun hasParent(roots: List<TicNode>, handle: Long): Boolean {
     return depthOf(roots, 0) > 0
 }
 
-/** Uma linha da árvore (achatada — a profundidade indenta). */
+/** 1.3.2 — todos os handles VIVOS da árvore (a COMPACÇÃO da multi-seleção
+ *  e a vista derivada do conjunto — o MESMO contrato da EditorState C++). */
+private fun collectHandles(roots: List<TicNode>): Set<Long> {
+    val out = HashSet<Long>()
+    fun walk(list: List<TicNode>) {
+        for (n in list) {
+            out.add(n.handle)
+            walk(n.children)
+        }
+    }
+    walk(roots)
+    return out
+}
+
+/** 1.3.2 — o maybeChild é descendente do ancestor? (a regra canReparentTo
+ *  do C++: o drop NO PRÓPRIO FILHO recusa — o ciclo nunca se monta). */
+private fun isDescendantHandle(
+    roots: List<TicNode>,
+    ancestor: Long,
+    maybeChild: Long,
+): Boolean {
+    fun under(list: List<TicNode>): Boolean {
+        for (n in list) {
+            if (n.handle == ancestor) {
+                return anyIn(n.children)
+            }
+            if (under(n.children)) return true
+        }
+        return false
+    }
+    fun anyIn(list: List<TicNode>): Boolean {
+        for (n in list) {
+            if (n.handle == maybeChild) return true
+            if (anyIn(n.children)) return true
+        }
+        return false
+    }
+    return under(roots)
+}
+
+/** Uma linha da árvore (achatada — a profundidade indenta).
+ *  1.3.2 — os estados NOVOS: a MULTI (o conjunto conta como seleção — o
+ *  MESMO ink da EditorState C++), a ORIGEM do drag (o tom premido) e o
+ *  ALVO LEGAL (acende — o drop aplica no LARGAR, nunca a meio gesto). */
 @Composable
 private fun TicRow(
     row: FlatRow,
     selectedHandle: Long,
+    inMulti: Boolean,
+    multiEmpty: Boolean,
+    isDragSrc: Boolean,
+    isDropTarget: Boolean,
     hasChildren: Boolean,
     collapsed: Boolean,
     onToggleCollapse: () -> Unit,
     onSelect: (Long) -> Unit,
+    onToggleMulti: () -> Unit,
     onToggleVisible: (Long) -> Unit,
     onAction: (Long) -> Unit,
+    onReportBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
 ) {
     val tic = row.node
     val selected = tic.handle == selectedHandle
+    // o ink da linha (o MESMO da EditorState C++: a selecionada conta só
+    // com o conjunto VAZIO; o membro do conjunto acende SEMPRE)
+    val lit = (selected && multiEmpty) || inMulti
     Row(
         Modifier
             .fillMaxWidth()
             .height(IllusionDims.rowH)
+            .onGloballyPositioned { onReportBounds(it.boundsInRoot()) }
             .background(
-                if (selected) {
-                    IllusionTokens.sapphire.copy(alpha = 0.16f)
-                } else {
-                    androidx.compose.ui.graphics.Color.Transparent
+                when {
+                    isDropTarget -> IllusionTokens.sapphire.copy(alpha = 0.24f)
+                    lit -> IllusionTokens.sapphire.copy(alpha = 0.16f)
+                    isDragSrc -> IllusionTokens.sapphire.copy(alpha = 0.08f)
+                    else -> androidx.compose.ui.graphics.Color.Transparent
                 },
             )
             .clickable { onSelect(tic.handle) }
@@ -370,18 +548,34 @@ private fun TicRow(
         } else {
             Box(Modifier.size(26.dp))
         }
-        Icon(
-            kindIcon(tic.kind),
-            contentDescription = tic.kind,
-            tint = if (selected) IllusionTokens.sapphireSoft
-            else IllusionTokens.textSecondary,
-            modifier = Modifier.size(16.dp),
-        )
+        // o ÍCONE DE TIPO é a ALAVANCA da MULTI-SELEÇÃO (o gesto do C++:
+        // o toque na zona do ícone alterna no conjunto ≤16) — o alvo é a
+        // zona de 40dp da casa, o desenho segue 20dp
+        Box(
+            Modifier
+                .size(40.dp)
+                .clickableDep { onToggleMulti() }
+                .semantics { contentDescription = "alternar na multi-seleção" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                kindIcon(tic.kind),
+                contentDescription = tic.kind,
+                tint = when {
+                    lit -> IllusionTokens.sapphireSoft
+                    isDropTarget -> IllusionTokens.sapphire
+                    else -> IllusionTokens.textSecondary
+                },
+                modifier = Modifier.size(18.dp),
+            )
+        }
         Text(
             tic.name,
             style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-            color = if (selected) IllusionTokens.textPrimary
-            else IllusionTokens.textPrimary.copy(alpha = 0.86f),
+            color = when {
+                lit || isDropTarget -> IllusionTokens.textPrimary
+                else -> IllusionTokens.textPrimary.copy(alpha = 0.86f)
+            },
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )

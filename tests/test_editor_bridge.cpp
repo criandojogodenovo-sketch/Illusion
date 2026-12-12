@@ -186,6 +186,19 @@ struct TestHost {
     bool autosaveAskState = false;
     int autosaveRecoverCalls = 0, autosaveDiscardCalls = 0;
     bool autosaveRecoverRet = true;
+    // 1.3.2 — os gravadores do parity §0 (align/pan/paste/hdri)
+    int alignCamCalls = 0;
+    bool alignCamRet = true;
+    bool panModeState = false;
+    int setPanModeCalls = 0;
+    bool lastPanMode = false;
+    int pasteCalls = 0;
+    Handle pasteRet = Handle::invalid();
+    bool clipState = false;
+    int envHdriCalls = 0;
+    std::string envHdriSrc, envHdriMsg;
+    Handle envHdriTic = Handle::invalid();
+    bool envHdriRet = false;
 
     bridge::Host host();
 };
@@ -330,6 +343,31 @@ inline bridge::Host TestHost::host() {
             return g_th->autosaveRecoverRet;
         };
         h.autosaveDiscard = [] { ++g_th->autosaveDiscardCalls; };
+        // 1.3.2 — o parity §0: align/pan/paste/hdri (os MESMOS caminhos dos
+        // menus C++ pelos gravadores; os PONTEIROS publicam o eco no snapshot)
+        h.alignCamToView = [](char* msg, size_t cap) {
+            (void)msg; (void)cap;
+            ++g_th->alignCamCalls;
+            return g_th->alignCamRet;
+        };
+        h.setPanMode = [](bool on) {
+            ++g_th->setPanModeCalls;
+            g_th->lastPanMode = on;
+            g_th->panModeState = on;
+        };
+        h.panMode = &g_th->panModeState;
+        h.pasteTic = [] {
+            ++g_th->pasteCalls;
+            return g_th->pasteRet;
+        };
+        h.clipArmed = &g_th->clipState;
+        h.envHdri = [](Handle tic, const char* src, char* msg, size_t cap) {
+            ++g_th->envHdriCalls;
+            g_th->envHdriTic = tic;
+            g_th->envHdriSrc = src ? src : "";
+            std::snprintf(msg, cap, "%s", g_th->envHdriMsg.c_str());
+            return g_th->envHdriRet;
+        };
         // 1.1.0 — os ponteiros novos (undo/redo/duplicate/save/reparent/snap)
         h.canUndo = &g_th->canUndo;
         h.canRedo = &g_th->canRedo;
@@ -2202,5 +2240,99 @@ TEST(bridge_cenas_os_5_ops_a_lista_e_o_autosave) {
     tickForSnapshot(th, R"({"op":"sceneSwitch","idx":0,"reqId":214})");
     tickForSnapshot(th, R"({"op":"autosaveRecover","reqId":215})");
     tickForSnapshot(th, R"({"op":"autosaveDiscard","reqId":216})");
+    bridge::shutdown();
+}
+
+// 1.3.2 (AUDITORIA-TPS §0/§4 · a PARTE C da linha TPS) — A PARIDADE DO
+// EDITOR C++ QUE FALTAVA: o PAN de 1 dedo (a mãozinha), o alinhar-câmara
+// à vista, o colar do clipboard e o import do HDRI — os 4 pelos MESMOS
+// caminhos dos menus C++ (o Host é o GRAVADOR; o envelope valida ANTES).
+TEST(bridge_132_a_paridade_pan_align_paste_e_hdri) {
+    bridge::shutdown();
+    TestHost th;
+    bridge::install(th.host());
+    bridge::frameTick(0.0f);
+
+    // --- o PAN: o interruptor + o eco «editor.panMode» no snapshot ------
+    std::string s = tickForSnapshot(th, "{\"op\":\"setGizmoMode\",\"mode\":0}");
+    EXPECT(s.find("\"panMode\":false") != std::string::npos);   // parte desligado
+    s = tickForSnapshot(th, "{\"op\":\"setPanMode\",\"on\":true}");
+    EXPECT(th.setPanModeCalls == 1 && th.lastPanMode);
+    EXPECT(s.find("\"panMode\":true") != std::string::npos);    // o eco acorda
+    s = tickForSnapshot(th, "{\"op\":\"setPanMode\",\"on\":false}");
+    EXPECT(th.setPanModeCalls == 2 && !th.lastPanMode);
+    EXPECT(s.find("\"panMode\":false") != std::string::npos);
+    // o valor AUSENTE recusa SEM acordar o host (a validação da bridge)
+    tickForSnapshot(th, "{\"op\":\"setPanMode\"}");
+    tickForSnapshot(th, "{\"op\":\"setPanMode\",\"on\":\"sim\"}");
+    EXPECT(th.setPanModeCalls == 2);   // nada passou
+
+    // --- o ALIGN: o host é chamado; o DIRTY acorda (o save vê) ----------
+    s = tickForSnapshot(th, "{\"op\":\"alignCamToView\"}");
+    EXPECT(th.alignCamCalls == 1);
+    EXPECT(s.find("\"dirty\":true") != std::string::npos);
+    th.alignCamRet = false;   // sem TIC selecionado: o host recusa honesto
+    s = tickForSnapshot(th, "{\"op\":\"alignCamToView\"}");
+    EXPECT(th.alignCamCalls == 2);   // o host foi MESMO chamado (o toast é dele)
+
+    // --- o PASTE: o eco «editor.clip» + a chamada ------------------------
+    s = tickForSnapshot(th, "{\"op\":\"setGizmoMode\",\"mode\":0}");
+    EXPECT(s.find("\"clip\":false") != std::string::npos);      // vazio de fábrica
+    th.clipState = true;   // o duplicateTic ARMOU o clipboard
+    s = tickForSnapshot(th, "{\"op\":\"setGizmoMode\",\"mode\":0}");
+    EXPECT(s.find("\"clip\":true") != std::string::npos);
+    th.pasteRet = th.scene.create("Colado");
+    s = tickForSnapshot(th, "{\"op\":\"pasteTic\"}");
+    EXPECT(th.pasteCalls == 1);
+    EXPECT(s.find("\"dirty\":true") != std::string::npos);
+    th.pasteRet = Handle::invalid();   // nada no clipboard: o host recusa
+    s = tickForSnapshot(th, "{\"op\":\"pasteTic\"}");
+    EXPECT(th.pasteCalls == 2);   // o host foi MESMO chamado (o toast é dele)
+
+    // --- o HDRI: o envelope validado ANTES de acordar o Host -------------
+    const Handle hWe = th.scene.create("WE");
+    th.envHdriMsg = "HDRI aplicado: textures/hdri_ceu.png";
+    th.envHdriRet = true;
+    char cmd[192];
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"envHdri\",\"handle\":%llu,\"src\":\"/data/staged/ceu.png\",\"reqId\":300}",
+                  static_cast<unsigned long long>(rawOf(hWe)));
+    Json r = fsReply(th, cmd, 300);
+    EXPECT(th.envHdriCalls == 1);
+    EXPECT(th.envHdriSrc == "/data/staged/ceu.png");
+    EXPECT(th.envHdriTic == hWe);
+    EXPECT(r.find("ok") && r.find("ok")->boolean);
+    EXPECT(r.find("data") && r.find("data")->find("msg") &&
+           r.find("data")->find("msg")->string.find("ceu.png") !=
+               std::string::npos);
+    EXPECT(r.find("err") == nullptr);
+    // as recusas do envelope (a bridge SEM acordar o host de novo)
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"envHdri\",\"handle\":%llu,\"src\":\"relativa.png\",\"reqId\":301}",
+                  static_cast<unsigned long long>(rawOf(hWe)));
+    r = fsReply(th, cmd, 301);
+    EXPECT(r.find("ok") && !r.find("ok")->boolean);
+    EXPECT(r.find("err") &&
+           r.find("err")->string.find("inv") != std::string::npos);
+    r = fsReply(th, R"({"op":"envHdri","src":"/data/sem.png","reqId":302})", 302);
+    EXPECT(!r.find("ok")->boolean);
+    // a recusa HONESTA do host (sem TIC WorldEnvironment) viaja no eco
+    th.envHdriRet = false;
+    th.envHdriMsg = "seleciona um TIC WorldEnvironment";
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"envHdri\",\"handle\":%llu,\"src\":\"/data/hdr.hdr\",\"reqId\":303}",
+                  static_cast<unsigned long long>(rawOf(hWe)));
+    r = fsReply(th, cmd, 303);
+    EXPECT(!r.find("ok")->boolean);
+    EXPECT(r.find("err") &&
+           r.find("err")->string.find("WorldEnvironment") != std::string::npos);
+
+    // o comando sem host instalado não crasha (o recuso honesto da bridge)
+    bridge::shutdown();
+    bridge::install(bridge::Host{});
+    tickForSnapshot(th, "{\"op\":\"setPanMode\",\"on\":true}");
+    tickForSnapshot(th, "{\"op\":\"alignCamToView\"}");
+    tickForSnapshot(th, "{\"op\":\"pasteTic\"}");
+    tickForSnapshot(th, "{\"op\":\"envHdri\",\"handle\":1,\"src\":\"/x.png\",\"reqId\":304}");
     bridge::shutdown();
 }

@@ -1,10 +1,13 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-12 · vc: 196 · 1.3.1 — O CharacterBody DE JOGO
-(RELATORIO-1.3.1.md): os parâmetros POR CORPO no Inspector (defaults =
-o de sempre) + aceleração/degraus/coyote/slope — a parte B da linha
-TPS; a 1.3.0 (195) fechou as cenas + o auto-save + os glifos; ambas
-aguardam o dono no C33 (as listas §5 dos relatórios).
+Atualizado: 2026-12-13 · vc: 197 · 1.3.2 — A PARIDADE DO EDITOR C++
+> + O CÉU COM DONO (RELATORIO-1.3.2.md): as 4 linhas «FALTA» da §0
+> (pan de 1 dedo · alinhar-câmara · colar · HDRI) + a MIGRAÇÃO do
+> «Ambiente» (a hipótese (a) do dono CONFIRMADA: o starter da 1.2.10
+> nasceu SÓLIDO — o céu era SÓ o clear navy; as cenas SEM Environment
+> ganham o TIC com o céu da casa, píxel a píxel); a 1.3.1 (196) fechou
+> o CharacterBody de jogo; a 1.3.0 (195) as cenas + o auto-save + os
+> glifos; as três aguardam o dono no C33 (as listas §5 dos relatórios).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -13,6 +16,27 @@ aguardam o dono no C33 (as listas §5 dos relatórios).
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.3.2 (vc 197) — A PARIDADE DO EDITOR C++ + O CÉU COM DONO
+  (RELATORIO-1.3.2.md; a linha TPS §0/§4)**: (C1) AS 4 «FALTA» da
+  matriz §0 pela MESMA engine dos menus C++: o PAN de 1 dedo
+  (setPanMode + o eco «editor.panMode»; o consumo é o
+  updateCameraOrbit DE SEMPRE), o «Alinhar câmara à vista»
+  (camgizmo::alignToView), o COLAR do clipboard (o pasteTic com o
+  undo DENTRO; o duplicateTic ARMA — o contrato do menu C++) e o
+  IMPORT DO HDRI pela bridge (o NÚCLEO PARTILHADO hdriImportApply —
+  o MESMO código do browser C++; o botão «Importar HDRI» no
+  Inspector); (C2) O CÉU COM DONO: a CONFIRMAÇÃO do código — a 1.2.10
+  nasceu o TIC «Ambiente» mas o skyType ficou no DEFAULT DO CAMPO
+  (SÓLIDO) → o quad do céu NUNCA existia (a tela era o clear navy); a
+  CORTE: o starter PROCEDURAL com a cobertura sem dono
+  (kNoEnvCoverage 0,3 — a FONTE ÚNICA em Environment.h) + a MIGRAÇÃO
+  pós-load (a cena SEM Environment ganha o TIC com o céu DA CASA,
+  píxel a píxel, adição pura, idempotente; o createSceneNamed semeia
+  a cena nova); (C3) o kCompMeta COMPLETO (as entras Collider/
+  RopeComp) + o drag-reparent com alvo LEGAL e o drop-no-vazio = raiz
+  + a MULTI-SELEÇÃO (o toque no ícone de tipo, o chip «N ×» ≤16) na
+  HierarchyPanel.kt. PROVADO no harness (pin bridge_132… + FASE 1.3.2
+  do c33_virtual: 1496/0 + as mutações M-1..M-7 vermelho→verde).
 - **1.3.1 (vc 196) — O CharacterBody DE JOGO (RELATORIO-1.3.1.md; a
   linha TPS §2)**: os 11 parâmetros POR CORPO no BodyComp (speed/jump/
   gravity/accel/friction/airControl/stepOffset/coyoteTime/jumpCut/

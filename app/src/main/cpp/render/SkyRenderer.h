@@ -482,7 +482,7 @@ inline void dirToNdc(const Vec3& dir, const Vec3& right, const Vec3& up,
 // ---- 0.12-W-1: OS DEFAULTS SEM WorldEnvironment (a decisão do dono — o céu
 // procedural EXISTE por defeito; o WE é um OVERRIDE opcional) ---------------
 constexpr f32 kNoEnvTod      = 12.0f;   // o meio-dia (a identidade da Y-E)
-constexpr f32 kNoEnvCoverage = 0.3f;    // o valor do prompt do dono (W-1)
+constexpr f32 kNoEnvCoverage = Environment::kNoEnvCoverage;   // 1.3.2: a fonte única migrou ao Environment.h (o valor do prompt do dono W-1)
 
 } // namespace sky
 

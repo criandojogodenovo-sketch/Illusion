@@ -1288,3 +1288,16 @@ Prova de mutação (mutacao-R030a-vermelho.txt): `0x2196F3` (o azul órfão da s
 | Teste sentinela | `tests/test_charbody131.cpp` (9 pins: defaults byte a byte · aceleração/atrito · degrau 0,3 · rampa 45/30 + deslize · coyote dentro/fora · salto variável · normal do probe · faceMove · round-trip) + a FASE 1.3.1 do c33_virtual (a gravidade por corpo pelo Inspector chega ao Play) |
 | Prova de mutação | **M-R-090** (o `coyoteLeft = 0.0f` no pousar): o pin FICA VERMELHO («o coyote dá o salto DENTRO da janela»); REPOSTO: VERDE. Colada no RELATORIO-1.3.1.md §4 |
 | Padrão proibido | «a graça do coyote concedida em qualquer sítio que não o POUSAR (grounded) — a janela vive entre deixar o chão e expirar» |
+
+## R-091 · A MIGRAÇÃO DO «AMBIENTE» DUPLICARIA (a adição pura e idempotente) (1.3.2)
+
+| | |
+|---|---|
+| ID | R-091 |
+| Reportado | A MUTAÇÃO da 1.3.2 (a sentinela da migração do «Ambiente» — AUDITORIA-TPS §4): a cena que JÁ TEM um Environment a ganhar UM SEGUNDO «Ambiente» a cada load — a adição pura viraria duplicação (o guard do WorldEnvironment recusava o explícito mas a MIGRAÇÃO não tinha sentinela própria) |
+| Sintoma vigiado | o load de uma cena COM Environment NÃO cria TIC nenhum; o 2.º load da mesma cena também NÃO (a migração é IDEMPOTENTE — o `environments().size()` não cresce nunca sozinho) |
+| Causa (ficheiro:linha) | A MUTAÇÃO: em `platform/main.cpp` (`ensureSceneAmbienteTic`), trocar o guard `if (scene.components().environments().size() > 0) return nullptr;` por `if (false)` — a migração cria SEMPRE |
+| Fix | O código de sempre da 1.3.2 já está certo (o guard é a PRIMEIRA linha da função; a cena COM dono nunca é tocada); a SENTINELA é a FASE 1.3.2 do `tests/c33_virtual.cpp` (o passo «A MIGRAÇÃO DO «Ambiente»») |
+| Teste sentinela | `tests/c33_virtual.cpp` FASE 1.3.2: a migração nasce procedural com a cobertura sem dono + o `.goni` persistiu (o Bau continua) + a IDEMPOTÊNCIA (o 2.º load não duplica) + a cena «velha» COM dono NÃO é tocada (o SÓLIDO 0,9 do dono dela fica); `tests/test_editor_bridge.cpp` `bridge_132_a_paridade_pan_align_paste_e_hdri` |
+| Prova de mutação | **M-R-091** (o guard por `if (false)`): a FASE 1.3.2 fica VERMELHA (a duplicação em cascata — 18 falhas); REPOSTO: VERDE. Colada no RELATORIO-1.3.2.md §4 |
+| Padrão proibido | «a migração que cria SEM olhar (a adição pura consulta ANTES — uma cena com dono NUNCA ganha segundo; a migração idempotente em TODOS os loads)» |

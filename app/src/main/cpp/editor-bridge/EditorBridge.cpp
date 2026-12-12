@@ -576,6 +576,19 @@ static const CompMeta kCompMeta[] = {
      "o percurso por waypoints + a área de deteção (um Collider trigger "
      "do TIC) + o diálogo ligado",
      "gameplay", true, nullptr, nullptr},
+    // 1.3.2 (AUDITORIA-TPS §0 · PARTE C) — O CATÁLOGO COMPLETO: o Collider
+    // e o RopeComp JÁ ERAM registados (core/ComponentStore.cpp:86/105) com
+    // reflexão (kCollider 10 props · kRopeComp 3 — ComponentProps.cpp) e
+    // wireframe no viewport (desde a 1.2.31) — faltava a ENTRA no kCompMeta
+    // (o catálogo do diálogo «Adicionar componente» não os oferecia; o
+    // «Colisores» só chegava a quem já o tinha do .goni).
+    {"Collider", "Colisores",
+     "as caixas/esferas do TIC: gatilhos, áreas de deteção e raycast "
+     "(a física de CORPOS vive no «Corpo 3D»)",
+     "física", true, nullptr, nullptr},
+    {"RopeComp", "Corda",
+     "a corda física com vértices e pêndulo (o vento lê ponto a ponto)",
+     "física", true, nullptr, nullptr},
 };
 const CompMeta* compMetaOf(const char* name) {
     for (const CompMeta& m : kCompMeta) {
@@ -1679,6 +1692,51 @@ void execCommand(const Json& cmd) {
         S.snapshotDirty = true;
         return;
     }
+    // 1.3.2 (AUDITORIA-TPS §0 · a PARTE C da linha TPS) — A PARIDADE
+    // DO EDITOR C++ QUE FALTAVA (as 4 linhas FALTA da matriz §0):
+    if (op == "setPanMode") {
+        // «PAN de 1 dedo» (a MÃOZINHA · ui/ViewportChrome.cpp:355 do C++):
+        // o g_editor.panMode da ENGINE — o MESMO gate que o
+        // updateCameraOrbit consome (o toque do buraco JÁ chega lá; faltava
+        // o interruptor). O eco «editor.panMode» no snapshot.
+        const Json* onV = get(cmd, "on");
+        if (!H.setPanMode || !onV || onV->type != Json::Type::Bool) {
+            elog::warn("bridge: setPanMode — recusado (valor ausente)");
+            return;
+        }
+        H.setPanMode(onV->boolean);
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        return;
+    }
+    if (op == "alignCamToView") {
+        // «Alinhar câmara à vista» (o ch==5 do menu ⋮ do C++ —
+        // camgizmo::alignToView): o TIC selecionado com Transform3D ganha
+        // a POSE da orbit de edição. O toast é da Host (o MESMO do C++).
+        if (!H.alignCamToView) return;   // host velho: a UI nunca devia pedir
+        if (H.alignCamToView(nullptr, 0)) {
+            std::lock_guard<std::mutex> lk(S.mtx);
+            S.dirty = true;   // o transform mudou (o save/autosave vê)
+        }
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        return;
+    }
+    if (op == "pasteTic") {
+        // «Colar TIC» (o choice 11 do menu ≡ do C++ — pasteAsNew + o push
+        // do undo DENTRO da Host): o clipboard arma-se no duplicateTic
+        // (o MESMO contrato do menu C++ — duplicar E armazenar). O eco
+        // «editor.clip» no snapshot (a UI liga o botão com ELE).
+        if (!H.pasteTic) return;
+        const Handle pasted = H.pasteTic();
+        if (pasted.valid()) {
+            std::lock_guard<std::mutex> lk(S.mtx);
+            S.dirty = true;   // a cena ganhou um TIC (o autosave vê)
+        }
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        return;
+    }
     if (op == "reparentTic") {
         Handle child, parent;
         if (!readHandle(cmd, "handle", child) ||
@@ -2065,6 +2123,47 @@ void execCommand(const Json& cmd) {
                           msg[0] != '\0' ? std::string(msg)
                                          : std::string(
                                                "A importação do heightmap "
+                                               "falhou (a causa está no "
+                                               "engine.log)."));
+                }
+            }
+        }
+    } else if (op == "envHdri") {
+        // 1.3.2 (AUDITORIA-TPS §4 · «o gap real: o HDRI») — O IMPORT DO
+        // HDRI pela bridge: na tabela de reflexão o prop «hdri» é SÓ de
+        // LEITURA (o ComponentProps não tem escritores); o import vivia
+        // SÓ no navegador do editor C++ (browserImportHdri). O op é a
+        // PORTA da FONTE ÚNICA: o host corre o NÚCLEO PARTILHADO (o
+        // MESMO código do browser C++; o PNG lê-se do STAGED do picker
+        // SAF — o MESMO contrato do src do terrainHeightmap/fsImport).
+        Handle hEnv = Handle::invalid();
+        if (!readHandle(cmd, "handle", hEnv)) {
+            fsErr(result, reqId, "Identificador do TIC inválido.");
+        } else {
+            const std::string src = jsonStr(get(cmd, "src"));
+            if (src.empty() || src.front() != '/' ||
+                src.find('\0') != std::string::npos) {
+                fsErr(result, reqId, "Ficheiro de importação inválido.");
+            } else if (H.envHdri == nullptr) {
+                fsErr(result, reqId,
+                      "A importação de HDRI não está disponível.");
+            } else {
+                char msg[160] = "";
+                if (H.envHdri(hEnv, src.c_str(), msg, sizeof(msg))) {
+                    Json d = jobj();
+                    put(d, "msg", jstr(msg[0] != '\0' ? msg
+                                                     : "HDRI aplicado"));
+                    fsOk(result, reqId, std::move(d));
+                    {
+                        // o Environment MUDOU (o autosave vê o import)
+                        std::lock_guard<std::mutex> lk(S.mtx);
+                        S.dirty = true;
+                    }
+                } else {
+                    fsErr(result, reqId,
+                          msg[0] != '\0' ? std::string(msg)
+                                         : std::string(
+                                               "A importação do HDRI "
                                                "falhou (a causa está no "
                                                "engine.log)."));
                 }
@@ -2879,6 +2978,11 @@ void frameTick(f32 dt) {
         // 1.2.4.4 — a PROFUNDIDADE do undo (aditiva; null = não publicada)
         if (H.undoDepth) put(ed, "undoDepth", jnum(H.undoDepth()));
         if (H.snapValue) put(ed, "snap", jnum(*H.snapValue));
+        // 1.3.2 — O ECO DO PARITY §0 (ADITIVO — o decode antigo ignora):
+        // o PAN de 1 dedo (o toggle da mãozinha lê AQUI) e o clipboard do
+        // Colar (o duplicateTic arma; o pasteTic consome)
+        if (H.panMode) put(ed, "panMode", jbool(*H.panMode));
+        if (H.clipArmed) put(ed, "clip", jbool(*H.clipArmed));
         put(ed, "lastSaveOk", jbool(S.lastSaveOk));
         put(root, "editor", std::move(ed));
         // fase/terreno T2 — o estado da ESCULTURA (a toolbar lê AQUI: os

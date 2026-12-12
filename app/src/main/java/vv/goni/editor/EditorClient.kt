@@ -324,12 +324,15 @@ data class AuthoredLighting(
     val submitted: Long?,
 )
 
-/** 1.1.0 — o estado do EDITOR (undo/redo/snap/save/dirty). */
+/** 1.1.0 — o estado do EDITOR (undo/redo/snap/save/dirty).
+ *  1.3.2 — os ecos do parity §0: panMode (a mãozinha) + clip (o Colar). */
 data class EditorState(
     val canUndo: Boolean,
     val canRedo: Boolean,
     val snap: Float,
     val lastSaveOk: Boolean,
+    val panMode: Boolean = false,
+    val clip: Boolean = false,
 )
 
 /** As estatísticas do frame (a FONTE ÚNICA DrawStats da engine). */
@@ -749,6 +752,21 @@ object EditorClient {
         return if (r.ok) null else (r.err ?: "A importação falhou.")
     }
 
+    /**
+     * 1.3.2 — Importa um HDRI (PNG equirect 2:1) ao Environment do TIC
+     * (o seletor SAF do Inspector → o op «envHdri» → o NÚCLEO PARTILHADO do
+     * browserImportHdri da engine: copia para textures/hdri_*.png e escreve
+     * o hdriPath + o ambient da MÉDIA CPU — o gap §4 «no Compose não se
+     * consegue importar um HDRI»).
+     * Devolve null em sucesso; senão a mensagem honesta da engine.
+     */
+    suspend fun importEnvHdri(handle: Long, src: String): String? {
+        val r = runCatching {
+            requestFs("envHdri", "handle" to handle, "src" to src)
+        }.getOrNull() ?: return "A ponte não aceitou o pedido."
+        return if (r.ok) null else (r.err ?: "A importação falhou.")
+    }
+
     /** null só após um eco de sucesso; caso contrário, a mensagem a mostrar. */
     suspend fun attachComponent(handle: Long, component: String): String? {
         val reqId = UUID.randomUUID().toString()
@@ -1061,6 +1079,10 @@ object EditorClient {
                 canRedo = ed?.optBoolean("canRedo", false) ?: false,
                 snap = ed?.optDouble("snap", 0.0)?.toFloat() ?: 0f,
                 lastSaveOk = ed?.optBoolean("lastSaveOk", false) ?: false,
+                // 1.3.2 — os ecos ADITIVOS do parity §0 (a engine velha não
+                // publica: o default é o estado DESLIGADO de sempre)
+                panMode = ed?.optBoolean("panMode", false) ?: false,
+                clip = ed?.optBoolean("clip", false) ?: false,
             ),
             dirty = o.optBoolean("dirty", false),
             catalogPresets = cat?.optJSONArray("presets")?.objects { p ->

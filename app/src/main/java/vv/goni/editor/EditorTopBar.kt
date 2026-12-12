@@ -413,6 +413,18 @@ fun ViewportToolbar(
             EditorClient.send("setGizmoMode", "mode" to 2)
         }
 
+        // 1.3.2 — A MÃOZINHA: o PAN de 1 dedo (a 6.ª ferramenta do rail do
+        // C++ · ui/ViewportChrome.cpp:355). O estado vive NA ENGINE (o eco
+        // "editor.panMode" — a fonte única); o consumo é o MESMO
+        // updateCameraOrbit que o C++ usa (o toque do buraco já chegava
+        // lá pela bridge — faltava o interruptor).
+        ViewportToolIcon(
+            IllusionIcons.hand, "pan (1 dedo)",
+            active = snap.editor.panMode,
+        ) {
+            EditorClient.send("setPanMode", "on" to !snap.editor.panMode)
+        }
+
         // o SNAP (o chip [snap: N] da barra C++ — o valor real da engine)
         ViewportToolIcon(
             IllusionIcons.snap, "íman de posição",
@@ -488,6 +500,16 @@ fun ViewportToolbar(
             tint = IllusionTokens.textSecondary,
         ) {
             EditorClient.send("resetCamera")
+        }
+
+        // 1.3.2 — «ALINHAR CÂMARA À VISTA» (o ch==5 do menu ⋮ do C++ ·
+        // main.cpp camgizmo::alignToView): o TIC selecionado com câmara
+        // ganha a POSE da orbit de edição — a FALTA mais pedida da §0
+        ToolIcon(
+            IllusionIcons.camera, "Câmara (alinhar à vista)",
+            tint = IllusionTokens.textSecondary,
+        ) {
+            EditorClient.send("alignCamToView")
         }
 
         // 1.2.10 — a PERSPETIVA: botão DESACTIVADO honesto (o motor NÃO

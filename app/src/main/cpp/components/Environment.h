@@ -48,6 +48,15 @@ public:
     static constexpr f32 kCoverageDefault = 0.4f;
     static constexpr f32 kSpeedDefault    = 0.02f;
     static constexpr f32 kSpeedMax        = 0.2f;   // o teto do slider (10×)
+    // 1.3.2 (a linha TPS · §4 da AUDITORIA-TPS) — A COBERTURA SEM DONO: o
+    // valor que o céu usava ANTES do TIC «Ambiente» existir (o default da
+    // casa quando env==nullptr — o valor do prompt do dono na W-1). Vive
+    // AQUI (a fonte única): o SkyRenderer referencia-a, o starter e a
+    // migração da 1.3.2 criam o TIC com ELA para reproduzir o céu da era
+    // C++ píxel a píxel (o kCoverageDefault 0.4 é o DEFAULT DO CAMPO para
+    // .gonis; este é o default DA CASA sem dono — não são o mesmo número
+    // e nunca foram).
+    static constexpr f32 kNoEnvCoverage   = 0.3f;
     // 0.12-Y-E: o CICLO DIA/NOITE — o meio-dia (12) é a IDENTIDADE do céu
     // (o byte a byte da D: o gradiente e a luz de sempre com tod 12)
     static constexpr f32 kTodDefault      = 12.0f;  // 0..24 horas

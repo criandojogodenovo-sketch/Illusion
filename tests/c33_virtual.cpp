@@ -5220,13 +5220,29 @@ int main() {
                 g_toast[0] = '\0';
                 // 1.2.10 (FASE 3.3 · o dono): o SKYBOX DO WORLDENVIRONMENT
                 // IMPLÍCITO — TODO projeto novo nasce com o TIC "Ambiente"
-                // e o clear da viewport é o SKYCOLOR DELE (o céu visível e
-                // editável desde o 1.º frame). Afera-se ANTES de esvaziar a
-                // cena (o pixel no MESMO sítio do check do clear de sempre)
+                // (o céu visível e editável desde o 1.º frame). Afera-se
+                // ANTES de esvaziar a cena (o pixel no MESMO sítio do check
+                // do clear de sempre).
+                // 1.3.2 (a linha TPS · §4 da AUDITORIA-TPS) — O CONTRATO
+                // MUDA NO TIPO: o TIC nasce PROCEDURAL com a cobertura sem
+                // dono (a 1.2.10 deixava o skyType no DEFAULT DO CAMPO —
+                // SÓLIDO; o céu do dono era SÓ o clear navy). O PIXEL segue
+                // a LER o clear do Environment (o quad do céu pinta POR
+                // CIMA no GL REAL; o STUB do c33_virtual não corre o FS —
+                // o quad é provado no RASTER (golden_z2) e o Params píxel
+                // a píxel na FASE 1.3.2; o clear é a evidência DO STUB)
                 if (const Handle hAmb = g_scene.find("Ambiente"); hAmb.valid()) {
                     if (const Tic* tAmb = g_scene.get(hAmb)) {
                         const Environment* env13 =
                             tAmb->getComponent<Environment>();
+                        check(env13 != nullptr &&
+                                  env13->skyType ==
+                                      Environment::kSkyTypeProcedural &&
+                                  env13->cloudCoverage ==
+                                      Environment::kNoEnvCoverage,
+                              "1.3.2 o TIC 'Ambiente' do starter nasce "
+                              "PROCEDURAL com a cobertura sem dono (o céu "
+                              "da casa §4 — não o default SÓLIDO da 1.2.10)");
                         if (env13 && tAmb->active) {
                             frame();
                             auto [pngW, jsW] = exportScreen("editor");
@@ -5246,9 +5262,10 @@ int main() {
                                 check(imgW.rgba[piW] == scR &&
                                           imgW.rgba[piW + 1] == scG &&
                                           imgW.rgba[piW + 2] == scB,
-                                      "1.2.10 o SKYBOX IMPLÍCITO: com o "
-                                      "TIC 'Ambiente' o clear é o skyColor "
-                                      "do Environment (o céu do dono)");
+                                      "1.3.2 com o TIC 'Ambiente' "
+                                      "PROCEDURAL o clear continua o "
+                                      "skyColor dele (o stub não corre o "
+                                      "FS — o quad é do RASTER/1.3.2)");
                             }
                         }
                     }
@@ -10876,6 +10893,22 @@ int main() {
 
         // ---- o GUARD do WorldEnvironment sob stress (o 2.º é RECUSADO) ----
         {
+            // 1.3.2 — a MIGRAÇÃO do «Ambiente» (e o starter da 1.2.10)
+            // deixam a cena COM um Environment; o guard afere-se da BASE
+            // LIMPA — tira-se o dono primeiro (o MESMO delete da UI; a
+            // fase devolve a cena ao ponto DE FORMA VERIFICADA em baixo)
+            {
+                std::vector<Handle> donos132;
+                g_scene.forEachActive([&](const Tic& t) {
+                    if (t.getComponent<Environment>()) {
+                        donos132.push_back(t.handle);
+                    }
+                });
+                for (const Handle hDono : donos132) {
+                    g_scene.destroy(hDono);
+                }
+                pumpStep();
+            }
             pumpStep();   // o 1.º tick publica o snapshot (o «antes» honesto)
             const int before = snapTics();
             std::set<u32> idxBefore;
@@ -14822,6 +14855,454 @@ int main() {
 
         passo("a higiene da fase (o storage sai)");
         {
+            g_projectReady = false;
+            g_project = Project{};
+            g_storage.reset();
+        }
+    }
+
+    // FASE 1.3.2 — A PARIDADE DO EDITOR C++ + O CÉU COM DONO (a parte C
+    // da linha TPS — AUDITORIA-TPS §0/§4): as 4 linhas «FALTA» da matriz
+    // (o PAN de 1 dedo, o alinhar-câmara, o colar, o HDRI) pelos MESMOS
+    // caminhos dos menus C++, e a MIGRAÇÃO DO «AMBIENTE» (a hipótese (a)
+    // do dono confirmada: as cenas SEM WorldEnvironment ganham o TIC com
+    // o céu DA CASA — píxel a píxel, agora editável).
+    fase("FASE 1.3.2 — a paridade §0 (pan/align/colar/hdri) + a migração do «Ambiente»");
+    {
+        auto sendCmd32 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump32 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        auto snapHas32 = [](const char* needle) -> bool {
+            const std::string s = bridge::snapshotCopy();
+            return s.find(needle) != std::string::npos;
+        };
+        if (g_editor.playMode) {
+            (void)sendCmd32("{\"op\":\"stop\"}");
+            pump32(2);
+        }
+        g_projectReady = false;
+        g_project = Project{};
+        auto st32 = std::make_unique<FakeStorage>();
+        FakeStorage* rawSt32 = st32.get();
+        check(Project::createNew(*rawSt32, "tps132", g_project),
+              "32.0 projeto criado no storage");
+        // a main ANTIGA (pré-1.2.10): SEM nenhum Environment — só o Bau
+        {
+            g_scene.clear();
+            const Handle hBau = g_scene.create("Bau");
+            g_scene.get(hBau)->addComponent<Transform3D>();
+            check(g_project.saveActiveScene(*rawSt32, g_scene),
+                  "32.0 a main gravada SEM WorldEnvironment (a cena da era pré-1.2.10)");
+            g_scene.clear();
+        }
+        g_storage = std::move(st32);
+        g_projectReady = true;
+        g_resources.setStorage(rawSt32);
+        android_app app32;
+        std::memset(&app32, 0, sizeof(app32));
+        app32.contentRect = {0, 24, 1512, 720};
+        app32.window = reinterpret_cast<ANativeWindow*>(0x1234);
+        boottrace::resetForTest();
+        boottrace::begin("1.3.2-c33virtual");
+        onAppCmd(&app32, APP_CMD_TERM_WINDOW);
+        onAppCmd(&app32, APP_CMD_INIT_WINDOW);
+        check(g_ready, "32.0 boot completo (a base da fase)");
+
+        passo("A MIGRAÇÃO DO «AMBIENTE» (a hipótese (a) do dono — §4)");
+        {
+            const Handle hAmb = g_scene.find("Ambiente");
+            check(hAmb.valid(),
+                  "32.1 o TIC «Ambiente» NASCEU no load (a cena veio SEM um — a migração)");
+            const Tic* tAmb = g_scene.get(hAmb);
+            const Environment* env32 =
+                tAmb ? tAmb->getComponent<Environment>() : nullptr;
+            check(env32 != nullptr &&
+                      env32->skyType == Environment::kSkyTypeProcedural,
+                  "32.1 a migração nasce PROCEDURAL (o céu existe — não o SÓLIDO da 1.2.10)");
+            check(env32 != nullptr &&
+                      env32->cloudCoverage == Environment::kNoEnvCoverage,
+                  "32.1 a cobertura é a SEM DONO (kNoEnvCoverage 0,3 — o valor da casa W-1)");
+            check(env32 != nullptr && env32->timeOfDay == 12.0f &&
+                      env32->ambient == 1.0f,
+                  "32.1 o tod 12 do default + o ambient 1.0 do env==nullptr (o lit não muda o byte)");
+            // a persistência silenciosa (o MESMO «em silêncio» das refs)
+            std::string texto32;
+            check(rawSt32->readText("scenes/main.goni", texto32) &&
+                      texto32.find("Ambiente") != std::string::npos &&
+                      texto32.find("cloudCov") != std::string::npos,
+                  "32.1 o .goni PERSISTIU o TIC (a adição pura — o Bau continua lá)");
+            check(texto32.find("Bau") != std::string::npos,
+                  "32.1 nada se perdeu (o Bau no ficheiro)");
+            // A IDEMPOTÊNCIA: carregar de novo NÃO duplica
+            check(g_project.loadActiveScene(*rawSt32, g_scene, makeLoadCtx()),
+                  "32.1 o 2.º load da main");
+            postLoadMigrateAndFixup();
+            u32 envCount32 = 0;
+            for (u32 i = 0;
+                 i < g_scene.components().environments().size(); ++i) {
+                if (g_scene.get(g_scene.components().environments()
+                                    .owner(i)) != nullptr) {
+                    ++envCount32;
+                }
+            }
+            check(envCount32 == 1,
+                  "32.1 a migração é IDEMPOTENTE (o 2.º load NÃO duplica o TIC)");
+            // a cena COM DONO não é tocada: um Environment próprio (SÓLIDO
+            // 0,9 — a escolha do dono da cena) continua EXATAMENTE assim
+            {
+                // a «velha» é uma cena FRESCA com SÓ o Dono dela (a main
+                // em disco fica como está — a adição nunca é subtração)
+                g_scene.clear();
+                const Handle hDono = g_scene.create("Dono");
+                Environment& eDono =
+                    *g_scene.get(hDono)->addComponent<Environment>();
+                eDono.cloudCoverage = 0.9f;
+                eDono.skyType = Environment::kSkyTypeSolid;
+                check(g_project.addScene("velha") &&
+                          g_project.saveActiveScene(*rawSt32, g_scene),
+                      "32.1 a cena «velha» gravada COM o seu próprio Environment");
+                g_scene.clear();
+                // o load da «velha» (a ativa) — a migração NÃO mexe nela
+                check(g_project.loadActiveScene(*rawSt32, g_scene,
+                                                makeLoadCtx()),
+                      "32.1 o load da «velha»");
+                postLoadMigrateAndFixup();
+                u32 naVelha = 0;
+                for (u32 i = 0;
+                     i < g_scene.components().environments().size(); ++i) {
+                    if (g_scene.get(g_scene.components().environments()
+                                        .owner(i)) != nullptr) {
+                        ++naVelha;
+                    }
+                }
+                const Environment* eVelha = nullptr;
+                for (u32 i = 0;
+                     i < g_scene.components().environments().size(); ++i) {
+                    if (g_scene.get(g_scene.components().environments()
+                                        .owner(i)) != nullptr) {
+                        eVelha = &g_scene.components().environments().at(i);
+                        break;
+                    }
+                }
+                check(naVelha == 1 && eVelha && eVelha->cloudCoverage == 0.9f &&
+                          eVelha->skyType == Environment::kSkyTypeSolid,
+                      "32.1 a cena COM dono NÃO é tocada (o SÓLIDO 0,9 do dono dela fica)");
+            }
+        }
+
+        passo("A PARIDADE PÍXEL A PÍXEL do céu (a fonte pura partilhada)");
+        {
+            // o env MIGRADO vs o env==nullptr: o Params É O MESMO (o quad
+            // do céu pinta o MESMO — a prova da era C++ no céu da casa)
+            const Environment* env32 = nullptr;
+            for (u32 i = 0;
+                 i < g_scene.components().environments().size(); ++i) {
+                if (g_scene.get(g_scene.components().environments()
+                                    .owner(i)) != nullptr) {
+                    env32 = &g_scene.components().environments().at(i);
+                    break;
+                }
+            }
+            // (a «velha» tem o DONO dela — para a prova da CASA usa-se uma
+            // TIC migrada: a main de novo)
+            g_project.activeScene = 0;
+            check(g_project.loadActiveScene(*rawSt32, g_scene, makeLoadCtx()),
+                  "32.2 a main de volta (a ativa)");
+            postLoadMigrateAndFixup();
+            env32 = nullptr;
+            for (u32 i = 0;
+                 i < g_scene.components().environments().size(); ++i) {
+                if (g_scene.get(g_scene.components().environments()
+                                    .owner(i)) != nullptr) {
+                    env32 = &g_scene.components().environments().at(i);
+                    break;
+                }
+            }
+            check(env32 != nullptr, "32.2 o «Ambiente» migrado presente");
+            if (env32) {
+                sky::SkyGrade grade32;
+                sky::dayNightGrade(sky::kNoEnvTod, Environment::kHorizonDefault,
+                                   Environment::kZenithDefault,
+                                   Environment::kSunColDefault, grade32);
+                SkyRenderer::Params comDono;
+                comDono.fromEnvironment(env32, grade32, 0.0f, 7.5f);
+                SkyRenderer::Params semDono;
+                semDono.fromEnvironment(nullptr, grade32, 0.0f, 7.5f);
+                f32 diff = 0.0f;
+                for (int i = 0; i < 3; ++i) {
+                    diff += std::fabs(comDono.sunDir[i] - semDono.sunDir[i]);
+                    diff += std::fabs(comDono.moonDir[i] - semDono.moonDir[i]);
+                    diff += std::fabs(comDono.horizon[i] - semDono.horizon[i]);
+                    diff += std::fabs(comDono.zenith[i] - semDono.zenith[i]);
+                }
+                diff += std::fabs(comDono.coverage - semDono.coverage);
+                diff += std::fabs(comDono.speed - semDono.speed);
+                diff += std::fabs(comDono.height - semDono.height);
+                diff += std::fabs(comDono.starThresh - semDono.starThresh);
+                diff += std::fabs(comDono.starBright - semDono.starBright);
+                diff += std::fabs(comDono.moonPhase - semDono.moonPhase);
+                diff += std::fabs(comDono.moonBright - semDono.moonBright);
+                check(diff == 0.0f,
+                      "32.2 o céu do TIC MIGRADO é PÍXEL A PÍXEL o da casa "
+                      "sem dono (o Params idêntico — a era C++ no ecrã)");
+            }
+            // o STARTER: a 1.ª cena de um projeto NOVO nasce procedural
+            {
+                Project pNovo;
+                FakeStorage stNovo;
+                check(Project::createNew(stNovo, "nov132", pNovo),
+                      "32.2 o projeto novo criado");
+                Scene cenaNova;
+                check(pNovo.loadActiveScene(stNovo, cenaNova, makeLoadCtx()),
+                      "32.2 a cena do starter carregada");
+                const Environment* eNova = nullptr;
+                for (u32 i = 0;
+                     i < cenaNova.components().environments().size(); ++i) {
+                    eNova = &cenaNova.components().environments().at(i);
+                    break;
+                }
+                check(eNova && eNova->skyType ==
+                                  Environment::kSkyTypeProcedural &&
+                          eNova->cloudCoverage ==
+                              Environment::kNoEnvCoverage,
+                      "32.2 o STARTER nasce PROCEDURAL com a cobertura sem "
+                      "dono (o sintoma «não vejo as nuvens» morre)");
+            }
+            // o CREATE de cena NOVA pela bridge: nasce COM o «Ambiente»
+            {
+                const u32 antes = static_cast<u32>(g_project.scenes.size());
+                (void)sendCmd32("{\"op\":\"sceneCreate\",\"name\":\"nivel32\"}");
+                pump32(3);
+                check(g_project.scenes.size() == antes + 1 &&
+                          g_scene.find("Ambiente").valid(),
+                      "32.2 a cena NOVA do editor nasce COM o «Ambiente» (o createSceneNamed semeia)");
+                const Environment* eNova32 = nullptr;
+                for (u32 i = 0;
+                     i < g_scene.components().environments().size(); ++i) {
+                    eNova32 = &g_scene.components().environments().at(i);
+                    break;
+                }
+                check(eNova32 && eNova32->skyType ==
+                                     Environment::kSkyTypeProcedural &&
+                          eNova32->cloudCoverage ==
+                              Environment::kNoEnvCoverage,
+                      "32.2 a cena nova nasce PROCEDURAL 0,3 (o MESMO contrato do starter)");
+            }
+        }
+
+        passo("O PAN DE 1 DEDO pela bridge (a mãozinha §0)");
+        {
+            // os toques da bridge SÓ chegam à câmara com o OVERLAY ligado
+            // (o contrato do Compose — o 1.2.29 fez o MESMO); sem seleção
+            // não há gizmo a reclamar o dedo
+            (void)sendCmd32("{\"op\":\"setOverlay\",\"on\":true}");
+            pump32(2);
+            editor::clearSelection(g_editor);
+            // o estado do editor (o target é o PÍVOT do pan; o yaw é do orbit)
+            const Vec3 alvo0 = g_camera.target;
+            const f32 yaw0 = g_camera.yaw;
+            // SEM o pan: 1 dedo é ORBIT (o de sempre)
+            (void)sendCmd32(
+                "{\"op\":\"touchDown\",\"x\":700,\"y\":300,"
+                "\"pointerId\":0,\"pointerCount\":1}");
+            pump32(1);
+            (void)sendCmd32(
+                "{\"op\":\"touchMove\",\"x\":760,\"y\":300,"
+                "\"pointerId\":0,\"pointerCount\":1}");
+            pump32(1);
+            (void)sendCmd32(
+                "{\"op\":\"touchUp\",\"x\":760,\"y\":300,"
+                "\"pointerId\":0,\"pointerCount\":1}");
+            pump32(2);
+            const bool orbitou = g_camera.yaw != yaw0;
+            const bool alvoFicou =
+                g_camera.target.x == alvo0.x && g_camera.target.y == alvo0.y &&
+                g_camera.target.z == alvo0.z;
+            check(orbitou && alvoFicou,
+                  "32.3 SEM a mãozinha 1 dedo é ORBIT (o yaw anda, o alvo fica — o de sempre)");
+            // COM o pan: 1 dedo é PAN (o target anda, o yaw fica)
+            const Vec3 alvo1 = g_camera.target;
+            const f32 yaw1 = g_camera.yaw;
+            check(snapHas32("\"panMode\":false"),
+                  "32.3 o eco «editor.panMode» parte DESLIGADO");
+            (void)sendCmd32("{\"op\":\"setPanMode\",\"on\":true}");
+            pump32(2);
+            check(snapHas32("\"panMode\":true"),
+                  "32.3 o eco acorda LIGADO no snapshot");
+            (void)sendCmd32(
+                "{\"op\":\"touchDown\",\"x\":700,\"y\":300,"
+                "\"pointerId\":0,\"pointerCount\":1}");
+            pump32(1);
+            (void)sendCmd32(
+                "{\"op\":\"touchMove\",\"x\":760,\"y\":300,"
+                "\"pointerId\":0,\"pointerCount\":1}");
+            pump32(1);
+            (void)sendCmd32(
+                "{\"op\":\"touchUp\",\"x\":760,\"y\":300,"
+                "\"pointerId\":0,\"pointerCount\":1}");
+            pump32(2);
+            const bool alvoAndou =
+                g_camera.target.x != alvo1.x || g_camera.target.y != alvo1.y ||
+                g_camera.target.z != alvo1.z;
+            check(alvoAndou && g_camera.yaw == yaw1,
+                  "32.3 COM a mãozinha 1 dedo é PAN (o alvo anda no plano da câmara, o yaw fica)");
+            (void)sendCmd32("{\"op\":\"setPanMode\",\"on\":false}");
+            pump32(2);
+            check(snapHas32("\"panMode\":false"),
+                  "32.3 o toggle desliga de volta (o estado é da engine)");
+        }
+
+        passo("O ALINHAR-CÂMARA + O COLAR (os menus ⋮/≡ do C++)");
+        {
+            // a câmara do jogo: o TIC com CameraComp; o align copia a POSE
+            // da orbit de EDIÇÃO para o transform dele
+            (void)sendCmd32("{\"op\":\"createTic\",\"preset\":\"Camera\"}");
+            pump32(2);
+            const Handle hCam = g_scene.find("Camera");
+            check(hCam.valid(), "32.4 o TIC câmara nasceu");
+            Transform3D* trCam =
+                hCam.valid() ? g_scene.get(hCam)->getComponent<Transform3D>()
+                             : nullptr;
+            if (trCam) {
+                trCam->pos = Vec3{99.0f, 99.0f, 99.0f};   // longe da vista
+                const bool eraLonge = trCam->pos.x > 50.0f;
+                (void)sendCmd32("{\"op\":\"select\",\"handle\":" +
+                                std::to_string(
+                                    (static_cast<u64>(hCam.generation) << 32) |
+                                    hCam.index) +
+                                "}");
+                pump32(2);
+                (void)sendCmd32("{\"op\":\"alignCamToView\"}");
+                pump32(2);
+                const Vec3 olho = g_camera.eye();
+                check(eraLonge && trCam->pos.x != 99.0f &&
+                          std::fabs(trCam->pos.x - olho.x) < 0.001f &&
+                          std::fabs(trCam->pos.y - olho.y) < 0.001f &&
+                          std::fabs(trCam->pos.z - olho.z) < 0.001f,
+                      "32.4 o align copiou a POSE da orbit (o transform == o olho da edição)");
+            } else {
+                check(false, "32.4 o TIC câmara sem Transform (inesperado)");
+            }
+            // o COLAR: o duplicate ARMA o clipboard; o paste cola COM undo
+            const u32 ticsAntes = g_scene.count();
+            (void)sendCmd32(
+                "{\"op\":\"select\",\"handle\":" +
+                std::to_string((static_cast<u64>(hCam.generation) << 32) |
+                               hCam.index) +
+                "}");
+            (void)sendCmd32("{\"op\":\"duplicateTic\",\"handle\":" +
+                            std::to_string(
+                                (static_cast<u64>(hCam.generation) << 32) |
+                                hCam.index) +
+                            "}");
+            pump32(2);
+            check(snapHas32("\"clip\":true"),
+                  "32.4 o duplicate ARMOU o clipboard (o eco «editor.clip»)");
+            (void)sendCmd32("{\"op\":\"pasteTic\"}");
+            pump32(2);
+            check(g_scene.count() == ticsAntes + 2,
+                  "32.4 o paste colou (o duplicate + o colado — o sub-clone com filhos)");
+            (void)sendCmd32("{\"op\":\"undo\"}");
+            pump32(2);
+            check(g_scene.count() == ticsAntes + 1,
+                  "32.4 o UNDO desfez o COLAR (o push vivia DENTRO da Host)");
+        }
+
+        passo("O HDRI pela bridge (o núcleo partilhado — §4 «o gap real»)");
+        {
+            // o TIC WorldEnvironment selecionado + o staged do picker SAF
+            const Handle hWe = g_scene.find("Ambiente");
+            check(hWe.valid(), "32.5 o «Ambiente» presente para o HDRI");
+            if (hWe.valid()) {
+                (void)sendCmd32("{\"op\":\"select\",\"handle\":" +
+                                std::to_string(
+                                    (static_cast<u64>(hWe.generation) << 32) |
+                                    hWe.index) +
+                                "}");
+                pump32(2);
+                // a MÉDIA esperada do fixture (as MESMAS fontes puras)
+                std::vector<u8> png;
+                {
+                    const std::string caminhoFix =
+                        std::string(FIXTURE_DIR) + "/red16.png";
+                    FILE* f = std::fopen(caminhoFix.c_str(), "rb");
+                    if (f) {
+                        u8 buf[4096];
+                        size_t n;
+                        while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) {
+                            png.insert(png.end(), buf, buf + n);
+                        }
+                        std::fclose(f);
+                    }
+                }
+                check(png.size() > 8, "32.5 o fixture PNG lido (o staged do SAF)");
+                f32 media[3] = {0, 0, 0};
+                const f32 ambEsperado = [&] {
+                    RawImage img;
+                    std::string perr;
+                    if (vv::loadPng(png.data(), png.size(), img, perr) &&
+                        img.ok()) {
+                        averageColor(img.rgba.data(), img.width, img.height,
+                                     media);
+                        return ambientFromAvg(media);
+                    }
+                    return -1.0f;
+                }();
+                char cmd32[256];
+                std::snprintf(cmd32, sizeof(cmd32),
+                              "{\"op\":\"envHdri\",\"handle\":%llu,"
+                              "\"src\":\"%s/red16.png\",\"reqId\":320}",
+                              static_cast<unsigned long long>(
+                                  (static_cast<u64>(hWe.generation) << 32) |
+                                  hWe.index),
+                              FIXTURE_DIR);
+                (void)sendCmd32(cmd32);
+                pump32(3);
+                Environment* eHdri =
+                    g_scene.get(hWe)->getComponent<Environment>();
+                check(eHdri && eHdri->hdriPath == "textures/hdri_red16.png",
+                      "32.5 o hdriPath escreveu (o ref do projeto — o gap §4 fechado)");
+                check(eHdri && ambEsperado > 0.0f &&
+                          std::fabs(eHdri->ambient - ambEsperado) < 0.0001f,
+                      "32.5 o ambient sai da MÉDIA CPU (o MESMO do browser C++)");
+                check(rawSt32->exists("textures/hdri_red16.png"),
+                      "32.5 o PNG copiou para o projeto (o ref transporta pelo .goni)");
+                // a recusa da extensão (o .hdr fora do escopo — o aviso honesto)
+                std::snprintf(cmd32, sizeof(cmd32),
+                              "{\"op\":\"envHdri\",\"handle\":%llu,"
+                              "\"src\":\"%s/gmesh_v1_esfera.gmesh\",\"reqId\":321}",
+                              static_cast<unsigned long long>(
+                                  (static_cast<u64>(hWe.generation) << 32) |
+                                  hWe.index),
+                              FIXTURE_DIR);
+                (void)sendCmd32(cmd32);
+                pump32(2);
+                check(eHdri && eHdri->hdriPath == "textures/hdri_red16.png",
+                      "32.5 o .gmesh é RECUSADO (o PNG é o decoder da casa — o hdriPath fica)");
+            }
+        }
+
+        passo("O CATÁLOGO COMPLETO (o kCompMeta + o «Colisores» no Compose)");
+        {
+            // a DESC é o texto ÚNICO do kCompMeta (o «Collider» também vive
+            // na reflexão/inspector — a DESC do CATÁLOGO é a prova da ENTRA)
+            const std::string s32 = bridge::snapshotCopy();
+            check(s32.find("as caixas/esferas do TIC") != std::string::npos,
+                  "32.6 o «Colisores» aparece no CATÁLOGO da bridge (a DESC única do kCompMeta)");
+            check(s32.find("a corda física com vértices") != std::string::npos,
+                  "32.6 o «Corda» aparece no CATÁLOGO (a entrada que faltava)");
+        }
+
+        passo("a higiene da fase (o overlay sai + o storage sai)");
+        {
+            (void)sendCmd32("{\"op\":\"setOverlay\",\"on\":false}");
+            pump32(2);
             g_projectReady = false;
             g_project = Project{};
             g_storage.reset();
