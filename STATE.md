@@ -7,7 +7,11 @@ Atualizado: 2026-12-13 · vc: 197 · 1.3.2 — A PARIDADE DO EDITOR C++
 > nasceu SÓLIDO — o céu era SÓ o clear navy; as cenas SEM Environment
 > ganham o TIC com o céu da casa, píxel a píxel); a 1.3.1 (196) fechou
 > o CharacterBody de jogo; a 1.3.0 (195) as cenas + o auto-save + os
-> glifos; as três aguardam o dono no C33 (as listas §5 dos relatórios).
+"> glifos; as três aguardam o dono no C33 (as listas §5 dos relatórios).
+> As reparações do push 1.3.2 (runs 49037460855 e 49040286550): o TETO
+> do ctx_codemap_curto (o CODEMAP condensado 415→398 — a entrada nova
+> viaja COM a condensação das velhas) e a ORDEM das funções LOCAIS do
+> isDescendantHandle (o Kotlin só vê a partir da declaração).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
