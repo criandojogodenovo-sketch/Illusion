@@ -67,7 +67,16 @@ TABLE = {
     'BodyComp': ('BodyComp', {'type': 'body', 'shape': 'shape',
                                'rest': 'rest',
                                # 1.2.8 (ADR-011): o perfil de vento
-                               'windp': 'windp'}),
+                               'windp': 'windp',
+                               # 1.3.1 (a linha TPS · §2 da AUDITORIA-TPS):
+                               # os 11 PARÂMETROS POR CORPO do CharacterBody
+                               # (as chaves do serializer — gravados SÓ
+                               # quando != default, o .goni de sempre fica
+                               # byte a byte)
+                               'spd': 'spd', 'jmp': 'jmp', 'grav': 'grav',
+                               'acc': 'acc', 'fri': 'fri', 'airc': 'airc',
+                               'step': 'step', 'coy': 'coy', 'jcut': 'jcut',
+                               'slope': 'slope', 'facem': 'facem'}),
     # 1.2.8 (ADR-011): a corda — elos/comprimento/raio (as chaves do
     # serializer segs/len/r; a edição re-nasce a corda no próximo tick)
     'RopeComp': ('RopeComp', {'segs': 'segs', 'len': 'len', 'r': 'r'}),
