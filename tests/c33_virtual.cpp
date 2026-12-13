@@ -15544,6 +15544,278 @@ int main() {
         }
     }
 
+    // FASE 1.3.4 — A VIDA, O DANO E O HITSCAN pela PONTE INTEIRA (a parte
+    // B da linha TPS — AUDITORIA-TPS §10): o ALVO perde HP com cada tiro
+    // (o rayDist MELHORADO vê a parede/alvo; o dano chega por script) e
+    // MORRE a 0 (o morreu() consome 1×; o TIC some) e RENASCE ao fim de
+    // 2 s; o tiro acerta o CHÃO EM RAMPA (o heightfield visto pelo raio);
+    // o CROSSHAIR/acertou acendem o HUD de jogo; a HEALTHBAR da UI liga-se
+    // ao HealthComp por script (o adendo tic.COMPONENTE.campo) e a munição
+    // é variável V.ONI exportada.
+    fase("FASE 1.3.4 — a vida, o dano e o hitscan: o alvo perde HP, morre e renasce pela ponte");
+    {
+        auto sendCmd34 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump34 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        if (g_editor.playMode) {
+            (void)sendCmd34("{\"op\":\"stop\"}");
+            pump34(2);
+        }
+        g_projectReady = false;
+        g_project = Project{};
+        auto st34 = std::make_unique<FakeStorage>();
+        FakeStorage* rawSt34 = st34.get();
+        check(Project::createNew(*rawSt34, "tps134", g_project),
+              "34.0 projeto criado no storage");
+        g_scene.clear();
+        g_storage = std::move(st34);
+        g_projectReady = true;
+        g_resources.setStorage(rawSt34);
+        android_app app34;
+        std::memset(&app34, 0, sizeof(app34));
+        app34.contentRect = {0, 24, 1512, 720};
+        app34.window = reinterpret_cast<ANativeWindow*>(0x1234);
+        boottrace::resetForTest();
+        boottrace::begin("1.3.4-c33virtual");
+        onAppCmd(&app34, APP_CMD_TERM_WINDOW);
+        onAppCmd(&app34, APP_CMD_INIT_WINDOW);
+        check(g_ready, "34.0 boot completo (a base da fase)");
+        voniInstallHooks();   // o HUD/crosshair + a reflexão tic.COMP.campo
+
+        passo("a montagem: o ALVO (HealthComp pela bridge) + input + barra + motor");
+        {
+            // o ALVO: StaticBody3D renomeado + HealthComp MONTADO PELA BRIDGE
+            (void)sendCmd34("{\"op\":\"createTic\",\"preset\":\"StaticBody3D\"}");
+            pump34(2);
+            const Handle hAlvo0 = g_scene.find("StaticBody3D");
+            check(hAlvo0.valid(), "34.1 o corpo do alvo nasceu");
+            char ren[128];
+            std::snprintf(ren, sizeof(ren),
+                          "{\"op\":\"renameTic\",\"handle\":%llu,\"name\":\"alvo\"}",
+                          static_cast<unsigned long long>(
+                              (static_cast<u64>(hAlvo0.generation) << 32) |
+                              hAlvo0.index));
+            (void)sendCmd34(ren);
+            pump34(2);
+            auto tf34 = [&](const char* f, f32 v) {
+                char m34[128];
+                std::snprintf(m34, sizeof(m34),
+                              "{\"op\":\"setTransform\",\"handle\":%llu,"
+                              "\"field\":\"%s\",\"value\":%.3f}",
+                              static_cast<unsigned long long>(
+                                  (static_cast<u64>(hAlvo0.generation) << 32) |
+                                  hAlvo0.index),
+                              f, (double)v);
+                (void)sendCmd34(m34);
+                pump34(1);
+            };
+            tf34("py", 0.5f);
+            tf34("pz", 5.0f);
+            const Handle hAlvo = g_scene.find("alvo");
+            check(hAlvo.valid(), "34.1 o alvo renomeado e posicionado");
+            char att[160];
+            std::snprintf(att, sizeof(att),
+                          "{\"op\":\"attachComponent\",\"handle\":%llu,"
+                          "\"component\":\"HealthComp\",\"reqId\":340}",
+                          static_cast<unsigned long long>(
+                              (static_cast<u64>(hAlvo.generation) << 32) |
+                              hAlvo.index));
+            (void)sendCmd34(att);
+            pump34(2);
+            HealthComp* hc34 =
+                g_scene.get(hAlvo)->getComponent<HealthComp>();
+            check(hc34 != nullptr,
+                  "34.1 o HealthComp MONTADO pelo op attachComponent");
+            // o input (a ACAO2 real) + a BARRA (Control HealthBar) + o MOTOR
+            const Handle hIn = g_scene.create("input");
+            g_scene.get(hIn)->addComponent<Transform3D>();
+            g_scene.get(hIn)->addComponent<TouchControls>();
+            const Handle hBarra = g_scene.create("barra");
+            Tic* tBarra = g_scene.get(hBarra);
+            tBarra->addComponent<Transform3D>();
+            Control* cBarra = tBarra->addComponent<Control>();
+            if (cBarra) {
+                cBarra->elem.kind = UiElement::Kind::HealthBar;
+                cBarra->elem.name = "vida";
+                cBarra->elem.value = 0.0f;
+            }
+            check(cBarra != nullptr, "34.1 a barra de vida nasceu (Control)");
+            // a RAMPA (o heightfield — o chão em rampa do raio)
+            const Handle hRampa = g_scene.create("rampa");
+            {
+                Tic* tR = g_scene.get(hRampa);
+                tR->addComponent<Transform3D>();
+                TerrainComp* tcR = tR->addComponent<TerrainComp>();
+                for (u32 gz = 0; gz < tcR->gridZ(); ++gz) {
+                    for (u32 gx = 0; gx < tcR->gridX(); ++gx) {
+                        tcR->setHeight(gx, gz,
+                                       (static_cast<f32>(gx) - 32.0f) * 0.25f);
+                    }
+                }
+            }
+            // o MOTOR: o tiro (acao2 + rayDist → dano + acertou), a barra
+            // ligada e o morreu; a MUNIÇÃO é variável V.ONI exportada
+            const Handle hMotor = g_scene.create("Motor");
+            ScriptComp& sc =
+                *g_scene.get(hMotor)->addComponent<ScriptComp>();
+            sc.source =
+                "v++@+municao=6.0\n"
+                "v++@+vistas=0.0\n"
+                "v++@+distT=0.0\n"
+                "v++held=false\n"
+                "central main {\n"
+                "  on moment {\n"
+                "    crosshair(true)\n"
+                "    distT=rayDist(4, 20, 4, 0, -1, 0, 40)\n"
+                "  }\n"
+                "  allmoments {\n"
+                "    exist(acao(\"acao2\")) {\n"
+                "      exist(held == false) {\n"
+                "        held=true\n"
+                "        exist(municao > 0.5) {\n"
+                "          municao=municao-1\n"
+                "          exist(rayDist(0, 0.5, 0, 0, 0, 1, 12) > 0.5) {\n"
+                "            dano(\"alvo\", 40)\n"
+                "            acertou()\n"
+                "          }\n"
+                "        }\n"
+                "      }\n"
+                "    } notexist { held=false }\n"
+                "    barra.Control.valor=vida(\"alvo\")/vidaMax(\"alvo\")\n"
+                "    exist(morreu(\"alvo\")) { vistas=vistas+1 }\n"
+                "  }\n"
+                "}\n";
+            sc.autoPlay = true;
+        }
+
+        passo("os TIROS: cada um perde 40 de HP; o HUD e a barra acendem");
+        {
+            (void)sendCmd34("{\"op\":\"play\"}");
+            pump34(2);
+            check(g_editor.playMode, "34.2 o Play ligou");
+            for (int i = 0; i < 3; ++i) {
+                g_voni.tick(g_scene, 1.0f / 60.0f);
+                healthPlayStep(g_scene, 1.0f / 60.0f);
+            }
+            const Handle hAlvo = g_scene.find("alvo");
+            const HealthComp* hc =
+                g_scene.get(hAlvo)->getComponent<HealthComp>();
+            check(hc && std::fabs(hc->hp - 100.0f) < 1e-3f,
+                  "34.2 o alvo nasce CHEIO (100)");
+            // o botão ACAO2 REAL do TouchControls — um tiro por press
+            const Handle hIn = g_scene.find("input");
+            TouchControls* tc34 =
+                g_scene.get(hIn)->getComponent<TouchControls>();
+            const f32 aw = static_cast<f32>(g_egl.width()) - g_ui.safeLeft() -
+                           g_ui.safeRight();
+            const f32 ah = static_cast<f32>(g_egl.height()) - g_ui.safeTop() -
+                           g_ui.safeBottom();
+            const TouchControls::Layout l = tc34->layoutFor(aw, ah);
+            const f32 b2x = g_ui.safeLeft() + l.btn2X + l.btn2W * 0.5f;
+            const f32 b2y = g_ui.safeTop() + l.btn2Y + l.btn2H * 0.5f;
+            auto tiro = [&]() {
+                g_input.injectDown(0, b2x, b2y);
+                frame();   // o feed reclama o dedo → acao2 held
+                g_voni.tick(g_scene, 1.0f / 60.0f);
+                healthPlayStep(g_scene, 1.0f / 60.0f);
+                g_voni.tick(g_scene, 1.0f / 60.0f);
+                healthPlayStep(g_scene, 1.0f / 60.0f);
+                g_input.injectUp(0);
+                frame();
+                // o tick do LARGAR: o notexist do script repõe a borda
+                g_voni.tick(g_scene, 1.0f / 60.0f);
+                healthPlayStep(g_scene, 1.0f / 60.0f);
+            };
+            check(g_playCrosshair,
+                  "34.2 o CROSSHAIR acendeu (o crosshair(true) da V.ONI)");
+            tiro();
+            check(hc && std::fabs(hc->hp - 60.0f) < 1e-3f,
+                  "34.2 o 1.º tiro: 100 → 60 (o rayDist viu o alvo)");
+            check(g_playHitMarker > 0.0f,
+                  "34.2 o MARCADOR DE ACERTO acendeu (o acertou())");
+            tiro();
+            check(hc && std::fabs(hc->hp - 20.0f) < 1e-3f,
+                  "34.2 o 2.º tiro: 60 → 20");
+            tiro();
+            check(hc && std::fabs(hc->hp - 0.0f) < 1e-3f && hc->dead,
+                  "34.2 o 3.º tiro MATA (20−40 → 0 — MORREU)");
+            check(!g_scene.get(hAlvo)->visible,
+                  "34.2 o alvo SUMIU (visible=false da morte)");
+            // a BARRA LIGADA (o adendo: barra.Control.valor = vida/vidaMax)
+            const Handle hBarra = g_scene.find("barra");
+            const Control* cB =
+                g_scene.get(hBarra)->getComponent<Control>();
+            check(cB && cB->elem.value < 0.01f,
+                  "34.2 a HealthBar desceu a 0 com a morte (a ligadura)");
+            // a MUNIÇÃO como variável V.ONI (6 − 3 tiros = 3)
+            const Handle hMotor = g_scene.find("Motor");
+            f64 municao = -9.0;
+            for (const voni::ExportedVar& v :
+                 g_voni.exported(g_scene, hMotor)) {
+                if (v.name == "municao") municao = v.value.n;
+            }
+            check(std::fabs(municao - 3.0) < 1e-3,
+                  "34.2 a MUNIÇÃO é variável V.ONI (6−3=3)");
+            // o morreu() consome 1× (o script viu a morte)
+            f64 vistas = -9.0;
+            for (const voni::ExportedVar& v :
+                 g_voni.exported(g_scene, hMotor)) {
+                if (v.name == "vistas") vistas = v.value.n;
+            }
+            check(std::fabs(vistas - 1.0) < 1e-3,
+                  "34.2 o morreu() disparou 1× (o evento consumido)");
+        }
+
+        passo("o chão em RAMPA visto pelo raio (o heightfield)");
+        {
+            const Handle hMotor = g_scene.find("Motor");
+            f64 distT = -9.0;
+            for (const voni::ExportedVar& v :
+                 g_voni.exported(g_scene, hMotor)) {
+                if (v.name == "distT") distT = v.value.n;
+            }
+            check(distT > 14.0 && distT < 18.0,
+                  "34.3 o raio ACERTA o chão em rampa (h(x)=x: dist 16)");
+        }
+
+        passo("o RENASCER e a sandbox (o HP volta ao de ENTRADA)");
+        {
+            const Handle hAlvo = g_scene.find("alvo");
+            for (int i = 0; i < 132; ++i) {   // ~2,2 s de Play
+                g_voni.tick(g_scene, 1.0f / 60.0f);
+                healthPlayStep(g_scene, 1.0f / 60.0f);
+            }
+            const HealthComp* hc =
+                g_scene.get(hAlvo)->getComponent<HealthComp>();
+            check(hc && !hc->dead && std::fabs(hc->hp - 100.0f) < 1e-3f,
+                  "34.4 o alvo RENASCEU cheio ao fim de 2 s");
+            check(g_scene.get(hAlvo)->visible, "34.4 e voltou VISÍVEL");
+            const Handle hBarra = g_scene.find("barra");
+            const Control* cB = g_scene.get(hBarra)->getComponent<Control>();
+            check(cB && cB->elem.value > 0.99f,
+                  "34.4 a barra VOLTOU a 1 (a ligadura segue o respawn)");
+            // a sandbox: o STOP repõe o HP de entrada e o HUD desliga
+            (void)sendCmd34("{\"op\":\"stop\"}");
+            pump34(3);
+            check(!g_editor.playMode, "34.4 fora do Play");
+            check(!g_playCrosshair,
+                  "34.4 o HUD desligou com o Play (a higiene de sempre)");
+        }
+
+        passo("a higiene da fase (o storage sai)");
+        {
+            g_projectReady = false;
+            g_project = Project{};
+            g_storage.reset();
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

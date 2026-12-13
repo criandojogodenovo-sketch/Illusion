@@ -97,6 +97,13 @@ TABLE = {
     # props editáveis no Inspector (a contagem é SÓ LEITURA — fora
     # do âmbito por desenho)
     'NpcComp': ('NpcComp', {'spd': 'spd', 'loop': 'loop'}),
+    # 1.3.4 (a linha TPS · §10 da AUDITORIA-TPS): a VIDA — o «hp agora» é
+    # RUNTIME (o selo honesto da UI, como o playing da Animação; a
+    # gravação é hpmax/resp/respawnbirth — só quando != default)
+    'HealthComp': ('HealthComp', {
+        'hp': RUNTIME,
+        'hpmax': 'hpmax', 'resp': 'resp', 'respawnbirth': 'respawnbirth',
+    }),
     # 1.2.6 (ADR-001): os colisores — a edição é da 1.ª forma (cx/cy/cz → o
     # "center" do serializer; he/r/hh → as chaves da forma; trigger/mask)
     'Collider': ('ColliderComp', {

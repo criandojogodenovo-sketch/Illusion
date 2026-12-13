@@ -88,6 +88,11 @@ using CompAttachFn =
     std::function<bool(const std::string& ticName, const std::string& comp,
                        std::string& err)>;
 
+// 1.3.4 (a linha TPS — §10): o HUD de jogo — o crosshair()/acertou() da
+// V.ONI; o main instala o par real (o what diz o pedido: "crosshair"
+// liga/desliga a cruz, "hitmarker" acende o marcador de acerto).
+using HudFn = std::function<bool(const char* what, bool on, std::string& err)>;
+
 } // namespace voni_engine
 } // namespace vv
 
@@ -115,7 +120,9 @@ public:
                const vv::voni_engine::CompPropGetFn* compPropGet = nullptr,
                const vv::voni_engine::CompPropSetFn* compPropSet = nullptr,
                const vv::voni_engine::CompAttachFn* compAttach =
-                   nullptr);   // 1.2.25: a reflexão (NO FIM — append-only)
+                   nullptr,   // 1.2.25: a reflexão (NO FIM — append-only)
+               const vv::voni_engine::HudFn* hud =
+                   nullptr);   // 1.3.4: o HUD (NO FIM — append-only)
 
     void log(const char* line) override;
     bool getProp(const std::string& ticName,
@@ -168,6 +175,18 @@ public:
                    std::string& err) override;   // 1.3.3 (o mira)
     bool setCamFov(const std::string& ticName, f32 fov,
                    std::string& err) override;   // 1.3.3 (o mira)
+    bool rayHit(f32 ox, f32 oy, f32 oz, f32 dx, f32 dy, f32 dz, f32 dist,
+                u8 mask, f32& outPx, f32& outPy, f32& outPz, f32& outNx,
+                f32& outNy, f32& outNz, f32& outDist, std::string& outName,
+                std::string& err) override;   // 1.3.4 (o raycast melhorado)
+    bool healthOf(const std::string& ticName, f32& hp, f32& hpMax,
+                  std::string& err) override;   // 1.3.4: vida/vidaMax
+    bool damageTic(const std::string& ticName, f32 qty,
+                   std::string& err) override;   // 1.3.4: dano()
+    bool deathEvent(const std::string& alvo, bool& out,
+                    std::string& err) override;   // 1.3.4: morreu()
+    bool setCrosshair(bool on, std::string& err) override;   // 1.3.4: HUD
+    bool flashHitMarker(std::string& err) override;   // 1.3.4: HUD
     bool transitionTo(const std::string& fromName, const std::string& toName,
                       std::string& err) override;
     std::string currentSceneName() override;
@@ -207,6 +226,7 @@ private:
     const vv::voni_engine::CompPropGetFn* compPropGet_ = nullptr;  // 1.2.25
     const vv::voni_engine::CompPropSetFn* compPropSet_ = nullptr;  // 1.2.25
     const vv::voni_engine::CompAttachFn* compAttach_ = nullptr;    // 1.2.25
+    const vv::voni_engine::HudFn* hud_ = nullptr;   // 1.3.4 (a linha TPS)
     std::vector<i32>* voices_ = nullptr;   // 1.2.5: as vozes desta run
     f64 dt_ = 1.0 / 60.0;   // o VoniSystem pode afinar por tick
 public:

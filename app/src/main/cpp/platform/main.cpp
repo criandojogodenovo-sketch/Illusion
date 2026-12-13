@@ -31,6 +31,7 @@
 #include "assets/TexturePipeline.h"
 #include "assets/TexturePolicy.h"   // 0.10-M (5A): o perfil do projeto
 #include "components/CameraComp.h"   // 0.7.7: câmara de cena
+#include "components/HealthComp.h"   // 1.3.4 (a linha TPS): o passo da vida
 #include "components/MeshRenderer.h"
 #include "components/TouchControls.h"
 #include "components/Transform3D.h"
@@ -5151,6 +5152,12 @@ void closeTextWindow() {
 // 0.12-X: o acumulador do OLHAR (camdrag) — vive AQUI (o hook abaixo
 // consome-o); o rasto por slot dos dedos vive junto ao feedTouchControls
 f32 g_lookDx = 0.0f, g_lookDy = 0.0f;
+// 1.3.4 (a linha TPS — §10): o HUD DE JOGO por script — a cruz de mira
+// (crosshair(true) da V.ONI) e o marcador de acerto (acertou() — os
+// SEGUNDOS que faltam do flash); o draw de Play lê-os, a saída do Play
+// apaga-os (a higiene do g_lookDx — nada sangra para o editor)
+bool g_playCrosshair = false;
+f32  g_playHitMarker = 0.0f;
 // instala os hooks UMA vez no arranque do android_main (ver chamada abaixo)
 static void voniInstallHooks() {
     g_voni.setSceneNameFn([]() { return currentSceneBaseName(); });
@@ -5169,6 +5176,22 @@ static void voniInstallHooks() {
     // windTime da FÍSICA (o MESMO vento que os corpos e as partículas
     // sentem — um vento só; o PhysicsSystem acumula por tick)
     g_voni.setWindClockFn([]() { return g_physics.windTime; });
+    // 1.3.4 (a linha TPS — §10): o HUD de jogo — o crosshair()/acertou()
+    // da V.ONI escrevem nas flags que o draw de Play lê (o MESMO padrão
+    // do lookDelta: o frame alimenta, o draw consome)
+    g_voni.setHudFn(
+        [](const char* what, bool on, std::string& err) -> bool {
+            if (std::strcmp(what, "crosshair") == 0) {
+                g_playCrosshair = on;
+                return true;
+            }
+            if (std::strcmp(what, "hitmarker") == 0) {
+                g_playHitMarker = 0.20f;   // o flash do acerto (~0,2 s)
+                return true;
+            }
+            err = "hud: pedido desconhecido";
+            return false;
+        });
     // 1.2.5 (ADR-003): o áudio por script (playSound/stopSound) — o cache
     // de clipes .gi + o AudioEngine vivem AQUI (o padrão do transition);
     // as vozes morrem com a run (o VoniSystem chama o stop ao matá-la)
@@ -9966,6 +9989,10 @@ void frame() {
         }
         g_lookDx = 0.0f;   // e o acumulador idem — o olhar é SÓ de Play
         g_lookDy = 0.0f;
+        // 1.3.4: o HUD de jogo idem — a cruz/marcador são de Play (a
+        // higiene do olhar: nada sangra para o editor)
+        g_playCrosshair = false;
+        g_playHitMarker = 0.0f;
     }
 
     // input do frame anterior → câmara (só gestos nascidos no viewport
@@ -10720,6 +10747,43 @@ void frame() {
                         continue;
                     }
                     editor::drawTouchControls(g_ui, tcsAll.at(i), sw, sh);
+                }
+            }
+            // 1.3.4 (a linha TPS — §10): O HUD DE JOGO POR SCRIPT — a cruz
+            // de mira (crosshair(true)) e o marcador de acerto (acertou()
+            // — o flash de ~0,2 s decai aqui; 12 frames ~ 0,2 s) no
+            // CENTRO da vista. Mono da casa: 4 tracinhos + o ponto; o
+            // marcador são os 4 cantos que «fecham» sobre o centro.
+            if (g_playCrosshair || g_playHitMarker > 0.0f) {
+                const f32 cx = sw * 0.5f;
+                const f32 cy = sh * 0.5f;
+                const f32 t = 10.0f;   // o braço da cruz (px)
+                const f32 g = 4.0f;    // o vão central
+                const f32 cw = 1.5f;    // a espessura
+                if (g_playCrosshair) {
+                    const f32 cruz[4] = {0.9607843f, 0.9607843f,
+                                         0.9607843f, 1.0f};
+                    g_ui.panel(cx - cw * 0.5f, cy - t - g, cw, t, cruz);
+                    g_ui.panel(cx - cw * 0.5f, cy + g, cw, t, cruz);
+                    g_ui.panel(cx - t - g, cy - cw * 0.5f, t, cw, cruz);
+                    g_ui.panel(cx + g, cy - cw * 0.5f, t, cw, cruz);
+                    g_ui.panel(cx - cw * 0.5f, cy - cw * 0.5f, cw, cw, cruz);
+                }
+                if (g_playHitMarker > 0.0f) {
+                    g_playHitMarker -= 1.0f / 60.0f;   // o flash decai
+                    const f32 m = 7.0f;   // o braço do marcador
+                    const f32 mg = 6.0f; // o vão (FORA da cruz)
+                    const f32 marca[4] = {0.9607843f, 0.9607843f,
+                                          0.9607843f, 1.0f};
+                    // os 4 cantos diagonais que «fecham» sobre o centro
+                    g_ui.panel(cx - mg - m, cy - mg - m, m, cw, marca);
+                    g_ui.panel(cx - mg - m, cy - mg - m, cw, m, marca);
+                    g_ui.panel(cx + mg, cy - mg - m, m, cw, marca);
+                    g_ui.panel(cx + mg + m - cw, cy - mg - m, cw, m, marca);
+                    g_ui.panel(cx - mg - m, cy + mg, m, cw, marca);
+                    g_ui.panel(cx - mg - m, cy + mg + m - cw, cw, m, marca);
+                    g_ui.panel(cx + mg, cy + mg, m, cw, marca);
+                    g_ui.panel(cx + mg + m - cw, cy + mg, cw, m, marca);
                 }
             }
             // 1.2.12 (ADR-008 · FASE 5): o PAINEL DE DIÁLOGO por cima dos
@@ -14023,6 +14087,13 @@ void android_main(android_app* app) {
             // o loop real dá; o padrão do g_voni.tick da 9.4)
             if (g_editor.playMode && !g_editor.paused) {
                 npcPlayStep(static_cast<f32>(g_time.fixedDt));
+            }
+            if (g_editor.playMode && !g_editor.paused) {
+                // 1.3.4 (a linha TPS — §10): O PASSO DA VIDA (a FONTE ÚNICA
+                // em components/HealthComp.h — o molde do PlaySnapshot):
+                // o dano da V.ONI escreveu o hp; AQUI morre/renasce
+                healthPlayStep(g_scene,
+                               static_cast<f32>(g_time.fixedDt));
             }
             g_time.endStep();
         }

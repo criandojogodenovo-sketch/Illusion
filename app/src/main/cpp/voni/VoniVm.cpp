@@ -684,6 +684,119 @@ struct Vm {
             }
             return Value::ofNum(a);
         }
+        // ---- 1.3.4 (a linha TPS — §10): O RAYCAST MELHORADO — as três
+        // funções partilham O MESMO raio (ponto/normal/distância; o −1
+        // e os [0,0,0] dizem «nada ao alcance» — o contrato da tabela)
+        if (name == "rayPonto" || name == "rayNormal" || name == "rayDist") {
+            const f64 px = numArg(0);
+            const f64 py = numArg(1);
+            const f64 pz = numArg(2);
+            const f64 dx = numArg(3);
+            const f64 dy = numArg(4);
+            const f64 dz = numArg(5);
+            f64 dist = 20.0;
+            if (args.size() > 6) {
+                dist = numArg(6);
+                if (dist <= 0.0) {
+                    fail(line, name + ": a distância tem de ser > 0 (veio " +
+                                   valueText(args[6]) + ")");
+                }
+            }
+            i64 mask = 255;
+            if (args.size() > 7) {
+                if (args[7].t != Type::Int) {
+                    fail(line, name + ": a máscara de camadas é um Int "
+                                   "0..255 (veio " + typeName(args[7].t) +
+                                   ")");
+                }
+                mask = args[7].i;
+                if (mask < 0 || mask > 255) {
+                    fail(line, name + ": a máscara é 0..255 (veio " +
+                                   valueText(args[7]) + ")");
+                }
+            }
+            std::string herr;
+            f32 hx = 0, hy = 0, hz = 0, hnx = 0, hny = 0, hnz = 0;
+            f32 hd = -1.0f;
+            std::string hname;
+            if (!host.rayHit((f32)px, (f32)py, (f32)pz, (f32)dx, (f32)dy,
+                             (f32)dz, (f32)dist, (u8)mask, hx, hy, hz,
+                             hnx, hny, hnz, hd, hname, herr)) {
+                fail(line, herr.empty() ? (name + "(): indisponível neste "
+                                               "hospedeiro")
+                                        : herr);
+            }
+            if (!herr.empty()) {
+                fail(line, herr);
+            }
+            if (name == "rayPonto") {
+                return Value::ofVec3(hx, hy, hz);
+            }
+            if (name == "rayNormal") {
+                return Value::ofVec3(hnx, hny, hnz);
+            }
+            return Value::ofNum((f64)hd);
+        }
+        // ---- 1.3.4: vida/vidaMax(alvo?) — o HP do TIC com HealthComp
+        if (name == "vida" || name == "vidaMax") {
+            std::string alvo;
+            if (!args.empty()) {
+                if (args[0].t == Type::Txt) {
+                    alvo = args[0].s;
+                } else if (args[0].t == Type::Tic) {
+                    alvo = args[0].tic;
+                } else {
+                    fail(line, name + ": o filtro é o NOME do TIC — " +
+                                   name + "(\"alvo\") (veio " +
+                                   typeName(args[0].t) + ")");
+                }
+            }
+            f32 hp = 0.0f, hpMax = 0.0f;
+            std::string herr;
+            if (!host.healthOf(alvo, hp, hpMax, herr)) {
+                fail(line, herr.empty() ? (name + "(): indisponível neste "
+                                             "hospedeiro")
+                                        : herr);
+            }
+            return Value::ofNum((f64)(name == "vida" ? hp : hpMax));
+        }
+        // ---- 1.3.4: morreu(alvo?) — o evento 1× da morte (a leitura
+        // CONSOME — o MESMO contrato do hit())
+        if (name == "morreu") {
+            std::string alvo;
+            if (!args.empty()) {
+                if (args[0].t == Type::Txt) {
+                    alvo = args[0].s;
+                } else if (args[0].t == Type::Tic) {
+                    alvo = args[0].tic;
+                } else {
+                    fail(line, "morreu: o filtro é o NOME do TIC — "
+                                   "morreu(\"alvo\") (veio " +
+                                   typeName(args[0].t) + ")");
+                }
+            }
+            bool out = false;
+            std::string herr;
+            if (!host.deathEvent(alvo, out, herr)) {
+                fail(line, herr.empty() ? "morreu(): indisponível neste "
+                                          "hospedeiro"
+                                        : herr);
+            }
+            return Value::ofBool(out);
+        }
+        // ---- 1.3.4: acao("nome") — o estado HELD da ação de input (o
+        // when() dá a borda: dispara 1× por press)
+        if (name == "acao") {
+            if (args.size() != 1 || args[0].t != Type::Txt) {
+                fail(line, "acao: escreve assim — acao(\"acao2\") com o "
+                                 "NOME da ação (jump | acao2)");
+            }
+            bool held = false;
+            if (!host.inputAction(args[0].s, held)) {
+                return Value::ofBool(false);   // sem input — o silêncio
+            }
+            return Value::ofBool(held);
+        }
         fail(line, name + ": a entrada existe no registo mas não tem "
                         "runtime (erro interno)");
     }
@@ -1597,6 +1710,66 @@ bool cmdAttach(Vm& vm, const Stmt& s) {
     return true;
 }
 
+// 1.3.4 (a linha TPS — §10): dano("alvo", quantidade) — aplica dano ao
+// HealthComp (a MORTE é do healthPlayStep: uma só dona de transições; a
+// ligação hit()→dano é por script — o gatilho já existe)
+bool cmdDano(Vm& vm, const Stmt& s) {
+    if (!s.hasArgs || s.args.size() != 2) {
+        vm.fail(s.line, std::string("dano: escreve assim — ") +
+                        "dano(\"alvo\", 10) com o NOME do TIC e a " +
+                        "quantidade de dano");
+    }
+    Value a = vm.eval(*s.args[0]);
+    const std::string alvo =
+        a.t == Type::Txt ? a.s : (a.t == Type::Tic ? a.tic : "");
+    if (alvo.empty()) {
+        vm.fail(s.line, std::string("dano: o alvo é um NOME (Texto ou ") +
+                        "TIC) — dano(\"alvo\", 10)");
+    }
+    const Value q = vm.eval(*s.args[1]);
+    if (!vm.isNum(q)) {
+        vm.fail(s.line, std::string("dano: a quantidade é um número — ") +
+                        "dano(\"alvo\", 10)");
+    }
+    std::string err;
+    if (!vm.host.damageTic(alvo, (f32)vm.asNum(q), err)) {
+        vm.fail(s.line, err);
+    }
+    return true;
+}
+
+// 1.3.4: crosshair(true|false) — liga/desliga a CRUZ DE MIRA no centro
+// da vista em Play (o HUD por script; o main desenha)
+bool cmdCrosshair(Vm& vm, const Stmt& s) {
+    if (!s.hasArgs || s.args.size() != 1) {
+        vm.fail(s.line, "crosshair: escreve assim — crosshair(true) ou "
+                        "crosshair(false)");
+    }
+    Value v = vm.eval(*s.args[0]);
+    if (v.t != Type::Bool) {
+        vm.fail(s.line, "crosshair: o valor é Bool — crosshair(true) ou "
+                        "crosshair(false)");
+    }
+    std::string err;
+    if (!vm.host.setCrosshair(v.b, err)) {
+        vm.fail(s.line, err);
+    }
+    return true;
+}
+
+// 1.3.4: acertou() — acende o MARCADOR DE ACERTO (o flash curto na
+// cruz — chama-o quando o tiro acerta)
+bool cmdAcertou(Vm& vm, const Stmt& s) {
+    if (s.hasArgs) {
+        vm.fail(s.line, "acertou: não leva argumentos (o flash da cruz)");
+    }
+    std::string err;
+    if (!vm.host.flashHitMarker(err)) {
+        vm.fail(s.line, err);
+    }
+    return true;
+}
+
 // 1.2.5: playSound("audio/x.gi", volume?, loop?, bus?) — volume 0..1
 // (default 1), loop Bool (default false), bus "efeitos"|"musica"|
 // "interface" (default efeitos; 1.2.11 — o MISTURADOR do dono); a voz
@@ -1722,6 +1895,9 @@ static const CmdEntry kCommands[] = {
     {"dialog",              &cmdDialog},         // 1.2.12 (ADR-008 P3)
     {"dialogClose",         &cmdDialogClose},    // 1.2.12 (ADR-008 P3)
     {"attach",              &cmdAttach},         // 1.2.25 (adendo V.ONI)
+    {"dano",                &cmdDano},           // 1.3.4 (a linha TPS)
+    {"crosshair",           &cmdCrosshair},      // 1.3.4 (o HUD de jogo)
+    {"acertou",             &cmdAcertou},        // 1.3.4 (o HUD de jogo)
 };
 
 void Vm::runCommand(const Stmt& s) {

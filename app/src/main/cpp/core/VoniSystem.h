@@ -145,6 +145,13 @@ public:
             fn) {
         compAttachFn_ = std::move(fn);
     }
+    // 1.3.4 (a linha TPS — §10): o HUD de jogo — o crosshair()/acertou()
+    // da V.ONI; o main instala o par real (as flags que o draw de Play
+    // lê); sem hook o host responde com o erro honesto que ensina
+    void setHudFn(std::function<bool(const char* what, bool on,
+                                     std::string& err)> fn) {
+        hudFn_ = std::move(fn);
+    }
 
     // 1.2.12 (ADR-008 · FASE 5): a V.ONI AO SERVIÇO DO DIÁLOGO — avaliar
     // UMA EXPRESSÃO e correr COMANDOS no contexto de um TIC (as CONDIÇÕES
@@ -215,6 +222,8 @@ private:
         compPropSetFn_;   // 1.2.25: tic.COMP.campo=valor
     std::function<bool(const std::string&, const std::string&, std::string&)>
         compAttachFn_;    // 1.2.25: attach("tic", "Componente")
+    std::function<bool(const char*, bool, std::string&)>
+        hudFn_;   // 1.3.4 (a linha TPS): crosshair()/acertou()
 
     // erro fatal pendente (popError drena → main: engine.log/toast/editor)
     voni::Error lastFatal_;

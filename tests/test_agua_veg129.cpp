@@ -549,9 +549,10 @@ TEST(agua_veg_o_registo_e_os_ids) {
     const ComponentRegistry& reg = s.components().registry();
     // 1.2.12 (CONTRACT CHANGE documentada): +DialogComp/+NpcComp (NO FIM
     // — ADR-008); os ids 0..22 ficam INTACTOS (a água continua o 21)
-    EXPECT_MSG(reg.count() == 25,
+    EXPECT_MSG(reg.count() == 26,
                "agua_veg_o_registo_e_os_ids: o registry tem %u (o esperado "
-               "é 25 — 21 de sempre + água + vegetação + diálogo + NPC)",
+               "é 26 — 21 de sempre + água + vegetação + diálogo + NPC + "
+               "vida da 1.3.4)",
                (unsigned)reg.count());
     EXPECT_MSG(reg.find("RopeComp") == 20,
                "agua_veg_o_registo_e_os_ids: a corda deixou de ser o 20");

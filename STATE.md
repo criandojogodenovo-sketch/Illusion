@@ -1,14 +1,13 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-13 · vc: 198 · 1.3.3 — A CÂMARA TPS
-> O braço com colisão (camcol — o sweep de esfera da Shapes.h) · o
-> ombro · o tremor com decaimento · o campitch (o −20..70 fixo
-> abre-se) · a mira (interpolação de FOV) — 5 componentes V.ONI NO FIM
-> da tabela (defaults = o camrig/camdrag de sempre, byte a byte) + o
-> CONTROLO DE OLHAR no TouchControls (lookMode 0 LIVRE · 1 zona · 2
-> stick direito — o dedo fora da zona já não arrasta a câmara) + a
-> sandbox do FOV (o campo Cam do PlaySnapshot). RELATORIO-1.3.3.md;
-> as 1.3.2/1.3.1/1.3.0 embaixo; as quatro aguardam o dono no C33
+Atualizado: 2026-12-13 · vc: 199 · 1.3.4 — A VIDA, O DANO E O HITSCAN
+> O componente HealthComp (hp/morrer/respawn + o passo da vida numa
+> FONTE ÚNICA) · o raycast MELHORADO (rayPonto/rayNormal/rayDist — vê o
+> heightfield) · dano/vida/vidaMax/morreu/acao/crosshair/acertou — 10
+> entradas V.ONI NO FIM da tabela (o raycast de 1.2.6 fica como está) ·
+> a munição como variável V.ONI · a HealthBar ligada por script (o
+> adendo) · a sandbox do HP no PlaySnapshot. RELATORIO-1.3.4.md; as
+> 1.3.3/1.3.2/1.3.1/1.3.0 embaixo; as cinco aguardam o dono no C33
 > (as listas §5 dos relatórios).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
@@ -18,6 +17,17 @@ Atualizado: 2026-12-13 · vc: 198 · 1.3.3 — A CÂMARA TPS
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.3.4 (vc 199) — A VIDA, O DANO E O HITSCAN (RELATORIO-1.3.4.md; a
+  linha TPS §10)**: o HealthComp (HP/morrer/respawn; o passo da vida numa
+  FONTE ÚNICA — o healthPlayStep ao lado do npcPlayStep) + o raycast
+  MELHORADO (rayPonto/rayNormal/rayDist devolvem ponto/normal/distância e
+  VÊM o heightfield; o raycast() de 1.2.6 fica como está) + o
+  hit()→dano por script, a munição como variável V.ONI, o crosshair e o
+  marcador de acerto (o HUD por script — o hook HudFn) e a HealthBar
+  ligada por script (o adendo tic.COMP.campo) + a sandbox do HP no
+  PlaySnapshot (o campo Hps). PROVADO no harness (test_health134 NOVO:
+  7 pins + FASE 1.3.4 do c33_virtual: 1537/0 + as mutações M-1..M-7
+  vermelho→verde); **NÃO VERIFICADO no C33** (a §5).
 - **1.3.3 (vc 198) — A CÂMARA TPS (RELATORIO-1.3.3.md; a linha TPS §3)**:
   5 componentes V.ONI NO FIM da tabela — o camcol (o braço encurta contra
   paredes/TICs sólidos pelo sweep de esfera do Host), o ombro (o rig

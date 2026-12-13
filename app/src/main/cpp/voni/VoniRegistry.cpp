@@ -660,6 +660,89 @@ static const Entry kEntries[] = {
       "tyker(camera_jogo){ find(cam) camrig(8, 3) mira(45) }",
       "aim/ADS (fov lerp)",
       "", 0, CompKind::Continuo, 1, 3 },
+
+    // ---- 1.3.4 (a linha TPS — AUDITORIA-TPS §10) — NO FIM da tabela ------
+    // (a bijeção do prefixMatch do R-013 segue intacta: nenhum nome
+    // existente é prefixo destes; «vida» vem ANTES de «vidaMax» — o prefixo
+    // primeiro, a regra da tabela; rayPonto/rayNormal/rayDist não são
+    // prefixos de «raycast» nem um do outro)
+    { "rayPonto", Kind::Funcao,
+      "rayPonto(x, y, z, dx, dy, dz, dist?, máscara?)",
+      "O PONTO de contacto do 1.º sólido ao longo do raio (Vec3; [0,0,0] "
+      "se nada ao alcance) — o raycast MELHORADO: vê paredes, TICs e o "
+      "TERRENO (o heightfield); dist default 20, máscara Int 0..255.",
+      "v++p=rayPonto(0, 2, 0, 0, 0, 1, 12)",
+      "ray_cast().position",
+      "", 0, CompKind::Nenhum, 6, 8 },
+    { "rayNormal", Kind::Funcao,
+      "rayNormal(x, y, z, dx, dy, dz, dist?, máscara?)",
+      "A NORMAL de contacto do 1.º sólido ao longo do raio (Vec3; [0,0,0] "
+      "se nada) — a direção para onde a superfície «olha» (o efeito de "
+      "impacto alinha por ela).",
+      "v++n=rayNormal(0, 2, 0, 0, 0, 1, 12)",
+      "ray_cast().normal",
+      "", 0, CompKind::Nenhum, 6, 8 },
+    { "rayDist", Kind::Funcao,
+      "rayDist(x, y, z, dx, dy, dz, dist?, máscara?)",
+      "A DISTÂNCIA ao 1.º sólido ao longo do raio (−1 se nada ao alcance "
+      "ou o TIC, ou o TERRENO — o MESMO raio do rayPonto/rayNormal).",
+      "v++d=rayDist(0, 2, 0, 0, 0, 1, 12)",
+      "ray_cast().distance",
+      "", 0, CompKind::Nenhum, 6, 8 },
+    { "vida", Kind::Funcao,
+      "vida(alvo?)",
+      "O HP ATUAL do TIC com componente de vida (o filtro opcional é o "
+      "NOME do TIC; sem filtro = o TIC dono do script). Sem HealthComp "
+      "o erro ENSINA a montá-lo.",
+      "v++hp=vida(\"alvo\")",
+      "get_health()/health",
+      "", 0, CompKind::Nenhum, 0, 1 },
+    { "vidaMax", Kind::Funcao,
+      "vidaMax(alvo?)",
+      "O HP MÁXIMO do TIC com componente de vida (a fração da barra "
+      "sai de vida()/vidaMax()).",
+      "v++teto=vidaMax(\"alvo\")",
+      "get_max_health()",
+      "", 0, CompKind::Nenhum, 0, 1 },
+    { "dano", Kind::Comando,
+      "dano(\"alvo\", quantidade)",
+      "Aplica DANO ao TIC com componente de vida (o HP desce e ao chegar "
+      "a 0 ELE MORRE — o evento morreu(); a ligação hit()→dano é por "
+      "script: when(hit(\"alvo\")) { dano(\"alvo\", 10) }).",
+      "when(hit(\"alvo\")) { dano(\"alvo\", 10) }",
+      "take_damage()/apply_damage()",
+      "", 0, CompKind::Nenhum, 2, 2 },
+    { "morreu", Kind::Funcao,
+      "morreu(alvo?)",
+      "True UMA VEZ quando o TIC morreu (o HP chegou a 0 — a leitura "
+      "CONSOME, o MESMO contrato 1× do hit(); o filtro opcional é o "
+      "NOME do TIC).",
+      "when(morreu(\"alvo\")) { playSound(\"audio/fim.gi\") }",
+      "on_death()/died signal",
+      "", 0, CompKind::Nenhum, 0, 1 },
+    { "acao", Kind::Funcao,
+      "acao(\"nome\")",
+      "True se a AÇÃO de input está PREMIDA (\"jump\"/\"acao2\" — o "
+      "MESMO input que a física lê; o when() dá a borda: dispara 1× "
+      "por press).",
+      "when(acao(\"acao2\")) { dano(\"alvo\", 10) }",
+      "Input.is_action_pressed()",
+      "", 0, CompKind::Nenhum, 1, 1 },
+    { "crosshair", Kind::Comando,
+      "crosshair(mostrar)",
+      "Liga/desliga a CRUZ DE MIRA no centro da vista em Play (o HUD de "
+      "jogo por script — a crosshair() desenha-a no sítio).",
+      "on moment { crosshair(true) }",
+      "show_crosshair()",
+      "", 0, CompKind::Nenhum, 1, 1 },
+    { "acertou", Kind::Comando,
+      "acertou()",
+      "Acende o MARCADOR DE ACERTO no centro da cruz (um flash curto — "
+      "chama-o quando o tiro acerta: exist(rayDist()>0) { acertou() }).",
+      "when(acao(\"acao2\")) { exist(rayDist(0,2,0,0,0,1,12)>0) { "
+      "acertou() } }",
+      "hit_marker flash",
+      "", 0, CompKind::Nenhum, 0, 0 },
 };
 
 // ---------------------------------------------------------------------------

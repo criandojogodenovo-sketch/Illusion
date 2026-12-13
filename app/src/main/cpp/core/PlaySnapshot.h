@@ -22,6 +22,7 @@
 #include <vector>
 #include "components/BodyComp.h"
 #include "components/CameraComp.h"   // 1.3.3: o FOV do mira (sandbox)
+#include "components/HealthComp.h"   // 1.3.4: o HP (sandbox)
 #include "components/Transform3D.h"
 #include "components/UiCanvas.h"   // 0.8.0: elementos animáveis no Play
 #include "core/Scene.h"
@@ -64,12 +65,20 @@ struct PlaySnapshot {
         Handle h{};
         f32   fovY = 60.0f;
     };
+    // 1.3.4 (a linha TPS): o HP é RUNTIME de Play (o dano da V.ONI, o
+    // healthPlayStep) — ao SAIR o TIC volta CHEIO (a mesma sandbox: o
+    // editor nunca herda um alvo morto/meio-vivo)
+    struct Hps {
+        Handle h{};
+        f32   hp = 100.0f;
+    };
 
     std::vector<Tf>   transforms;
     std::vector<Body> bodies;
     std::vector<Ui>   uiElems;   // 0.8.0
     std::vector<Act>  actives;   // 1.2.5 (ADR-003): o sandbox do soft-destroy
     std::vector<Cam>  cameras;   // 1.3.3 (a linha TPS): o FOV do mira
+    std::vector<Hps>  healths;   // 1.3.4 (a linha TPS): o HP de editor
     bool captured = false;   // true entre capture e restore (sandbox aberta)
 };
 
@@ -80,11 +89,13 @@ inline void playSnapshotCapture(const Scene& scene, PlaySnapshot& out) {
     out.uiElems.clear();   // 0.8.0
     out.actives.clear();   // 1.2.5 (ADR-003)
     out.cameras.clear();   // 1.3.3 (a linha TPS)
+    out.healths.clear();   // 1.3.4 (a linha TPS)
     using Tf   = PlaySnapshot::Tf;
     using Body = PlaySnapshot::Body;
     using Ui   = PlaySnapshot::Ui;
     using Act  = PlaySnapshot::Act;
     using Cam  = PlaySnapshot::Cam;
+    using Hps  = PlaySnapshot::Hps;
     // storages independentes: um TIC pode ter Body sem Transform e vice-versa
     scene.forEachActive([&scene, &out](const Tic& t) {
         const Handle h = t.handle;
@@ -101,6 +112,12 @@ inline void playSnapshotCapture(const Scene& scene, PlaySnapshot& out) {
         // restore repõe-no: sair a MIRAR não deixa a câmara fechada)
         if (const CameraComp* cam = scene.components().cameras().find(h)) {
             out.cameras.push_back(Cam{h, cam->fovY});
+        }
+        // 1.3.4: o HP de editor (o TIC volta CHEIO ao sair — o runtime
+        // hp/birthPos/dead morre com o Play; o healthPlayStep volta a
+        // encher no PRÓXIMO Play)
+        if (const HealthComp* hc = scene.components().healths().find(h)) {
+            out.healths.push_back(Hps{h, hc->hp});
         }
         // 0.8.0: elementos de UI (animáveis pelo AnimationPlayer em Play)
         if (const UiCanvas* ui = scene.components().uiCanvases().find(h)) {
@@ -196,6 +213,22 @@ inline void playSnapshotRestore(Scene& scene, const PlaySnapshot& snap) {
         }
         if (CameraComp* cam = scene.components().cameras().find(rec.h)) {
             cam->fovY = rec.fovY;
+        }
+    }
+    // 1.3.4 (a linha TPS): o HP de volta ao de ENTRADA (o dano era
+    // runtime de Play — o editor nunca herda o alvo morto; o runtime
+    // morto/birthPos reseta AQUI para o próximo Play nascer limpo)
+    for (const PlaySnapshot::Hps& rec : snap.healths) {
+        Tic* t = scene.get(rec.h);
+        if (!t) {
+            continue;   // destruído em Play → saltado (o padrão da Tf)
+        }
+        if (HealthComp* hc = scene.components().healths().find(rec.h)) {
+            hc->hp = rec.hp;
+            hc->dead = false;
+            hc->diedPending = false;
+            hc->respawnLeft = 0.0f;
+            hc->birthSet = false;   // o próximo Play volta a capturar
         }
     }
 }

@@ -24,6 +24,7 @@
 #include "components/VegetationComp.h" // 1.2.9 (ADR-006): a vegetação do TIC
 #include "components/DialogComp.h"   // 1.2.12 (ADR-008 P3): o diálogo
 #include "components/NpcComp.h"      // 1.2.12 (ADR-008 P1): o NPC
+#include "components/HealthComp.h"   // 1.3.4 (a linha TPS): a vida
 #include "components/InputMap.h"
 #include "components/Light.h"
 #include "components/TouchControls.h"
@@ -132,6 +133,7 @@ public:
     ComponentStorage<VegetationComp>& vegetations()  { return vegetations_; } // 1.2.9
     ComponentStorage<DialogComp>&   dialogs()        { return dialogs_; }      // 1.2.12
     ComponentStorage<NpcComp>&      npcs()           { return npcs_; }         // 1.2.12
+    ComponentStorage<HealthComp>&   healths()        { return healths_; }      // 1.3.4
     const ComponentStorage<Transform3D>&  transforms() const      { return transforms_; }
     const ComponentStorage<MeshRenderer>& meshRenderers() const   { return meshRenderers_; }
     const ComponentStorage<InputMap>&     inputMaps() const       { return inputMaps_; }
@@ -157,6 +159,7 @@ public:
     const ComponentStorage<VegetationComp>& vegetations() const    { return vegetations_; } // 1.2.9
     const ComponentStorage<DialogComp>&   dialogs() const   { return dialogs_; }      // 1.2.12
     const ComponentStorage<NpcComp>&      npcs() const      { return npcs_; }         // 1.2.12
+    const ComponentStorage<HealthComp>&   healths() const   { return healths_; }      // 1.3.4
 
     const ComponentRegistry& registry() const { return registry_; }
 
@@ -192,6 +195,7 @@ private:
     ComponentStorage<VegetationComp> vegetations_;  // 1.2.9 (ADR-006): a vegetação
     ComponentStorage<DialogComp>   dialogs_;    // 1.2.12 (ADR-008 P3): o diálogo
     ComponentStorage<NpcComp>      npcs_;       // 1.2.12 (ADR-008 P1): o NPC
+    ComponentStorage<HealthComp>   healths_;    // 1.3.4 (a linha TPS): a vida
     ComponentRegistry               registry_;
 };
 
@@ -402,6 +406,17 @@ inline ComponentStorage<Light>& ComponentStore::storageOf<Light>() {
 template <>
 inline const ComponentStorage<Light>& ComponentStore::storageOf<Light>() const {
     return lights_;     // c33-rendering-mobile
+}
+// 1.3.4 (a linha TPS — AUDITORIA-TPS §10): a vida do TIC
+
+template <>
+inline ComponentStorage<HealthComp>& ComponentStore::storageOf<HealthComp>() {
+    return healths_;
+}
+template <>
+inline const ComponentStorage<HealthComp>&
+ComponentStore::storageOf<HealthComp>() const {
+    return healths_;
 }
 
 } // namespace vv

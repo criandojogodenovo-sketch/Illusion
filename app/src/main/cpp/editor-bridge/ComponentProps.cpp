@@ -35,6 +35,7 @@
 #include "components/Light.h"
 #include "components/MeshRenderer.h"
 #include "components/NpcComp.h"
+#include "components/HealthComp.h"   // 1.3.4 (a linha TPS): a vida
 #include "components/ParticleEmitter.h"
 #include "components/RopeComp.h"
 #include "components/ScriptComp.h"
@@ -857,6 +858,38 @@ const PropDesc kNpcComp[] = {
 };
 void npcAfterSet(Scene&, Tic&, void* c) {
     static_cast<NpcComp*>(c)->clampFields();
+}
+
+// ---------------------------------------------------------------------------
+// 1.3.4 (a linha TPS — §10) — HEALTHCOMP: a VIDA do TIC. O «hp agora» é
+// RUNTIME (o selo honesto da UI: o valor de Play, NÃO gravado — o gate
+// R-078 exige a legenda; a gravação é hpmax/resp/respawnbirth)
+// ---------------------------------------------------------------------------
+const PropDesc kHealthComp[] = {
+    ro("hp", "hp agora", PType::Str, [](const void* c) -> Json {
+        const HealthComp* hc = static_cast<const HealthComp*>(c);
+        char b[32];
+        std::snprintf(b, sizeof(b), "%.0f/%.0f",
+                      static_cast<double>(hc->hp),
+                      static_cast<double>(hc->hpMax));
+        return pstr(b);
+    }),
+    num("hpmax", "hp máximo", readF32<HealthComp, &HealthComp::hpMax>,
+        writeF32<HealthComp, &HealthComp::hpMax>, 1.0, 10000.0, 1.0),
+    num("resp", "renascer (s)", readF32<HealthComp, &HealthComp::respawnDelay>,
+        writeF32<HealthComp, &HealthComp::respawnDelay>, 0.0, 60.0, 0.5),
+    boolean("respawnbirth", "renascer no sítio",
+            readBool<HealthComp, &HealthComp::respawnAtBirth>,
+            writeBool<HealthComp, &HealthComp::respawnAtBirth>),
+};
+void healthAfterSet(Scene&, Tic&, void* c) {
+    HealthComp* hc = static_cast<HealthComp*>(c);
+    if (hc->hpMax <= 0.0f) {
+        hc->hpMax = 1.0f;   // a defesa (nunca 0)
+    }
+    if (!hc->dead && hc->hp > hc->hpMax) {
+        hc->hp = hc->hpMax;   // o teto novo corta o vivo (o morto fica)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1752,6 +1785,8 @@ const CompDesc kAllComps[] = {
      "os waypoints e o diálogo ligado editam-se na aba Diálogos do painel "
      "inferior",
      nullptr, npcAfterSet},
+    {"HealthComp", "Vida", kHealthComp, 4, nullptr, nullptr,
+     healthAfterSet},
     {"AnimationPlayer", "Animação", kAnimationPlayer, 3, nullptr, nullptr,
      nullptr},
     {"Script", "Script (V.ONI)", kScript, 2, nullptr, nullptr,
@@ -1787,6 +1822,7 @@ static_assert(sizeof(kCollider) / sizeof(PropDesc) == 10, "Collider");
 static_assert(sizeof(kAguaComp) / sizeof(PropDesc) == 4, "AguaComp");
 static_assert(sizeof(kVegetationComp) / sizeof(PropDesc) == 5, "Vegetacao");
 static_assert(sizeof(kNpcComp) / sizeof(PropDesc) == 3, "NpcComp");
+static_assert(sizeof(kHealthComp) / sizeof(PropDesc) == 4, "HealthComp");
 static_assert(sizeof(kAudioPlayer) / sizeof(PropDesc) == 9, "AudioPlayer");
 static_assert(sizeof(kParticleEmitter) / sizeof(PropDesc) == 11, "Particles");
 static_assert(sizeof(kEnvironment) / sizeof(PropDesc) == 21, "Environment");
@@ -1830,6 +1866,7 @@ void* componentByName(ComponentStore& cs, Handle h, const std::string& name) {
     if (name == "VegetationComp")    return cs.vegetations().find(h);
     if (name == "DialogComp")        return cs.dialogs().find(h);
     if (name == "NpcComp")           return cs.npcs().find(h);
+    if (name == "HealthComp")        return cs.healths().find(h);
     if (name == "AnimationPlayer")   return cs.animators().find(h);
     if (name == "Script")            return cs.scripts().find(h);
     if (name == "AudioPlayer")       return cs.audioPlayers().find(h);

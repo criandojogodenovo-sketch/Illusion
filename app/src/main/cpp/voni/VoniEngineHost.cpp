@@ -9,6 +9,8 @@
 #include "components/AnimationPlayer.h"
 #include "components/BodyComp.h"       // 1.2.6: os eventos de colisão (hit)
 #include "components/CameraComp.h"    // 1.3.3: o FOV do mira (getCamFov)
+#include "components/HealthComp.h"    // 1.3.4: a vida do TIC
+#include "components/TerrainComp.h"    // 1.3.4: o heightfield do rayHit
 #include "components/Collider.h"       // 1.2.6: o raycast contra os colisores
 #include "components/Control.h"         // 1.2.7: o texto do InputText (prop)
 #include "components/MeshRenderer.h"   // 0.9.5: cor (tint) p/ o colorpars
@@ -22,6 +24,7 @@
 #include "physics/Shapes.h"           // 1.2.6: closest-point do raycast
 #include "platform/EngineLog.h"
 #include "render/Primitives.h"          // 0.12-U (3.9b): os tipos do spawn
+#include "render/TerrainMesh.h"         // 1.3.4: terrainWorldHeight (o raio)
 
 #include <cstdio>
 #include <cmath>
@@ -60,14 +63,15 @@ EngineHost::EngineHost(vv::Scene& scene, vv::Handle hostTic,
                        const vv::voni_engine::DialogStateFn* dialogState,
                        const vv::voni_engine::CompPropGetFn* compPropGet,
                        const vv::voni_engine::CompPropSetFn* compPropSet,
-                       const vv::voni_engine::CompAttachFn* compAttach)
+                       const vv::voni_engine::CompAttachFn* compAttach,
+                       const vv::voni_engine::HudFn* hud)
     : scene_(scene), hostTic_(hostTic), transition_(transition),
       sceneName_(sceneName), lookDelta_(lookDelta), audioPlay_(audioPlay),
       audioStop_(audioStop), voices_(voices), windClock_(windClock),
       audioPlayBus_(audioPlayBus), pressed_(pressed),
       dialogOpen_(dialogOpen), dialogClose_(dialogClose),
       dialogState_(dialogState), compPropGet_(compPropGet),
-      compPropSet_(compPropSet), compAttach_(compAttach) {}
+      compPropSet_(compPropSet), compAttach_(compAttach), hud_(hud) {}
 
 namespace {
 
@@ -1202,6 +1206,456 @@ bool EngineHost::setCamFov(const std::string& ticName, f32 fov,
     }
     cam->fovY = fov;
     return true;
+}
+
+// ---------------------------------------------------------------------------
+// 1.3.4 (a linha TPS — AUDITORIA-TPS §10): O RAYCAST MELHORADO — devolve
+// PONTO, NORMAL e DISTÂNCIA e VÊ O HEIGHTFIELD do terreno. O MESMO
+// iterador do raycast de 1.2.6 (corpos+colisores, triggers FORA) + os
+// TERRENOS ativos/visíveis; o mais PRÓXIMO ganha. Esferas/caixas são
+// EXATOS (a quadrática do raio↔esfera e o slab local do OBB); cápsulas e
+// o heightfield por MARCHA 16 + BISSEÇÃO 8 (determinístico — o MESMO
+// molde do camSweep da 1.3.3). O raycast() de 1.2.6 fica como está.
+// ---------------------------------------------------------------------------
+bool EngineHost::rayHit(f32 ox, f32 oy, f32 oz, f32 dx, f32 dy, f32 dz,
+                         f32 dist, u8 mask, f32& outPx, f32& outPy, f32& outPz,
+                         f32& outNx, f32& outNy, f32& outNz, f32& outDist,
+                         std::string& outName, std::string& err) {
+    outName.clear();
+    outPx = outPy = outPz = 0.0f;
+    outNx = outNy = outNz = 0.0f;
+    outDist = -1.0f;
+    const Vec3 o{ox, oy, oz};
+    Vec3 d{dx, dy, dz};
+    const f32 len = length(d);
+    if (len < 1e-9f) {
+        err = "rayPonto: a direção é nula";
+        return true;   // sem acerto (dist −1) — o contrato do −1
+    }
+    d = d * (1.0f / len);
+    if (dist <= 0.0f) {
+        err = "rayPonto: a distância tem de ser > 0";
+        return true;
+    }
+    vv::ComponentStore& store = scene_.components();
+    f32 bestDist = dist + 1.0f;   // o acerto mais próximo (dentro do alcance)
+
+    // acumula O acerto (ponto/normal/dist/nome) se for o mais próximo
+    auto aceita = [&](f32 t, const Vec3& p, const Vec3& n, const Tic* t2) {
+        if (t >= 0.0f && t <= dist && t < bestDist && t2) {
+            bestDist = t;
+            outDist = t;
+            outPx = p.x;
+            outPy = p.y;
+            outPz = p.z;
+            outNx = n.x;
+            outNy = n.y;
+            outNz = n.z;
+            outName = t2->name;
+        }
+    };
+
+    // UMA forma-alvo: o t do 1.º contacto (e o ponto/normal do contacto)
+    auto contraForma = [&](const vv::phys::WorldBody& w, const Tic* t2) {
+        if (w.kind == 0) {   // esfera-alvo: a quadrática EXATA do raio
+            const Vec3 oc = o - w.center;
+            const f32 b = oc.x * d.x + oc.y * d.y + oc.z * d.z;
+            const f32 c = oc.x * oc.x + oc.y * oc.y + oc.z * oc.z - w.r * w.r;
+            const f32 disc = b * b - c;
+            if (disc < 0.0f) {
+                return;
+            }
+            const f32 sq = std::sqrt(disc);
+            f32 t = -b - sq;
+            if (t < 0.0f) {
+                t = -b + sq;   // já dentro: o 1.º à frente
+            }
+            if (t < 0.0f || t > dist) {
+                return;
+            }
+            const Vec3 p = o + d * t;
+            const Vec3 n = w.r > 1e-6f ? (p - w.center) * (1.0f / w.r)
+                                       : Vec3{0.0f, 1.0f, 0.0f};
+            aceita(t, p, n, t2);
+            return;
+        }
+        if (w.kind == 1) {   // caixa (OBB): o SLAB no espaço local da caixa
+            const vv::phys::OBB box{w.center, w.he, w.rot};
+            const Vec3 lo = vv::phys::obbToLocal(box, o);
+            const Vec3 ld = vv::phys::obbToLocal(box, o + d) - lo;
+            f32 tEnter = 0.0f;
+            f32 tExit = 1e30f;
+            int eixo = -1;   // o eixo do slab que fechou a entrada
+            const f32 loA[3] = {lo.x, lo.y, lo.z};
+            const f32 ldA[3] = {ld.x, ld.y, ld.z};
+            const f32 heA[3] = {w.he.x, w.he.y, w.he.z};
+            for (int i = 0; i < 3; ++i) {
+                if (std::fabs(ldA[i]) < 1e-8f) {
+                    if (std::fabs(loA[i]) > heA[i]) {
+                        return;   // paralelo e fora
+                    }
+                    continue;
+                }
+                f32 t0 = (-heA[i] - loA[i]) / ldA[i];
+                f32 t1 = (heA[i] - loA[i]) / ldA[i];
+                if (t0 > t1) {
+                    const f32 tmp = t0;
+                    t0 = t1;
+                    t1 = tmp;
+                }
+                if (t0 > tEnter) {
+                    tEnter = t0;
+                    eixo = i;
+                }
+                if (t1 < tExit) {
+                    tExit = t1;
+                }
+                if (tEnter > tExit) {
+                    return;
+                }
+            }
+            // tEnter em fração do delta ld (o comprimento local ~ mundo
+            // com rotação RÍGIDA: |ld| == |d|) — o t de mundo é igual
+            const f32 ldLen = length(ld);
+            if (ldLen < 1e-9f) {
+                return;
+            }
+            const f32 t = tEnter * ldLen;
+            if (t < 0.0f || t > dist || t > bestDist) {
+                return;
+            }
+            // a NORMAL: o eixo do slab de entrada, sinal contra o raio
+            Vec3 nl{0.0f, 0.0f, 0.0f};
+            f32 sgn = 0.0f;
+            if (eixo >= 0) {
+                sgn = ldA[eixo] > 0.0f ? -1.0f : 1.0f;
+                (&nl.x)[eixo] = sgn;
+                nl = box.rot.rotate(nl);
+            }
+            const Vec3 p = o + d * t;
+            aceita(t, p, eixo >= 0 ? nl : Vec3{0.0f, 1.0f, 0.0f}, t2);
+            return;
+        }
+        // cápsula-alvo: MARCHA 16 + BISSEÇÃO 8 (determinístico — o molde
+        // do camSweep; a normal sai do ponto mais próximo do eixo)
+        auto distDaCapsula = [&](f32 t) -> f32 {
+            const Vec3 p = o + d * t;
+            const Vec3 pc = vv::phys::closestPointOnSegment(w.segA, w.segB, p);
+            return vv::length(p - pc) - w.r;
+        };
+        if (distDaCapsula(0.0f) <= 0.0f) {
+            const Vec3 p = o;
+            const Vec3 pc = vv::phys::closestPointOnSegment(w.segA, w.segB, p);
+            Vec3 n = p - pc;
+            const f32 nl2 = length(n);
+            n = nl2 > 1e-6f ? n * (1.0f / nl2) : Vec3{0.0f, 1.0f, 0.0f};
+            aceita(0.0f, p, n, t2);
+            return;
+        }
+        f32 prev = 0.0f;
+        for (int i = 1; i <= 16; ++i) {
+            const f32 t = dist * (f32)i / 16.0f;
+            if (distDaCapsula(t) <= 0.0f) {
+                f32 lo2 = prev, hi2 = t;
+                for (int b = 0; b < 8; ++b) {
+                    const f32 m = (lo2 + hi2) * 0.5f;
+                    if (distDaCapsula(m) <= 0.0f) {
+                        hi2 = m;
+                    } else {
+                        lo2 = m;
+                    }
+                }
+                const Vec3 p = o + d * hi2;
+                const Vec3 pc =
+                    vv::phys::closestPointOnSegment(w.segA, w.segB, p);
+                Vec3 n = p - pc;
+                const f32 nl2 = length(n);
+                n = nl2 > 1e-6f ? n * (1.0f / nl2) : Vec3{0.0f, 1.0f, 0.0f};
+                aceita(hi2, p, n, t2);
+                return;
+            }
+            prev = t;
+        }
+    };
+
+    // os corpos da cena (com Collider, o Collider manda — como no raycast)
+    auto& bs = store.bodies();
+    for (u32 i = 0; i < bs.size(); ++i) {
+        const vv::Handle oh = bs.owner(i);
+        Tic* t = scene_.get(oh);
+        vv::Transform3D* tr = store.transforms().find(oh);
+        if (!t || !t->active || !tr) {
+            continue;
+        }
+        if (const vv::ColliderComp* col = store.colliders().find(oh)) {
+            for (const vv::ColliderComp::Shape& sh : col->shapes) {
+                if (sh.trigger || (sh.mask & mask) == 0) {
+                    continue;
+                }
+                contraForma(vv::phys::PhysicsSystem::shapeBody(
+                               sh, *tr, oh, vv::BodyType::Static, 0.0f),
+                           t);
+            }
+            continue;
+        }
+        contraForma(vv::phys::PhysicsSystem::deriveBody(bs.at(i), *tr, oh), t);
+    }
+    // os colisores de TICs SÓ com Collider
+    auto& cs = store.colliders();
+    for (u32 i = 0; i < cs.size(); ++i) {
+        const vv::Handle oh = cs.owner(i);
+        if (store.bodies().find(oh)) {
+            continue;
+        }
+        Tic* t = scene_.get(oh);
+        vv::Transform3D* tr = store.transforms().find(oh);
+        if (!t || !t->active || !tr) {
+            continue;
+        }
+        for (const vv::ColliderComp::Shape& sh : cs.at(i).shapes) {
+            if (sh.trigger || (sh.mask & mask) == 0) {
+                continue;
+            }
+            contraForma(vv::phys::PhysicsSystem::shapeBody(
+                            sh, *tr, oh, vv::BodyType::Static, 0.0f),
+                        t);
+        }
+    }
+    // 1.3.4 — OS TERRENOS: o heightfield em coords de MUNDO (a MESMA
+    // fonte do repouso da física — terrainWorldHeight; marcha+bisseção)
+    auto& ts = store.terrains();
+    for (u32 i = 0; i < ts.size(); ++i) {
+        const vv::Handle oh = ts.owner(i);
+        Tic* t = scene_.get(oh);
+        const vv::TerrainComp& tc = ts.at(i);
+        const vv::Transform3D* tr = store.transforms().find(oh);
+        if (!t || !t->active || !t->visible || !tc.active || !tr ||
+            !tc.gridOk()) {
+            continue;
+        }
+        // o AABB de MUNDO conservador (os 8 cantos locais transformados)
+        f32 lmn[3], lmx[3];
+        tc.localAABB(lmn, lmx);
+        Vec3 wmn{1e30f, 1e30f, 1e30f};
+        Vec3 wmx{-1e30f, -1e30f, -1e30f};
+        for (int ci = 0; ci < 8; ++ci) {
+            const Vec3 corner{ci & 1 ? lmx[0] : lmn[0],
+                              ci & 2 ? lmx[1] : lmn[1],
+                              ci & 4 ? lmx[2] : lmn[2]};
+            const Vec3 wc = tr->pos +
+                tr->rot.rotate(Vec3{corner.x * tr->scale.x,
+                                    corner.y * tr->scale.y,
+                                    corner.z * tr->scale.z});
+            wmn.x = wmn.x < wc.x ? wmn.x : wc.x;
+            wmn.y = wmn.y < wc.y ? wmn.y : wc.y;
+            wmn.z = wmn.z < wc.z ? wmn.z : wc.z;
+            wmx.x = wmx.x > wc.x ? wmx.x : wc.x;
+            wmx.y = wmx.y > wc.y ? wmx.y : wc.y;
+            wmx.z = wmx.z > wc.z ? wmx.z : wc.z;
+        }
+        // o slab do raio contra o AABB de mundo → a janela de marcha
+        f32 tEnter = 0.0f, tExit = dist;
+        const f32 oA[3] = {o.x, o.y, o.z};
+        const f32 dA[3] = {d.x, d.y, d.z};
+        const f32 mnA[3] = {wmn.x, wmn.y, wmn.z};
+        const f32 mxA[3] = {wmx.x, wmx.y, wmx.z};
+        bool fora = false;
+        for (int k = 0; k < 3; ++k) {
+            if (std::fabs(dA[k]) < 1e-8f) {
+                if (oA[k] < mnA[k] || oA[k] > mxA[k]) {
+                    fora = true;
+                    break;
+                }
+                continue;
+            }
+            f32 t0 = (mnA[k] - oA[k]) / dA[k];
+            f32 t1 = (mxA[k] - oA[k]) / dA[k];
+            if (t0 > t1) {
+                const f32 tmp = t0;
+                t0 = t1;
+                t1 = tmp;
+            }
+            if (t0 > tEnter) {
+                tEnter = t0;
+            }
+            if (t1 < tExit) {
+                tExit = t1;
+            }
+            if (tEnter > tExit) {
+                fora = true;
+                break;
+            }
+        }
+        if (fora || tExit < 0.0f || tEnter > dist) {
+            continue;
+        }
+        // o olho JÁ por baixo da superfície → acerto imediato (o molde
+        // do raycastLocal da escultura)
+        const f32 h0 = vv::terrain::terrainWorldHeight(tc, *tr, o.x, o.z);
+        if (h0 > -1e29f && o.y <= h0) {
+            const Vec3 p = o;
+            // a normal do heightfield por diferenças finitas
+            const f32 e = 0.25f;
+            const f32 hx = vv::terrain::terrainWorldHeight(tc, *tr, o.x + e, o.z);
+            const f32 hz = vv::terrain::terrainWorldHeight(tc, *tr, o.x, o.z + e);
+            Vec3 n{0.0f, 1.0f, 0.0f};
+            if (hx > -1e29f && hz > -1e29f) {
+                const Vec3 g{-(hx - h0) / e, 1.0f, -(hz - h0) / e};
+                const f32 gl = length(g);
+                n = gl > 1e-9f ? g * (1.0f / gl) : n;
+            }
+            aceita(0.0f, p, n, t);
+            continue;
+        }
+        // a MARCHA (passo = meio do passo da grelha em mundo, chão 0,1)
+        // + BISSEÇÃO 8 — a fonte da altura é a MESMA da física
+        const f32 passo = std::max(
+            tc.step() * (std::fabs(tr->scale.x) + std::fabs(tr->scale.z)) *
+                0.5f,
+            0.1f);
+        f32 prev = tEnter < 0.0f ? 0.0f : tEnter;
+        const f32 tFim = tExit + passo * 2.0f;
+        for (f32 tt = prev + passo; tt <= tFim; tt += passo) {
+            const Vec3 p = o + d * tt;
+            const f32 h = vv::terrain::terrainWorldHeight(tc, *tr, p.x, p.z);
+            if (h < -1e29f) {
+                prev = tt;   // fora da pegada — continua
+                continue;
+            }
+            if (p.y <= h) {
+                f32 lo2 = prev, hi2 = tt;
+                for (int b = 0; b < 8; ++b) {
+                    const f32 m = (lo2 + hi2) * 0.5f;
+                    const Vec3 pm = o + d * m;
+                    const f32 hm =
+                        vv::terrain::terrainWorldHeight(tc, *tr, pm.x, pm.z);
+                    if (hm > -1e29f && pm.y <= hm) {
+                        hi2 = m;
+                    } else {
+                        lo2 = m;
+                    }
+                }
+                const Vec3 p2 = o + d * hi2;
+                const f32 h2 = vv::terrain::terrainWorldHeight(tc, *tr, p2.x, p2.z);
+                // a normal por diferenças finitas da superfície
+                const f32 e = std::max(passo * 0.5f, 0.05f);
+                const f32 hxa =
+                    vv::terrain::terrainWorldHeight(tc, *tr, p2.x + e, p2.z);
+                const f32 hza =
+                    vv::terrain::terrainWorldHeight(tc, *tr, p2.x, p2.z + e);
+                Vec3 n{0.0f, 1.0f, 0.0f};
+                if (hxa > -1e29f && hza > -1e29f) {
+                    const Vec3 g{-(hxa - h2) / e, 1.0f, -(hza - h2) / e};
+                    const f32 gl = length(g);
+                    n = gl > 1e-9f ? g * (1.0f / gl) : n;
+                }
+                aceita(hi2, p2, n, t);
+                break;
+            }
+            prev = tt;
+        }
+    }
+    return true;
+}
+
+// 1.3.4 — vida/vidaMax: o HP do TIC com HealthComp (sem HealthComp o erro
+// ENSINA — o caminho é o attach no Inspector)
+bool EngineHost::healthOf(const std::string& ticName, f32& hp, f32& hpMax,
+                          std::string& err) {
+    Tic* t = ticByName(ticName, err);
+    if (!t) {
+        return false;
+    }
+    const vv::HealthComp* hc = scene_.components().healths().find(t->handle);
+    if (!hc) {
+        err = "vida(): o TIC '" + ticName + "' não tem HealthComp (monta-o "
+              "no Inspector — o adicionar componente)";
+        return false;
+    }
+    hp = hc->hp;
+    hpMax = hc->hpMax;
+    return true;
+}
+
+// 1.3.4 — dano(alvo, quantidade): aplica o dano ao HealthComp (clamp ≥ 0;
+// morto fica morto — o no-op honesto). A MORTE é do healthPlayStep no main
+// (uma só dona de transições — o dano só escreve o número)
+bool EngineHost::damageTic(const std::string& ticName, f32 qty,
+                           std::string& err) {
+    if (qty <= 0.0f || !std::isfinite(qty)) {
+        err = "dano: a quantidade tem de ser > 0 (o tiro que CURA não "
+              "existe — a fila §15 decide)";
+        return false;
+    }
+    Tic* t = ticByName(ticName, err);
+    if (!t) {
+        return false;
+    }
+    vv::HealthComp* hc = scene_.components().healths().find(t->handle);
+    if (!hc) {
+        err = "dano: o TIC '" + ticName + "' não tem HealthComp (monta-o "
+              "no Inspector — o adicionar componente)";
+        return false;
+    }
+    if (hc->dead) {
+        return true;   // morto: o tiro cai no cadáver — não é erro
+    }
+    hc->hp = hc->hp - qty;
+    if (hc->hp < 0.0f) {
+        hc->hp = 0.0f;   // o healthPlayStep vê o 0 e mata
+    }
+    return true;
+}
+
+// 1.3.4 — morreu(alvo): True UMA vez quando o TIC morreu (a leitura
+// CONSOME — o MESMO contrato 1× do hit()/entered(); o filtro opcional é o
+// NOME, alvo vazio = o TIC dono do script)
+bool EngineHost::deathEvent(const std::string& alvo, bool& out,
+                            std::string& err) {
+    out = false;
+    Tic* t = nullptr;
+    if (alvo.empty()) {
+        t = hostTic();
+        if (!t) {
+            err = "morreu(): o TIC dono do script não existe (filtro vazio)";
+            return false;
+        }
+    } else {
+        t = ticByName(alvo, err);
+        if (!t) {
+            return false;
+        }
+    }
+    vv::HealthComp* hc = scene_.components().healths().find(t->handle);
+    if (!hc) {
+        err = "morreu(): o TIC '" + (alvo.empty() ? t->name : alvo) +
+              "' não tem HealthComp (monta-o no Inspector)";
+        return false;
+    }
+    if (!hc->diedPending) {
+        return true;   // sem morte nova (out false)
+    }
+    hc->diedPending = false;   // CONSOME (1×)
+    out = true;
+    return true;
+}
+
+// 1.3.4 — o HUD de jogo: o crosshair/acertou pelo hook do main (as flags
+// que o draw de Play lê); sem hook o erro honesto que ensina
+bool EngineHost::setCrosshair(bool on, std::string& err) {
+    if (!(hud_ && *hud_)) {
+        err = "crosshair(): o HUD indisponível neste hospedeiro";
+        return false;
+    }
+    return (*hud_)("crosshair", on, err);
+}
+
+bool EngineHost::flashHitMarker(std::string& err) {
+    if (!(hud_ && *hud_)) {
+        err = "acertou(): o HUD indisponível neste hospedeiro";
+        return false;
+    }
+    return (*hud_)("hitmarker", true, err);
 }
 
 void EngineHost::log(const char* line) {

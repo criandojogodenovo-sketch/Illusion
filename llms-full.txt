@@ -382,6 +382,33 @@ buzina.AudioPlayer.volume=0.5
 on moment { attach("buzina", "AudioPlayer") }
 ```
 
+### dano
+- **Sintaxe**: `dano("alvo", quantidade)`
+- **Descrição**: Aplica DANO ao TIC com componente de vida (o HP desce e ao chegar a 0 ELE MORRE — o evento morreu(); a ligação hit()→dano é por script: when(hit("alvo")) { dano("alvo", 10) }).
+- **Equivalência**: take_damage()/apply_damage()
+- **Exemplo**:
+```
+when(hit("alvo")) { dano("alvo", 10) }
+```
+
+### crosshair
+- **Sintaxe**: `crosshair(mostrar)`
+- **Descrição**: Liga/desliga a CRUZ DE MIRA no centro da vista em Play (o HUD de jogo por script — a crosshair() desenha-a no sítio).
+- **Equivalência**: show_crosshair()
+- **Exemplo**:
+```
+on moment { crosshair(true) }
+```
+
+### acertou
+- **Sintaxe**: `acertou()`
+- **Descrição**: Acende o MARCADOR DE ACERTO no centro da cruz (um flash curto — chama-o quando o tiro acerta: exist(rayDist()>0) { acertou() }).
+- **Equivalência**: hit_marker flash
+- **Exemplo**:
+```
+when(acao("acao2")) { exist(rayDist(0,2,0,0,0,1,12)>0) { acertou() } }
+```
+
 ## Funções
 
 ### abs
@@ -591,6 +618,69 @@ allmoments { when(aguaAltura() > 0.5) { } }
 - **Exemplo**:
 ```
 allmoments { when(!dialogoAtivo() && entered("npc")) { } }
+```
+
+### rayPonto
+- **Sintaxe**: `rayPonto(x, y, z, dx, dy, dz, dist?, máscara?)`
+- **Descrição**: O PONTO de contacto do 1.º sólido ao longo do raio (Vec3; [0,0,0] se nada ao alcance) — o raycast MELHORADO: vê paredes, TICs e o TERRENO (o heightfield); dist default 20, máscara Int 0..255.
+- **Equivalência**: ray_cast().position
+- **Exemplo**:
+```
+v++p=rayPonto(0, 2, 0, 0, 0, 1, 12)
+```
+
+### rayNormal
+- **Sintaxe**: `rayNormal(x, y, z, dx, dy, dz, dist?, máscara?)`
+- **Descrição**: A NORMAL de contacto do 1.º sólido ao longo do raio (Vec3; [0,0,0] se nada) — a direção para onde a superfície «olha» (o efeito de impacto alinha por ela).
+- **Equivalência**: ray_cast().normal
+- **Exemplo**:
+```
+v++n=rayNormal(0, 2, 0, 0, 0, 1, 12)
+```
+
+### rayDist
+- **Sintaxe**: `rayDist(x, y, z, dx, dy, dz, dist?, máscara?)`
+- **Descrição**: A DISTÂNCIA ao 1.º sólido ao longo do raio (−1 se nada ao alcance ou o TIC, ou o TERRENO — o MESMO raio do rayPonto/rayNormal).
+- **Equivalência**: ray_cast().distance
+- **Exemplo**:
+```
+v++d=rayDist(0, 2, 0, 0, 0, 1, 12)
+```
+
+### vida
+- **Sintaxe**: `vida(alvo?)`
+- **Descrição**: O HP ATUAL do TIC com componente de vida (o filtro opcional é o NOME do TIC; sem filtro = o TIC dono do script). Sem HealthComp o erro ENSINA a montá-lo.
+- **Equivalência**: get_health()/health
+- **Exemplo**:
+```
+v++hp=vida("alvo")
+```
+
+### vidaMax
+- **Sintaxe**: `vidaMax(alvo?)`
+- **Descrição**: O HP MÁXIMO do TIC com componente de vida (a fração da barra sai de vida()/vidaMax()).
+- **Equivalência**: get_max_health()
+- **Exemplo**:
+```
+v++teto=vidaMax("alvo")
+```
+
+### morreu
+- **Sintaxe**: `morreu(alvo?)`
+- **Descrição**: True UMA VEZ quando o TIC morreu (o HP chegou a 0 — a leitura CONSOME, o MESMO contrato 1× do hit(); o filtro opcional é o NOME do TIC).
+- **Equivalência**: on_death()/died signal
+- **Exemplo**:
+```
+when(morreu("alvo")) { playSound("audio/fim.gi") }
+```
+
+### acao
+- **Sintaxe**: `acao("nome")`
+- **Descrição**: True se a AÇÃO de input está PREMIDA ("jump"/"acao2" — o MESMO input que a física lê; o when() dá a borda: dispara 1× por press).
+- **Equivalência**: Input.is_action_pressed()
+- **Exemplo**:
+```
+when(acao("acao2")) { dano("alvo", 10) }
 ```
 
 ## Linkers

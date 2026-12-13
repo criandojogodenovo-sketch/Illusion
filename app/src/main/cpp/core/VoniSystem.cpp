@@ -50,7 +50,8 @@ bool VoniSystem::ensureStarted(Scene& scene, Run& r, voni::Error& err) {
                               &dialogOpenFn_, &dialogCloseFn_,
                               &dialogStateFn_,   // 1.2.12: os diálogos
                               &compPropGetFn_, &compPropSetFn_,
-                              &compAttachFn_);   // 1.2.25: a reflexão
+                              &compAttachFn_,   // 1.2.25: a reflexão
+                              &hudFn_);   // 1.3.4: o HUD de jogo
         if (!r.script.runStart(host, err)) {
             return false;
         }
@@ -226,7 +227,8 @@ void VoniSystem::tick(Scene& scene, f32 dt) {
                                   &dialogOpenFn_, &dialogCloseFn_,
                                   &dialogStateFn_,   // 1.2.12: os diálogos
                                   &compPropGetFn_, &compPropSetFn_,
-                                  &compAttachFn_);   // 1.2.25: a reflexão
+                                  &compAttachFn_,   // 1.2.25: a reflexão
+                                  &hudFn_);   // 1.3.4: o HUD de jogo
             voni::Error err;
             if (!r.script.runFrame(host, (f64)dt, err)) {
                 r.diagnostic = err;
@@ -305,7 +307,8 @@ bool VoniSystem::evalExpr(Scene& scene, Handle tic, const std::string& expr,
                           &voices, &windClockFn_, &audioPlayBusFn_,
                           &pressedFn_, &dialogOpenFn_, &dialogCloseFn_,
                           &dialogStateFn_, &compPropGetFn_, &compPropSetFn_,
-                          &compAttachFn_);   // 1.2.25: a reflexão
+                          &compAttachFn_,   // 1.2.25: a reflexão
+                          &hudFn_);   // 1.3.4: o HUD de jogo
     if (!sc.runStart(host, err)) {
         killVoiceList(voices);
         return false;
@@ -364,7 +367,8 @@ bool VoniSystem::runCmds(Scene& scene, Handle tic, const std::string& cmds,
                           &voices, &windClockFn_, &audioPlayBusFn_,
                           &pressedFn_, &dialogOpenFn_, &dialogCloseFn_,
                           &dialogStateFn_, &compPropGetFn_, &compPropSetFn_,
-                          &compAttachFn_);   // 1.2.25: a reflexão
+                          &compAttachFn_,   // 1.2.25: a reflexão
+                          &hudFn_);   // 1.3.4: o HUD de jogo
     const bool ok = sc.runStart(host, err);
     sc.stop();
     if (voicesOut) {

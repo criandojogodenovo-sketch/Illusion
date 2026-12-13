@@ -65,6 +65,7 @@
 #include "components/VegetationComp.h" // 1.2.9 (ADR-006): a vegetação do TIC
 #include "components/DialogComp.h"   // 1.2.12 (ADR-008): o diálogo do TIC
 #include "components/NpcComp.h"      // 1.2.12 (ADR-008): o NPC do TIC
+#include "components/HealthComp.h"   // 1.3.4 (a linha TPS): a vida
 #include "components/Control.h"
 #include "components/Environment.h"
 #include "components/InputMap.h"       // 1.1.0: o attach e a leitura honesta
@@ -401,6 +402,9 @@ Json componentsJson(Scene& s, const Tic& t, VoniSystem* voni) {
     if (const NpcComp* nc = cs.npcs().find(t.handle)) {
         publishComp(list, "NpcComp", nc);
     }
+    if (const HealthComp* hc = cs.healths().find(t.handle)) {
+        publishComp(list, "HealthComp", hc);
+    }
     if (const AnimationPlayer* a = cs.animators().find(t.handle)) {
         publishComp(list, "AnimationPlayer", a);
     }
@@ -575,6 +579,12 @@ static const CompMeta kCompMeta[] = {
     {"NpcComp", "NPC",
      "o percurso por waypoints + a área de deteção (um Collider trigger "
      "do TIC) + o diálogo ligado",
+     "gameplay", true, nullptr, nullptr},
+    // 1.3.4 (a linha TPS — §10) — A VIDA: o HP do TIC (o dano chega pela
+    // V.ONI — dano("alvo", q); morre a 0 e renasce ao fim dos segundos)
+    {"HealthComp", "Vida",
+     "o HP do TIC: o dano chega por script (dano), morre a 0 e renasce "
+     "(os segundos decidem; 0 = morto fica)",
      "gameplay", true, nullptr, nullptr},
     // 1.3.2 (AUDITORIA-TPS §0 · PARTE C) — O CATÁLOGO COMPLETO: o Collider
     // e o RopeComp JÁ ERAM registados (core/ComponentStore.cpp:86/105) com
@@ -789,6 +799,7 @@ bool detachComponent(Scene& s, Handle h, const std::string& name) {
     if (name == "AmbientEnvironment") return cs.ambients().remove(h);
     if (name == "DialogComp")         return cs.dialogs().remove(h);   // 1.2.12
     if (name == "NpcComp")            return cs.npcs().remove(h);   // 1.2.12
+    if (name == "HealthComp")        return cs.healths().remove(h);   // 1.3.4
     return false;
 }
 
@@ -945,6 +956,7 @@ bool hasComponentNamed(const Scene& s, Handle h, const std::string& name) {
     if (name == "AmbientEnvironment") return cs.ambients().find(h) != nullptr;
     if (name == "DialogComp")         return cs.dialogs().find(h) != nullptr;
     if (name == "NpcComp")            return cs.npcs().find(h) != nullptr;
+    if (name == "HealthComp")        return cs.healths().find(h) != nullptr;   // 1.3.4
     return false;
 }
 

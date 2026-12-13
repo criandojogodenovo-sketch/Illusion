@@ -409,6 +409,57 @@ public:
         err = "mira(): câmara indisponível neste hospedeiro";
         return false;
     }
+
+    // ---- 1.3.4 (a linha TPS — AUDITORIA-TPS §10) — NO FIM (append-only) --
+    // rayHit(ox..dz, dist, máscara) → o 1.º SÓLIDO ao longo do raio (corpo,
+    // colisor ou TERRENO): o PONTO de contacto, a NORMAL e a DISTÂNCIA (o
+    // `outName` é o TIC acertado — o terreno acerta com o NOME do TIC dele).
+    // O raycast() de 1.2.6 fica como está (só o nome, sem heightfield —
+    // byte-compat); ESTE é o melhorado.
+    virtual bool rayHit(f32 ox, f32 oy, f32 oz, f32 dx, f32 dy, f32 dz,
+                        f32 dist, u8 mask, f32& outPx, f32& outPy, f32& outPz,
+                        f32& outNx, f32& outNy, f32& outNz, f32& outDist,
+                        std::string& outName, std::string& err) {
+        (void)ox; (void)oy; (void)oz; (void)dx; (void)dy; (void)dz;
+        (void)dist; (void)mask; (void)outPx; (void)outPy; (void)outPz;
+        (void)outNx; (void)outNy; (void)outNz; (void)outDist; (void)outName;
+        err = "rayPonto(): indisponível neste hospedeiro";
+        return false;
+    }
+    // healthOf(tic): o HP atual e o MÁXIMO do TIC com HealthComp.
+    virtual bool healthOf(const std::string& ticName, f32& hp, f32& hpMax,
+                          std::string& err) {
+        (void)ticName; (void)hp; (void)hpMax;
+        err = "vida(): indisponível neste hospedeiro";
+        return false;
+    }
+    // dano(tic, quantidade): aplica dano ao HealthComp (a MORTE é do
+    // healthPlayStep no main — uma só dona de transições).
+    virtual bool damageTic(const std::string& ticName, f32 qty,
+                           std::string& err) {
+        (void)ticName; (void)qty;
+        err = "dano(): indisponível neste hospedeiro";
+        return false;
+    }
+    // morreu(tic): True UMA vez quando o TIC morreu (a leitura CONSOME —
+    // o MESMO contrato 1× do hit()/entered()).
+    virtual bool deathEvent(const std::string& alvo, bool& out,
+                            std::string& err) {
+        (void)alvo; (void)out;
+        err = "morreu(): indisponível neste hospedeiro";
+        return false;
+    }
+    // o HUD de jogo — o crosshair(on) e o acertou() da V.ONI (o main
+    // desenha-os no centro da vista em Play; o host instalado responde).
+    virtual bool setCrosshair(bool on, std::string& err) {
+        (void)on;
+        err = "crosshair(): indisponível neste hospedeiro";
+        return false;
+    }
+    virtual bool flashHitMarker(std::string& err) {
+        err = "acertou(): indisponível neste hospedeiro";
+        return false;
+    }
 };
 
 // ---------------------------------------------------------------------------

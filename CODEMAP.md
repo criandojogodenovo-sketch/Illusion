@@ -1,17 +1,27 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-13 · vc: 198
+Atualizado: 2026-12-13 · vc: 199
+> 1.3.4 (A VIDA, O DANO E O HITSCAN): o HealthComp NOVO em
+> app/src/main/cpp/components/HealthComp.h + o PASSO DA VIDA em
+> HealthComp.cpp (a FONTE ÚNICA das transições — o main chama-o no passo
+> fixo ao lado do npcPlayStep; o dano só escreve o hp pelo Host damageTic)
+> + o raycast MELHORADO (rayPonto/rayNormal/rayDist com o heightfield —
+> app/src/main/cpp/voni/VoniEngineHost.cpp:1220-1656; as 10 ENTRADAS NO
+> FIM da tabela do app/src/main/cpp/voni/VoniRegistry.cpp) + o HUD de
+> jogo (as flags g_playCrosshair/g_playHitMarker + o hook setHudFn no
+> app/src/main/cpp/platform/main.cpp; o draw no drawGameUi) + a sandbox
+> do HP (o campo Hps do app/src/main/cpp/core/PlaySnapshot.h) · pins em
+> tests/test_health134.cpp + a FASE 1.3.4 do tests/c33_virtual.cpp.
 > 1.3.3 (A CÂMARA TPS): os 5 COMPONENTES do rig NO FIM da tabela do
 > app/src/main/cpp/voni/VoniRegistry.cpp (campitch/camcol/ombro/tremor/
 > mira — os handlers em app/src/main/cpp/voni/VoniTykers.cpp:726-1015,
 > o estado no TykerState de VoniTykers.h:126-151) + as 4 faces do Host
 > (camSweep/inputAction/getCamFov/setCamFov em
-> app/src/main/cpp/voni/VoniEngineHost.cpp:1022-1205) + o CONTROLO DE
-> OLHAR do TouchControls (app/src/main/cpp/components/TouchControls.h:53
+> app/src/main/cpp/voni/VoniEngineHost.cpp) + o CONTROLO DE
+> OLHAR do TouchControls (app/src/main/cpp/components/TouchControls.h
 > — o feed em app/src/main/cpp/platform/main.cpp:9918; o desenho em
-> app/src/main/cpp/ui/EditorUi.cpp:3763)
-> + a sandbox do FOV (o campo Cam em app/src/main/cpp/core/PlaySnapshot.h) ·
-> pins em tests/test_camtps133.cpp + a FASE 1.3.3 do tests/c33_virtual.cpp.
+> app/src/main/cpp/ui/EditorUi.cpp:3763) + a sandbox do FOV (o campo Cam
+> do PlaySnapshot) · pins em tests/test_camtps133.cpp + a FASE 1.3.3.
 > 1.3.2 (A PARIDADE DO EDITOR C++ + O CÉU COM DONO): o kNoEnvCoverage
 > (a FONTE ÚNICA da cobertura) em app/src/main/cpp/components/Environment.h
 > + o STARTER PROCEDURAL em app/src/main/cpp/core/Project.cpp + a
@@ -20,34 +30,22 @@ Atualizado: 2026-12-13 · vc: 198
 > (setPanMode/alignCamToView/pasteTic no EditorBridge.cpp) + o HDRI pela
 > bridge (hdriImportApply) + as ENTRAS Collider/RopeComp no kCompMeta +
 > o drag-reparent/multi-seleção em HierarchyPanel.kt · pins em
-> tests/test_editor_bridge.cpp + a FASE 1.3.2 do tests/c33_virtual.cpp.
+> tests/test_editor_bridge.cpp + a FASE 1.3.2.
 > 1.3.1 (O CharacterBody DE JOGO): os 11 parâmetros POR CORPO em
 > app/src/main/cpp/components/BodyComp.h + o tick do CHARACTER refeito
 > em app/src/main/cpp/physics/PhysicsSystem.cpp + os props no
 > app/src/main/cpp/editor-bridge/ComponentProps.cpp (kBodyComp 18) ·
-> pins em tests/test_charbody131.cpp + a FASE 1.3.1 do
-> tests/c33_virtual.cpp.
+> pins em tests/test_charbody131.cpp + a FASE 1.3.1.
 > 1.3.0 (O FLUXO DE NÍVEIS + OS GLIFOS): os 5 ops de CENA por ÍNDICE +
-> o campo "scenes"/o ask "autosave" no snapshot (os hooks aos motores
-> do main.cpp; o núcleo do auto-save em
-> autosavePerformRecovery/Discard) + o glifo do SOM e o losango
-> drawFieldIconGlyph no ramo COMPOSE (a session «icons») + o menu
-> «Cenas» no SceneManagerDialog.kt · pins em tests/test_editor_bridge.cpp.
-1.2.31 (OS COLISORES VISÍVEIS + A ANIMAÇÃO POR CANAIS): o gizmo
-> ColliderGizmo.h + a session «colliders» (o eco na EditorBridge.cpp) +
-> o clipLine FONTE ÚNICA no Gizmo.h · os chips P/R/E no
-> AnimationWorkspace.kt · pins em tests/test_colliders1231.cpp.
-> 1.2.30 (O FIX DO PRINT 1.2.29 · R-088): o buraco TRANSPARENTE da
-> janela de Play + o scrim em FAIXAS (PlayWindow.h ↔
-> EditorHeightBudget.kt) + o CONTORNO de diagnóstico (main.cpp) + o
-> DOCK (DockBudget.h ↔ dockClamp; o dock só sob a viewport no
-> EditorOverlay.kt) · pins em tests/test_fix1230.cpp.
-> 1.2.29 (O PLAY EM JANELA): a matemática PURA em
-> app/src/main/cpp/ui/PlayWindow.h (o ESPELHO do playWindowFit) + o
-> canal PRÓPRIO playWindowRect em
-> app/src/main/cpp/editor-bridge/EditorBridge.cpp (o eco "play.window")
-> + a PlayWindowOverlay no EditorOverlay.kt · pins em
-> tests/test_playwindow1229.cpp + a FASE 1.2.29 do c33_virtual.
+> o campo "scenes"/o ask "autosave" no snapshot + o glifo do SOM e o
+> losango drawFieldIconGlyph (a session «icons») + o menu «Cenas» no
+> SceneManagerDialog.kt · pins em tests/test_editor_bridge.cpp.
+> 1.2.29–1.2.31 (O PLAY EM JANELA · O FIX R-088 · OS COLISORES + A
+> ANIMAÇÃO POR CANAIS): o PlayWindow.h ↔ EditorOverlay.kt · o scrim em
+> FAIXAS (o buraco TRANSPARENTE) + o DOCK (DockBudget.h) · o gizmo
+> ColliderGizmo.h + o clipLine FONTE ÚNICA (Gizmo.h) · os chips P/R/E
+> (AnimationWorkspace.kt) · pins nos tests/test_fix1230.cpp +
+> test_colliders1231 + test_playwindow1229.cpp.
 > 1.2.8–1.2.28 (OS ADRs + A PARIDADE + O HOTFIX DO BOOT): a TABELA DE
 > REFLEXÃO em app/src/main/cpp/editor-bridge/ComponentProps.h/.cpp (o
 > gate R-078) · os DIÁLOGOS/NPC (DialogComp.h + DialogsTab.kt) · o

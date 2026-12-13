@@ -781,6 +781,28 @@ void appendComponentJson(Json& arr, const NpcComp* nc) {
     arr.addItem(std::move(c));
 }
 
+// 1.3.4 (a linha TPS — §10) — A VIDA: hpmax/resp/respawnbirth SÓ quando
+// != default (o .goni de sempre não ganha um byte; o RUNTIME hp/dead/
+// birthPos NUNCA viaja — o TIC novo nasce CHEIO e o PlaySnapshot repõe o
+// de editor ao sair)
+void appendComponentJson(Json& arr, const HealthComp* hc) {
+    if (!hc) {
+        return;
+    }
+    Json c = Json::makeObject();
+    c.addMember("type", Json::makeString("HealthComp"));
+    if (hc->hpMax != 100.0f) {
+        c.addMember("hpmax", Json::makeNumber(hc->hpMax));
+    }
+    if (hc->respawnDelay != 2.0f) {
+        c.addMember("resp", Json::makeNumber(hc->respawnDelay));
+    }
+    if (!hc->respawnAtBirth) {
+        c.addMember("respawnbirth", Json::makeNumber(0.0));
+    }
+    arr.addItem(std::move(c));
+}
+
 void appendComponentJson(Json& arr, const ColliderComp* col) {
     if (!col) {
         return;
@@ -2622,6 +2644,29 @@ void fillNpcComp(NpcComp* nc, const Json& comp) {
     nc->clampFields();
 }
 
+// 1.3.4 (a linha TPS — §10) — A VIDA no load: hpmax/resp/respawnbirth
+// (ausentes = defaults; a defesa nega o lixo — hpmax > 0, resp ≥ 0; o
+// RUNTIME hp/dead/birthPos NUNCA vem do ficheiro: o TIC nasce cheio)
+void fillHealthComp(HealthComp* hc, const Json& comp) {
+    if (const Json* j = comp.find("hpmax");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        hc->hpMax = j->number > 0.0 && j->number < 1e6
+                        ? static_cast<f32>(j->number)
+                        : 100.0f;
+    }
+    if (const Json* j = comp.find("resp");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        hc->respawnDelay = j->number >= 0.0 && j->number < 3600.0
+                               ? static_cast<f32>(j->number)
+                               : 0.0f;
+    }
+    if (const Json* j = comp.find("respawnbirth");
+        j && j->type == Json::Type::Number) {
+        hc->respawnAtBirth = j->number != 0.0;
+    }
+    hc->hp = hc->hpMax;   // o TIC novo nasce CHEIO (o runtime nunca viaja)
+}
+
 // ---- 0.12-Y-F2 — AmbientEnvironment: SÓ weatherType + intensity + o
 // ALVO da W-1 viajam (o thunderFlash/thunderTimer são RUNTIME — a cena
 // carrega SEM raio pendente; os defaults ficam FORA do dump)
@@ -2812,6 +2857,7 @@ std::string dump(const Scene& scene) {
         appendComponentJson(comps, cs.vegetations().find(t.handle));   // 1.2.9 (ADR-006)
         appendComponentJson(comps, cs.dialogs().find(t.handle));   // 1.2.12 (ADR-008)
         appendComponentJson(comps, cs.npcs().find(t.handle));      // 1.2.12 (ADR-008)
+        appendComponentJson(comps, cs.healths().find(t.handle));   // 1.3.4 (a linha TPS)
         appendComponentJson(comps, cs.touchControls().find(t.handle));
         appendComponentJson(comps, cs.uiCanvases().find(t.handle));   // 0.7.0
         appendComponentJson(comps, cs.cameras().find(t.handle));       // 0.7.7
@@ -3010,6 +3056,8 @@ bool loadText(Scene& scene, const std::string& text, const LoadCtx& ctx) {
                 fillDialogComp(store.get<DialogComp>(h), jc);
             } else if (jt2->string == "NpcComp") {   // 1.2.12 (ADR-008 P1)
                 fillNpcComp(store.get<NpcComp>(h), jc);
+            } else if (jt2->string == "HealthComp") {   // 1.3.4 (a linha TPS)
+                fillHealthComp(store.get<HealthComp>(h), jc);
             } else if (jt2->string == "UiCanvas") {
                 fillUiCanvas(store.get<UiCanvas>(h), jc);   // 0.7.0 (compat)
             } else if (jt2->string == "Control") {

@@ -178,6 +178,7 @@ add_library(goni_vv SHARED
         components/InputMap.h
         components/TouchControls.h
         components/TouchControls.cpp
+        components/HealthComp.cpp
         # 0.7.7: câmara de cena (componente + invariante de ativa)
         components/CameraComp.h
         core/CameraUtil.h

@@ -117,6 +117,9 @@ ComponentStore::ComponentStore(Scene* owner) : scene_(owner) {
     registry_.add("NpcComp", [](ComponentStore& s, Handle h) {   // 1.2.12 (ADR-008 P1) — NO FIM (o diálogo é o 23)
         return resolveTic(s.scene_, h) && s.add<NpcComp>(h) != nullptr;
     });
+    registry_.add("HealthComp", [](ComponentStore& s, Handle h) {   // 1.3.4 (a linha TPS — §10) — NO FIM (o NPC é o 24)
+        return resolveTic(s.scene_, h) && s.add<HealthComp>(h) != nullptr;
+    });
 }
 
 void ComponentStore::removeAll(Handle h) {
@@ -145,6 +148,7 @@ void ComponentStore::removeAll(Handle h) {
     vegetations_.remove(h);   // 1.2.9 (ADR-006): a vegetação do TIC
     dialogs_.remove(h);    // 1.2.12 (ADR-008 P3): o diálogo do TIC
     npcs_.remove(h);       // 1.2.12 (ADR-008 P1): o NPC do TIC
+    healths_.remove(h);    // 1.3.4 (a linha TPS): a vida do TIC
 }
 
 bool ComponentStore::hasAny(Handle h) const {
@@ -169,7 +173,8 @@ bool ComponentStore::hasAny(Handle h) const {
            waters_.find(h) != nullptr ||      // 1.2.9 (ADR-006): a água
            vegetations_.find(h) != nullptr ||   // 1.2.9 (ADR-006): a vegetação
            dialogs_.find(h) != nullptr ||       // 1.2.12 (ADR-008): o diálogo
-           npcs_.find(h) != nullptr;            // 1.2.12 (ADR-008): o NPC
+           npcs_.find(h) != nullptr ||            // 1.2.12 (ADR-008): o NPC
+           healths_.find(h) != nullptr;           // 1.3.4 (a linha TPS): a vida
 }
 
 } // namespace vv

@@ -225,6 +225,11 @@ add_executable(test_core
         # clamp de pitch configurável, a mira (interpolação de FOV) e o
         # controlo de olhar do TouchControls (zona/stick direito)
         test_camtps133.cpp
+        # 1.3.4 (a linha TPS): a vida, o dano e o hitscan — o HealthComp
+        # (dano→morte→respawn com o healthPlayStep), o raycast melhorado
+        # (ponto/normal/distância + o heightfield), o HUD por script e a
+        # sandbox do HP no PlaySnapshot
+        test_health134.cpp
         # 1.2.27 (o HOTFIX do boot): o INJETOR POR NEEDLE (a falha
         # cirúrgica de UMA camada — água «uHalf»/vegetação «aPlant»/corda
         # «uCol» — cada uma morre sozinha e o boot tem de sobreviver) e o
@@ -336,6 +341,7 @@ add_executable(test_core
         ${CORE_DIR}/physics/Shapes.cpp
         ${CORE_DIR}/physics/PhysicsSystem.cpp
         ${CORE_DIR}/components/TouchControls.cpp
+        ${CORE_DIR}/components/HealthComp.cpp   # 1.3.4: o passo da vida
         ${CORE_DIR}/core/TransformSystem.cpp
         # F5.0-fix: UI REAL no hospedeiro — FontAtlas (stbtt), UiContext,
         # EditorUi e InputState compilam contra os stubs GLES3/android
@@ -629,6 +635,7 @@ set(GONI_CORE_SRCS
         ${CORE_DIR}/physics/Shapes.cpp
         ${CORE_DIR}/physics/PhysicsSystem.cpp
         ${CORE_DIR}/components/TouchControls.cpp
+        ${CORE_DIR}/components/HealthComp.cpp   # 1.3.4: o passo da vida
         ${CORE_DIR}/ui/UiContext.cpp
         ${CORE_DIR}/ui/LayoutDump.cpp   # 0.9.6.5 (GRUPO B): layout exportado + validador
         ${CORE_DIR}/ui/EditorUi.cpp

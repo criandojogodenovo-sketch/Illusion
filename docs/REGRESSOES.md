@@ -1314,3 +1314,16 @@ Prova de mutação (mutacao-R030a-vermelho.txt): `0x2196F3` (o azul órfão da s
 | Teste sentinela | `tests/test_camtps133.cpp` `camtps133_camcol_encurta_o_braco_contra_a_parede` (com e SEM camcol — os DOIS ramos) + a FASE 1.3.3 (a câmara para a z<3,4 com a parede em z=3,5 e `z+0,25 ≤ 3,5`) |
 | Prova de mutação | **M-R-092** (a bateria `scripts/mutations_133.py` M-1..M-7): a M-1 deixa a FASE 1.3.3 VERMELHA («33.2 o braço ENCURTOU» — o sweep morto é apanhado); REPOSTO: VERDE. Colada no RELATORIO-1.3.3.md §4 |
 | Padrão proibido | «o braço-colisão que devolve a distância CHEIA (o sweep corre mas o resultado cai no chão — o encurtamento é o produto, não o lado)» |
+
+## R-093 · O DANO QUE NÃO DESCE O HP (o combate base morto) (1.3.4)
+
+| | |
+|---|---|
+| ID | R-093 |
+| Reportado | A MUTAÇÃO da 1.3.4 (a sentinela do combate base — AUDITORIA-TPS §10): o dano() a chegar com o HP intocado — o alvo nunca perde vida, nunca morre, nunca renasce (o §10: «PLACEHOLDER: eventos sim, sistema não») |
+| Sintoma vigiado | cada `dano("alvo", q)` desce o hp (clamp ≥ 0); a 0 o TIC MORRE (some, o morreu() dispara 1×) e RENASCE ao fim dos segundos; a barra `vida()/vidaMax()` segue |
+| Causa (ficheiro:linha) | A MUTAÇÃO: em `app/src/main/cpp/voni/VoniEngineHost.cpp` (`damageTic`), trocar o `hc->hp = hc->hp - qty;` por `hc->hp = hc->hp - 0.0f;` — o dano aceita mas não desce |
+| Fix | O código da 1.3.4 já está certo (o dano só escreve o número; a MORTE é do healthPlayStep — uma só dona de transições); a SENTINELA é o pin `health134_alvo_perde_hp_morre_e_renasce` + a FASE 1.3.4 do `tests/c33_virtual.cpp` |
+| Teste sentinela | `tests/test_health134.cpp` `health134_alvo_perde_hp_morre_e_renasce` (100→60→20→0 + morreu 1× + respawn) + a FASE 1.3.4 (os 3 TIROS reais pela acao2 → rayDist → dano) |
+| Prova de mutação | **M-R-093** (a bateria `scripts/mutations_134.py` M-1..M-7): a M-1 deixa a FASE 1.3.4 VERMELHA («34.2 o 1.º tiro: 100 → 60» — o dano morto é apanhado); REPOSTO: VERDE. Colada no RELATORIO-1.3.4.md §4 |
+| Padrão proibido | «o dano que aceita e não desce (o HP é o produto do comando — o número TEM de andar; a morte pertence ao passo da vida, o número a quem o pediu)» |
