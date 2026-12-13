@@ -409,7 +409,7 @@ private fun ComponentSection(
                             // 1.2.4.3 — o AVISO honesto do campo RUNTIME (não
                             // grava por DESENHO: o estado de reprodução não é
                             // trabalho; a UI nunca mais falha em silêncio)
-                            runtime = comp.name == "AnimationPlayer" && p.id == "playing",
+                            runtime = runtimeProp(comp.name, p.id),
                         )
                     }
                 }
@@ -431,7 +431,7 @@ private fun ComponentSection(
                                         handle = handle,
                                         comp = comp.name,
                                         assets = assets,
-                                        runtime = comp.name == "AnimationPlayer" && p.id == "playing",
+                                        runtime = runtimeProp(comp.name, p.id),
                                     )
                                 }
                             }
@@ -449,7 +449,7 @@ private fun ComponentSection(
                             // 1.2.4.3 — o AVISO honesto do campo RUNTIME (não
                             // grava por DESENHO: o estado de reprodução não é
                             // trabalho; a UI nunca mais falha em silêncio)
-                            runtime = comp.name == "AnimationPlayer" && p.id == "playing",
+                            runtime = runtimeProp(comp.name, p.id),
                         )
                     }
                 }
@@ -485,6 +485,13 @@ private fun ComponentSection(
 // UMA PROPRIEDADE (número/bool/texto/array — o editável COM validação,
 // o só-leitura MARCADO — a engine disse w=0, a UI não finge)
 // ---------------------------------------------------------------------------
+// 1.3.4 (a linha TPS): o «hp agora» da VIDA junta-se ao playing da
+// Animação no selo RUNTIME (não grava por desenho — o aviso honesto
+// na legenda; o gate R-078 afere o par)
+private fun runtimeProp(compName: String, id: String): Boolean =
+    (compName == "AnimationPlayer" && id == "playing") ||
+    (compName == "HealthComp" && id == "hp")
+
 @Composable
 private fun ComponentProperty(
     prop: PropInfo,
