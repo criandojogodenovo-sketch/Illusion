@@ -8,7 +8,10 @@ Atualizado: 2026-12-13 · vc: 199 · 1.3.4 — A VIDA, O DANO E O HITSCAN
 > a munição como variável V.ONI · a HealthBar ligada por script (o
 > adendo) · a sandbox do HP no PlaySnapshot. RELATORIO-1.3.4.md; as
 > 1.3.3/1.3.2/1.3.1/1.3.0 embaixo; as cinco aguardam o dono no C33
-> (as listas §5 dos relatórios).
+> (as listas §5 dos relatórios). A reparação do push 1.3.4 (runs
+> 49144476085 e 49146635101): o selo RUNTIME do «hp agora» no
+> InspectorPanel (o gate R-078 — o helper runtimeProp) e o STATE a
+> viajar com o código (a regra §1.2 — o molde da 0dd7e84 da 1.3.2).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
