@@ -613,6 +613,53 @@ static const Entry kEntries[] = {
       "on moment { attach(\"buzina\", \"AudioPlayer\") }",
       "add_component()/AddComponent()",
       "", 0, CompKind::Nenhum, 0, 0 },
+
+    // ---- 1.3.3 (a linha TPS — AUDITORIA-TPS §3) — NO FIM da tabela ------
+    // (a bijeção do prefixMatch do R-013 segue intacta: nenhum nome
+    // existente é prefixo destes — camcol/campitch não são prefixo um do
+    // outro, e camrig/camdrag não são prefixos deles)
+    { "campitch", Kind::Componente,
+      "campitch(min, max)",
+      "Abre o clamp de PITCH do olhar (o −20..70 fixo vira o DEFAULT): "
+      "min e max em GRAUS dentro de −89..89 — o gosto do dono manda. "
+      "No MESMO tyker do camdrag/camrig.",
+      "tyker(camera_jogo){ find(cam) camrig(8, 3) camdrag(0.3) "
+      "campitch(-60, 75) }",
+      "clamp camera pitch",
+      "", 0, CompKind::Pontual, 2, 2 },
+    { "camcol", Kind::Componente,
+      "camcol(raio)",
+      "O braço da câmara ganha COLISÃO: a esfera de raio (u) é varrida do "
+      "pivô para trás e o braço ENCURTA contra paredes e TICs sólidos "
+      "(a câmara nunca entra na parede). raio 0 = braço livre (o de "
+      "sempre).",
+      "tyker(camera_jogo){ find(cam) camrig(8, 3) camcol(0.25) }",
+      "camera collision/spring arm",
+      "", 0, CompKind::Pontual, 1, 1 },
+    { "ombro", Kind::Componente,
+      "ombro(direita, cima)",
+      "O offset de OMBRO do rig: a câmara desloca `direita` u à direita "
+      "do ecrã e `cima` u para cima (+Y do mundo) — olha por cima do "
+      "ombro sem tombar a vista. (0,0) = o rig orbital puro de sempre.",
+      "tyker(camera_jogo){ find(cam) camrig(8, 3) ombro(0.8, 0.2) }",
+      "camera shoulder offset",
+      "", 0, CompKind::Pontual, 2, 2 },
+    { "tremor", Kind::Componente,
+      "tremor(amp, decaimento?, acao?)",
+      "O recuo/tremor da câmara: a BORDA da ação (default \"acao2\") ARMA "
+      "a amplitude `amp` u e ela DECAI por e^(−decaimento/s) (default 6) — "
+      "o tremor do disparo morre sozinho. Determinístico.",
+      "tyker(camera_jogo){ find(cam) camrig(8, 3) tremor(0.15, 6) }",
+      "camera shake/recoil",
+      "", 0, CompKind::Pontual, 1, 3 },
+    { "mira", Kind::Componente,
+      "mira(fov, acao?, velocidade?)",
+      "A MIRA: enquanto a ação (default \"acao2\") está premida, o FOV da "
+      "câmara INTERPOLA exponencialmente para `fov` graus (default 10/s) "
+      "— ao largar DEVOLVE ao FOV de descanso. No MESMO tyker do camrig.",
+      "tyker(camera_jogo){ find(cam) camrig(8, 3) mira(45) }",
+      "aim/ADS (fov lerp)",
+      "", 0, CompKind::Continuo, 1, 3 },
 };
 
 // ---------------------------------------------------------------------------
@@ -697,6 +744,11 @@ const CompRow kComponents[] = {
     {"shading",    &tykers::compShading},
     {"camrig",     &tykers::compCamrig},      // 0.12-X
     {"camdrag",    &tykers::compCamdrag},     // 0.12-X
+    {"campitch",   &tykers::compCampitch},    // 1.3.3 (a linha TPS)
+    {"camcol",     &tykers::compCamcol},      // 1.3.3
+    {"ombro",      &tykers::compOmbro},       // 1.3.3
+    {"tremor",     &tykers::compTremor},      // 1.3.3
+    {"mira",       &tykers::compMira},        // 1.3.3
 };
 
 // instalações de teste (installForTest) — guardadas à parte, consultadas

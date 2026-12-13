@@ -372,6 +372,43 @@ public:
         err = "attach(): indisponível neste hospedeiro";
         return false;
     }
+
+    // ---- 1.3.3 (a linha TPS — AUDITORIA-TPS §3) — NO FIM (append-only) --
+    // camSweep(ox..dz, dist, raio): o BRAÇO da câmara — a distância SEGURA
+    // ao longo do braço (o 1.º contacto da esfera de raio `raio` desde o
+    // pivô na direção da câmara; `outDist` = o braço ENCurtado, ou `dist`
+    // se livre). O Host deriva as formas IGUAL à física (o padrão do
+    // raycast: corpos + colisores, NÃO triggers; o heightfield fica para o
+    // rayPonto/rayDist da 1.3.4).
+    virtual bool camSweep(f32 ox, f32 oy, f32 oz, f32 dx, f32 dy, f32 dz,
+                          f32 dist, f32 raio, f32& outDist,
+                          std::string& err) {
+        (void)ox; (void)oy; (void)oz; (void)dx; (void)dy; (void)dz;
+        (void)dist; (void)raio; (void)outDist;
+        err = "camcol(): indisponível neste hospedeiro";
+        return false;
+    }
+    // inputAction(nome): o ESTADO de uma AÇÃO de input em Play (o
+    // TouchControls: "jump"/"acao2"); false = sem input no hospedeiro (o
+    // tremor/mira ficam quietos — o MESMO silêncio do lookDelta).
+    virtual bool inputAction(const std::string& name, bool& held) {
+        (void)name; (void)held;
+        return false;
+    }
+    // getCamFov/setCamFov: o FOV do TIC CÂMARA em graus (o mira interpola-o
+    // em Play; o snapshot da Play repõe-no ao sair — a sandbox de sempre).
+    virtual bool getCamFov(const std::string& ticName, f32& fov,
+                           std::string& err) {
+        (void)ticName; (void)fov;
+        err = "mira(): câmara indisponível neste hospedeiro";
+        return false;
+    }
+    virtual bool setCamFov(const std::string& ticName, f32 fov,
+                           std::string& err) {
+        (void)ticName; (void)fov;
+        err = "mira(): câmara indisponível neste hospedeiro";
+        return false;
+    }
 };
 
 // ---------------------------------------------------------------------------

@@ -9915,10 +9915,18 @@ void frame() {
     // consome pelo Host::lookDelta no passo fixo seguinte (o padrão do
     // g_physics.frame.fwd); o consumo zera o acumulador. O dedo nasce com
     // a máscara do press: se nasceu reclamado, NUNCA é olhar (a regra F3).
+    // 1.3.3 (a linha TPS — AUDITORIA-TPS §3): o CONTROLO DE OLHAR do
+    // TouchControls decide QUE dedo é olhar — lookMode 0 = LIVRE (o de
+    // sempre, byte a byte: qualquer dedo não reclamado); 1 = a ZONA
+    // dedicada; 2 = o joystick direito (o press só é olhar dentro do
+    // círculo; o delta escala pelo lookSens — o LIVRE fica CRU ×1).
     if (g_editor.playMode) {
         const u32 uiClaimed = claimed | gizmoClaimed | canvasClaimed;
         for (u32 s = 0; s < kMaxPointerSlots; ++s) {
             if (g_input.released(s)) {
+                if (tcDraw) {
+                    tcDraw->lookEnd(s);   // o dedo de olhar desarma
+                }
                 g_lookTrack[s] = LookTrack{};
                 continue;
             }
@@ -9927,6 +9935,11 @@ void frame() {
                 g_input.pos(s, x, y);
                 g_lookTrack[s].down = true;
                 g_lookTrack[s].claimed = (uiClaimed & (1u << s)) != 0;
+                if (!g_lookTrack[s].claimed && tcDraw &&
+                    !tcDraw->lookPress(s, x - g_ui.safeLeft(),
+                                       y - g_ui.safeTop(), tcW, tcH)) {
+                    g_lookTrack[s].claimed = true;   // fora da zona ≠ olhar
+                }
                 g_lookTrack[s].x = x;
                 g_lookTrack[s].y = y;
                 continue;   // o press não gera delta (a âncora do gesto)
@@ -9935,8 +9948,14 @@ void frame() {
                 !g_lookTrack[s].claimed) {
                 f32 x, y;
                 g_input.pos(s, x, y);
-                g_lookDx += x - g_lookTrack[s].x;
-                g_lookDy += y - g_lookTrack[s].y;
+                f32 lookK = 1.0f;
+                if (tcDraw) {
+                    tcDraw->lookMove(s, x - g_ui.safeLeft(),
+                                     y - g_ui.safeTop());
+                    lookK = tcDraw->lookDeltaScale();   // 1 = CRU (LIVRE)
+                }
+                g_lookDx += (x - g_lookTrack[s].x) * lookK;
+                g_lookDy += (y - g_lookTrack[s].y) * lookK;
                 g_lookTrack[s].x = x;
                 g_lookTrack[s].y = y;
             }

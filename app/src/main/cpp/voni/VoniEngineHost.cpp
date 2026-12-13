@@ -8,6 +8,7 @@
 #include "core/Tic.h"
 #include "components/AnimationPlayer.h"
 #include "components/BodyComp.h"       // 1.2.6: os eventos de colisão (hit)
+#include "components/CameraComp.h"    // 1.3.3: o FOV do mira (getCamFov)
 #include "components/Collider.h"       // 1.2.6: o raycast contra os colisores
 #include "components/Control.h"         // 1.2.7: o texto do InputText (prop)
 #include "components/MeshRenderer.h"   // 0.9.5: cor (tint) p/ o colorpars
@@ -1008,6 +1009,199 @@ std::string EngineHost::raycast(f32 ox, f32 oy, f32 oz, f32 dx, f32 dy,
         }
     }
     return best;
+}
+
+// ---------------------------------------------------------------------------
+// 1.3.3 (a linha TPS — AUDITORIA-TPS §3): O BRAÇO DA CÂMARA — o sweep de
+// esfera do camcol. O MESMO iterador do raycast (uma fonte: corpos com
+// Collider mandam no Collider; os outros derivam o body; triggers FORA
+// — o braço não encurta contra um gatilho). Cápsulas-alvo usam MARCHA de
+// 16 + bisseção 8 (determinístico — não existe sweep esfera↔cápsula
+// fechado na Shapes.h de hoje; documentado no relatório).
+// ---------------------------------------------------------------------------
+bool EngineHost::camSweep(f32 ox, f32 oy, f32 oz, f32 dx, f32 dy, f32 dz,
+                          f32 dist, f32 raio, f32& outDist,
+                          std::string& err) {
+    outDist = dist;
+    if (raio <= 0.0f) {
+        return true;   // braço LIVRE (a defesa — o tyker nem chama)
+    }
+    const Vec3 o{ox, oy, oz};
+    Vec3 d{dx, dy, dz};
+    const f32 len = length(d);
+    if (len < 1e-9f) {
+        err = "camcol: o braço é nulo (a câmara está no pivô)";
+        return false;
+    }
+    d = d * (1.0f / len);
+    const f32 distF = dist > 0.0f ? dist : 0.0f;
+    vv::ComponentStore& store = scene_.components();
+    f32 bestToi = 2.0f;   // fração do delta do 1.º contacto (2 = livre)
+
+    // o sweep contra UMA forma; devolve a fração do braço onde a esfera
+    // toca (1 = não toca; 0 = já nascia em cima)
+    auto armToi = [&](const vv::phys::WorldBody& w) -> f32 {
+        if (w.kind == 1) {   // caixa (a OBB geral — AABB = rotação identidade)
+            const vv::phys::Sphere mover{o, raio};
+            const vv::phys::SweepResult r =
+                vv::phys::sweep(mover, d * distF,
+                                vv::phys::OBB{w.center, w.he, w.rot});
+            return r.hit ? r.toi : 1.0f;
+        }
+        if (w.kind == 0) {   // esfera-alvo (expandida pelo raio do braço)
+            const vv::phys::SweepResult r = vv::phys::sweepSegSphere(
+                vv::phys::Segment{o, o}, raio, d * distF, w.center, w.r);
+            return r.hit ? r.toi : 1.0f;
+        }
+        // cápsula-alvo: MARCHA 16 + BISSEÇÃO 8 sobre a distância ao eixo
+        // (determinístico; o documento do limite está no comentário acima)
+        const f32 alvoR = w.r + raio;
+        auto distDaCapsula = [&](f32 t) -> f32 {
+            const Vec3 p = o + d * (distF * t);
+            const Vec3 pc = vv::phys::closestPointOnSegment(
+                w.segA, w.segB, p);
+            return vv::length(p - pc) - alvoR;
+        };
+        if (distDaCapsula(0.0f) <= 0.0f) {
+            return 0.0f;   // o pivô já nasceu em cima da cápsula
+        }
+        f32 prev = 0.0f;
+        for (int i = 1; i <= 16; ++i) {
+            const f32 t = (f32)i / 16.0f;
+            if (distDaCapsula(t) <= 0.0f) {
+                f32 lo = prev, hi = t;
+                for (int b = 0; b < 8; ++b) {
+                    const f32 m = (lo + hi) * 0.5f;
+                    if (distDaCapsula(m) <= 0.0f) {
+                        hi = m;
+                    } else {
+                        lo = m;
+                    }
+                }
+                return hi;
+            }
+            prev = t;
+        }
+        return 1.0f;
+    };
+
+    auto consider = [&](const vv::phys::WorldBody& w) {
+        const f32 toi = armToi(w);
+        if (toi < bestToi) {
+            bestToi = toi;
+        }
+    };
+
+    // os corpos da cena (com Collider, o Collider manda — como no raycast)
+    auto& bs = store.bodies();
+    for (u32 i = 0; i < bs.size(); ++i) {
+        const vv::Handle oh = bs.owner(i);
+        Tic* t = scene_.get(oh);
+        vv::Transform3D* tr = store.transforms().find(oh);
+        if (!t || !t->active || !tr) {
+            continue;
+        }
+        if (const vv::ColliderComp* col = store.colliders().find(oh)) {
+            for (const vv::ColliderComp::Shape& sh : col->shapes) {
+                if (sh.trigger) {
+                    continue;   // gatilhos não encurtam o braço
+                }
+                consider(vv::phys::PhysicsSystem::shapeBody(
+                    sh, *tr, oh, vv::BodyType::Static, 0.0f));
+            }
+            continue;
+        }
+        consider(vv::phys::PhysicsSystem::deriveBody(bs.at(i), *tr, oh));
+    }
+    // os colisores de TICs SÓ com Collider
+    auto& cs = store.colliders();
+    for (u32 i = 0; i < cs.size(); ++i) {
+        const vv::Handle oh = cs.owner(i);
+        if (store.bodies().find(oh)) {
+            continue;   // já tratado no ciclo de cima
+        }
+        Tic* t = scene_.get(oh);
+        vv::Transform3D* tr = store.transforms().find(oh);
+        if (!t || !t->active || !tr) {
+            continue;
+        }
+        for (const vv::ColliderComp::Shape& sh : cs.at(i).shapes) {
+            if (sh.trigger) {
+                continue;
+            }
+            consider(vv::phys::PhysicsSystem::shapeBody(
+                sh, *tr, oh, vv::BodyType::Static, 0.0f));
+        }
+    }
+    if (bestToi <= 1.0f) {
+        // o encurtamento conservador: uma folga de 5% do braço (a câmara
+        // fica RENTÊ — nunca DENTRO — e sai suavemente depois)
+        f32 f = bestToi - 0.05f;
+        if (f < 0.0f) {
+            f = 0.0f;
+        }
+        outDist = distF * f;
+    }
+    return true;
+}
+
+// 1.3.3 — inputAction(nome): o estado held da ação nos TouchControls
+// ATIVOS da cena (jump/acao2 — a MESMA fonte da física; sem controlos =
+// false, o silêncio de sempre — não é erro).
+bool EngineHost::inputAction(const std::string& name, bool& held) {
+    held = false;
+    auto& tcs = scene_.components().touchControls();
+    for (u32 i = 0; i < tcs.size(); ++i) {
+        Tic* t = scene_.get(tcs.owner(i));
+        if (!t || !t->active) {
+            continue;
+        }
+        if (tcs.at(i).action(name.c_str())) {
+            held = true;
+            return true;
+        }
+    }
+    return true;
+}
+
+// 1.3.3 — getCamFov/setCamFov: o FOV do TIC CÂMARA (o mira interpola-o;
+// a escrita passa pela defesa 1..170 da CameraComp — o MESMO limite do
+// Inspector).
+bool EngineHost::getCamFov(const std::string& ticName, f32& fov,
+                            std::string& err) {
+    Tic* t = ticByName(ticName, err);
+    if (!t) {
+        return false;
+    }
+    const vv::CameraComp* cam =
+        scene_.components().cameras().find(t->handle);
+    if (!cam) {
+        err = "mira: o TIC '" + ticName + "' não é uma câmara (não tem "
+              "CameraComp — cria-o pelo preset Câmara)";
+        return false;
+    }
+    fov = cam->fovY;
+    return true;
+}
+
+bool EngineHost::setCamFov(const std::string& ticName, f32 fov,
+                           std::string& err) {
+    Tic* t = ticByName(ticName, err);
+    if (!t) {
+        return false;
+    }
+    vv::CameraComp* cam = scene_.components().cameras().find(t->handle);
+    if (!cam) {
+        err = "mira: o TIC '" + ticName + "' não é uma câmara (não tem "
+              "CameraComp — cria-o pelo preset Câmara)";
+        return false;
+    }
+    if (fov < vv::CameraComp::kMinFov || fov > vv::CameraComp::kMaxFov) {
+        err = "mira: o FOV é 1..170 graus (o MESMO limite da câmara)";
+        return false;
+    }
+    cam->fovY = fov;
+    return true;
 }
 
 void EngineHost::log(const char* line) {

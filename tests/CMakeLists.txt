@@ -220,6 +220,11 @@ add_executable(test_core
         # o degrau, o coyote, o salto variável, o slope limit + o deslize,
         # a normal do probe e a rotação para o movimento
         test_charbody131.cpp
+        # 1.3.3 (a linha TPS): a câmara TPS — o braço com colisão (o sweep
+        # de esfera contra a parede), o ombro, o tremor com decaimento, o
+        # clamp de pitch configurável, a mira (interpolação de FOV) e o
+        # controlo de olhar do TouchControls (zona/stick direito)
+        test_camtps133.cpp
         # 1.2.27 (o HOTFIX do boot): o INJETOR POR NEEDLE (a falha
         # cirúrgica de UMA camada — água «uHalf»/vegetação «aPlant»/corda
         # «uCol» — cada uma morre sozinha e o boot tem de sobreviver) e o

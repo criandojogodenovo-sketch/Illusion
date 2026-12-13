@@ -150,6 +150,11 @@ TABLE = {
         # 1.2.6 (B.8): o 2.º botão (acao2) — pos/tamanho (a cor fica no
         # editor clássico, como a do 1.º)
         'btn2x': 'btn2pos', 'btn2y': 'btn2pos', 'btn2size': 'btn2size',
+        # 1.3.3 (a linha TPS · §3 da AUDITORIA-TPS): o CONTROLO DE OLHAR —
+        # modo/zona/stick/sens (as chaves do serializer lookm/lookpos/
+        # lookw/lookh/looksens — gravadas SÓ quando != default)
+        'lookm': 'lookm', 'lookx': 'lookpos', 'looky': 'lookpos',
+        'lookw': 'lookw', 'lookh': 'lookh', 'looks': 'looksens',
     }),
     # 1.2.11 (FASE 4 · o Canva): o CONTROL editável pela bridge — o
     # espelho do uiInspectorPlanControl do editor C++. As chaves do

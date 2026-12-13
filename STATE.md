@@ -1,17 +1,15 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-13 · vc: 197 · 1.3.2 — A PARIDADE DO EDITOR C++
-> + O CÉU COM DONO (RELATORIO-1.3.2.md): as 4 linhas «FALTA» da §0
-> (pan de 1 dedo · alinhar-câmara · colar · HDRI) + a MIGRAÇÃO do
-> «Ambiente» (a hipótese (a) do dono CONFIRMADA: o starter da 1.2.10
-> nasceu SÓLIDO — o céu era SÓ o clear navy; as cenas SEM Environment
-> ganham o TIC com o céu da casa, píxel a píxel); a 1.3.1 (196) fechou
-> o CharacterBody de jogo; a 1.3.0 (195) as cenas + o auto-save + os
-"> glifos; as três aguardam o dono no C33 (as listas §5 dos relatórios).
-> As reparações do push 1.3.2 (runs 49037460855 e 49040286550): o TETO
-> do ctx_codemap_curto (o CODEMAP condensado 415→398 — a entrada nova
-> viaja COM a condensação das velhas) e a ORDEM das funções LOCAIS do
-> isDescendantHandle (o Kotlin só vê a partir da declaração).
+Atualizado: 2026-12-13 · vc: 198 · 1.3.3 — A CÂMARA TPS
+> O braço com colisão (camcol — o sweep de esfera da Shapes.h) · o
+> ombro · o tremor com decaimento · o campitch (o −20..70 fixo
+> abre-se) · a mira (interpolação de FOV) — 5 componentes V.ONI NO FIM
+> da tabela (defaults = o camrig/camdrag de sempre, byte a byte) + o
+> CONTROLO DE OLHAR no TouchControls (lookMode 0 LIVRE · 1 zona · 2
+> stick direito — o dedo fora da zona já não arrasta a câmara) + a
+> sandbox do FOV (o campo Cam do PlaySnapshot). RELATORIO-1.3.3.md;
+> as 1.3.2/1.3.1/1.3.0 embaixo; as quatro aguardam o dono no C33
+> (as listas §5 dos relatórios).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -20,57 +18,37 @@ Atualizado: 2026-12-13 · vc: 197 · 1.3.2 — A PARIDADE DO EDITOR C++
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.3.3 (vc 198) — A CÂMARA TPS (RELATORIO-1.3.3.md; a linha TPS §3)**:
+  5 componentes V.ONI NO FIM da tabela — o camcol (o braço encurta contra
+  paredes/TICs sólidos pelo sweep de esfera do Host), o ombro (o rig
+  desloca sem tombar a vista), o tremor (a borda da acao2 ARMA e decai
+  e^(−dec·t)), o campitch (o clamp −20..70 abre) e a mira (o FOV
+  interpola e devolve; a recusa ensina) + o CONTROLO DE OLHAR no
+  TouchControls (lookMode/zona/stick/sens — o dedo FORA da zona não é
+  olhar; defaults = o LIVRE byte-compat) + o campo Cam do PlaySnapshot
+  (o FOV de volta ao sair a MIRAR). PROVADO no harness
+  (test_camtps133 NOVO: 7 pins + FASE 1.3.3 do c33_virtual: 1514/0 +
+  as mutações M-1..M-7 vermelho→verde); **NÃO VERIFICADO no C33** (§5).
 - **1.3.2 (vc 197) — A PARIDADE DO EDITOR C++ + O CÉU COM DONO
-  (RELATORIO-1.3.2.md; a linha TPS §0/§4)**: (C1) AS 4 «FALTA» da
-  matriz §0 pela MESMA engine dos menus C++: o PAN de 1 dedo
-  (setPanMode + o eco «editor.panMode»; o consumo é o
-  updateCameraOrbit DE SEMPRE), o «Alinhar câmara à vista»
-  (camgizmo::alignToView), o COLAR do clipboard (o pasteTic com o
-  undo DENTRO; o duplicateTic ARMA — o contrato do menu C++) e o
-  IMPORT DO HDRI pela bridge (o NÚCLEO PARTILHADO hdriImportApply —
-  o MESMO código do browser C++; o botão «Importar HDRI» no
-  Inspector); (C2) O CÉU COM DONO: a CONFIRMAÇÃO do código — a 1.2.10
-  nasceu o TIC «Ambiente» mas o skyType ficou no DEFAULT DO CAMPO
-  (SÓLIDO) → o quad do céu NUNCA existia (a tela era o clear navy); a
-  CORTE: o starter PROCEDURAL com a cobertura sem dono
-  (kNoEnvCoverage 0,3 — a FONTE ÚNICA em Environment.h) + a MIGRAÇÃO
-  pós-load (a cena SEM Environment ganha o TIC com o céu DA CASA,
-  píxel a píxel, adição pura, idempotente; o createSceneNamed semeia
-  a cena nova); (C3) o kCompMeta COMPLETO (as entras Collider/
-  RopeComp) + o drag-reparent com alvo LEGAL e o drop-no-vazio = raiz
-  + a MULTI-SELEÇÃO (o toque no ícone de tipo, o chip «N ×» ≤16) na
-  HierarchyPanel.kt. PROVADO no harness (pin bridge_132… + FASE 1.3.2
-  do c33_virtual: 1496/0 + as mutações M-1..M-7 vermelho→verde).
-- **1.3.1 (vc 196) — O CharacterBody DE JOGO (RELATORIO-1.3.1.md; a
-  linha TPS §2)**: os 11 parâmetros POR CORPO no BodyComp (speed/jump/
-  gravity/accel/friction/airControl/stepOffset/coyoteTime/jumpCut/
-  slopeLimit/faceMove — defaults = o comportamento de sempre, gravados
-  SÓ quando != default) + o tick do Character refeito: aceleração/atrito
-  (0 = instantâneo), airControl, coyote, salto variável, o DEGRAU (o
-  passo bloqueado tenta de +step), o SLOPE LIMIT contra o heightfield
-  (o sweep lateral + o deslize da rampa), o PROBE do chão com a normal
-  (groundNormal no runtime) e a rotação para o movimento. PROVADO no
-  harness (test_charbody131 NOVO: 9 pins — defaults byte a byte, degrau
-  0,3, rampa 45/30, coyote, salto variável, normal, faceMove, round-trip
-  + FASE 1.3.1 do c33_virtual: a gravidade por corpo pelo INSPECTOR
-  chega ao Play — 1455/0 + a mutação R-090 vermelho→verde; as golden
-  INTOCADAS).
-- **1.3.0 (vc 195) — O FLUXO DE NÍVEIS + OS GLIFOS (RELATORIO-1.3.0.md;
-  a linha TPS)**: (A1) os 5 ops de CENA na bridge (por ÍNDICE; os MESMOS
-  motores do main.cpp:2308-2612 — a troca GRAVA a atual antes: nada se
-  perde) + o menu «Cenas» no Compose (criar/renomear inline/duplicar/
-  apagar com 2.º toque; a ATIVA recusada com o motivo) + a lista
-  "scenes"{active,list} no snapshot (nomes de exibição); (A2) o diálogo
-  do AUTO-SAVE com eco (o campo "autosave"{ask} + autosaveRecover/
-  Discard → o NÚCLEO PARTILHADO autosavePerformRecovery/Discard — o
-  MESMO código do diálogo C++, extraído do draw); (A3) o glifo do SOM
-  (drawAudioGlyph) + o losango drawFieldIconGlyph NOVO (Vento/Diálogo/
-  Clima SEM emissor; luz NÃO seleccionada) no ramo COMPOSE + a camada
-  «icons» (default ON; a pref editor_show_icons persiste). PROVADO no
-  harness (pin bridge_cenas… + FASE 1.3.0 do c33_virtual: o ciclo REAL
-  com o TIC Bau a sobreviver às trocas + a mutação R-089 vermelho→verde
-  — o duplicar sem registo no manifesto é Apanhado); **NÃO VERIFICADO
-  no C33** (a lista §5).
+  (RELATORIO-1.3.2.md)**: as 4 «FALTA» da §0 (pan 1 dedo ·
+  alinhar-câmara · colar · HDRI pela bridge) + o céu com dono (o starter
+  nasce PROCEDURAL; as cenas SEM Environment ganham o TIC «Ambiente» —
+  píxel a píxel, idempotente) + o kCompMeta completo + drag-reparent +
+  multi-seleção na HierarchyPanel.kt. PROVADO no harness (1496/0 +
+  M-1..M-7); as reparações do push (runs 49037460855/49040286550): o
+  TETO do CODEMAP (415→398) e a ORDEM das funções LOCAIS do
+  isDescendantHandle.
+- **1.3.1 (vc 196) — O CharacterBody DE JOGO (RELATORIO-1.3.1.md)**: os
+  11 parâmetros POR CORPO no BodyComp (defaults = o de sempre, gravados
+  SÓ quando != default) + o tick refeito (aceleração/atrito, airControl,
+  coyote, salto variável, DEGRAU, SLOPE LIMIT contra o heightfield, o
+  PROBE com normal, faceMove). PROVADO no harness (test_charbody131: 9
+  pins + FASE 1.3.1: 1455/0 + a mutação R-090; as golden INTOCADAS).
+- **1.3.0 (vc 195) — O FLUXO DE NÍVEIS + OS GLIFOS (RELATORIO-1.3.0.md)**:
+  os 5 ops de CENA na bridge + o menu «Cenas» + o diálogo do AUTO-SAVE
+  com eco + o glifo do SOM + o losango de campo + a camada «icons»
+  (default ON; a pref persiste). PROVADO no harness (FASE 1.3.0 + a
+  mutação R-089); **NÃO VERIFICADO no C33** (a lista §5).
 - **1.2.20–1.2.31 (vc 183–194) — OS BLOCOS A..H DA PARIDADE + OS
   HOTFIX DO BOOT + O PLAY EM JANELA + OS COLISORES**: o birthPos/NPC ·
   a toolbar compacta e o dockClamp · o Slider/Toggle/BarraDeVida + o

@@ -123,6 +123,33 @@ struct TykerState {
     f32  camYaw = 0.0f;        // camdrag: azimute da câmara em volta do alvo
     f32  camPitch = 0.0f;      // camdrag: elevação da câmara (graus)
 
+    // 1.3.3 (a linha TPS — AUDITORIA-TPS §3): OS PARÂMETROS DO RIG — o
+    // padrão do limit(): os componentes PARAMETRIZÁVEIS (campitch/camcol/
+    // ombro/tremor) gravam AQUI na ativação e o camrig/camdrag leem-nos a
+    // cada frame. OS DEFAULTS REPRODUZEM O COMPORTAMENTO DE SEMPRE: o
+    // pitch −20..70 FIXO, o braço LIVRE (sem colisão), o rig ORBITAL PURO
+    // (sem ombro) e SEM tremor — o script que não os declara fica igual.
+    f32  camPitchMin = -20.0f;   // campitch(min,max): o clamp do camdrag
+    f32  camPitchMax = 70.0f;
+    bool hasCamCol = false;      // camcol(raio): o braço contra as paredes
+    f32  camColR = 0.25f;        // o raio da esfera do braço (0 = desliga)
+    bool hasOmbro = false;       // ombro(direita, cima): o offset do pivô
+    f32  camOmbroX = 0.0f;       // à direita do ecrã (unidades de mundo)
+    f32  camOmbroY = 0.0f;       // e para CIMA (+Y do mundo)
+    bool hasTremor = false;      // tremor(amp, decaimento?, acao?): o gatilho
+    f32  tremorAmp0 = 0.0f;     // a amplitude de arranque do tremor
+    f32  tremorDec = 6.0f;       // o decaimento por segundo (e^(-dec·t))
+    std::string tremorAcao;      // a ação que ARMA o tremor ("acao2")
+    bool tremorWasDown = false;  // o EDGE do gatilho (a borda de subida)
+    f32  tremorAmp = 0.0f;       // a amplitude CORRENTE (decai; 0 = quieto)
+    bool hasMira = false;        // mira(fov, acao?, vel?): interpola o FOV
+    f32  miraFovAlvo = 45.0f;    // o FOV da mira (graus)
+    std::string miraAcao;        // a ação que SEGURA a mira ("acao2")
+    f32  miraVel = 10.0f;        // a velocidade da interpolação (por segundo)
+    f32  miraBase = 60.0f;       // o FOV de descanso (lido ao 1.º frame)
+    bool miraBaseOk = false;      // a base já foi lida
+    f32  miraFov = 60.0f;        // o FOV CORRENTE (interpolado)
+
     // colorpars fora do parâmetro 'cor': guardado p/ o shading() futuro
     std::map<std::string, std::string> colorParams;
 
@@ -163,6 +190,11 @@ bool compDelay(Ctx& c, const Comp& m, std::string& err);
 bool compShading(Ctx& c, const Comp& m, std::string& err);
 bool compCamrig(Ctx& c, const Comp& m, std::string& err);   // 0.12-X
 bool compCamdrag(Ctx& c, const Comp& m, std::string& err);  // 0.12-X
+bool compCampitch(Ctx& c, const Comp& m, std::string& err); // 1.3.3
+bool compCamcol(Ctx& c, const Comp& m, std::string& err);   // 1.3.3
+bool compOmbro(Ctx& c, const Comp& m, std::string& err);    // 1.3.3
+bool compTremor(Ctx& c, const Comp& m, std::string& err);  // 1.3.3
+bool compMira(Ctx& c, const Comp& m, std::string& err);    // 1.3.3
 
 } // namespace tykers
 } // namespace voni

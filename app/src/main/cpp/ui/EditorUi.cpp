@@ -3759,6 +3759,54 @@ void drawTouchControlsAt(UiContext& ui, const TouchControls& tc, f32 ox,
         ui.label(b2x + (b2w - tw2) * 0.5f, b2y + b2h * 0.5f + th2 * 0.30f,
                  "ACAO2", held2 ? theme::PANEL : theme::TEXT);
     }
+
+    // 1.3.3 (a linha TPS — AUDITORIA-TPS §3): O CONTROLO DE OLHAR — a
+    // ZONA dedicada (mode 1: o rect discreto LINE — o dono VÊ onde arrasta
+    // o olhar no print do C33) ou o JOYSTICK DIREITO (mode 2: o MESMO glifo
+    // do stick da esquerda, base + knob no offset do dedo). O mode 0 (o
+    // LIVRE de sempre) não desenha NADA — byte a byte.
+    if (tc.lookMode > 0) {
+        f32 lcx = 0.0f, lcy = 0.0f, lw = 0.0f, lh = 0.0f;
+        tc.lookLayoutFor(aw, ah, lcx, lcy, lw, lh);
+        const f32 zx = ox + lcx * k;
+        const f32 zy = oy + lcy * k;
+        if (tc.lookMode == 1) {
+            const f32 zw = lw * k, zh = lh * k;
+            const f32 zoneCol[4] = {tc.colR, tc.colG, tc.colB, 1.0f};
+            ui.frame(zx - zw * 0.5f, zy - zh * 0.5f, zw, zh, 1.0f * k,
+                     zoneCol);
+            if (ui.hasFont()) {
+                const f32 tw3 = ui.fontWidth("OLHAR");
+                ui.label(zx - tw3 * 0.5f,
+                         zy - zh * 0.5f + 4.0f * k + ui.fontHeight(),
+                         "OLHAR", theme::LINE);
+            }
+        } else {
+            // mode 2 — o stick DIREITO: base em quadro + ponto central +
+            // knob quadrado no offset do dedo (o desenho do de sempre)
+            const f32 zr = lw * 0.5f * k;
+            const f32 stickCol[4] = {tc.colR, tc.colG, tc.colB, 1.0f};
+            ui.frame(zx - zr, zy - zr, 2.0f * zr, 2.0f * zr, 2.0f * k,
+                     stickCol);
+            ui.panel(zx - k, zy - k, 2.0f * k, 2.0f * k, stickCol);
+            f32 kx = zx, ky = zy;
+            if (tc.lookJoyActive()) {
+                kx += tc.lookKnobX() * k;
+                ky += tc.lookKnobY() * k;
+            }
+            const f32 ks2 = 44.0f * k;
+            const bool lookActive = tc.lookJoyActive();
+            ui.panel(kx - ks2 * 0.5f, ky - ks2 * 0.5f, ks2, ks2,
+                     lookActive ? theme::ACCENT : theme::PANEL);
+            ui.frame(kx - ks2 * 0.5f, ky - ks2 * 0.5f, ks2, ks2, 1.0f * k,
+                     stickCol);
+            if (ui.hasFont()) {
+                const f32 tw3 = ui.fontWidth("OLHAR");
+                ui.label(zx - tw3 * 0.5f, zy - zr - 4.0f * k, "OLHAR",
+                         theme::LINE);
+            }
+        }
+    }
 }
 
 void drawTouchControls(UiContext& ui, const TouchControls& tc, f32 sw, f32 sh) {

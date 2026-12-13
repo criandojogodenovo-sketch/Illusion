@@ -1301,3 +1301,16 @@ Prova de mutação (mutacao-R030a-vermelho.txt): `0x2196F3` (o azul órfão da s
 | Teste sentinela | `tests/c33_virtual.cpp` FASE 1.3.2: a migração nasce procedural com a cobertura sem dono + o `.goni` persistiu (o Bau continua) + a IDEMPOTÊNCIA (o 2.º load não duplica) + a cena «velha» COM dono NÃO é tocada (o SÓLIDO 0,9 do dono dela fica); `tests/test_editor_bridge.cpp` `bridge_132_a_paridade_pan_align_paste_e_hdri` |
 | Prova de mutação | **M-R-091** (o guard por `if (false)`): a FASE 1.3.2 fica VERMELHA (a duplicação em cascata — 18 falhas); REPOSTO: VERDE. Colada no RELATORIO-1.3.2.md §4 |
 | Padrão proibido | «a migração que cria SEM olhar (a adição pura consulta ANTES — uma cena com dono NUNCA ganha segundo; a migração idempotente em TODOS os loads)» |
+
+## R-092 · O BRAÇO DA CÂMARA ATRAVESSA A PAREDE (o sweep de esfera morto) (1.3.3)
+
+| | |
+|---|---|
+| ID | R-092 |
+| Reportado | A MUTAÇÃO da 1.3.3 (a sentinela da câmara TPS — AUDITORIA-TPS §3:282-284): o camcol devolver o braço CHEIO (o sweep nunca encurtar) — a câmara de jogo volta a ENTRAR dentro das paredes, o sintoma clássico do TPS sem braço-colisão |
+| Sintoma vigiado | com `camcol(0.25)` no tyker e uma parede sólida no caminho do braço, a câmara PARA antes da face (o centro + raio NUNCA passa a parede); sem camcol o braço segue LIVRE (o de sempre, byte a byte) |
+| Causa (ficheiro:linha) | A MUTAÇÃO: em `app/src/main/cpp/voni/VoniEngineHost.cpp:1136` (`camSweep`), trocar o `if (bestToi <= 1.0f) {` do encurtamento por `if (false) {` — o sweep corre mas o braço ignora o resultado |
+| Fix | O código da 1.3.3 já está certo (o sweep encurta com a folga conservadora de 5%); a SENTINELA é o pin `camtps133_camcol_encurta_o_braco_contra_a_parede` + a FASE 1.3.3 do `tests/c33_virtual.cpp` |
+| Teste sentinela | `tests/test_camtps133.cpp` `camtps133_camcol_encurta_o_braco_contra_a_parede` (com e SEM camcol — os DOIS ramos) + a FASE 1.3.3 (a câmara para a z<3,4 com a parede em z=3,5 e `z+0,25 ≤ 3,5`) |
+| Prova de mutação | **M-R-092** (a bateria `scripts/mutations_133.py` M-1..M-7): a M-1 deixa a FASE 1.3.3 VERMELHA («33.2 o braço ENCURTOU» — o sweep morto é apanhado); REPOSTO: VERDE. Colada no RELATORIO-1.3.3.md §4 |
+| Padrão proibido | «o braço-colisão que devolve a distância CHEIA (o sweep corre mas o resultado cai no chão — o encurtamento é o produto, não o lado)» |

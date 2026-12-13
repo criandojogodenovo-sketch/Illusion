@@ -1,28 +1,29 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-13 · vc: 197
+Atualizado: 2026-12-13 · vc: 198
+> 1.3.3 (A CÂMARA TPS): os 5 COMPONENTES do rig NO FIM da tabela do
+> app/src/main/cpp/voni/VoniRegistry.cpp (campitch/camcol/ombro/tremor/
+> mira — os handlers em app/src/main/cpp/voni/VoniTykers.cpp:726-1015,
+> o estado no TykerState de VoniTykers.h:126-151) + as 4 faces do Host
+> (camSweep/inputAction/getCamFov/setCamFov em
+> app/src/main/cpp/voni/VoniEngineHost.cpp:1022-1205) + o CONTROLO DE
+> OLHAR do TouchControls (app/src/main/cpp/components/TouchControls.h:53
+> — o feed em app/src/main/cpp/platform/main.cpp:9918; o desenho em
+> app/src/main/cpp/ui/EditorUi.cpp:3763)
+> + a sandbox do FOV (o campo Cam em app/src/main/cpp/core/PlaySnapshot.h) ·
+> pins em tests/test_camtps133.cpp + a FASE 1.3.3 do tests/c33_virtual.cpp.
 > 1.3.2 (A PARIDADE DO EDITOR C++ + O CÉU COM DONO): o kNoEnvCoverage
-> (a FONTE ÚNICA da cobertura sem dono) em
-> app/src/main/cpp/components/Environment.h (o SkyRenderer.h referencia-
-> -a) + o STARTER PROCEDURAL em app/src/main/cpp/core/Project.cpp + a
+> (a FONTE ÚNICA da cobertura) em app/src/main/cpp/components/Environment.h
+> + o STARTER PROCEDURAL em app/src/main/cpp/core/Project.cpp + a
 > MIGRAÇÃO DO «AMBIENTE» (ensureSceneAmbienteTic no
-> app/src/main/cpp/platform/main.cpp · o passo 2.5 do
-> postLoadMigrateAndFixup · o createSceneNamed semeia a cena nova) + os
-> ops de paridade na bridge (setPanMode/alignCamToView/pasteTic em
-> app/src/main/cpp/editor-bridge/EditorBridge.cpp — os hooks em
-> bh.* no main.cpp; o eco "panMode"/"clip" no snapshot) + o HDRI pela
-> bridge (o NÚCLEO PARTILHADO hdriImportApply no main.cpp · o op «envHdri»
-> · o botão EnvHdriActions no InspectorPanel.kt) + as ENTRAS
-> Collider/RopeComp no kCompMeta + o drag-reparent/multi-seleção/Colar em
-> app/src/main/java/vv/goni/editor/HierarchyPanel.kt + a mãozinha/align na
-> EditorTopBar.kt · pins em tests/test_editor_bridge.cpp + a FASE 1.3.2 do
-> tests/c33_virtual.cpp.
+> app/src/main/cpp/platform/main.cpp) + os ops de paridade na bridge
+> (setPanMode/alignCamToView/pasteTic no EditorBridge.cpp) + o HDRI pela
+> bridge (hdriImportApply) + as ENTRAS Collider/RopeComp no kCompMeta +
+> o drag-reparent/multi-seleção em HierarchyPanel.kt · pins em
+> tests/test_editor_bridge.cpp + a FASE 1.3.2 do tests/c33_virtual.cpp.
 > 1.3.1 (O CharacterBody DE JOGO): os 11 parâmetros POR CORPO em
-> app/src/main/cpp/components/BodyComp.h (defaults = o de sempre; o
-> round-trip no app/src/main/cpp/core/SceneSerializer.cpp grava SÓ o
-> não-default) + o tick do CHARACTER refeito (a..g: aceleração/coyote/
-> salto variável/slope limit + deslize/degrau/probe da normal/faceMove)
-> em app/src/main/cpp/physics/PhysicsSystem.cpp + os props na tabela
+> app/src/main/cpp/components/BodyComp.h + o tick do CHARACTER refeito
+> em app/src/main/cpp/physics/PhysicsSystem.cpp + os props no
 > app/src/main/cpp/editor-bridge/ComponentProps.cpp (kBodyComp 18) ·
 > pins em tests/test_charbody131.cpp + a FASE 1.3.1 do
 > tests/c33_virtual.cpp.

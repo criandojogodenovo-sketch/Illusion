@@ -50,6 +50,21 @@ public:
     f32 btn2Size = 1.0f;
     f32 btn2R = 0.1804f, btn2G = 0.4078f, btn2B = 0.1804f;   // verde LINE
 
+    // 1.3.3 (a linha TPS — AUDITORIA-TPS §3) — O CONTROLO DE OLHAR:
+    // lookMode 0 = LIVRE (qualquer dedo não reclamado arrasta a câmara —
+    // o de sempre, byte-compat); 1 = a ZONA dedicada (o rect de centro
+    // lookX/lookY e largura/altura totais lookW/lookH, em frações da
+    // área útil); 2 = o JOYSTICK DIREITO (o círculo do stick centrado em
+    // lookX/lookY, com o raio do size — o knob desenha). lookSens
+    // multiplica o delta do arrasto (1 = o delta cru do dedo). Gravados
+    // no .goni SÓ quando != default (o contrato da casa).
+    i32 lookMode = 0;
+    f32 lookX = 0.875f;    // o centro da zona/stick (fração da área útil)
+    f32 lookY = 0.55f;
+    f32 lookW = 0.25f;     // a largura TOTAL da zona (mode 1)
+    f32 lookH = 0.80f;     // a altura TOTAL da zona (mode 1)
+    f32 lookSens = 1.0f;   // o multiplicador do delta (mode 0 fica cru)
+
     // layout DERIVADO dos campos (o default reproduz o fixo da 0.6.x)
     Layout layoutFor(f32 aw, f32 ah) const;
     // layout FIXO da 0.6.x (compat: testes/contratos antigos)
@@ -84,6 +99,28 @@ public:
     f32  baseX() const { return baseX_; }  // centro do joystick no layout
     f32  baseY() const { return baseY_; }
 
+    // ---- 1.3.3: o CONTROLO DE OLHAR (o main chama em Play, por dedo) ------
+    // O press nasce LOOK? mode 0 → TRUE sempre (o LIVRE de sempre); mode 1
+    // → dentro do rect da zona; mode 2 → dentro do círculo do stick. O
+    // main só deixa o dedo alimentar o olhar quando devolve true.
+    bool lookPress(u32 slot, f32 x, f32 y, f32 aw, f32 ah);
+    // o move do dedo de olhar (o knob do stick para o desenho; o DELTA
+    // em si é o main quem soma ao g_lookDx — a fonte única de sempre)
+    void lookMove(u32 slot, f32 x, f32 y);
+    void lookEnd(u32 slot);
+    bool ownsLook(u32 slot) const {
+        return lookSlot_ == static_cast<i32>(slot);
+    }
+    // o multiplicador do delta do olhar (mode 0 = 1 CRU — o byte-compat)
+    f32 lookDeltaScale() const { return lookMode <= 0 ? 1.0f : lookSens; }
+    // a zona/stick para o DESENHO (mode 1: rect total w×h; mode 2: o círculo
+    // do stick com o raio do size) — coords de área útil
+    void lookLayoutFor(f32 aw, f32 ah, f32& cx, f32& cy, f32& w, f32& h) const;
+    // o knob do stick de olhar (mode 2 — o offset do dedo clamped ao raio)
+    bool lookJoyActive() const { return lookSlot_ >= 0; }
+    f32  lookKnobX() const { return lookKnobX_; }
+    f32  lookKnobY() const { return lookKnobY_; }
+
 private:
     i32  joySlot_ = -1;
     f32  baseX_ = 0.0f;    // centro do joystick (do layout EDITÁVEL)
@@ -95,6 +132,11 @@ private:
     bool btnHeld_ = false;
     i32  btn2Slot_ = -1;    // 1.2.6: o 2.º botão
     bool btn2Held_ = false;
+    i32  lookSlot_ = -1;    // 1.3.3: o dedo de olhar
+    f32  lookBaseX_ = 0.0f; // o centro do stick de olhar (mode 2)
+    f32  lookBaseY_ = 0.0f;
+    f32  lookKnobX_ = 0.0f; // o offset do dedo (clamped ao raio)
+    f32  lookKnobY_ = 0.0f;
 };
 
 } // namespace vv

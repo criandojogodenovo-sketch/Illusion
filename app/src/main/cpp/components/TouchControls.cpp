@@ -153,4 +153,87 @@ bool TouchControls::action(const char* name) const {
     return false;
 }
 
+// ---- 1.3.3 (a linha TPS — AUDITORIA-TPS §3): o controlo de OLHAR --------
+// O press nasce LOOK? mode 0 → TRUE (o LIVRE de sempre — o arrasto de
+// qualquer dedo não reclamado); mode 1 → só dentro do rect da zona;
+// mode 2 → só dentro do círculo do stick direito (tolerância 1.3× como o
+// joystick da esquerda). Fora da zona o dedo NÃO é olhar (fica morto —
+// era isto que FALTAVA na §3: «qualquer dedo livre arrasta a câmara»).
+bool TouchControls::lookPress(u32 slot, f32 x, f32 y, f32 aw, f32 ah) {
+    if (lookSlot_ >= 0) {
+        return false;   // já há UM dedo de olhar (a máquina de 1 stick)
+    }
+    if (lookMode <= 0) {
+        return true;   // LIVRE — o de sempre (o main soma o delta cru ×1)
+    }
+    const f32 cx = lookX * aw;
+    const f32 cy = lookY * ah;
+    if (lookMode == 1) {
+        const f32 hw = lookW * aw * 0.5f;
+        const f32 hh = lookH * ah * 0.5f;
+        if (x < cx - hw || x > cx + hw || y < cy - hh || y > cy + hh) {
+            return false;   // fora da zona dedicada
+        }
+    } else {
+        const f32 r = 75.0f * (size > 0.05f ? size : 0.05f) * 1.3f;
+        const f32 dx = x - cx;
+        const f32 dy = y - cy;
+        if (std::sqrt(dx * dx + dy * dy) > r) {
+            return false;   // fora do stick direito
+        }
+    }
+    lookSlot_ = static_cast<i32>(slot);
+    lookBaseX_ = cx;   // o knob nasce no CENTRO do stick (mode 2)
+    lookBaseY_ = cy;
+    lookKnobX_ = 0.0f;
+    lookKnobY_ = 0.0f;
+    (void)x;
+    (void)y;
+    return true;
+}
+
+void TouchControls::lookMove(u32 slot, f32 x, f32 y) {
+    if (lookSlot_ < 0 || static_cast<i32>(slot) != lookSlot_) {
+        return;
+    }
+    if (lookMode == 2) {
+        // o knob do stick segue o dedo com clamp ao raio (o desenho do
+        // OLHAR — o delta em si soma o main ao g_lookDx/Dy)
+        const f32 r = 75.0f * (size > 0.05f ? size : 0.05f);
+        f32 kx = x - lookBaseX_;
+        f32 ky = y - lookBaseY_;
+        const f32 len = std::sqrt(kx * kx + ky * ky);
+        if (len > r) {
+            kx *= r / len;
+            ky *= r / len;
+        }
+        lookKnobX_ = kx;
+        lookKnobY_ = ky;
+    }
+}
+
+void TouchControls::lookEnd(u32 slot) {
+    if (lookSlot_ >= 0 && static_cast<i32>(slot) == lookSlot_) {
+        lookSlot_ = -1;
+        lookKnobX_ = 0.0f;
+        lookKnobY_ = 0.0f;
+    }
+}
+
+// o rect/zona para o DESENHO (coords da ÁREA ÚTIL): mode 1 → o rect TOTAL
+// w×h centrado em lookX/lookY; mode 2 → o círculo do stick (w=h=2×raio)
+void TouchControls::lookLayoutFor(f32 aw, f32 ah, f32& cx, f32& cy,
+                                   f32& w, f32& h) const {
+    cx = lookX * aw;
+    cy = lookY * ah;
+    if (lookMode == 2) {
+        const f32 r = 75.0f * (size > 0.05f ? size : 0.05f);
+        w = 2.0f * r;
+        h = 2.0f * r;
+    } else {
+        w = lookW * aw;
+        h = lookH * ah;
+    }
+}
+
 } // namespace vv

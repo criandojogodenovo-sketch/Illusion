@@ -260,7 +260,10 @@ TEST(reflexao_publish_os_ids_de_sempre) {
     EXPECT((propIdsOf(j, "TouchControls") ==
             std::vector<std::string>{
                 "relX", "relY", "size", "sens", "dead", "btn2x", "btn2y",
-                "btn2size"}));
+                "btn2size",
+                // 1.3.3 (a linha TPS · §3): o controlo de olhar — modo,
+                // zona/stick e sensibilidade (NO FIM da tabela, o padrão)
+                "lookm", "lookx", "looky", "lookw", "lookh", "looks"}));
     bridge::shutdown();
 }
 

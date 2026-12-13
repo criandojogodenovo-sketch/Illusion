@@ -1298,6 +1298,38 @@ const PropDesc kTouchControls[] = {
             return true;
         },
         0.2, 4.0, 0.1),
+    // 1.3.3 (a linha TPS — AUDITORIA-TPS §3): o CONTROLO DE OLHAR — o
+    // modo (0 livre · 1 zona · 2 stick direito), o sítio da zona/stick e a
+    // sensibilidade do arrasto (o LIVRE fica cru — byte-compat)
+    num("lookm", "olhar: modo",
+        [](const void* c) -> Json {
+            char b[16];
+            std::snprintf(b, sizeof(b), "%d",
+                          static_cast<int>(
+                              static_cast<const TouchControls*>(c)->lookMode));
+            return pstr(b);
+        },
+        [](void* c, const Json& v) -> bool {
+            if (v.type != Json::Type::Number) return false;
+            const f64 m = std::floor(v.number);
+            static_cast<TouchControls*>(c)->lookMode =
+                (m >= 0.0 && m <= 2.0) ? static_cast<i32>(m) : 0;
+            return true;
+        },
+        0.0, 2.0, 1.0),
+    num("lookx", "olhar x", readF32<TouchControls, &TouchControls::lookX>,
+        writeF32<TouchControls, &TouchControls::lookX>, 0.0, 1.0, 0.01),
+    num("looky", "olhar y", readF32<TouchControls, &TouchControls::lookY>,
+        writeF32<TouchControls, &TouchControls::lookY>, 0.0, 1.0, 0.01),
+    num("lookw", "olhar largura",
+        readF32<TouchControls, &TouchControls::lookW>,
+        writeF32<TouchControls, &TouchControls::lookW>, 0.02, 1.0, 0.01),
+    num("lookh", "olhar altura",
+        readF32<TouchControls, &TouchControls::lookH>,
+        writeF32<TouchControls, &TouchControls::lookH>, 0.02, 1.0, 0.01),
+    num("looks", "olhar sens",
+        readF32<TouchControls, &TouchControls::lookSens>,
+        writeF32<TouchControls, &TouchControls::lookSens>, 0.1, 5.0, 0.05),
 };
 const PropDesc kSkeleton[] = {
     ro("joints", "joints", PType::Str, [](const void* c) -> Json {
@@ -1737,7 +1769,7 @@ const CompDesc kAllComps[] = {
     {"TerrenoComp", "Terreno", kTerrenoComp, 12, nullptr, nullptr,
      terrenoAfterSet},
     {"InputMap", "Input", kInputMap, 1, nullptr, nullptr, nullptr},
-    {"TouchControls", "Controlos de toque", kTouchControls, 8, nullptr,
+    {"TouchControls", "Controlos de toque", kTouchControls, 14, nullptr,
      nullptr, nullptr},
     {"Skeleton", "Esqueleto (import)", kSkeleton, 1, nullptr, nullptr,
      nullptr},
@@ -1759,7 +1791,7 @@ static_assert(sizeof(kAudioPlayer) / sizeof(PropDesc) == 9, "AudioPlayer");
 static_assert(sizeof(kParticleEmitter) / sizeof(PropDesc) == 11, "Particles");
 static_assert(sizeof(kEnvironment) / sizeof(PropDesc) == 21, "Environment");
 static_assert(sizeof(kTerrenoComp) / sizeof(PropDesc) == 12, "Terreno");
-static_assert(sizeof(kTouchControls) / sizeof(PropDesc) == 8, "Touch");
+static_assert(sizeof(kTouchControls) / sizeof(PropDesc) == 14, "Touch");
 static_assert(sizeof(kControl) / sizeof(PropDesc) == 31, "Control");
 
 } // namespace

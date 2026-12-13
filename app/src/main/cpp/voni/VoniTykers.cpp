@@ -135,6 +135,28 @@ bool argNum(const Comp& m, size_t i, f64& out, std::string& err) {
     return false;
 }
 
+// 1.3.3 (a linha TPS) — o arg como NOME (Texto ou TIC): o tremor/mira quer
+// o nome da AÇÃO que os arma/segura ("acao2" — o slot de NOME da casa)
+bool argTxt(const Comp& m, size_t i, std::string& out, std::string& err) {
+    if (i >= m.vals.size()) {
+        err = m.name + ": falta o " + std::to_string(i + 1) + "º argumento";
+        return false;
+    }
+    const Value& v = m.vals[i];
+    if (v.t == Type::Txt) {
+        out = v.s;
+        return true;
+    }
+    if (v.t == Type::Tic) {
+        out = v.tic;
+        return true;
+    }
+    err = m.name + ": o " + std::to_string(i + 1) +
+          "º argumento é um NOME (ex.: " + m.name +
+          "(0.15, 6, \"acao2\"))";
+    return false;
+}
+
 // aplica o limit(min,max) à distância |p - alvo|; se p cai EM CIMA do
 // alvo (sem direção), empurra para fora na direção de onde veio (from)
 void clampLimit(TykerState& st, const f32 target[3], const f32 from[3],
@@ -656,10 +678,10 @@ bool compShading(Ctx& c, const Comp& m, std::string& err) {
 
 namespace {
 
-constexpr f32 kCamPitchMin = -20.0f;   // FIXO (decisão fechada da 0.12-X)
-constexpr f32 kCamPitchMax = 70.0f;
 constexpr f32 kCamDegToRad = 0.017453292519943295f;
 constexpr f32 kCamRadToDeg = 57.29577951308232f;
+// (o clamp do pitch −20..70 FIXO da 0.12-X é agora o DEFAULT do TykerState
+// — o campitch(min,max) abre-o; sem campitch o comportamento é o de sempre)
 
 // dir(yaw, pitch) — a direção DO alvo PARA a câmara (o offset esférico:
 // yaw = azimute no plano XZ, pitch = elevação)
@@ -695,7 +717,23 @@ bool compCamrig(Ctx& c, const Comp& m, std::string& err) {
         return false;   // alvo inválido (TIC sem Transform3D) = erro cedo
     }
     // o pivô do rig: alvo + h acima (a câmara orbita ESTE ponto à dist. d)
-    const f32 pivot[3] = {tp[0], tp[1] + (f32)h, tp[2]};
+    f32 pivot[3] = {tp[0], tp[1] + (f32)h, tp[2]};
+    // o ponto de olhar: a meia-altura do rig (a convenção lookAt da 0.12-X)
+    f32 la[3] = {tp[0], tp[1] + (f32)h * 0.5f, tp[2]};
+    // 1.3.3 (a linha TPS) — O OMBRO: o offset do rig (à direita do ECRÃ na
+    // pose corrente + Y do mundo), aplicado AO PAR (pivô, ponto de olhar)
+    // — a direção de olhar fica a DE SEMPRE (a câmara só muda de sítio)
+    if (c.st.hasOmbro) {
+        const f32 yawR = c.st.camYaw * kCamDegToRad;
+        const f32 offX = std::cos(yawR) * c.st.camOmbroX;
+        const f32 offZ = -std::sin(yawR) * c.st.camOmbroX;
+        pivot[0] += offX;
+        pivot[1] += c.st.camOmbroY;
+        pivot[2] += offZ;
+        la[0] += offX;
+        la[1] += c.st.camOmbroY;
+        la[2] += offZ;
+    }
     f32 dir[3];
     camOffsetDir(c.st.camYaw, c.st.camPitch, dir);
     const f32 desired[3] = {pivot[0] + dir[0] * (f32)d,
@@ -717,12 +755,61 @@ bool compCamrig(Ctx& c, const Comp& m, std::string& err) {
         np[2] = desired[2];
     }
     clampLimit(c.st, pivot, op, np);   // limit(min,max): APÓS a suavização
+    // 1.3.3 (a linha TPS) — O BRAÇO COM COLISÃO: encurta o braço contra
+    // paredes e TICs sólidos — o SWEEP de esfera do Host (o padrão do
+    // raycast: o host deriva as formas; os triggers ficam fora). APÓS a
+    // suavização/limit: o braço ENTRA à toa (contra a parede) e SAI
+    // suavemente — o comportamento clássico do braço TPS. Sem camcol no
+    // tyker o braço fica LIVRE (o de sempre — byte a byte)
+    if (c.st.hasCamCol && c.st.camColR > 0.0f) {
+        f32 bd[3] = {np[0] - pivot[0], np[1] - pivot[1], np[2] - pivot[2]};
+        const f32 blen = std::sqrt(bd[0] * bd[0] + bd[1] * bd[1] +
+                                   bd[2] * bd[2]);
+        if (blen > 1e-4f) {
+            f32 safe = blen;
+            std::string serr;
+            if (!c.host.camSweep(pivot[0], pivot[1], pivot[2],
+                                 bd[0] / blen, bd[1] / blen, bd[2] / blen,
+                                 blen, c.st.camColR, safe, serr)) {
+                err = serr.empty()
+                          ? "camcol: o hospedeiro não sabe varrer o braço"
+                          : serr;
+                return false;
+            }
+            if (safe < blen) {
+                const f32 k = safe / blen;
+                np[0] = pivot[0] + bd[0] * k;
+                np[1] = pivot[1] + bd[1] * k;
+                np[2] = pivot[2] + bd[2] * k;
+            }
+        }
+    }
+    // 1.3.3 — O TREMOR COM DECAIMENTO: a BORDA de subida da ação ARMA a
+    // amplitude; ela decai por e^(−dec·t) e o jitter é DETERMINÍSTICO
+    // (3 senóides de frequências primas — byte-afervel no harness)
+    if (c.st.hasTremor && c.st.tremorAmp0 > 0.0f) {
+        bool held = false;
+        if (c.host.inputAction(c.st.tremorAcao, held)) {
+            if (held && !c.st.tremorWasDown) {
+                c.st.tremorAmp = c.st.tremorAmp0;   // a borda ARMA
+            }
+            c.st.tremorWasDown = held;
+        }
+        c.st.tremorAmp *= (f32)std::exp(-(f64)c.st.tremorDec * c.dt);
+        if (c.st.tremorAmp < 1e-4f) {
+            c.st.tremorAmp = 0.0f;
+        } else {
+            const f64 t = c.st.elapsed;
+            np[0] += c.st.tremorAmp * (f32)std::sin(37.7 * t);
+            np[1] += c.st.tremorAmp * 0.5f * (f32)std::sin(41.3 * t + 1.7);
+            np[2] += c.st.tremorAmp * (f32)std::sin(29.9 * t + 3.1);
+        }
+    }
     if (!setTicPos(c.host, origem, np, err)) {
         return false;
     }
     // orientação: o −Z local aponta a alvo+h/2 (a meia-altura do rig — a
     // convenção lookAt da câmara de jogo; rot em GRAUS no canal do EngineHost)
-    const f32 la[3] = {tp[0], tp[1] + (f32)h * 0.5f, tp[2]};
     const f32 dv[3] = {la[0] - np[0], la[1] - np[1], la[2] - np[2]};
     const f32 len = std::sqrt(dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]);
     if (len < 1e-6f) {
@@ -745,7 +832,8 @@ bool compCamrig(Ctx& c, const Comp& m, std::string& err) {
 // consumo do Host::lookDelta ZERA o acumulador — 2 tykers com camdrag não
 // dobram o gesto). Sem input no hospedeiro (lookDelta false) é no-op
 // honesto — o script não morre (o padrão do stopAnim). O pitch é clamped
-// FIXO -20..70; o yaw é 360° livre (normalizado 0..360).
+// ao intervalo do TykerState (o DEFAULT −20..70 FIXO da 0.12-X; o
+// campitch(min,max) abre-o — 1.3.3); o yaw é 360° livre (normalizado).
 bool compCamdrag(Ctx& c, const Comp& m, std::string& err) {
     f64 sens = 0.0;
     if (!argNum(m, 0, sens, err)) {
@@ -757,14 +845,171 @@ bool compCamdrag(Ctx& c, const Comp& m, std::string& err) {
     }
     c.st.camYaw -= dx * (f32)sens;    // arrastar p/ a direita roda a vista p/ a direita
     c.st.camPitch += dy * (f32)sens;  // arrastar p/ baixo baixa o olhar (a câmara sobe)
-    if (c.st.camPitch < kCamPitchMin) {
-        c.st.camPitch = kCamPitchMin;
+    if (c.st.camPitch < c.st.camPitchMin) {
+        c.st.camPitch = c.st.camPitchMin;
     }
-    if (c.st.camPitch > kCamPitchMax) {
-        c.st.camPitch = kCamPitchMax;
+    if (c.st.camPitch > c.st.camPitchMax) {
+        c.st.camPitch = c.st.camPitchMax;
     }
     if (c.st.camYaw >= 360.0f || c.st.camYaw < 0.0f) {
         c.st.camYaw -= std::floor(c.st.camYaw / 360.0f) * 360.0f;
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// 1.3.3 (a linha TPS — AUDITORIA-TPS §3) — OS COMPONENTES DO RIG: o molde
+// do limit() — PONTUAIS parametrizáveis que gravam no TykerState na
+// ATIVAÇÃO (com delay se houver); o camrig/camdrag leem-nos a cada frame.
+// SEM nenhum deles o rig é o ORBITAL PURO da 0.12-X (byte a byte).
+// ---------------------------------------------------------------------------
+
+// campitch(min, max): o clamp de pitch do camdrag ABRE (o −20..70 FIXO da
+// 0.12-X vira o DEFAULT). Re-clampa o pitch CORRENTE ao intervalo novo.
+bool compCampitch(Ctx& c, const Comp& m, std::string& err) {
+    f64 mn = 0.0, mx = 0.0;
+    if (!argNum(m, 0, mn, err) || !argNum(m, 1, mx, err)) {
+        return false;
+    }
+    if (mn < -89.0 || mx > 89.0 || mn >= mx) {
+        err = "campitch: escreve assim — campitch(min, max) em GRAUS, dentro "
+              "de −89..89 e com min < max (a câmara nunca vira de pernas "
+              "para o ar — o limite da orbit de sempre)";
+        return false;
+    }
+    c.st.camPitchMin = (f32)mn;
+    c.st.camPitchMax = (f32)mx;
+    if (c.st.camPitch < c.st.camPitchMin) {
+        c.st.camPitch = c.st.camPitchMin;
+    }
+    if (c.st.camPitch > c.st.camPitchMax) {
+        c.st.camPitch = c.st.camPitchMax;
+    }
+    return true;
+}
+
+// camcol(raio): o braço contra as paredes/TICs sólidos — o sweep de esfera
+// do Host (physics/Shapes.h no EngineHost). raio 0 = desligado (LIVRE)
+bool compCamcol(Ctx& c, const Comp& m, std::string& err) {
+    f64 r = 0.0;
+    if (!argNum(m, 0, r, err)) {
+        return false;
+    }
+    if (r < 0.0 || r > 2.0) {
+        err = "camcol: o raio da esfera do braço é 0..2 u (0 = sem "
+              "colisão; o braço da casa nasce a 0,25)";
+        return false;
+    }
+    c.st.hasCamCol = r > 0.0;
+    c.st.camColR = (f32)r;
+    return true;
+}
+
+// ombro(direita, cima): o offset do rig — a câmara olha POR CIMA do
+// ombro. A direita é a direita DO ECRÃ na pose corrente; cima é +Y do
+// mundo. (0,0) = o rig ORBITAL PURO de sempre
+bool compOmbro(Ctx& c, const Comp& m, std::string& err) {
+    f64 dx = 0.0, dy = 0.0;
+    if (!argNum(m, 0, dx, err) || !argNum(m, 1, dy, err)) {
+        return false;
+    }
+    if (std::fabs(dx) > 10.0 || std::fabs(dy) > 10.0) {
+        err = "ombro: o offset é ±10 u no máximo (é um OMBRO, não um braço)";
+        return false;
+    }
+    c.st.hasOmbro = dx != 0.0 || dy != 0.0;
+    c.st.camOmbroX = (f32)dx;
+    c.st.camOmbroY = (f32)dy;
+    return true;
+}
+
+// tremor(amp, decaimento?, acao?): o recuo/tremor da câmara — a BORDA de
+// subida da ação ARMA a amplitude e ela DECAI por e^(−dec·t). Defaults:
+// dec 6/s, acao "acao2" (o 2.º botão da casa). O jitter é determinístico
+bool compTremor(Ctx& c, const Comp& m, std::string& err) {
+    f64 amp = 0.0, dec = 6.0;
+    if (!argNum(m, 0, amp, err)) {
+        return false;
+    }
+    if (m.vals.size() >= 2 && !argNum(m, 1, dec, err)) {
+        return false;
+    }
+    std::string acao = "acao2";
+    if (m.vals.size() >= 3 && !argTxt(m, 2, acao, err)) {
+        return false;
+    }
+    if (amp < 0.0 || amp > 2.0) {
+        err = "tremor: a amplitude é 0..2 u (o tremor da casa nasce a 0,15)";
+        return false;
+    }
+    if (dec < 0.1 || dec > 50.0) {
+        err = "tremor: o decaimento é 0,1..50 por segundo (o default da "
+              "casa é 6)";
+        return false;
+    }
+    c.st.hasTremor = amp > 0.0;
+    c.st.tremorAmp0 = (f32)amp;
+    c.st.tremorDec = (f32)dec;
+    c.st.tremorAcao = acao;
+    c.st.tremorAmp = 0.0f;   // quieto até a 1.ª borda da ação
+    return true;
+}
+
+// mira(fov, acao?, vel?): a MIRA — aproxima o FOV da câmara (a MESMA
+// interpolação exponencial do suav, k = 1 − e^(−vel·dt)) enquanto a ação
+// está premida, e DEVOLVE ao FOV de descanso (o da câmara no 1.º frame)
+// ao largar. Escreve no TIC CÂMARA pelo Host; a sandbox do Play repõe o
+// FOV ao sair (o PlaySnapshot ganhou o campo — nada vaza ao editor)
+bool compMira(Ctx& c, const Comp& m, std::string& err) {
+    f64 fov = 0.0, vel = 10.0;
+    if (!argNum(m, 0, fov, err)) {
+        return false;
+    }
+    std::string acao = "acao2";
+    if (m.vals.size() >= 2 && !argTxt(m, 1, acao, err)) {
+        return false;
+    }
+    if (m.vals.size() >= 3 && !argNum(m, 2, vel, err)) {
+        return false;
+    }
+    if (fov < 1.0 || fov > 170.0) {
+        err = "mira: o FOV da mira é 1..170 graus (o MESMO limite da "
+              "câmara — o da casa mira a 45)";
+        return false;
+    }
+    if (vel < 0.5 || vel > 50.0) {
+        err = "mira: a velocidade da interpolação é 0,5..50 por segundo "
+              "(o default da casa é 10)";
+        return false;
+    }
+    std::string origem;
+    if (!sideTic(c.link.origem, "mira", origem, err)) {
+        return false;
+    }
+    // a BASE: o FOV de descanso da câmara (lido 1× — o de sempre)
+    if (!c.st.miraBaseOk) {
+        f32 base = 60.0f;
+        std::string berr;
+        if (!c.host.getCamFov(origem, base, berr)) {
+            err = berr;
+            return false;
+        }
+        c.st.miraBase = base;
+        c.st.miraFov = base;
+        c.st.miraBaseOk = true;
+    }
+    bool held = false;
+    (void)c.host.inputAction(acao, held);   // sem input = não mira (silêncio)
+    const f32 alvo = held ? (f32)fov : c.st.miraBase;
+    const f32 kk = (f32)(1.0 - std::exp(-vel * c.dt));
+    c.st.miraFov += (alvo - c.st.miraFov) * kk;
+    if (std::fabs(alvo - c.st.miraFov) < 0.01f) {
+        c.st.miraFov = alvo;   // assenta (o valor FINAL fica exato)
+    }
+    std::string werr;
+    if (!c.host.setCamFov(origem, c.st.miraFov, werr)) {
+        err = werr;
+        return false;
     }
     return true;
 }

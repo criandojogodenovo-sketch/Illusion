@@ -15309,6 +15309,241 @@ int main() {
         }
     }
 
+    // FASE 1.3.3 — A CÂMARA TPS pela PONTE INTEIRA (a parte A da linha TPS —
+    // AUDITORIA-TPS §3): o BRAÇO com colisão (o sweep de esfera contra a
+    // parede da cena), o OMBRO (o rig desloca sem tombar a vista), o
+    // CONTROLO DE OLHAR configurável (a zona do TouchControls — o dedo
+    // FORA da zona NÃO mexe a câmara; a prop chega pelo op setComponentProp
+    // da bridge), a MIRA (a acao2 REAL do TouchControls alimenta o
+    // inputAction → o FOV interpola e DEVOLVE) e a SANDBOX do FOV (o
+    // PlaySnapshot repõe o FOV ao sair a MIRAR — o campo novo Cams).
+    fase("FASE 1.3.3 — a câmara TPS: o braço, o ombro, o olhar em zona e a mira pela ponte");
+    {
+        auto sendCmd33 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump33 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        if (g_editor.playMode) {
+            (void)sendCmd33("{\"op\":\"stop\"}");
+            pump33(2);
+        }
+        g_projectReady = false;
+        g_project = Project{};
+        auto st33 = std::make_unique<FakeStorage>();
+        FakeStorage* rawSt33 = st33.get();
+        check(Project::createNew(*rawSt33, "tps133", g_project),
+              "33.0 projeto criado no storage");
+        g_scene.clear();
+        g_storage = std::move(st33);
+        g_projectReady = true;
+        g_resources.setStorage(rawSt33);
+        android_app app33;
+        std::memset(&app33, 0, sizeof(app33));
+        app33.contentRect = {0, 24, 1512, 720};
+        app33.window = reinterpret_cast<ANativeWindow*>(0x1234);
+        boottrace::resetForTest();
+        boottrace::begin("1.3.3-c33virtual");
+        onAppCmd(&app33, APP_CMD_TERM_WINDOW);
+        onAppCmd(&app33, APP_CMD_INIT_WINDOW);
+        check(g_ready, "33.0 boot completo (a base da fase)");
+        // os hooks REAIS do main (o camdrag consome o g_lookDx pelo
+        // lookDelta — o MESMO caminho do device; o padrão da FASE 25)
+        voniInstallHooks();
+
+        passo("a montagem: player + câmara + PAREDE + input + o tyker");
+        {
+            (void)sendCmd33("{\"op\":\"createTic\",\"preset\":\"PlayerBody3D\"}");
+            pump33(2);
+            (void)sendCmd33("{\"op\":\"createTic\",\"preset\":\"Camera\"}");
+            pump33(2);
+            const Handle hCam = g_scene.find("Camera");
+            check(hCam.valid() &&
+                      g_scene.get(hCam)->getComponent<CameraComp>() != nullptr,
+                  "33.1 o TIC câmara nasceu (o preset da bridge)");
+            // a PAREDE: o StaticBody3D escalado (4,4,1) em (0,2,4) — a
+            // face frontal vive em z=3,5 e cobre o braço de TODO o lado
+            (void)sendCmd33("{\"op\":\"createTic\",\"preset\":\"StaticBody3D\"}");
+            pump33(2);
+            const Handle hWall = g_scene.find("StaticBody3D");
+            check(hWall.valid(), "33.1 a parede nasceu (o corpo estático)");
+            auto tfSet = [&](const char* field, f32 v) {
+                char m33[128];
+                std::snprintf(m33, sizeof(m33),
+                              "{\"op\":\"setTransform\",\"handle\":%llu,"
+                              "\"field\":\"%s\",\"value\":%.3f}",
+                              static_cast<unsigned long long>(
+                                  (static_cast<u64>(hWall.generation) << 32) |
+                                  hWall.index),
+                              field, (double)v);
+                (void)sendCmd33(m33);
+                pump33(1);
+            };
+            tfSet("py", 2.0f);
+            tfSet("pz", 4.0f);
+            tfSet("sx", 4.0f);
+            tfSet("sy", 4.0f);
+            tfSet("sz", 1.0f);
+            // o INPUT: TIC com TouchControls (a zona de olhar da 1.3.3)
+            const Handle hIn = g_scene.create("input");
+            Tic* tin = g_scene.get(hIn);
+            tin->addComponent<Transform3D>();
+            tin->addComponent<TouchControls>();
+            check(tin->getComponent<TouchControls>() != nullptr,
+                  "33.1 o input nasceu com TouchControls");
+            // o MOTOR: o tyker da câmara (o script no TIC dele; o play
+            // liga a central)
+            const Handle hMotor = g_scene.create("Motor");
+            ScriptComp& sc = *g_scene.get(hMotor)->addComponent<ScriptComp>();
+            sc.source =
+                "linker(Camera)to(PlayerBody3D)=RF(cam)\n"
+                "tyker(camera_jogo){ find(cam) camrig(8, 3) camcol(0.25) "
+                "camdrag(0.2) campitch(-60, 75) mira(45) }\n"
+                "central main { }\n";
+            sc.autoPlay = true;
+        }
+
+        passo("o Play: o braço ENCURTA contra a parede (nunca entra)");
+        {
+            (void)sendCmd33("{\"op\":\"play\"}");
+            pump33(2);
+            check(g_editor.playMode, "33.2 o Play ligou");
+            for (int i = 0; i < 4; ++i) {
+                g_voni.tick(g_scene, 1.0f / 60.0f);
+            }
+            const Handle hCam = g_scene.find("Camera");
+            const Transform3D* tr = g_scene.get(hCam)->getComponent<Transform3D>();
+            check(tr != nullptr, "33.2 a câmara tem Transform");
+            // o braço desejado era 8 (z=8): a parede em z=3,5 encurtou-o
+            check(tr->pos.z < 3.4f && tr->pos.z > 2.0f,
+                  "33.2 o braço ENCURTOU (a câmara parou antes da parede)");
+            check(tr->pos.z + 0.25f <= 3.5f + 0.01f,
+                  "33.2 a esfera da câmara NUNCA entra na parede (o sweep)");
+            // o rig intacto: a altura do pivô (h 3 + ombro... o tyker não
+            // tem ombro — a altura é a do pivô pura)
+            check(std::fabs(tr->pos.y - 3.55f) < 0.05f,
+                  "33.2 a altura do rig intacta (o pivô alvo+3)");
+        }
+
+        passo("o OLHAR em ZONA: a prop da bridge chega e o dedo manda");
+        {
+            const Handle hIn = g_scene.find("input");
+            auto propSet = [&](const char* prop, f32 v) {
+                char m33[128];
+                std::snprintf(m33, sizeof(m33),
+                              "{\"op\":\"setComponentProp\",\"handle\":%llu,"
+                              "\"component\":\"TouchControls\",\"prop\":\"%s\","
+                              "\"value\":%.3f}",
+                              static_cast<unsigned long long>(
+                                  (static_cast<u64>(hIn.generation) << 32) |
+                                  hIn.index),
+                              prop, (double)v);
+                (void)sendCmd33(m33);
+                pump33(2);
+            };
+            // a zona COBRE a área toda (o centro 0,5/0,5 com w/h 1)
+            propSet("lookm", 1.0f);
+            propSet("lookx", 0.5f);
+            propSet("looky", 0.5f);
+            propSet("lookw", 1.0f);
+            propSet("lookh", 1.0f);
+            const TouchControls* tc33 =
+                g_scene.get(hIn)->getComponent<TouchControls>();
+            check(tc33 && tc33->lookMode == 1,
+                  "33.3 o lookMode 1 chegou pelo Inspector da bridge");
+            // o drag NO CENTRO (dentro da zona): a câmara ORBITA
+            const Handle hCam = g_scene.find("Camera");
+            const Transform3D* antes =
+                g_scene.get(hCam)->getComponent<Transform3D>();
+            const f32 xAntes = antes ? antes->pos.x : 0.0f;
+            g_input.injectDown(0, 700.0f, 350.0f);
+            frame();
+            g_input.injectMove(0, 900.0f, 350.0f);
+            frame();
+            g_input.injectUp(0);
+            frame();
+            for (int i = 0; i < 3; ++i) {
+                g_voni.tick(g_scene, 1.0f / 60.0f);
+            }
+            const Transform3D* depois =
+                g_scene.get(hCam)->getComponent<Transform3D>();
+            check(depois && std::fabs(depois->pos.x - xAntes) > 0.3f,
+                  "33.3 o drag NA ZONA roda a câmara (g_lookDx→camdrag)");
+            // a zona ENCOSTADA no canto: o drag no centro NÃO é olhar
+            propSet("lookx", 0.03f);
+            propSet("looky", 0.03f);
+            propSet("lookw", 0.1f);
+            propSet("lookh", 0.1f);
+            const f32 xAntes2 =
+                g_scene.get(hCam)->getComponent<Transform3D>()->pos.x;
+            const f32 zAntes2 =
+                g_scene.get(hCam)->getComponent<Transform3D>()->pos.z;
+            g_input.injectDown(0, 700.0f, 350.0f);
+            frame();
+            g_input.injectMove(0, 900.0f, 350.0f);
+            frame();
+            g_input.injectUp(0);
+            frame();
+            for (int i = 0; i < 3; ++i) {
+                g_voni.tick(g_scene, 1.0f / 60.0f);
+            }
+            const Transform3D* parado =
+                g_scene.get(hCam)->getComponent<Transform3D>();
+            check(parado && std::fabs(parado->pos.x - xAntes2) < 1e-4f &&
+                      std::fabs(parado->pos.z - zAntes2) < 1e-4f,
+                  "33.3 o drag FORA da zona NÃO mexe a câmara (o dedo "
+                  "livre morre — o que FALTAVA na §3)");
+        }
+
+        passo("a MIRA: a ACAO2 real interpola o FOV e o Stop repõe (sandbox)");
+        {
+            // o botão acao2 do TouchControls — o rect DERIVADO da área
+            // útil (o MESMO espaço do feed)
+            const Handle hIn = g_scene.find("input");
+            TouchControls* tc33 =
+                g_scene.get(hIn)->getComponent<TouchControls>();
+            const f32 aw = static_cast<f32>(g_egl.width()) - g_ui.safeLeft() -
+                           g_ui.safeRight();
+            const f32 ah = static_cast<f32>(g_egl.height()) - g_ui.safeTop() -
+                           g_ui.safeBottom();
+            const TouchControls::Layout l = tc33->layoutFor(aw, ah);
+            const f32 b2x = g_ui.safeLeft() + l.btn2X + l.btn2W * 0.5f;
+            const f32 b2y = g_ui.safeTop() + l.btn2Y + l.btn2H * 0.5f;
+            const Handle hCam = g_scene.find("Camera");
+            CameraComp* cam = g_scene.get(hCam)->getComponent<CameraComp>();
+            check(cam && std::fabs(cam->fovY - 60.0f) < 1e-3f,
+                  "33.4 o FOV de descanso é o 60 de editor");
+            // SEGURA a acao2 (o botão REAL do TouchControls): mira a 45
+            g_input.injectDown(0, b2x, b2y);
+            frame();   // o feed reclama o dedo → btn2Held
+            for (int i = 0; i < 80; ++i) {
+                g_voni.tick(g_scene, 1.0f / 60.0f);
+            }
+            check(cam->fovY < 50.0f,
+                  "33.4 o FOV MIRADO (a acao2 → inputAction → mira(45))");
+            check(std::fabs(cam->fovY - 45.0f) < 0.5f,
+                  "33.4 a mira ASSENTA em 45 (a interpolação aproxima)");
+            // o STOP A MIRAR: a sandbox repõe o FOV de editor (o campo
+            // novo do PlaySnapshot — nada vaza ao editor)
+            (void)sendCmd33("{\"op\":\"stop\"}");
+            pump33(3);
+            check(!g_editor.playMode, "33.4 fora do Play");
+            check(std::fabs(cam->fovY - 60.0f) < 1e-3f,
+                  "33.4 o FOV VOLTA a 60 no editor (a sandbox do mira)");
+        }
+
+        passo("a higiene da fase (o storage sai)");
+        {
+            g_projectReady = false;
+            g_project = Project{};
+            g_storage.reset();
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

@@ -312,6 +312,27 @@ void appendComponentJson(Json& arr, const TouchControls* tc) {
         b2c.addItem(Json::makeNumber(tc->btn2B));
         c.addMember("btn2color", std::move(b2c));
     }
+    // 1.3.3 (a linha TPS — AUDITORIA-TPS §3) — o CONTROLO DE OLHAR: SÓ
+    // quando != default (o .goni de sempre fica byte a byte; lookMode 0
+    // = o LIVRE de sempre)
+    if (tc->lookMode != 0) {
+        c.addMember("lookm", Json::makeNumber((f64)tc->lookMode));
+    }
+    if (tc->lookX != 0.875f || tc->lookY != 0.55f) {
+        Json lp = Json::makeArray();
+        lp.addItem(Json::makeNumber(tc->lookX));
+        lp.addItem(Json::makeNumber(tc->lookY));
+        c.addMember("lookpos", std::move(lp));
+    }
+    if (tc->lookW != 0.25f) {
+        c.addMember("lookw", Json::makeNumber(tc->lookW));
+    }
+    if (tc->lookH != 0.80f) {
+        c.addMember("lookh", Json::makeNumber(tc->lookH));
+    }
+    if (tc->lookSens != 1.0f) {
+        c.addMember("looksens", Json::makeNumber(tc->lookSens));
+    }
     if (!defRest || tc->colR != 0.1804f) {
         Json col = Json::makeArray();
         col.addItem(Json::makeNumber(tc->colR));
@@ -1399,6 +1420,36 @@ void fillTouchControls(TouchControls* tc, const Json& comp) {
         tc->btn2R = static_cast<f32>(jc2->items[0].number);
         tc->btn2G = static_cast<f32>(jc2->items[1].number);
         tc->btn2B = static_cast<f32>(jc2->items[2].number);
+    }
+    // 1.3.3 (a linha TPS) — o controlo de OLHAR (ausente = default: o
+    // LIVRE de sempre; a defesa nega o lixo — mode 0..2, frações 0..1)
+    if (const Json* j = comp.find("lookm");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        const f64 lm = std::floor(j->number);
+        tc->lookMode = lm >= 0.0 && lm <= 2.0
+                           ? static_cast<i32>(lm)
+                           : 0;
+    }
+    if (const Json* jl = comp.find("lookpos");
+        jl && jl->type == Json::Type::Array && jl->items.size() == 2) {
+        tc->lookX = static_cast<f32>(
+            std::clamp(jl->items[0].number, 0.0, 1.0));
+        tc->lookY = static_cast<f32>(
+            std::clamp(jl->items[1].number, 0.0, 1.0));
+    }
+    if (const Json* j = comp.find("lookw");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        tc->lookW = static_cast<f32>(std::clamp(j->number, 0.02, 1.0));
+    }
+    if (const Json* j = comp.find("lookh");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        tc->lookH = static_cast<f32>(std::clamp(j->number, 0.02, 1.0));
+    }
+    if (const Json* j = comp.find("looksens");
+        j && j->type == Json::Type::Number && std::isfinite(j->number)) {
+        tc->lookSens = j->number > 0.0 && j->number < 10.0
+                           ? static_cast<f32>(j->number)
+                           : 1.0f;
     }
     if (const Json* jc = comp.find("color");
         jc && jc->type == Json::Type::Array && jc->items.size() == 3) {

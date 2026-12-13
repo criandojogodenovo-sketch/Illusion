@@ -160,6 +160,14 @@ public:
                   std::string& err) override;   // 1.2.8 (ADR-011)
     f32 aguaAltura(f32 x, f32 z, bool hasPoint,
                   std::string& err) override;   // 1.2.9 (ADR-006)
+    bool camSweep(f32 ox, f32 oy, f32 oz, f32 dx, f32 dy, f32 dz,
+                  f32 dist, f32 raio, f32& outDist,
+                  std::string& err) override;   // 1.3.3 (a linha TPS)
+    bool inputAction(const std::string& name, bool& held) override;   // 1.3.3
+    bool getCamFov(const std::string& ticName, f32& fov,
+                   std::string& err) override;   // 1.3.3 (o mira)
+    bool setCamFov(const std::string& ticName, f32 fov,
+                   std::string& err) override;   // 1.3.3 (o mira)
     bool transitionTo(const std::string& fromName, const std::string& toName,
                       std::string& err) override;
     std::string currentSceneName() override;

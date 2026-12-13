@@ -21,6 +21,7 @@
 // frame (feedback imediato; o TransformSystem reconfirma no passo seguinte).
 #include <vector>
 #include "components/BodyComp.h"
+#include "components/CameraComp.h"   // 1.3.3: o FOV do mira (sandbox)
 #include "components/Transform3D.h"
 #include "components/UiCanvas.h"   // 0.8.0: elementos animáveis no Play
 #include "core/Scene.h"
@@ -56,11 +57,19 @@ struct PlaySnapshot {
         Handle h{};
         bool   visible = true;
     };
+    // 1.3.3 (a linha TPS): o FOV da câmara é ANIMÁVEL em Play (o mira da
+    // V.ONI interpola-o) — o snapshot repõe-no ao sair (a mesma sandbox
+    // da pose: sair do Play A MIRAR devolve a câmara ao FOV de editor)
+    struct Cam {
+        Handle h{};
+        f32   fovY = 60.0f;
+    };
 
     std::vector<Tf>   transforms;
     std::vector<Body> bodies;
     std::vector<Ui>   uiElems;   // 0.8.0
     std::vector<Act>  actives;   // 1.2.5 (ADR-003): o sandbox do soft-destroy
+    std::vector<Cam>  cameras;   // 1.3.3 (a linha TPS): o FOV do mira
     bool captured = false;   // true entre capture e restore (sandbox aberta)
 };
 
@@ -70,10 +79,12 @@ inline void playSnapshotCapture(const Scene& scene, PlaySnapshot& out) {
     out.bodies.clear();
     out.uiElems.clear();   // 0.8.0
     out.actives.clear();   // 1.2.5 (ADR-003)
+    out.cameras.clear();   // 1.3.3 (a linha TPS)
     using Tf   = PlaySnapshot::Tf;
     using Body = PlaySnapshot::Body;
     using Ui   = PlaySnapshot::Ui;
     using Act  = PlaySnapshot::Act;
+    using Cam  = PlaySnapshot::Cam;
     // storages independentes: um TIC pode ter Body sem Transform e vice-versa
     scene.forEachActive([&scene, &out](const Tic& t) {
         const Handle h = t.handle;
@@ -85,6 +96,11 @@ inline void playSnapshotCapture(const Scene& scene, PlaySnapshot& out) {
         }
         if (const BodyComp* b = scene.components().bodies().find(h)) {
             out.bodies.push_back(Body{h, b->velocity, b->grounded});
+        }
+        // 1.3.3: o FOV de editor da câmara (o mira interpola-o em Play — o
+        // restore repõe-no: sair a MIRAR não deixa a câmara fechada)
+        if (const CameraComp* cam = scene.components().cameras().find(h)) {
+            out.cameras.push_back(Cam{h, cam->fovY});
         }
         // 0.8.0: elementos de UI (animáveis pelo AnimationPlayer em Play)
         if (const UiCanvas* ui = scene.components().uiCanvases().find(h)) {
@@ -168,6 +184,18 @@ inline void playSnapshotRestore(Scene& scene, const PlaySnapshot& snap) {
                     e.color[c] = rec.color[c];
                 }
             }
+        }
+    }
+    // 1.3.3 (a linha TPS): o FOV das câmaras de volta ao de editor (o
+    // mira escreveu-o em Play — a sandbox repõe; sair a MIRAR devolve
+    // o FOV de descanso SEM falhar o round-trip do .goni)
+    for (const PlaySnapshot::Cam& rec : snap.cameras) {
+        Tic* t = scene.get(rec.h);
+        if (!t || !t->active) {
+            continue;
+        }
+        if (CameraComp* cam = scene.components().cameras().find(rec.h)) {
+            cam->fovY = rec.fovY;
         }
     }
 }

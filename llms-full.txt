@@ -773,3 +773,48 @@ tyker(camera_jogo){ find(cam) camrig(8, 3, 6) camdrag(0.3) }
 tyker(s){ find(p) shading() }
 ```
 
+### campitch
+- **Sintaxe**: `campitch(min, max)`
+- **Descrição**: Abre o clamp de PITCH do olhar (o −20..70 fixo vira o DEFAULT): min e max em GRAUS dentro de −89..89 — o gosto do dono manda. No MESMO tyker do camdrag/camrig.
+- **Equivalência**: clamp camera pitch
+- **Exemplo**:
+```
+tyker(camera_jogo){ find(cam) camrig(8, 3) camdrag(0.3) campitch(-60, 75) }
+```
+
+### camcol
+- **Sintaxe**: `camcol(raio)`
+- **Descrição**: O braço da câmara ganha COLISÃO: a esfera de raio (u) é varrida do pivô para trás e o braço ENCURTA contra paredes e TICs sólidos (a câmara nunca entra na parede). raio 0 = braço livre (o de sempre).
+- **Equivalência**: camera collision/spring arm
+- **Exemplo**:
+```
+tyker(camera_jogo){ find(cam) camrig(8, 3) camcol(0.25) }
+```
+
+### ombro
+- **Sintaxe**: `ombro(direita, cima)`
+- **Descrição**: O offset de OMBRO do rig: a câmara desloca `direita` u à direita do ecrã e `cima` u para cima (+Y do mundo) — olha por cima do ombro sem tombar a vista. (0,0) = o rig orbital puro de sempre.
+- **Equivalência**: camera shoulder offset
+- **Exemplo**:
+```
+tyker(camera_jogo){ find(cam) camrig(8, 3) ombro(0.8, 0.2) }
+```
+
+### tremor
+- **Sintaxe**: `tremor(amp, decaimento?, acao?)`
+- **Descrição**: O recuo/tremor da câmara: a BORDA da ação (default "acao2") ARMA a amplitude `amp` u e ela DECAI por e^(−decaimento/s) (default 6) — o tremor do disparo morre sozinho. Determinístico.
+- **Equivalência**: camera shake/recoil
+- **Exemplo**:
+```
+tyker(camera_jogo){ find(cam) camrig(8, 3) tremor(0.15, 6) }
+```
+
+### mira
+- **Sintaxe**: `mira(fov, acao?, velocidade?)`
+- **Descrição**: A MIRA: enquanto a ação (default "acao2") está premida, o FOV da câmara INTERPOLA exponencialmente para `fov` graus (default 10/s) — ao largar DEVOLVE ao FOV de descanso. No MESMO tyker do camrig.
+- **Equivalência**: aim/ADS (fov lerp)
+- **Exemplo**:
+```
+tyker(camera_jogo){ find(cam) camrig(8, 3) mira(45) }
+```
+
