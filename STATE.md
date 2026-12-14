@@ -1,17 +1,18 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-13 · vc: 199 · 1.3.4 — A VIDA, O DANO E O HITSCAN
-> O componente HealthComp (hp/morrer/respawn + o passo da vida numa
-> FONTE ÚNICA) · o raycast MELHORADO (rayPonto/rayNormal/rayDist — vê o
-> heightfield) · dano/vida/vidaMax/morreu/acao/crosshair/acertou — 10
-> entradas V.ONI NO FIM da tabela (o raycast de 1.2.6 fica como está) ·
-> a munição como variável V.ONI · a HealthBar ligada por script (o
-> adendo) · a sandbox do HP no PlaySnapshot. RELATORIO-1.3.4.md; as
-> 1.3.3/1.3.2/1.3.1/1.3.0 embaixo; as cinco aguardam o dono no C33
-> (as listas §5 dos relatórios). A reparação do push 1.3.4 (runs
-> 49144476085 e 49146635101): o selo RUNTIME do «hp agora» no
-> InspectorPanel (o gate R-078 — o helper runtimeProp) e o STATE a
-> viajar com o código (a regra §1.2 — o molde da 0dd7e84 da 1.3.2).
+Atualizado: 2026-12-14 · vc: 200 · 1.3.5 — O PLAY SÓ COM O JOGO
+> O scrim do Play OPACO + a GRELHA da engine MORTA em Play (a camada
+> session-only «playGrid» — o toggle explícito do chrome) + o AVISO
+> «sem câmara de jogo» no chrome (o hook playHasCamera → play.camera) ·
+> o 1.º toque da Hierarquia SELECIONA (o contrato FASE UI C do C++ —
+> o OLHO/⋮ só na linha seleccionada) + os nomes com RETICÊNCIAS e o
+> título sem dobrar · a CONSOLA HONESTA: o dedup «×N», o chip do
+> contador FILTRA os erros e o ponto vermelho com ACK (o «215
+> erro(s)» explicado: contador CUMULATIVO). RELATORIO-1.3.5.md (a
+> auditoria A5: o Run do editor C++ encontrado — ScriptEditor.cpp:1307
+> + VoniSystem.h:44; o port proposto, NÃO implementado); as 1.3.4/1.3.3/
+> 1.3.2/1.3.1/1.3.0 embaixo; as seis aguardam o dono no C33 (as listas
+> §5 dos relatórios).
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -20,6 +21,18 @@ Atualizado: 2026-12-13 · vc: 199 · 1.3.4 — A VIDA, O DANO E O HITSCAN
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.3.5 (vc 200) — O PLAY SÓ COM O JOGO, O TOQUE E A CONSOLA
+  (RELATORIO-1.3.5.md)**: o scrim opaco cobre o editor em Play (a
+  grelha/ferramentas «à volta» do print 1.3.4 morrem) + a grelha da
+  engine morta em Play salvo a camada «playGrid» (o toggle do chrome) +
+  o aviso «sem câmara de jogo» (o snapshot play.camera) · o contrato
+  FASE UI C na HierarchyPanel.kt (o OLHO/⋮ SÓ na seleccionada — o
+  1.º toque selecciona) + as reticências dos nomes/título · a Consola
+  com o dedup «×N» + o chip que FILTRA + o ponto com ACK
+  (consoleAck). PROVADO no harness (FASE 1.3.5 do c33_virtual: 1558/0
+  + o gate check_135_play_toque_consola.py no CI + as mutações
+  M-1..M-8 vermelho→verde); **NÃO VERIFICADO no C33** (a §5 — o print
+  do conteúdo dos erros é o que falta).
 - **1.3.4 (vc 199) — A VIDA, O DANO E O HITSCAN (RELATORIO-1.3.4.md; a
   linha TPS §10)**: o HealthComp (HP/morrer/respawn; o passo da vida numa
   FONTE ÚNICA — o healthPlayStep ao lado do npcPlayStep) + o raycast

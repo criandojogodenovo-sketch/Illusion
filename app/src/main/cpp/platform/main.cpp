@@ -319,6 +319,19 @@ struct PlayWindowState {
 PlayWindowState    g_playWindow;
 std::atomic<i32>   g_playAspect{0};   // id da tabela playwin (0=auto)
 
+// 1.3.5 (o print do dono 1.3.4: «em Play o jogo via-se COM a grelha à
+// volta»): A GRELHA MORRE EM PLAY — o passe 3D do editor nunca entra na
+// janela do jogo. A camada é SESSION-ONLY (o MESMO modelo do colliders):
+// default OFF; o toggle EXPLÍCITO do chrome da janela de Play liga-a
+// (setViewportLayer "playGrid") — a escolha do dono, não um regresso
+// calado. O estado clássico (sem overlay) segue o MESMO interruptor (o
+// ecrã inteiro é do jogo; a grelha é chrome de EDIÇÃO).
+bool g_playGridOn = false;
+// 1.3.5 — a PROVA do harness: as DrawStats da grelha do ÚLTIMO frame
+// (o MESMO molde do g_st3dLast — a FASE 1.3.5 do c33_virtual afere que
+// em Play a grelha desenha 0 e que o toggle explícito a devolve).
+DrawStats g_stGridLast{};
+
 // 1.2.30 (R-088 · O PRINT DO DONO 1.2.29): o CONTORNO DE DIAGNÓSTICO da
 // janela de Play — um traço fino VERDE-LIMA (theme::PLAY_DIAG) desenhado
 // PELA ENGINE no rect publicado (em coords da SUPERFÍCIE, POR CIMA do
@@ -8148,11 +8161,17 @@ DrawStats drawTics(const Mat4& vp, const Vec3& camEye, const Mat4& view,
     // nunca hardcoded) e o ZOOM manda no passo/fade/extent (Grid.h).
     {
         // 0.12-Z F0: a grelha respeita o toggle (com "tudo off menos a
-        // grelha" ela tem de aparecer SEMPRE — o pin isola)
-        const bool showGrid = !gldbg::g_masks.master || gldbg::g_masks.grid;
+        // grelha" ela tem de aparecer SEMPRE — o pin isola).
+        // 1.3.5 (o print do dono 1.3.4 «a grelha à volta do jogo»): EM
+        // PLAY a grelha NÃO desenha (é chrome de EDIÇÃO; o jogo é o dono
+        // do ecrã) — SALVO o toggle explícito do chrome (g_playGridOn,
+        // a camada session-only "playGrid").
+        const bool showGrid = (!gldbg::g_masks.master || gldbg::g_masks.grid) &&
+                              (!g_editor.playMode || g_playGridOn);
         const gldbg::PassState gridIn = gldbg::capture();
         const DrawStats stGrid =
             showGrid ? g_grid.draw(vp, camEye, camFocus) : DrawStats{};
+        g_stGridLast = stGrid;   // 1.3.5: a prova do harness (o molde do g_st3dLast)
         if (stGridOut) {
             *stGridOut = stGrid;   // as métricas viajam SEPARADAS (a
                                    // statusLine soma st3d + stGrid — a
@@ -13019,6 +13038,16 @@ static void installEditorBridgeHost() {
         return playwin::aspectLabel(
             g_playAspect.load(std::memory_order_relaxed));
     };
+    // 1.3.5 — A CÂMARA DE JOGO existe? (o print do dono: «Sem câmara
+    // activa: aviso claro»): o snapshot "play.camera" publica se a cena
+    // TEM um TIC de câmara ATIVO — a janela de Play avisa quando não tem
+    // (o jogo corre com a câmara do EDITOR por fallback, e o dono tem de
+    // SABER disso, não adivinhá-lo pelo enquadramento estranho).
+    bh.playHasCamera = [] {
+        return g_editor.playMode
+            ? findActiveCameraTic(g_scene) != nullptr
+            : false;   // fora do Play o campo é false (não é da UI)
+    };
     bh.createTicPreset = [](const char* preset) {
         // 1.1.0 — o especial «Camera» (o MESMO caminho do choice==5 do
         // plusMenu C++: TIC+Transform+CameraComp+setOnlyActiveCamera; a
@@ -13149,6 +13178,13 @@ static void installEditorBridgeHost() {
             if (outOn) *outOn = g_showIcons;
             return true;
         }
+        // 1.3.5 — A CAMADA «playGrid»: a grelha DENTRO do Play (o toggle
+        // explícito do chrome da janela; default OFF — o print do dono
+        // 1.3.4 «a grelha à volta do jogo» morre AQUI). Session-only.
+        if (std::strcmp(layer, "playGrid") == 0) {
+            if (outOn) *outOn = g_playGridOn;
+            return true;
+        }
         return false;
     };
     bh.setViewportLayer = [](const char* layer, bool on) -> bool {
@@ -13178,6 +13214,14 @@ static void installEditorBridgeHost() {
         if (std::strcmp(layer, "icons") == 0) {
             g_showIcons = on;
             elog::info("bridge: camada 'icons' = %s (session)",
+                       on ? "on" : "off");
+            return true;
+        }
+        // 1.3.5 — A CAMADA «playGrid» (a grelha EM Play; default OFF — o
+        // jogo é o dono do ecrã; o chrome da janela liga-a se o dono quiser)
+        if (std::strcmp(layer, "playGrid") == 0) {
+            g_playGridOn = on;
+            elog::info("bridge: camada 'playGrid' = %s (session)",
                        on ? "on" : "off");
             return true;
         }

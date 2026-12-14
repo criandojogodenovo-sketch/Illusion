@@ -15816,6 +15816,180 @@ int main() {
         }
     }
 
+    // FASE 1.3.5 — O PLAY SÓ COM O JOGO + A CONSOLA HONESTA pela PONTE
+    // (o print do dono 1.3.4: o jogo via-se com a GRELHA à volta; «215
+    // erro(s)» sem ninguém saber QUAIS): a GRELHA morre em Play (o chrome
+    // de edição nunca entra na janela do jogo — SALVO o toggle explícito
+    // da camada session-only "playGrid"); o SNAPSHOT publica play.camera
+    // (a janela de Play avisa «sem câmara de jogo» quando o jogo corre na
+    // câmara do EDITOR por fallback); o CONTADOR de erros é CUMULATIVO
+    // (cada E/ conta — o 215 do dono são TODAS desde o arranque, e o
+    // colapso «×N» do spam é da UI, a CONTAGEM é da engine).
+    fase("FASE 1.3.5 — o Play só com o jogo: a grelha morre, a câmara avisa, o contador é cumulativo");
+    {
+        auto sendCmd35 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump35 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        // o leitor do snapshot (o MESMO molde do snapTics da FASE 8):
+        // play.camera e viewportLayers.playGrid — a fonte é a ENGINE
+        auto snapPlayCamera = []() -> int {
+            const std::string s = bridge::snapshotCopy();
+            Json j;
+            if (s.empty() || !Json::parse(s.c_str(), s.size(), j)) return -1;
+            const Json* p = j.find("play");
+            const Json* c = p ? p->find("camera") : nullptr;
+            return (c && c->type == Json::Type::Bool) ? (c->boolean ? 1 : 0)
+                                                     : -1;
+        };
+        auto snapPlayGrid = []() -> int {
+            const std::string s = bridge::snapshotCopy();
+            Json j;
+            if (s.empty() || !Json::parse(s.c_str(), s.size(), j)) return -1;
+            const Json* ly = j.find("viewportLayers");
+            const Json* g = ly ? ly->find("playGrid") : nullptr;
+            return (g && g->type == Json::Type::Bool) ? (g->boolean ? 1 : 0)
+                                                      : -1;
+        };
+        auto snapConsoleErrors = []() -> f64 {
+            const std::string s = bridge::snapshotCopy();
+            Json j;
+            if (s.empty() || !Json::parse(s.c_str(), s.size(), j)) return -1.0;
+            const Json* con = j.find("console");
+            const Json* er = con ? con->find("errors") : nullptr;
+            return (er && er->type == Json::Type::Number) ? er->number : -1.0;
+        };
+        if (g_editor.playMode) {
+            (void)sendCmd35("{\"op\":\"stop\"}");
+            pump35(2);
+        }
+        g_projectReady = false;
+        g_project = Project{};
+        auto st35 = std::make_unique<FakeStorage>();
+        FakeStorage* rawSt35 = st35.get();
+        check(Project::createNew(*rawSt35, "tps135", g_project),
+              "35.0 projeto criado no storage");
+        g_scene.clear();
+        g_storage = std::move(st35);
+        g_projectReady = true;
+        g_resources.setStorage(rawSt35);
+        android_app app35;
+        std::memset(&app35, 0, sizeof(app35));
+        app35.contentRect = {0, 24, 1512, 720};
+        app35.window = reinterpret_cast<ANativeWindow*>(0x1234);
+        boottrace::resetForTest();
+        boottrace::begin("1.3.5-c33virtual");
+        onAppCmd(&app35, APP_CMD_TERM_WINDOW);
+        onAppCmd(&app35, APP_CMD_INIT_WINDOW);
+        check(g_ready, "35.0 boot completo (a base da fase)");
+
+        passo("a grelha DESENHA no editor (a régua antes do Play)");
+        {
+            pump35(2);
+            check(g_stGridLast.drawCalls > 0,
+                  "35.1 a grelha desenha no EDITOR (a régua do contraste)");
+        }
+
+        passo("o Play SEM câmara: o snapshot AVISA (play.camera=false) e a grelha MORRE");
+        {
+            // a cena SÓ com um corpo — SEM nenhum TIC de câmara (o fallback
+            // é a câmara do editor — o aviso da janela tem de acender)
+            (void)sendCmd35("{\"op\":\"createTic\",\"preset\":\"StaticBody3D\"}");
+            pump35(2);
+            check(!g_scene.find("Camera").valid(),
+                  "35.2 a cena NÃO tem câmara (o palco do aviso)");
+            (void)sendCmd35("{\"op\":\"play\"}");
+            pump35(3);
+            check(g_editor.playMode, "35.2 o Play arrancou (a cena sem câmara)");
+            check(snapPlayCamera() == 0,
+                  "35.2 o snapshot publica play.camera=FALSE (sem câmara)");
+            check(g_stGridLast.drawCalls == 0,
+                  "35.2 a GRELHA MORRE em Play (o print 1.3.4 «a grelha à volta»)");
+            check(snapPlayGrid() == 0,
+                  "35.2 a camada playGrid nasce OFF (o toggle explícito é OPT-IN)");
+        }
+
+        passo("o TOGGLE EXPLÍCITO devolve a grelha (a camada session-only «playGrid»)");
+        {
+            (void)sendCmd35(
+                "{\"op\":\"setViewportLayer\",\"layer\":\"playGrid\",\"on\":true}");
+            pump35(3);
+            check(snapPlayGrid() == 1, "35.3 o eco publica playGrid=TRUE");
+            check(g_stGridLast.drawCalls > 0,
+                  "35.3 a grelha VOLTA com o toggle explícito do dono");
+            (void)sendCmd35(
+                "{\"op\":\"setViewportLayer\",\"layer\":\"playGrid\",\"on\":false}");
+            pump35(3);
+            check(snapPlayGrid() == 0, "35.3 e o toggle DESLIGA de volta");
+            check(g_stGridLast.drawCalls == 0,
+                  "35.3 a grelha volta a MORRER com a camada OFF");
+        }
+
+        passo("a CÂMARA criada: o aviso apaga (play.camera=true)");
+        {
+            // o STOP primeiro: a montagem de TICs é do EDITOR (o Play muta a
+            // cena em runtime — a criação pela bridge entra no editor limpo)
+            (void)sendCmd35("{\"op\":\"stop\"}");
+            pump35(3);
+            check(!g_editor.playMode, "35.4 parado para montar a câmara");
+            (void)sendCmd35("{\"op\":\"createTic\",\"preset\":\"Camera\"}");
+            pump35(3);
+            check(g_scene.find("Camera").valid(),
+                  "35.4 a câmara NASCEU (o preset Camera da bridge)");
+            (void)sendCmd35("{\"op\":\"play\"}");
+            pump35(3);
+            check(g_editor.playMode, "35.4 o Play voltou COM a câmara montada");
+            check(snapPlayCamera() == 1,
+                  "35.4 o snapshot publica play.camera=TRUE (o aviso apaga)");
+        }
+
+        passo("o CONTADOR de erros é CUMULATIVO (cada E/ conta — o «×N» é da UI)");
+        {
+            // o snapshot da bridge publica o CONSOLE por snapshot SUJO (o
+            // contrato do frameTick — o elog sozinho não marca; a UI do
+            // device vê-o no poll seguinte com qualquer mudança)
+            const f64 errBefore = snapConsoleErrors();
+            elog::error("135prova: o marcador conta sozinho");
+            bridge::markSnapshotDirty();
+            pump35(2);
+            const f64 errAfter = snapConsoleErrors();
+            check(errAfter - errBefore == 1.0,
+                  "35.5 UM E/ novo = +1 no contador (a origem dos «215» do dono)");
+            // o mesmo marcador OUTRA vez: conta OUTRO +1 (o spam REPETIDO
+            // também soma — o colapso visual «×N» é a cura da UI, a
+            // contagem segue honesta e cumulativa)
+            elog::error("135prova: o marcador conta sozinho");
+            bridge::markSnapshotDirty();
+            pump35(2);
+            const f64 errAfter2 = snapConsoleErrors();
+            check(errAfter2 - errAfter == 1.0,
+                  "35.5 a REPETIÇÃO soma +1 de novo (cumulativo, nunca dedup na engine)");
+        }
+
+        passo("o STOP repõe o editor (a grelha volta, o aviso era só do Play)");
+        {
+            (void)sendCmd35("{\"op\":\"stop\"}");
+            pump35(3);
+            check(!g_editor.playMode, "35.6 fora do Play");
+            check(g_stGridLast.drawCalls > 0,
+                  "35.6 a grelha VOLTA no editor (o stop repõe o chrome)");
+            check(snapPlayCamera() == 0,
+                  "35.6 fora do Play o play.camera é false (só é da UI em Play)");
+        }
+
+        passo("a higiene da fase (o storage sai)");
+        {
+            g_projectReady = false;
+            g_project = Project{};
+            g_storage.reset();
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

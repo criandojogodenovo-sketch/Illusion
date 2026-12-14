@@ -225,6 +225,14 @@ jobs:
       - name: Gate overlay layout (1.2.1 — o modelo de medida do briefing)
         run: python3 scripts/overlay_layout_check.py
 
+      # 1.3.5 (o print do dono 1.3.4: o Play com a grelha à volta; o toque
+      # só à 2.ª vez; «215 erro(s)» sem explicação): o gate ESTRUTURAL do
+      # Play isolado (scrim opaco + grelha morta em Play + aviso da câmara),
+      # do contrato de gestos da Hierarquia (FASE UI C + reticências) e da
+      # Consola honesta (dedup «×N» + o chip filtra + o ponto com ACK)
+      - name: Gate 1.3.5 (o Play isolado + o toque + a Consola)
+        run: python3 scripts/check_135_play_toque_consola.py
+
       - name: Gate de formatação e regressão do diagnóstico do overlay
         run: bash scripts/test_overlay_diag.sh
 

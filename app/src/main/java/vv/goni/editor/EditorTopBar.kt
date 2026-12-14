@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.collectAsState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -226,6 +227,15 @@ private fun TopBarIdentity(
     bootStalled: Boolean,
     modifier: Modifier,
 ) {
+    // 1.3.5 — O ACK DOS ERROS (o MESMO contrato do ponto do BottomPanel C++
+    // · ui/BottomPanel.h:124-126 «o ponto acende de novo SÓ com um E/»):
+    // o contador da engine é CUMULATIVO (os 215 do print do dono 1.3.4 são
+    // TODAS as linhas E/ desde o arranque), e o ponto antigo comparava-o
+    // com ZERO — vermelho PERMANENTE, «sem explicação». Agora compara com o
+    // ACK (o que o dono JÁ VIU ao abrir a Consola): acende só com erros
+    // NOVOS desde a última visita — o ponto volta a SIGNIFICAR qualquer
+    // coisa (a Consola VISTA come o ack — o LaunchedEffect do ConsoleBody).
+    val consoleAck by EditorClient.consoleAck.collectAsState()
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -262,6 +272,9 @@ private fun TopBarIdentity(
             )
         }
         // O indicador da bridge nunca usa verde quando a bridge não responde.
+        // 1.3.5 — o VERMELHO é só de erros NÃO VISTOS (consoleErrors > ack;
+        // antes era consoleErrors > 0 = vermelho ETERNO — o ponto «sem
+        // explicação» do print 1.3.4 explicado E morto).
         Box(
             Modifier
                 .padding(end = 4.dp)
@@ -270,11 +283,24 @@ private fun TopBarIdentity(
                 .background(
                     when {
                         !bridgeOk -> IllusionTokens.warn
-                        snap.consoleErrors > 0 -> IllusionTokens.danger
+                        snap.consoleErrors > consoleAck -> IllusionTokens.danger
                         else -> IllusionTokens.ok
                     },
                 ),
         )
+        // 1.3.5 — o rótulo do ponto (a UI se explica: o símbolo deixa de
+        // ser adivinhação): o texto diz o ESTADO do indicador; o VERDE é
+        // silêncio (nada desenhado).
+        if (!bridgeOk || snap.consoleErrors > consoleAck) {
+            Text(
+                if (!bridgeOk) "bridge sem resposta"
+                else "${snap.consoleErrors - consoleAck.coerceAtLeast(0L)} erro(s) novo(s)",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (!bridgeOk) IllusionTokens.warn else IllusionTokens.danger,
+                modifier = Modifier.padding(end = 6.dp),
+                maxLines = 1,
+            )
+        }
     }
 }
 

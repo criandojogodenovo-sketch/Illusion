@@ -171,6 +171,11 @@ fun HierarchyPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .weight(1f)
                         .padding(start = 8.dp),
+                    // 1.3.5 (o print do dono 1.3.4: «HIERARQU / IA» com o chip
+                    // «1 ×»): o título NÃO DOBRA — uma linha com reticências
+                    // (o chip morre no fim da linha que sobrar; nunca empurra)
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 // o chip da MULTI-SELEÇÃO («N ×» limpa — o MESMO do cabeçalho
                 // C++); só nasce com ≥1 no conjunto VIVO (sem espaço, não
@@ -491,7 +496,17 @@ private fun isDescendantHandle(
 /** Uma linha da árvore (achatada — a profundidade indenta).
  *  1.3.2 — os estados NOVOS: a MULTI (o conjunto conta como seleção — o
  *  MESMO ink da EditorState C++), a ORIGEM do drag (o tom premido) e o
- *  ALVO LEGAL (acende — o drop aplica no LARGAR, nunca a meio gesto). */
+ *  ALVO LEGAL (acende — o drop aplica no LARGAR, nunca a meio gesto).
+ *  1.3.5 (o print do dono 1.3.4: «o toque só selecciona à 2.ª ou 3.ª
+ *  vez») — O CONTRATO FASE UI C DO C++ (EditorUi.cpp:1286-1290: «o OLHO
+ *  e o ⋮ só respondem na linha SELECIONADA; nas outras a zona é CORPO da
+ *  linha — seleciona"): a 1.3.2 desenhou o OLHO/⋮ clicáveis em TODAS as
+ *  linhas — o 1.º toque na zona abria o diálogo/trocava a visibilidade
+ *  em vez de SELECIONAR (a causa provável da regresão). Agora: na linha
+ *  NÃO seleccionada a zona inteira é corpo (o toque SELECIONA — o 1.º
+ *  toque cumpre a regra do dono); na seleccionada os controlos existem.
+ *  O NOME ganha reticências (o print: nomes cortados a UMA letra no painel
+ *  de 160dp — o texto diz o que couber + «…», nunca um recorte seco). */
 @Composable
 private fun TicRow(
     row: FlatRow,
@@ -514,6 +529,9 @@ private fun TicRow(
     // o ink da linha (o MESMO da EditorState C++: a selecionada conta só
     // com o conjunto VAZIO; o membro do conjunto acende SEMPRE)
     val lit = (selected && multiEmpty) || inMulti
+    // 1.3.5 — o FASE UI C do C++: os controlos de linha (OLHO/⋮) só existem
+    // na SELECIONADA; nas outras as zonas são CORPO (toque = selecção)
+    val controlsRow = selected
     Row(
         Modifier
             .fillMaxWidth()
@@ -579,30 +597,44 @@ private fun TicRow(
                 else -> IllusionTokens.textPrimary.copy(alpha = 0.86f)
             },
             maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            if (tic.visible) IllusionIcons.eye else IllusionIcons.eyeOff,
-            contentDescription = "visível",
-            tint = if (tic.visible) IllusionTokens.textSecondary
-            else IllusionTokens.textDisabled,
+            // 1.3.5 — as RETICÊNCIAS (o print do dono: nomes a UMA letra no
+            // painel de 160dp): o texto mostra o que couber + «…» — o corte
+            // seco MORRE; o nome COMPLETO vive na linha de acessibilidade
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .clickableDep { onToggleVisible(tic.handle) }
-                .padding(6.dp),
+                .weight(1f)
+                .semantics { contentDescription = tic.name },
         )
-        Box(
-            Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .clickableDep { onAction(tic.handle) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                "⋮",
-                color = IllusionTokens.textSecondary,
+        // 1.3.5 — o FASE UI C (o print: o 1.º toque tinha de seleccionar):
+        // o OLHO e o ⋮ EXISTEM só na linha SELECIONADA (EditorUi.cpp:1286
+        // «o OLHO e o ⋮ só respondem na linha SELECIONADA; nas outras a zona
+        // é corpo da linha — seleciona»); nas outras, o ESPAÇO volta ao
+        // NOME (o painel estreito do C33 ganha a largura TODA — os nomes
+        // deixam de cair a uma letra)
+        if (controlsRow) {
+            Icon(
+                if (tic.visible) IllusionIcons.eye else IllusionIcons.eyeOff,
+                contentDescription = "visível",
+                tint = if (tic.visible) IllusionTokens.textSecondary
+                else IllusionTokens.textDisabled,
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .clickableDep { onToggleVisible(tic.handle) }
+                    .padding(6.dp),
             )
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .clickableDep { onAction(tic.handle) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "⋮",
+                    color = IllusionTokens.textSecondary,
+                )
+            }
         }
     }
 }

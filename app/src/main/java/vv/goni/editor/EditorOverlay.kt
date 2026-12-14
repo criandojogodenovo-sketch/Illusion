@@ -862,9 +862,14 @@ internal fun PlayWindowOverlay(
     // posições na raiz = as coords locais do drawBehind)
     var holeInScrim by remember { mutableStateOf<FloatArray?>(null) }
     var scrimRoot by remember { mutableStateOf(Offset.Zero) }
-    // o SCRIM SÓLIDO EM FAIXAS: o editor por baixo fica VISÍVEL e PAUSADO
-    // — nenhum toque dele atravessa (o pointerInput ocupa o caminho de
-    // hit) e o JOGO vê-se pelo buraco (a superfície nativa por trás)
+    // 1.3.5 (a ordem do dono: «Play mostra SÓ o jogo … Cobre o editor com
+    // scrim modal»): o scrim passa a OPAQUE — as faixas a 80% deixavam a
+    // Hierarquia/o Inspector/o dock/toda a grelha do editor VISÍVEIS por
+    // baixo (o print 1.3.4: «o jogo vê-se, mas com a Hierarquia, o
+    // Inspector, a barra de ferramentas e a grelha ainda à volta — não é
+    // uma janela só do jogo»). A cobertura TOTAL é a resposta: o que não é
+    // a janela do jogo é o SCRIM SÓLIDO; o toque continua preso (o
+    // pointerInput ocupa o hit-path) e o Stop repõe o editor EXATO.
     Box(
         modifier
             .fillMaxSize()
@@ -880,14 +885,14 @@ internal fun PlayWindowOverlay(
                 if (bands == null) {
                     // sem rect ainda (ou o buraco engoliu o ecrã): o scrim
                     // cheio de sempre — a janela ainda não montou
-                    drawRect(IllusionTokens.bg.copy(alpha = 0.80f))
+                    drawRect(IllusionTokens.bg)
                 } else {
                     for (i in 0 until 4) {
                         val w = bands[i * 4 + 2]
                         val h = bands[i * 4 + 3]
                         if (w > 0f && h > 0f) {
                             drawRect(
-                                IllusionTokens.bg.copy(alpha = 0.80f),
+                                IllusionTokens.bg,
                                 topLeft = Offset(bands[i * 4], bands[i * 4 + 1]),
                                 size = Size(w, h),
                             )
@@ -919,6 +924,10 @@ internal fun PlayWindowOverlay(
         ) {
             // ---- o CHROME: o estado é da ENGINE (o snapshot), as ações
             // são os MESMOS comandos do trio ▶/⏸/■ da barra de topo ----
+            // 1.3.5 — O TOGGLE DA GRELHA EM PLAY (o «salvo toggle explícito»:
+            // a camada session-only playGrid da engine; o estado REAL vem
+            // do eco do snapshot — a fonte única; nunca o que a UI mandou)
+            val playGridOn = runCatching { snap.viewportLayers?.playGrid }.getOrNull() ?: false
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -936,6 +945,18 @@ internal fun PlayWindowOverlay(
                     maxLines = 1,
                 )
                 PlayChromeButton(
+                    IllusionIcons.gridView,
+                    "grelha em play",
+                    tint = if (playGridOn) IllusionTokens.electricAccent
+                    else IllusionTokens.textSecondary,
+                ) {
+                    // 1.3.5 — o «salvo toggle explícito»: a camada session-only
+                    // «playGrid» da engine (default OFF — o jogo é o dono do ecrã)
+                    EditorClient.send(
+                        "setViewportLayer", "layer" to "playGrid", "on" to !playGridOn,
+                    )
+                }
+                PlayChromeButton(
                     if (snap.play.paused) IllusionIcons.play else IllusionIcons.pause,
                     if (snap.play.paused) "retomar" else "pausa",
                     tint = IllusionTokens.warn,
@@ -948,6 +969,21 @@ internal fun PlayWindowOverlay(
                 ) {
                     EditorClient.send("stop")
                 }
+            }
+            // 1.3.5 — a FAIXA DE AVISO sob o chrome (só nasce quando a cena
+            // NÃO tem câmara): amarelo, uma linha, SEM espaço ocupado quando
+            // há câmara (o jogo de sempre, pixel a pixel)
+            if (snap.play.mode && !snap.play.camera) {
+                Text(
+                    "sem câmara de jogo — a vista é a do editor (cria um TIC «Câmara»)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = IllusionTokens.warn,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(IllusionTokens.warn.copy(alpha = 0.14f))
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                    maxLines = 1,
+                )
             }
             // ---- O BURACO DA JANELA: a superfície do jogo (o MESMO
             // encaminhamento do ViewportHole — o tracker mapeia os IDs

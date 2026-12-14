@@ -2692,6 +2692,10 @@ void frameTick(f32 dt) {
         put(p, "window", std::move(w));
         put(p, "aspect",
             jstr(H.playAspectLabel ? H.playAspectLabel() : "auto"));
+        // 1.3.5 — A CÂMARA DE JOGO (o aviso «sem câmara» da janela de
+        // Play: true = a cena TEM câmara ATIVA; false cai na câmara do
+        // EDITOR — o dono via o enquadramento estranho sem saber a causa)
+        put(p, "camera", jbool(H.playHasCamera && H.playHasCamera()));
         put(root, "play", std::move(p));
     }
     put(root, "overlay", jbool(composeOverlayActive()));
@@ -2763,6 +2767,11 @@ void frameTick(f32 dt) {
         // o losango dos TICs de campo — o MESMO modelo do colliders)
         if (H.viewportLayer("icons", &on)) {
             put(layers, "icons", jbool(on));
+        }
+        // 1.3.5: a camada da GRELHA EM PLAY (o toggle explícito do chrome
+        // da janela; default OFF — o jogo é o dono do ecrã)
+        if (H.viewportLayer("playGrid", &on)) {
+            put(layers, "playGrid", jbool(on));
         }
         put(root, "viewportLayers", std::move(layers));
     }

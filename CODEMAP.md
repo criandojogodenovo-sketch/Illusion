@@ -1,6 +1,19 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-13 · vc: 199
+Atualizado: 2026-12-14 · vc: 200
+> 1.3.5 (O PLAY SÓ COM O JOGO): o g_playGridOn/g_stGridLast + o gate do
+> showGrid + a camada «playGrid» + o hook playHasCamera em
+> app/src/main/cpp/platform/main.cpp; o eco (play.camera +
+> viewportLayers.playGrid) no app/src/main/cpp/editor-bridge/EditorBridge.cpp ·
+> o scrim OPACO/o aviso «sem câmara»/o toggle no chrome em
+> app/src/main/java/vv/goni/editor/EditorOverlay.kt; o FASE UI C + as
+> reticências em app/src/main/java/vv/goni/editor/HierarchyPanel.kt; a
+> Consola (dedup «×N» + chip que filtra + ACK) em
+> app/src/main/java/vv/goni/editor/ConsolePanel.kt + EditorTopBar.kt (o
+> consoleAck em EditorClient.kt) · pins: a FASE 1.3.5 do tests/c33_virtual.cpp
+> + o gate scripts/check_135_play_toque_consola.py. O Run do editor C++ (o
+> script na cena SEM Play — a auditoria A5 do RELATORIO-1.3.5.md):
+> app/src/main/cpp/ui/ScriptEditor.cpp:1307 + app/src/main/cpp/core/VoniSystem.h:44.
 > 1.3.4 (A VIDA, O DANO E O HITSCAN): o HealthComp NOVO em
 > app/src/main/cpp/components/HealthComp.h + o PASSO DA VIDA em
 > HealthComp.cpp (a FONTE ÚNICA das transições — o main chama-o no passo
@@ -14,23 +27,19 @@ Atualizado: 2026-12-13 · vc: 199
 > tests/test_health134.cpp + a FASE 1.3.4 do tests/c33_virtual.cpp.
 > 1.3.3 (A CÂMARA TPS): os 5 COMPONENTES do rig NO FIM da tabela do
 > app/src/main/cpp/voni/VoniRegistry.cpp (campitch/camcol/ombro/tremor/
-> mira — os handlers em app/src/main/cpp/voni/VoniTykers.cpp:726-1015,
-> o estado no TykerState de VoniTykers.h:126-151) + as 4 faces do Host
-> (camSweep/inputAction/getCamFov/setCamFov em
-> app/src/main/cpp/voni/VoniEngineHost.cpp) + o CONTROLO DE
-> OLHAR do TouchControls (app/src/main/cpp/components/TouchControls.h
-> — o feed em app/src/main/cpp/platform/main.cpp:9918; o desenho em
-> app/src/main/cpp/ui/EditorUi.cpp:3763) + a sandbox do FOV (o campo Cam
-> do PlaySnapshot) · pins em tests/test_camtps133.cpp + a FASE 1.3.3.
+> mira — os handlers em app/src/main/cpp/voni/VoniTykers.cpp:726-1015) +
+> as 4 faces do Host (camSweep/inputAction/getCamFov/setCamFov em
+> app/src/main/cpp/voni/VoniEngineHost.cpp) + o CONTROLO DE OLHAR do
+> TouchControls (app/src/main/cpp/components/TouchControls.h; o desenho
+> em app/src/main/cpp/ui/EditorUi.cpp:3763) + a sandbox do FOV (o campo
+> Cam do PlaySnapshot) · pins em tests/test_camtps133.cpp + a FASE 1.3.3.
 > 1.3.2 (A PARIDADE DO EDITOR C++ + O CÉU COM DONO): o kNoEnvCoverage
 > (a FONTE ÚNICA da cobertura) em app/src/main/cpp/components/Environment.h
-> + o STARTER PROCEDURAL em app/src/main/cpp/core/Project.cpp + a
-> MIGRAÇÃO DO «AMBIENTE» (ensureSceneAmbienteTic no
-> app/src/main/cpp/platform/main.cpp) + os ops de paridade na bridge
-> (setPanMode/alignCamToView/pasteTic no EditorBridge.cpp) + o HDRI pela
-> bridge (hdriImportApply) + as ENTRAS Collider/RopeComp no kCompMeta +
-> o drag-reparent/multi-seleção em HierarchyPanel.kt · pins em
-> tests/test_editor_bridge.cpp + a FASE 1.3.2.
+> + o starter PROCEDURAL em app/src/main/cpp/core/Project.cpp + o
+> ensureSceneAmbienteTic no app/src/main/cpp/platform/main.cpp + os ops
+> de paridade (setPanMode/alignCamToView/pasteTic + o hdriImportApply no
+> EditorBridge.cpp) + o drag-reparent/multi-seleção em
+> HierarchyPanel.kt · pins em tests/test_editor_bridge.cpp + a FASE 1.3.2.
 > 1.3.1 (O CharacterBody DE JOGO): os 11 parâmetros POR CORPO em
 > app/src/main/cpp/components/BodyComp.h + o tick do CHARACTER refeito
 > em app/src/main/cpp/physics/PhysicsSystem.cpp + os props no
@@ -42,10 +51,9 @@ Atualizado: 2026-12-13 · vc: 199
 > SceneManagerDialog.kt · pins em tests/test_editor_bridge.cpp.
 > 1.2.29–1.2.31 (O PLAY EM JANELA · O FIX R-088 · OS COLISORES + A
 > ANIMAÇÃO POR CANAIS): o PlayWindow.h ↔ EditorOverlay.kt · o scrim em
-> FAIXAS (o buraco TRANSPARENTE) + o DOCK (DockBudget.h) · o gizmo
-> ColliderGizmo.h + o clipLine FONTE ÚNICA (Gizmo.h) · os chips P/R/E
-> (AnimationWorkspace.kt) · pins nos tests/test_fix1230.cpp +
-> test_colliders1231 + test_playwindow1229.cpp.
+> FAIXAS + o DOCK (DockBudget.h) · o gizmo ColliderGizmo.h + o clipLine
+> (Gizmo.h) · os chips P/R/E (AnimationWorkspace.kt) · pins nos
+> test_fix1230.cpp + test_colliders1231 + test_playwindow1229.cpp.
 > 1.2.8–1.2.28 (OS ADRs + A PARIDADE + O HOTFIX DO BOOT): a TABELA DE
 > REFLEXÃO em app/src/main/cpp/editor-bridge/ComponentProps.h/.cpp (o
 > gate R-078) · os DIÁLOGOS/NPC (DialogComp.h + DialogsTab.kt) · o
@@ -65,7 +73,6 @@ Atualizado: 2026-12-13 · vc: 199
 |---|---|---|
 | mexer na PONTE do editor Compose | app/src/main/cpp/editor-bridge/ (o EditorBridge.h é o contrato) | `bridge::install` / `frameTick` / `enqueueCommand` / `viewportRect` |
 | mexer na UI COMPOSE (o hub/os painéis) | app/src/main/java/vv/goni/editor/ + vv/goni/hub/ + ProjectManagerActivity.kt | `EditorClient` / `EditorOverlayScreen` / `EyeBackground` |
-
 | o rect USADO pela engine (o log pós-clamp) | app/src/main/cpp/platform/main.cpp | `viewport USADO` (on-change) |
 | o gate do contrato do overlay no CI | scripts/overlay_layout_check.py | a janela + o modelo + a cadeia + o hub |
 | o OLHO do hub (1.2.10: só o asset estático) | app/src/main/java/vv/goni/hub/EyeBackground.kt (não invocado) + scripts/illusion_eye_hub_gen.py | `EyeBackground` / `HubMotion` |
@@ -97,12 +104,12 @@ Atualizado: 2026-12-13 · vc: 199
 - **app/src/main/cpp/core/** — o motor puro: Scene/Tic (a unidade é TIC),
   SceneSerializer (`.goni`: `dump`/`loadText`), ProjectStorage/FsStorage/
   SafStorage (SAF; **0.12-QoL D**: o `modifiedTime` — o default −1 é o
-  desconhecido honesto), **0.12-QoL D**: AutoSave.h (as DECISÕES PURAS —
-  o kPeriodSec 180, o due, o decide) + o Project::saveAutosave/
-  loadAutosave (o autosave.goni NA RAIZ), Tick.h (o `TickGroup` +
-  `TickGroups::add`), UndoStack, VoniSystem, Bench (R-017), AssetPersist,
-  SceneTic.h (TIC + Transform3D), **0.12-V**: TransformSystem.h (o
-  composeWorld é a FONTE ÚNICA da composição parent∘local).
+  desconhecido honesto), AutoSave.h (as DECISÕES PURAS — kPeriodSec 180;
+  o Project::saveAutosave/loadAutosave — o autosave.goni NA RAIZ),
+  Tick.h (o `TickGroup` + `TickGroups::add`), UndoStack, VoniSystem,
+  Bench (R-017), AssetPersist, SceneTic.h (TIC + Transform3D),
+  **0.12-V**: TransformSystem.h (o composeWorld é a FONTE ÚNICA da
+  composição parent∘local).
 - **app/src/main/cpp/render/** — o desenho: Renderer, Mesh, Camera, Grid,
   Cube/Primitives, Material (+ o PBR-LITE pela FONTE ÚNICA **Pbr.h**),
   Texture, GpuAssets (+ `impostorTexture`), BlockMesh (por BLOCOS do
@@ -120,10 +127,9 @@ Atualizado: 2026-12-13 · vc: 199
   MipGen, ThumbRender/ThumbIndex, ImpostorIndex (o pico de RAM é UM
   bloco, R-041), AstcCompressor/Etc2Compressor + vendor/.
   **1.2.2 ANIM-IMPORT F3**: o glTF SEM malhas entra (a recusa fica para
-  o ficheiro vazio) — o AssetConverter tem o helper gltfWriteGanim (o
-  MESMO escritor do .gm para o glTF, o só-animações E o FBX) e o
-  attachGAnim (GltfAnim) retargeta POR NOME de joint com o aviso
-  honesto dos que não mapeiam (out-param com a contagem).
+  o ficheiro vazio) — o AssetConverter tem o gltfWriteGanim (o MESMO
+  escritor do .gm para o glTF e o FBX) e o attachGAnim (GltfAnim)
+  retargeta POR NOME de joint com o aviso honesto dos que não mapeiam.
 - **app/src/main/cpp/ui/** — a apresentação: EditorUi, EditorLayout.h (as
   constantes + as FONTES ÚNICAS da 0.12-C: hierHeaderRects do cabeçalho,
   menuSheetLayout do sheet, browserSheetLayout da folha do navegador),
@@ -150,9 +156,9 @@ Atualizado: 2026-12-13 · vc: 199
   Label/Button, raio/zona morta p/ Joystick; o RESET por campo; o
   inspUiCollapsed guarda o colapso; SEM "remover joystick" — o apagar é
   do TIC).
-  **0.12-B B-4 (as ações de cena)**: app/src/main/cpp/ui/EditorUi.h tem as
-  FONTES PURAS (sceneRenamePath/sceneUniqueName/sceneDeleteAction) + o
-  drawScenesMenu (o apagar só sai CONFIRMADO pelo 2.º toque).
+  **0.12-B B-4 (as ações de cena)**: app/src/main/cpp/ui/EditorUi.h (as
+  FONTES PURAS sceneRenamePath/sceneUniqueName/sceneDeleteAction + o
+  drawScenesMenu — o apagar só sai CONFIRMADO pelo 2.º toque).
   **1.2.7 (os widgets de jogo)**: app/src/main/cpp/ui/PlayWidgets.cpp —
   o INPUT em Play do InputText/ScrollVert (o foco, o hook onInput, o
   pre-claim que NÃO rouba o joystick, o drag ScrollMath).
@@ -182,9 +188,8 @@ Atualizado: 2026-12-13 · vc: 199
   FileApi **1.2.2 ANIM-IMPORT · Perna 3 (0.11-T-FIX)**: o
   `rangeIsFileBacked` TEM GERAÇÃO — `gMapGeneration` sobe em cada
   `unmapFile64` e o cache thread-local só responde com a geração IGUAL
-  (o registro «file-backed» MORRE com o mapeamento; a reciclagem do
-  malloc não o faz mentir) e o `dropRange` confina o madvise às páginas
-  INTEIRAS do range (céu/floor — nunca fora de [addr, addr+len)).
+  (o registro «file-backed» MORRE com o mapeamento) e o `dropRange`
+  confina o madvise às páginas INTEIRAS do range.
   **0.12-B**: o "+" em modo UI cria pela ÁRVORE (uiAddTreeElement/
   uiAddTreeJoystick); o Play arma/aplica os botões da árvore
   (hitTestUiTree/uiElementFromHit) e desenha a árvore + TODOS os
@@ -220,12 +225,10 @@ Atualizado: 2026-12-13 · vc: 199
   título (mutação OU arrasto do gizmo pelo eco do transform; o save
   apaga) e os METADADOS das props do inspector (id/tipo/w/min/max/hex).
   ILLUSION 1.2.0: o comando `viewportRect` (a UI publica o rect do
-  buraco em px da superfície; a sanidade na bridge + o clamp PURO
-  clampViewportToContent) + O ECO no snapshot ("viewport":{ok,x,y,w,h})
-  — o MODELO DE MEDIDA AUTORITÁTIVO do espaço de trabalho (o main.cpp
-  recorta o pass 3D/aspect/gizmo/orbit/pick pelo rect da UI; o fallback
-  panelsRect mantém-se). Pins em tests/test_editor_bridge.cpp (os 13
-  da 1.0.0 + os 7 da 1.1.0 + os 3 da 1.2.0).
+  buraco em px; o clamp PURO clampViewportToContent) + O ECO no
+  snapshot ("viewport":{ok,x,y,w,h}) — o MODELO DE MEDIDA AUTORITÁTIVO
+  (o main.cpp recorta o pass 3D/aspect/gizmo/orbit/pick pelo rect da
+  UI; o fallback panelsRect mantém-se). Pins em tests/test_editor_bridge.cpp.
 - **app/src/main/java/vv/goni/** — a casca: VvActivity (JNI + o host do
   overlay Compose), ReloadGate (R-005), ProjectsFormat/VvProjects/UiIcons
   + o KOTLIN da era ILLUSION: ProjectManagerActivity.kt (o HUB 1.2.0:
@@ -343,11 +346,10 @@ Atualizado: 2026-12-13 · vc: 199
    `git grep "<nome>.cpp" -- '*CMakeLists.txt'` → 2 resultados.
 5. Se só der 1 resultado: falta um. Corrigir ANTES de commitar.
 
-JUSTIFICAÇÃO (a ferida real): a 3.75b (1524148) adicionou
-app/src/main/cpp/assets/ImpostorIndex.cpp só ao tests/CMakeLists.txt —
-o APK morreu no link (undefined symbol). O fix foi UMA linha (caaef02).
-Os test_*.cpp são só da suíte — a regra dos DOIS CMakeLists é para TU
-do core.
+JUSTIFICAÇÃO (a ferida real): a 3.75b (1524148) pôs ImpostorIndex.cpp só
+no tests/CMakeLists.txt — o APK morreu no link; o fix foi UMA linha
+(caaef02). Os test_*.cpp são só da suíte — a regra dos DOIS CMakeLists é
+para TU do core.
 
 ### Adicionar uma SENTINELA
 1. tests/test_sentinels.cpp — função `regress_<nome>` (o nome é o

@@ -8,6 +8,14 @@ package vv.goni.editor
 // contador segue honesto) e o VAZIO de arranque. As mensagens de erro são
 // as LEGÍVEIS da engine (a regra da casa: a causa chega ao dono).
 //
+// 1.3.5 (o print do dono 1.3.4: «215 erro(s)» a vermelho e ninguém sabe
+// QUAIS): o DEDUP «×N» — a linha REPETIDA colapsa numa só com o contador
+// (o spam vira UMA linha; a chave é a MENSAGEM sem o timestamp); o CHIP
+// do contador FILTRA (1.º toque = só erros; 2.º = tudo de novo — o botão
+// do contador filtra os erros); o corpo da Consola NO ECRÃ come o ACK dos
+// erros que o dono VIU (o ponto vermelho da barra de topo acende só com
+// erros NOVOS — o MESMO contrato do BottomPanel C++ · BottomPanel.h:124).
+//
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,8 +32,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
@@ -54,22 +64,71 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
 }
 
 /**
+ * 1.3.5 — A LINHA DEDUPADA: as repetidas CONSECUTIVAS da MESMA mensagem
+ * contam-se («×N» — o spam do print do dono fica LEGÍVEL: uma linha com
+ * o número em vez de um muro de 200 iguais). A chave de normalização é o
+ * NÍVEL + a MENSAGEM (o timestamp corta — a repetição de spam é por
+ * mensagem, não por momento).
+ */
+internal data class DedupLine(
+    val line: ConsoleLine,
+    val count: Int,
+)
+
+/** corta o cabeçalho «<ts> <nivel>/GONI: » da linha crua (a MENSAGEM nua). */
+internal fun consoleMessage(raw: String): String {
+    val cut = raw.indexOf("GONI: ")
+    return if (cut >= 0) raw.substring(cut + 6) else raw
+}
+
+/** 1.3.5 — o DEDUP: colapsa as CONSECUTIVAS da mesma (nível + mensagem). */
+internal fun dedupConsole(tail: List<ConsoleLine>): List<DedupLine> {
+    val out = ArrayList<DedupLine>(tail.size)
+    for (l in tail) {
+        val last = out.lastOrNull()
+        if (last != null && last.line.level == l.level &&
+            consoleMessage(last.line.raw) == consoleMessage(l.raw)
+        ) {
+            out[out.size - 1] = last.copy(count = last.count + 1)
+        } else {
+            out.add(DedupLine(l, 1))
+        }
+    }
+    return out
+}
+
+/**
  * 1.2.10 (FASE 3.2) — O CORPO da consola (o filtro + a lista do engine.log
  * REAL): partilhado entre a janela flutuante e o separador do dock.
+ * 1.3.5 — o corpo VISTO come o ACK (o ponto vermelho honesto).
  */
 @Composable
 fun ConsoleBody(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
     var level by remember { mutableStateOf(LogLevel.ALL) }
+    // 1.3.5 — o CHIP DO CONTADOR FILTRA: true = só os E/ (o 1.º toque no
+    // «N erro(s)»; o 2.º devolve tudo — o pedido literal do dono)
+    var onlyErrors by remember { mutableStateOf(false) }
 
-    val lines = remember(snap.consoleTail, query, level) {
-        snap.consoleTail.filter { l ->
-            (query.isEmpty() || l.text.contains(query, ignoreCase = true)) &&
+    // 1.3.5 — O ACK: a Consola NO ECRÃ (este corpo está composto) = o
+    // dono VIU os erros atuais; o ponto vermelho da barra de topo acende
+    // SÓ com o que vier DEPOIS (o contrato do BottomPanel C++:124-126).
+    LaunchedEffect(snap.consoleErrors) {
+        runCatching { EditorClient.ackConsoleErrors(snap.consoleErrors) }
+    }
+
+    // 1.3.5 — o DEDUP «×N» sobre o tail (repetidas CONSECUTIVAS colapsam)
+    val dedup = remember(snap.consoleTail) { dedupConsole(snap.consoleTail) }
+    val lines = remember(dedup, query, level, onlyErrors) {
+        dedup.filter { d ->
+            (query.isEmpty() || d.line.raw.contains(query, ignoreCase = true) ||
+                (d.count > 1 && "×${d.count}".contains(query))) &&
+                (if (onlyErrors) d.line.level == 'E' else true) &&
                 when (level) {
                     LogLevel.ALL -> true
-                    LogLevel.INFO -> l.level == 'I'
-                    LogLevel.WARN -> l.level == 'W'
-                    LogLevel.ERROR -> l.level == 'E'
+                    LogLevel.INFO -> d.line.level == 'I'
+                    LogLevel.WARN -> d.line.level == 'W'
+                    LogLevel.ERROR -> d.line.level == 'E'
                 }
         }
     }
@@ -90,11 +149,23 @@ fun ConsoleBody(snap: EditorSnapshot, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // 1.3.5 — O CHIP DO CONTADOR (o pedido: «deixa o botão do
+            // contador filtrar os erros»): o 1.º toque filtra SÓ os E/; o
+            // 2.º devolve tudo. O contorno acende quando o filtro está ON.
             if (snap.consoleErrors > 0) {
                 Text(
                     "${snap.consoleErrors} erro(s)",
                     style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                     color = IllusionTokens.danger,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            if (onlyErrors) IllusionTokens.danger.copy(alpha = 0.18f)
+                            else IllusionTokens.element
+                        )
+                        .clickable { onlyErrors = !onlyErrors }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .semantics { contentDescription = "filtrar só os erros" },
                 )
             }
             OutlinedTextField(
@@ -151,7 +222,7 @@ fun ConsoleBody(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                 hint = if (snap.consoleTail.isEmpty()) {
                     "As linhas da engine aparecem aqui"
                 } else {
-                    "Ajuste o filtro"
+                    if (onlyErrors) "Sem erros nas últimas linhas (o contador é desde o arranque)" else "Ajuste o filtro"
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
@@ -169,13 +240,16 @@ fun ConsoleBody(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                     .padding(horizontal = 10.dp),
                 state = listState,
             ) {
-                items(lines, key = { EditorRowType.Console.key(it.id) }) { l ->
+                items(lines, key = { EditorRowType.Console.key(it.line.id) }) { d ->
+                    // 1.3.5 — a linha com o «×N»: a mensagem + o contador
+                    // quando ela REPETIU (o spam do dono fica UMA linha
+                    // legível com o número à direita — 200 iguais = «×200»)
                     Text(
-                        l.text,
+                        if (d.count > 1) "${d.line.raw}  ×${d.count}" else d.line.raw,
                         style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
                         ),
-                        color = when (l.level) {
+                        color = when (d.line.level) {
                             'E' -> IllusionTokens.danger
                             'W' -> IllusionTokens.warn
                             else -> IllusionTokens.textPrimary.copy(alpha = 0.85f)

@@ -149,6 +149,10 @@ data class PlayState(
     val windowX: Float = 0f, val windowY: Float = 0f,
     val windowW: Float = 0f, val windowH: Float = 0f,
     val aspect: String = "auto",
+    // 1.3.5 — a CÂMARA DE JOGO existe? (o aviso claro da janela de Play
+    // quando o jogo corre na câmara do EDITOR por fallback — a engine é
+    // a fonte: o campo "play.camera" do snapshot)
+    val camera: Boolean = true,
 )
 
 /** 1.2.0 — o ECO do rect do viewport (a engine ACEITOU o rect publicado?). */
@@ -182,6 +186,9 @@ data class ViewportLayers(
     val gizmos: Boolean = true,
     val colliders: Boolean = true,
     val icons: Boolean = true,
+    // 1.3.5 — a GRELHA EM PLAY (o toggle explícito do chrome da janela;
+    // default OFF — «esconde a grelha em Play, salvo toggle explícito»)
+    val playGrid: Boolean = false,
 )
 
 /**
@@ -547,6 +554,23 @@ object EditorClient {
     /** O último ack de erro (o «vermelho honesto» da consola). */
     private val pendingThumbReq = HashSet<String>()
 
+    // 1.3.5 — O ACK DOS ERROS (o MESMO contrato do ponto vermelho do
+    // BottomPanel C++ · ui/BottomPanel.h:124-126: «o ponto acende de novo
+    // SÓ com um E/»): o contador da engine é MONÓTONO (cumulativo desde o
+    // arranque — os 215 do print do dono), e o ponto vermelho comparava-o
+    // com ZERO (acceso PERMANENTE — a causa do ponto «sem explicação» no
+    // print 1.3.4). O ack regista o que o dono JÁ VIU: a Consola VISTA
+    // (composta) faz o ack; o ponto acende só com erros NOVOS a partir
+    // daí. Estado de UI em StateFlow — a barra de topo lê-o sem polling.
+    private val _consoleAck = MutableStateFlow(-1L)
+    val consoleAck: StateFlow<Long> = _consoleAck
+
+    /** 1.3.5 — a Consola vista: o ack come os erros atuais (chamado pelo
+    // corpo da Consola quando está NO ECRÃ — o dono VIU as linhas). */
+    fun ackConsoleErrors(seen: Long) {
+        if (seen > _consoleAck.value) _consoleAck.value = seen
+    }
+
     fun start(context: Context) {
         if (pollJob?.isActive == true) return
         val appContext = context.applicationContext
@@ -869,6 +893,9 @@ object EditorClient {
                 windowW = play?.optJSONObject("window")?.optDouble("w", 0.0)?.toFloat() ?: 0f,
                 windowH = play?.optJSONObject("window")?.optDouble("h", 0.0)?.toFloat() ?: 0f,
                 aspect = play?.optString("aspect", "auto") ?: "auto",
+                // 1.3.5 — a câmara de jogo (o default true é honesto: a
+                // bridge VELHA não publica o campo e não pode mentir)
+                camera = play?.optBoolean("camera", true) ?: true,
             ),
             overlay = o.optBoolean("overlay", false),
             viewportEcho = o.optJSONObject("viewport")?.let { vp ->
@@ -900,6 +927,7 @@ object EditorClient {
                         gizmos = layers.optBoolean("gizmos", true),
                         colliders = layers.optBoolean("colliders", true),
                         icons = layers.optBoolean("icons", true),
+                        playGrid = layers.optBoolean("playGrid", false),
                     )
                 }
             }.getOrNull(),

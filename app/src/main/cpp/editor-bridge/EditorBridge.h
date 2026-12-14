@@ -141,6 +141,10 @@ struct Host {
     // recusa honesta: o snapshot publica o valor REAL da engine).
     bool  (*setPlayAspect)(const char* label) = nullptr;
     const char* (*playAspectLabel)() = nullptr;
+    // 1.3.5 — a CÂMARA DE JOGO: a cena TEM um TIC de câmara ATIVO? (o
+    // snapshot "play.camera" publica-o; a janela de Play avisa o dono
+    // quando NÃO tem — «sem câmara: aviso claro» do print 1.3.4).
+    bool  (*playHasCamera)() = nullptr;
 
     // 1.1.0 — UNDO/REDO (os MESMOS g_undo dos botões C++; os canUndo/
     // canRedo são os campos do EditorState que o main refresca por frame)
