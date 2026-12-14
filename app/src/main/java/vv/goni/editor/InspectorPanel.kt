@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -615,7 +616,12 @@ private fun FieldCaption(label: String) {
     )
 }
 
-/** Sem ícone no interior: o valor fica com toda a largura e pode quebrar linhas. */
+/** Sem ícone no interior: o valor fica com toda a largura e pode quebrar linhas.
+ * 1.3.6 — O CAMPO COMPACTO: o contentPadding do M3 (16dp vertical de
+ * fábrica → 6dp) e o defaultMinSize de 32dp trazem o campo para a BANDA
+ * 32-36dp da escala de densidade (o print do dono 1.3.4: «os campos
+ * demasiado grandes» — o M3 empurrava ~56dp por campo e o Inspector de
+ * 800×360dp mostrava UMA propriedade e meia). */
 @Composable
 private fun InspectorField(
     label: String,
@@ -630,10 +636,16 @@ private fun InspectorField(
         value = value,
         onValueChange = onValueChange,
         isError = invalid,
+        singleLine = true,
         textStyle = MaterialTheme.typography.bodySmall,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
+        contentPadding = PaddingValues(
+            horizontal = IllusionDims.spaceSm,
+            vertical = IllusionDims.spaceXs + 2.dp,
+        ),
         modifier = modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = IllusionDims.rowCompact)
             .semantics { contentDescription = label },
     )
     if (onApply != null) {
@@ -928,12 +940,14 @@ internal fun PanelHeader(title: String, action: (@Composable () -> Unit)? = null
     // o peso certo (a 1.1.0 era UM rótulo despido de 13sp na cor do painel
     // — «o título do inspector sem contraste» do dono; a barra de 3dp do
     // safira liga o painel à identidade e separa a REGIÃO da toolbar)
+    // 1.3.6 — a altura mínima desce ao rowStd (34dp — a banda 32-36 da
+    // escala de densidade; era o rowH de 40 do print «grande demais»)
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = IllusionDims.rowH)
+            .heightIn(min = IllusionDims.rowStd)
             .background(IllusionTokens.panelAlt)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = IllusionDims.spaceMd),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(

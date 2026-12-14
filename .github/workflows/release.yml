@@ -233,6 +233,15 @@ jobs:
       - name: Gate 1.3.5 (o Play isolado + o toque + a Consola)
         run: python3 scripts/check_135_play_toque_consola.py
 
+      # 1.3.6 (o print do dono 1.3.4: «botões/campos demasiado grandes»,
+      # os rótulos do dock a «Á…», o «Definições» comia o dock): o gate
+      # ESTRUTURAL da densidade e do layout (a escala única 4/8/12 · 32-36
+      # · 40 · 20/24 nos tokens + o espelho ChromeDims.h; a fila do dock
+      # GLIFO+rótulo curto+scroll+indicador; a ENGRENAGEM das Definições;
+      # o Inspector compacto e o filtro da Consola idem; o orçamento intacto)
+      - name: Gate 1.3.6 (a densidade e o layout)
+        run: python3 scripts/check_136_densidade_layout.py
+
       - name: Gate de formatação e regressão do diagnóstico do overlay
         run: bash scripts/test_overlay_diag.sh
 

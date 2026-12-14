@@ -21,7 +21,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -168,20 +170,31 @@ fun ConsoleBody(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                         .semantics { contentDescription = "filtrar só os erros" },
                 )
             }
+            // 1.3.6 — O FILTRO COMPACTO (o print do dono 1.3.4: os campos
+            // «demasiado grandes» no dock de 800×360dp): o label SAI (o
+            // placeholder ocupa o LUGAR sem ALTURA extra), o contentPadding
+            // desce à escala de densidade e o minHeight é o rowStd — o
+            // campo deixa de comer a fila do filtro
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
-                label = { Text("filtrar") },
+                placeholder = { Text("filtrar") },
                 textStyle = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                 leadingIcon = {
                     Icon(
                         IllusionIcons.search,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(IllusionDims.iconSm),
                     )
                 },
-                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(
+                    horizontal = IllusionDims.spaceSm,
+                    vertical = IllusionDims.spaceXs + 2.dp,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = IllusionDims.rowStd),
             )
             // o ciclo de nível: tudo → I → W → E
             Box(

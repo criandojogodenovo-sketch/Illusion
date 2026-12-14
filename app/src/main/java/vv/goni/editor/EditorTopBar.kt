@@ -110,6 +110,10 @@ fun EditorTopBar(
 
     val projects = TopBarAction(IllusionIcons.home, "projetos", IllusionTokens.textPrimary, onClick = onExitEditor)
     // Os painéis principais, guardar e Assets têm prioridade sobre o histórico.
+    // 1.3.6 — os índices do dock RE-NUMERADOS (o «Definições do Projeto"
+    // saiu da fila: Consola 0 · Desempenho 1 · Animação 2 · Áudio 3 ·
+    // Diálogos 4 · Assets 5 — as Definições vivem na ENGRENAGEM da fila
+    // e no botão de DEFINIÇÕES do topo)
     val actions = listOf(
         TopBarAction(IllusionIcons.hierarchy, "hierarquia", activeTint(layout.hierarchyOpen)) {
             layout.hierarchyOpen = !layout.hierarchyOpen
@@ -129,10 +133,11 @@ fun EditorTopBar(
         TopBarAction(IllusionIcons.script, "editor de script", onClick = onScriptEditor),
         // 1.2.11 (FASE 4) — o CANVA: a aba UI estilo Canva (janela própria)
         TopBarAction(IllusionIcons.gridView, "editor de UI", onClick = onUiEditor),
-        // 1.2.17 (Bloco E): o Assets é o 7.º SEPARADOR do dock inferior
+        // 1.2.17 (Bloco E): o Assets é o 6.º SEPARADOR do dock inferior
         // (recursos do projeto ao alcance de um toque — SEM tapar a viewport)
-        TopBarAction(IllusionIcons.assets, "assets", activeTint(dockTab(6))) {
-            toggleDock(6)
+        // 1.3.6: o 6.º lugar é AGORA o 5 (a fila perdeu o «Definições»)
+        TopBarAction(IllusionIcons.assets, "assets", activeTint(dockTab(5))) {
+            toggleDock(5)
         },
         TopBarAction(IllusionIcons.settings, "definições", onClick = { runCatching(onSettings) }),
         projects,
@@ -151,11 +156,12 @@ fun EditorTopBar(
             toggleDock(0)
         },
         // 1.2.17 (Bloco E): a Animação pela barra nasce COMPACTA no dock
-        // (o 4.º separador — o print do dono 1.2.9 «ocupa o ecrã todo»
-        // morre no clamp de 50% da 1.2.16); a janela GRANDE continua no
-        // «Abrir timeline» do Inspector (o caminho expandido de sempre)
-        TopBarAction(IllusionIcons.timeline, "animação", activeTint(dockTab(3))) {
-            toggleDock(3)
+        // (o 3.º separador ANTIGO — 1.3.6: agora o 2; o print do dono 1.2.9
+        // «ocupa o ecrã todo» morre no clamp de 50% da 1.2.16); a janela
+        // GRANDE continua no «Abrir timeline» do Inspector (o caminho
+        // expandido de sempre)
+        TopBarAction(IllusionIcons.timeline, "animação", activeTint(dockTab(2))) {
+            toggleDock(2)
         },
         TopBarAction(IllusionIcons.classicUi, "UI clássica C++", onClick = onClassicUi),
     )

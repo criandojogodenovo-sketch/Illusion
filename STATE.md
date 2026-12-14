@@ -1,18 +1,15 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-14 · vc: 200 · 1.3.5 — O PLAY SÓ COM O JOGO
-> O scrim do Play OPACO + a GRELHA da engine MORTA em Play (a camada
-> session-only «playGrid» — o toggle explícito do chrome) + o AVISO
-> «sem câmara de jogo» no chrome (o hook playHasCamera → play.camera) ·
-> o 1.º toque da Hierarquia SELECIONA (o contrato FASE UI C do C++ —
-> o OLHO/⋮ só na linha seleccionada) + os nomes com RETICÊNCIAS e o
-> título sem dobrar · a CONSOLA HONESTA: o dedup «×N», o chip do
-> contador FILTRA os erros e o ponto vermelho com ACK (o «215
-> erro(s)» explicado: contador CUMULATIVO). RELATORIO-1.3.5.md (a
-> auditoria A5: o Run do editor C++ encontrado — ScriptEditor.cpp:1307
-> + VoniSystem.h:44; o port proposto, NÃO implementado); as 1.3.4/1.3.3/
-> 1.3.2/1.3.1/1.3.0 embaixo; as seis aguardam o dono no C33 (as listas
-> §5 dos relatórios).
+Atualizado: 2026-12-14 · vc: 201 · 1.3.6 — A DENSIDADE E O LAYOUT
+> A ESCALA ÚNICA de densidade (4/8/12 · linhas 32-36 · toque ≥40 ·
+> ícones 20/24 — os tokens do IllusionDims + o ESPELHO C++
+> ui/ChromeDims.h) · a fila do dock com GLIFO+rótulo curto+scroll+
+> indicador (o «Á…» do print morre) · o «Definições» vira ENGRENAGEM
+> que abre o painel flutuante (6 separadores) · o Inspector e o filtro
+> da Consola COMPACTOS (o campo ~56dp do M3 desce a 32dp) · o orçamento
+> do dock AFIRMADO (default 38% + viewport mínima 160dp no 800×360dp).
+> RELATORIO-1.3.6.md (o audit dp ficheiro:linha no §1); as 1.3.5/1.3.4/
+> 1.3.3/1.3.2/1.3.1/1.3.0 embaixo; as sete aguardam o dono no C33.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -21,18 +18,26 @@ Atualizado: 2026-12-14 · vc: 200 · 1.3.5 — O PLAY SÓ COM O JOGO
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.3.6 (vc 201) — A DENSIDADE E O LAYOUT (RELATORIO-1.3.6.md)**: a
+  ESCALA ÚNICA (os tokens spaceXs/Sm/Md · rowCompact/Std · touchMin ·
+  iconSm/Md no IllusionDims + o ESPELHO GL-free ui/ChromeDims.h) · a
+  fila do dock com GLIFO+rótulo curto+scroll+indicador (a MiniTab — o
+  «Á…» do print morre) · o «Definições» vira ENGRENAGEM de painel (6
+  separadores; a renumeração) · o Inspector/Consola compactos (o campo
+  M3 ~56dp desce a 32dp) · o orçamento do dock AFIRMADO (38%+160dp no
+  800×360dp e 1600×720px). PROVADO no harness (FASE 1.3.6 do
+  c33_virtual: 1602/0 + o gate check_136_densidade_layout.py no CI +
+  as mutações M-1..M-8 vermelho→verde); **NÃO VERIFICADO no C33** (§5).
 - **1.3.5 (vc 200) — O PLAY SÓ COM O JOGO, O TOQUE E A CONSOLA
-  (RELATORIO-1.3.5.md)**: o scrim opaco cobre o editor em Play (a
-  grelha/ferramentas «à volta» do print 1.3.4 morrem) + a grelha da
-  engine morta em Play salvo a camada «playGrid» (o toggle do chrome) +
-  o aviso «sem câmara de jogo» (o snapshot play.camera) · o contrato
-  FASE UI C na HierarchyPanel.kt (o OLHO/⋮ SÓ na seleccionada — o
-  1.º toque selecciona) + as reticências dos nomes/título · a Consola
-  com o dedup «×N» + o chip que FILTRA + o ponto com ACK
-  (consoleAck). PROVADO no harness (FASE 1.3.5 do c33_virtual: 1558/0
-  + o gate check_135_play_toque_consola.py no CI + as mutações
-  M-1..M-8 vermelho→verde); **NÃO VERIFICADO no C33** (a §5 — o print
-  do conteúdo dos erros é o que falta).
+  (RELATORIO-1.3.5.md)**: o scrim opaco + a grelha morta em Play salvo a
+  camada «playGrid» + o aviso «sem câmara de jogo» · o contrato FASE UI
+  C (o OLHO/⋮ SÓ na seleccionada — o 1.º toque selecciona) + as
+  reticências · a Consola com o dedup «×N» + o chip que FILTRA + o ponto
+  com ACK (consoleAck — o «215 erro(s)» explicado: CUMULATIVO) · a
+  auditoria A5 (o Run do editor C++ — ScriptEditor.cpp:1307 +
+  VoniSystem.h:44; o port proposto, NÃO implementado). PROVADO no
+  harness (FASE 1.3.5: 1558/0 + o gate check_135 + M-1..M-8);
+  **NÃO VERIFICADO no C33** (a §5 — o print do conteúdo dos erros).
 - **1.3.4 (vc 199) — A VIDA, O DANO E O HITSCAN (RELATORIO-1.3.4.md; a
   linha TPS §10)**: o HealthComp (HP/morrer/respawn; o passo da vida numa
   FONTE ÚNICA — o healthPlayStep ao lado do npcPlayStep) + o raycast
@@ -192,23 +197,17 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
 ## §3 O que está PENDENTE (por ordem)
 
-1. **A FASE DOS PRINTS do C33 1.2.19 — A..F FECHADOS (1.2.20..1.2.25,
-   as releases v1.2.20-C33..v1.2.25-C33)**: A o nascimento à frente · B
-   o layout · C os widgets de valor + o canva · D a janela de áudio ·
-   E os nomes EN + aliases · F a reflexão V.ONI + as tabelas — aguarda
-   o dono TESTAR no C33; a proposta colada: as DOCS V.ONI no Kotlin
-   (o achado da §1 do RELATORIO-1.2.25).
-2. **A FASE DE PARIDADE E REPARAÇÃO do dono (os prints do C33 1.2.9)**
-   — A..H FECHADOS (…· H o ADR-012 da chuva COMO PROPOSTA:
-   docs/adr/ADR-012-chuva-colisao-pocas-acumulacao.md — implementa-se
-   só com o CONTINUAR do dono).
-3. **Fecho 0.11-W (BLOCO B, só com CONTINUAR do dono)** — verificar R-048,
-   RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md; o pin
-   C33 (§1) entra no §3 do fecho.
-4. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR do dono** —
-   a 1.2.12 fechou a FASE 5 (os Diálogos + os NPCs, ADR-008); o gizmo
-   dos colisores (ADIADO da 1.2.6), o input P2 (ADR-004) e os VEÍCULOS
-   (ADR-008 P2) continuam na fila.
+1. **Os prints do C33 1.2.19 — A..F FECHADOS** (1.2.20..1.2.25): o
+   nascimento/layout/widgets/canva/áudio/nomes EN + aliases/reflexão V.ONI
+   — aguarda o dono TESTAR; a proposta: as DOCS V.ONI no Kotlin.
+2. **A FASE DE PARIDADE (prints do C33 1.2.9) — A..H FECHADOS** (…H o
+   ADR-012 da chuva COMO PROPOSTA: docs/adr/ADR-012-*.md — só com
+   CONTINUAR do dono).
+3. **Fecho 0.11-W (BLOCO B, só com CONTINUAR)** — verificar R-048,
+   RELATORIO-0.11-W-FECHO.md, atualizar README/BACKLOG/STATE.md.
+4. **As FASES dos ADRs (docs/adr/) só arrancam com CONTINUAR** — o
+   gizmo dos colisores (ADIADO da 1.2.6), o input P2 (ADR-004) e os
+   VEÍCULOS (ADR-008 P2) continuam na fila.
 5. **3 métricas qualitativas da CTX** fecham no relatório da campanha
    SEGUINTE.
 

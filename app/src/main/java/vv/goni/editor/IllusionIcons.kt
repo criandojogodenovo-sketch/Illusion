@@ -439,4 +439,24 @@ object IllusionIcons {
         moveTo(12f, 8.8f); lineTo(12f, 15.2f)
         moveTo(8.8f, 12f); lineTo(15.2f, 12f)
     }
+    // 1.3.6 — os ícones dos SEPARADORES DO DOCK (a fila ganha ícone+rótulo
+    // curto; o «Á…» truncado do print morre — o glifo diz o que as letras
+    // não alcançam)
+    val speed: ImageVector get() = icon("speed") {
+        // o mostrador do DESEMPENHO (arco + ponteiro — o glifo clássico)
+        moveTo(4f, 17f)
+        curveTo(4f, 10.5f, 7.5f, 7f, 12f, 7f)
+        curveTo(16.5f, 7f, 20f, 10.5f, 20f, 17f)
+        moveTo(12f, 17f); lineTo(15.8f, 11.5f)
+        circ(12f, 17f, 1.4f)
+    }
+    val chat: ImageVector get() = icon("chat") {
+        // o balão dos DIÁLOGOS (a bolha + a cauda)
+        moveTo(4f, 6f); lineTo(20f, 6f); lineTo(20f, 15.5f)
+        lineTo(10f, 15.5f); lineTo(6.5f, 19f); lineTo(6.5f, 15.5f)
+        lineTo(4f, 15.5f); close()
+        moveTo(8.5f, 10.8f); lineTo(8.5f, 10.81f)
+        moveTo(12f, 10.8f); lineTo(12f, 10.81f)
+        moveTo(15.5f, 10.8f); lineTo(15.5f, 10.81f)
+    }
 }

@@ -1,30 +1,35 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-14 · vc: 200
+Atualizado: 2026-12-14 · vc: 201
+> 1.3.6 (A DENSIDADE E O LAYOUT): os TOKENS de densidade NO IllusionDims
+> (spaceXs/Sm/Md · rowCompact/Std · touchMin · iconSm/Md —
+> app/src/main/java/vv/goni/editor/IllusionTheme.kt) + o ESPELHO C++ GL-free
+> app/src/main/cpp/ui/ChromeDims.h · a fila do dock com GLIFO+rótulo curto
+> (a MiniTab de IllusionPanels.kt + os glifos speed/chat NOVOS de
+> IllusionIcons.kt) e o «Definições» vira ENGRENAGEM (o DockGearButton —
+> os 6 DockTabs renumerados em EditorOverlay.kt + EditorTopBar.kt) · o
+> Inspector/filtro da Consola compactos (o contentPadding+defaultMinSize
+> de InspectorPanel.kt/ConsolePanel.kt) · pins: a FASE 1.3.6 do
+> tests/c33_virtual.cpp + o gate scripts/check_136_densidade_layout.py.
 > 1.3.5 (O PLAY SÓ COM O JOGO): o g_playGridOn/g_stGridLast + o gate do
 > showGrid + a camada «playGrid» + o hook playHasCamera em
 > app/src/main/cpp/platform/main.cpp; o eco (play.camera +
-> viewportLayers.playGrid) no app/src/main/cpp/editor-bridge/EditorBridge.cpp ·
-> o scrim OPACO/o aviso «sem câmara»/o toggle no chrome em
-> app/src/main/java/vv/goni/editor/EditorOverlay.kt; o FASE UI C + as
-> reticências em app/src/main/java/vv/goni/editor/HierarchyPanel.kt; a
-> Consola (dedup «×N» + chip que filtra + ACK) em
-> app/src/main/java/vv/goni/editor/ConsolePanel.kt + EditorTopBar.kt (o
-> consoleAck em EditorClient.kt) · pins: a FASE 1.3.5 do tests/c33_virtual.cpp
-> + o gate scripts/check_135_play_toque_consola.py. O Run do editor C++ (o
-> script na cena SEM Play — a auditoria A5 do RELATORIO-1.3.5.md):
+> viewportLayers.playGrid) no EditorBridge.cpp · o scrim OPACO/o aviso
+> «sem câmara»/o toggle no EditorOverlay.kt; o FASE UI C + as reticências
+> no HierarchyPanel.kt; a Consola (dedup «×N» + chip que filtra + ACK) no
+> ConsolePanel.kt + EditorTopBar.kt (o consoleAck no EditorClient.kt) ·
+> pins: a FASE 1.3.5 do tests/c33_virtual.cpp + o gate
+> check_135_play_toque_consola.py. O Run do editor C++ (a auditoria A5):
 > app/src/main/cpp/ui/ScriptEditor.cpp:1307 + app/src/main/cpp/core/VoniSystem.h:44.
 > 1.3.4 (A VIDA, O DANO E O HITSCAN): o HealthComp NOVO em
-> app/src/main/cpp/components/HealthComp.h + o PASSO DA VIDA em
-> HealthComp.cpp (a FONTE ÚNICA das transições — o main chama-o no passo
-> fixo ao lado do npcPlayStep; o dano só escreve o hp pelo Host damageTic)
-> + o raycast MELHORADO (rayPonto/rayNormal/rayDist com o heightfield —
-> app/src/main/cpp/voni/VoniEngineHost.cpp:1220-1656; as 10 ENTRADAS NO
-> FIM da tabela do app/src/main/cpp/voni/VoniRegistry.cpp) + o HUD de
-> jogo (as flags g_playCrosshair/g_playHitMarker + o hook setHudFn no
-> app/src/main/cpp/platform/main.cpp; o draw no drawGameUi) + a sandbox
-> do HP (o campo Hps do app/src/main/cpp/core/PlaySnapshot.h) · pins em
-> tests/test_health134.cpp + a FASE 1.3.4 do tests/c33_virtual.cpp.
+> app/src/main/cpp/components/HealthComp.h + o PASSO DA VIDA no
+> HealthComp.cpp (a FONTE ÚNICA — o main chama-o ao lado do npcPlayStep;
+> o dano só escreve o hp pelo Host damageTic) + o raycast MELHORADO
+> (rayPonto/rayNormal/rayDist com o heightfield — VoniEngineHost.cpp;
+> as 10 ENTRADAS NO FIM da tabela do VoniRegistry.cpp) + o HUD de jogo
+> (g_playCrosshair/g_playHitMarker + o hook setHudFn no main.cpp) + a
+> sandbox do HP (o campo Hps do app/src/main/cpp/core/PlaySnapshot.h) ·
+> pins em tests/test_health134.cpp + a FASE 1.3.4 do tests/c33_virtual.cpp.
 > 1.3.3 (A CÂMARA TPS): os 5 COMPONENTES do rig NO FIM da tabela do
 > app/src/main/cpp/voni/VoniRegistry.cpp (campitch/camcol/ombro/tremor/
 > mira — os handlers em app/src/main/cpp/voni/VoniTykers.cpp:726-1015) +
@@ -38,8 +43,8 @@ Atualizado: 2026-12-14 · vc: 200
 > + o starter PROCEDURAL em app/src/main/cpp/core/Project.cpp + o
 > ensureSceneAmbienteTic no app/src/main/cpp/platform/main.cpp + os ops
 > de paridade (setPanMode/alignCamToView/pasteTic + o hdriImportApply no
-> EditorBridge.cpp) + o drag-reparent/multi-seleção em
-> HierarchyPanel.kt · pins em tests/test_editor_bridge.cpp + a FASE 1.3.2.
+> EditorBridge.cpp) + o drag-reparent/multi-seleção em HierarchyPanel.kt ·
+> pins em tests/test_editor_bridge.cpp + a FASE 1.3.2.
 > 1.3.1 (O CharacterBody DE JOGO): os 11 parâmetros POR CORPO em
 > app/src/main/cpp/components/BodyComp.h + o tick do CHARACTER refeito
 > em app/src/main/cpp/physics/PhysicsSystem.cpp + os props no
@@ -59,8 +64,9 @@ Atualizado: 2026-12-14 · vc: 200
 > gate R-078) · os DIÁLOGOS/NPC (DialogComp.h + DialogsTab.kt) · o
 > Canva/Áudio (UiWorkspace.kt) · o SafDispatch.h · o Ambiente implícito
 > (Project.cpp) · ÁGUA/VEGETAÇÃO/VENTO/CORDA (WaterComp.h e irmãos) · as
-> CAMADAS ESTACIONADAS (Parked.h) + o TRAÇO (BootTrace.h).
-> ANIM-IMPORT F4/F2/F1: a timeline em app/src/main/cpp/editor-bridge/AnimationBridge.cpp · a UI em app/src/main/java/vv/goni/editor/AnimationWorkspace.kt · o FBX (FbxImporter.cpp) · a PELE (GmeshV3Stream.cpp).
+> CAMADAS ESTACIONADAS (Parked.h) + o TRAÇO (BootTrace.h) · ANIM-IMPORT
+> F1..F4 (AnimationBridge.cpp + AnimationWorkspace.kt + FbxImporter.cpp
+> + a pele no GmeshV3Stream.cpp).
 > 1.2.1/1.2.0: A REPARAÇÃO DO OVERLAY — o MODELO DE MEDIDA (`viewportRect`). 0.12-W-1: a FONTE ÚNICA WE→params (app/src/main/cpp/render/SkyRenderer.h). 0.12-V: a composição parent∘local tem FONTE ÚNICA no app/src/main/cpp/core/TransformSystem.h; a fórmula do gizmo no app/src/main/cpp/ui/Gizmo.h.
 > 0.12-E: o SDF/vidro/fogo DORMENTES (app/src/main/cpp/ui/Sdf.h + app/src/main/cpp/render/SdfBatch.h — ZERO chamadores). VIVEM os 2.5D (app/src/main/cpp/ui/Noise2D.h) e o LOGO (Brand.h/.cpp).
 > Convenção de paths: TODOS os caminhos são relativos à RAIZ do repo
@@ -115,10 +121,10 @@ Atualizado: 2026-12-14 · vc: 200
   Texture, GpuAssets (+ `impostorTexture`), BlockMesh (por BLOCOS do
   .gmesh v3), Impostor.h, QuadBatch, DrawStats, ThumbPng,
   SkyRenderer.{h,cpp} (o CÉU PROCEDURAL + o uThunderFlash),
-  ParticleRenderer + ParticleShader (as partículas GPU + o uWind
-  GLOBAL), GlDebug.h (toggles POR PASSE), GlResources.h e a
-  sonda/recuperação contextEnsureAlive/contextRecover no main,
-  **0.12-D (DORMENTE)**: o SdfBatch.h + o Glass.h (o KAWASE dual).
+  ParticleRenderer/ParticleShader (as partículas GPU + o uWind GLOBAL),
+  GlDebug.h (toggles POR PASSE), GlResources.h + a sonda
+  contextEnsureAlive/contextRecover no main, **0.12-D (DORMENTE)**: o
+  SdfBatch.h + o Glass.h (o KAWASE dual).
 - **app/src/main/cpp/assets/** — importadores e formatos GL-free:
   GOwnFormats (.gmesh/.gtext/.gm), GmeshV3Stream (o streaming do
   conversor), GltfImporter/GltfAnim/GltfTextures/GltfInstantiate (os
@@ -231,31 +237,27 @@ Atualizado: 2026-12-14 · vc: 200
   UI; o fallback panelsRect mantém-se). Pins em tests/test_editor_bridge.cpp.
 - **app/src/main/java/vv/goni/** — a casca: VvActivity (JNI + o host do
   overlay Compose), ReloadGate (R-005), ProjectsFormat/VvProjects/UiIcons
-  + o KOTLIN da era ILLUSION: ProjectManagerActivity.kt (o HUB 1.2.0:
-  o OLHO ANIMADO é o FUNDO em ecrã inteiro e a UI vive por CIMA nos
-  PAINÉIS DE VIDRO; o toggle «Animação reduzida» nas Definições) · o
-  pacote editor/ (IllusionTheme/Icons/OverlayHost/EditorClient (o
-  decode do protocolo 2 + O ECO viewportRect)/EditorOverlay (o LAYOUT
-  1.2.0 com o MODELO DE MEDIDA AUTORITÁTIVO: os insets UMA vez, as
-  larguras PROPORCIONAIS, o ViewportGeometry que PUBLICA o rect do
-  buraco em coords do ECRÃ com o REPUBLISH)/EditorTopBar (a SUA região
-  + os toggles CEDO) + a ViewportToolbar FLUTUANTE (o molde do
-  vpchrome C++)/HierarchyPanel/InspectorPanel (a EDIÇÃO REAL)/
-  CreateTicDialog+AddComponentDialog (a DESCOBERTA)/AssetsPanel/
-  ConsolePanel — os gates aferram tudo) · **1.2.0: o pacote
-  vv/goni/hub/** (EyeBackground — as 7 animações A..G do olho com o
-  loop a escrever SÓ em FloatState lido na fase de desenho, o
-  ON_PAUSE e o modo reduzido do HubMotion) · os
-  scripts/illusion_eye_hub_gen.py + ils_icon_gen.py (os geradores —
-  os assets são ASSADOS, o runtime só transforma).
+  + o KOTLIN da era ILLUSION: ProjectManagerActivity.kt (o HUB 1.2.0: o
+  OLHO ANIMADO é o FUNDO e a UI vive por CIMA nos PAINÉIS DE VIDRO) · o
+  pacote editor/ (IllusionTheme (OS TOKENS de densidade da 1.3.6)/Icons/
+  OverlayHost/EditorClient (o decode do protocolo 2 + O ECO viewportRect)/
+  EditorOverlay (o LAYOUT com o MODELO DE MEDIDA AUTORITÁTIVO: os insets
+  UMA vez, as larguras PROPORCIONAIS, o ViewportGeometry que PUBLICA o
+  rect do buraco com o REPUBLISH)/EditorTopBar (a SUA região + os toggles
+  CEDO + a ViewportToolbar FLUTUANTE — o molde do vpchrome C++)/
+  HierarchyPanel/InspectorPanel (a EDIÇÃO REAL)/CreateTicDialog+
+  AddComponentDialog (a DESCOBERTA)/AssetsPanel/ConsolePanel — os gates
+  aferram tudo) · **1.2.0: o pacote vv/goni/hub/** (EyeBackground — as 7
+  animações A..G do olho + o HubMotion) · os scripts/
+  illusion_eye_hub_gen.py + ils_icon_gen.py (os geradores — os assets são
+  ASSADOS, o runtime só transforma).
 - **ci/** + **scripts/** — os gates: scope_check.py (ci/scope.txt),
   docs_lint_check.py, docs_lint_state.sh (a regra STATE.md),
   release_identity_check.py (build.gradle ↔ workflow ↔ RELATORIO),
   gmesh_docs_check.py, ui_vocab_check.py, theme_hex_check.py,
   hierarchy_check.py, jni_parity.py, link_parity.sh, check_main.sh,
   glyph_source_check.py, reload_concurrency_check.py, projects_ui_check.py
-  (1.2.10: o contrato do hub de sidebar), overlay_layout_check.py (1.2.10:
-  a secção D do hub novo), gizmo_camera_medidas.py (1.2.10: 56..144dp).
+  (o hub de sidebar), overlay_layout_check.py (o contrato do overlay) e
 - **docs/** — os y-*.png (os 13 ecrãs da 0.11-Y), REGRESSOES.md (as
   sentinelas R-NNN), GMESH_formato.md e GTEX_formato.md (a fonte de
   verdade dos formatos), LAYOUT_HIERARCHY.md, FASE3.5-PIN.md, os
@@ -353,10 +355,9 @@ para TU do core.
 
 ### Adicionar uma SENTINELA
 1. tests/test_sentinels.cpp — função `regress_<nome>` (o nome é o
-   CONTRATO em docs/REGRESSOES.md).
-2. docs/REGRESSOES.md — entrada R-NNN nova (categoria, origem, comando,
-   declaração).
-3. Mutação OBRIGATÓRIA colada no relatório (quebrar o fix → vermelho →
+   CONTRATO em docs/REGRESSOES.md — a entrada R-NNN nova: categoria,
+   origem, comando, declaração).
+2. Mutação OBRIGATÓRIA colada no relatório (quebrar o fix → vermelho →
    repor → verde).
 
 ### Mexer no render de blocos
@@ -371,13 +372,13 @@ para TU do core.
 
 ## §4 Padrões de leitura
 
-- O header ANTES do .cpp (o contrato está no header).
+- O header ANTES do .cpp (o contrato está no header) · seguir o call
+  chain: main → system → component → primitive.
 - `git grep -n "símbolo"` e ler ±20 linhas — nunca ficheiros >1000 linhas
   por inteiro.
-- Seguir o call chain: main → system → component → primitive.
 - Procurar TABELAS (`kEntries`, `kCommands`, InspRow) — o registo central
-  alimenta docs e validação.
-- Ler os pins ANTES de tocar no código (o teste diz o contrato real).
+  alimenta docs e validação · ler os pins ANTES de tocar no código
+  (o teste diz o contrato real).
 
 ## §5 Onde NÃO tocar sem ler primeiro
 
@@ -394,6 +395,5 @@ para TU do core.
 
 ## §6 Atualização
 
-Atualizar quando o código mudar. Se o CODEMAP não reflete o código, é
-dívida — corrigir antes de fechar a próxima sub-fase (a receita que
-falhar na prática corrige-se no MESMO commit que a usa).
+Atualizar quando o código mudar — o CODEMAP que não reflete o código é
+dívida (corrige-se no MESMO commit que a usa).

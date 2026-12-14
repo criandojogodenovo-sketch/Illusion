@@ -73,6 +73,11 @@
 #include "assets/ThumbIndex.h"
 #include "assets/GOwnFormats.h"
 #include "assets/PngLoader.h"
+// 1.3.6 — os ESPELHOS DE LAYOUT (GL-free, só constantes): o dockbudget
+// (o clamp do dock inferior) e o chromedims (a escala de densidade do
+// chrome) — os pins da FASE 1.3.6 afiam os DOIS no 800×360dp do dono
+#include "ui/DockBudget.h"
+#include "ui/ChromeDims.h"
 
 // ponte Java (o papel do "stub Java" — como o test_wiring087/test_handshake)
 extern "C" void Java_vv_goni_VvActivity_nativeRegisterActivity(
@@ -15987,6 +15992,217 @@ int main() {
             g_projectReady = false;
             g_project = Project{};
             g_storage.reset();
+        }
+    }
+
+    // FASE 1.3.6 — A DENSIDADE E O LAYOUT DO EDITOR (o print do dono 1.3.4:
+    // «botões/campos demasiado grandes», os rótulos do dock a «Á…», o
+    // «Definições» comia o dock): a ESCALA ÚNICA (4/8/12 · linhas 32-36 ·
+    // toque ≥40 · ícones 20/24) AFERIDA no ESPELHO C++ (ui/ChromeDims.h —
+    // o molde do DockBudget.h) + a AUDITORIA do orçamento no ecrã do dono
+    // (800×360 dp / 1600×720 px a 2x) + os pins de FONTE nos Kotlin (a
+    // fila do dock com GLIFO+rótulo curto, a ENGRENAGEM das Definições, o
+    // Inspector compacto, o filtro da Consola compacto).
+    fase("FASE 1.3.6 — a densidade e o layout: a escala única no espelho, o orçamento no 800×360dp");
+    {
+        // (1) O ESPELHO C++ — as constantes da escala de densidade
+        passo("o espelho ChromeDims.h declara a escala (o molde do DockBudget)");
+        {
+            using namespace vv::chromedims;
+            check(SPACE_XS_DP == 4.0f && SPACE_SM_DP == 8.0f &&
+                      SPACE_MD_DP == 12.0f,
+                  "36.1 a ESCALA de espaçamento é 4/8/12 (a ordem expressa)");
+            check(ROW_COMPACT_DP == 32.0f && ROW_STD_DP == 34.0f,
+                  "36.1 as LINHAS vivem na banda 32-36 (compacta 32, padrão 34)");
+            check(TOUCH_MIN_DP == 40.0f,
+                  "36.1 o ALVO de toque mínimo é 40dp (a lei da casa)");
+            check(ICON_SM_DP == 20.0f && ICON_MD_DP == 24.0f,
+                  "36.1 os ÍCONES são 20 (fila compacta) e 24 (botão)");
+            check(TOPBAR_DP == 46.0f && STATUS_DP == 22.0f,
+                  "36.1 o chrome estrutural: topo 46, estado 22");
+            check(DOCK_PEEK_DP == 30.0f &&
+                      DOCK_PEEK_DP + DOCK_HANDLE_DP == 42.0f,
+                  "36.1 o chrome do dock (pega 12 + fila 30 = 42 — o DockBudget)");
+            check(TEXT_LABEL_SP == 11.0f && TEXT_BODY_SP == 13.0f &&
+                      TEXT_TITLE_SP == 20.0f,
+                  "36.1 os 3 NÍVEIS de texto: 11/13/20");
+        }
+
+        // (2) A AUDITORIA do orçamento no ecrã do dono (800×360 dp)
+        passo("o orçamento no 800×360dp (a régua do audit do RELATÓRIO)");
+        {
+            using namespace vv::chromedims;
+            check(auditBodyDp() == 292.0f,
+                  "36.2 o CORPO nasce 360 − 46 (topo) − 22 (estado) = 292dp");
+            // o dock segue o DockBudget: default 38% do corpo, teto corpo−160
+            const float corpo = auditBodyDp();
+            const float defDock = vv::dockbudget::defaultFor(corpo);
+            check(std::fabs(defDock - corpo * 0.38f) < 0.01f &&
+                      defDock > 110.0f && defDock < 111.0f,
+                  "36.2 o dock default é 38% do corpo (≈110,9dp no 292)");
+            check(std::fabs(defDock - 110.96f) < 0.02f,
+                  "36.2 o número do C33: 292 × 0,38 = 110,96dp");
+            f32 lo, hi;
+            vv::dockbudget::clamp(corpo, false, lo, hi);
+            check(std::fabs(hi - (corpo - 160.0f)) < 0.01f &&
+                      hi < 133.0f,
+                  "36.2 o TETO do dock é corpo − 160 (a viewport mínima: "
+                  "132dp no 292)");
+            check(std::fabs((corpo - defDock) - 181.04f) < 0.02f &&
+                      (corpo - defDock) >= 160.0f,
+                  "36.2 com o dock ABERTO no default a VIEWPORT fica "
+                  "≈181dp ≥ 160 (o espaço 3D é sagrado)");
+            // o ecrã a 2x: os PÍXELS são o dp × 2 (1600×720 px = 800×360dp)
+            check(AUDIT_PX_X == 2.0f * AUDIT_W_DP &&
+                      AUDIT_PX_Y == 2.0f * AUDIT_H_DP,
+                  "36.2 o mesmo ecrã a 2x: 1600×720 px = 800×360dp (o print)");
+            check(std::fabs(2.0f * defDock - 221.92f) < 0.04f,
+                  "36.2 o dock default do print: ≈221,9 px no 720px de altura");
+        }
+
+        // (3) As LARGURAS no 800dp (a régua do EditorMeasure no espelho)
+        passo("as larguras no 800dp (a viewport do meio fica com a metade)");
+        {
+            using namespace vv::chromedims;
+            check(std::fabs(hierAt(800.0f) - 160.0f) < 0.01f,
+                  "36.3 a Hierarquia no 800dp: 20% coerce ao PISO 160");
+            check(std::fabs(inspAt(800.0f) - 192.0f) < 0.01f,
+                  "36.3 o Inspector no 800dp: 24% = 192");
+            check(std::fabs(viewportAt(800.0f) - 428.0f) < 0.01f &&
+                      viewportAt(800.0f) >= VIEWPORT_MIN_PCT * 800.0f,
+                  "36.3 a viewport do MEIO fica com 428dp ≥ 50% do 800");
+        }
+
+        // (4) OS PINS DE FONTE nos Kotlin (a UI Compose usa a escala)
+        passo("os pins de fonte: o Kotlin usa a escala e o dock novo");
+        {
+            auto readSrc36 = [](const char* path) -> std::string {
+                std::FILE* fp = std::fopen(path, "rb");
+                if (!fp) return "";
+                std::string out;
+                char buf[4096];
+                size_t n = 0;
+                while ((n = std::fread(buf, 1, sizeof(buf), fp)) > 0) {
+                    out.append(buf, n);
+                }
+                std::fclose(fp);
+                return out;
+            };
+            // a ESCALA no IllusionTheme.kt (a fonte viva dos tokens)
+            const std::string theme = readSrc36(
+                "app/src/main/java/vv/goni/editor/IllusionTheme.kt");
+            check(!theme.empty(), "o IllusionTheme.kt abre (a raiz resolve)");
+            check(theme.find("val spaceXs = 4.dp") != std::string::npos &&
+                      theme.find("val spaceSm = 8.dp") != std::string::npos &&
+                      theme.find("val spaceMd = 12.dp") != std::string::npos,
+                  "36.4 o Kotlin declara a ESCALA 4/8/12 (o espelho do "
+                  "ChromeDims.h)");
+            check(theme.find("val rowCompact = 32.dp") != std::string::npos &&
+                      theme.find("val rowStd = 34.dp") != std::string::npos,
+                  "36.4 as LINHAS 32/34 no Kotlin (a banda 32-36)");
+            check(theme.find("val touchMin = 40.dp") != std::string::npos,
+                  "36.4 o ALVO de toque 40dp no Kotlin");
+            check(theme.find("val iconSm = 20.dp") != std::string::npos &&
+                      theme.find("val iconMd = 24.dp") != std::string::npos,
+                  "36.4 os ÍCONES 20/24 no Kotlin");
+
+            // a FILA do dock: GLIFO + rótulo curto + scroll + indicador
+            const std::string panels = readSrc36(
+                "app/src/main/java/vv/goni/editor/IllusionPanels.kt");
+            check(!panels.empty(), "o IllusionPanels.kt abre");
+            check(panels.find("data class MiniTab(") != std::string::npos,
+                  "36.4 o separador do dock é GLIFO+rótulo (a MiniTab)");
+            check(panels.find("horizontalScroll(rememberScrollState())") !=
+                      std::string::npos,
+                  "36.4 a fila do dock faz SCROLL horizontal (a ordem)");
+            check(panels.find("IllusionDims.iconSm") != std::string::npos &&
+                      panels.find("IllusionDims.touchMin") !=
+                          std::string::npos,
+                  "36.4 a fila usa os ÍCONES de 20 e o toque de 40 (tokens)");
+            check(panels.find("IllusionDims.dockPeek") != std::string::npos,
+                  "36.4 a fila segue o peek de 30dp do chrome (o espelho)");
+
+            // o OVERLAY: 6 separadores, SEM «Definições», com a ENGRENAGEM
+            const std::string overlay = readSrc36(
+                "app/src/main/java/vv/goni/editor/EditorOverlay.kt");
+            check(!overlay.empty(), "o EditorOverlay.kt abre");
+            const size_t tabsIni = overlay.find("private val DockTabs");
+            // o FECHO do listOf é o `)` SOZINHO na linha (as linhas de
+            // MiniTab acabam em `),` — o primeiro `)\n` é o fim do bloco)
+            const size_t tabsFim = overlay.find(")\n", tabsIni);
+            const std::string dockTabs =
+                overlay.substr(tabsIni, tabsFim - tabsIni);
+            check(dockTabs.find("MiniTab(") != std::string::npos,
+                  "36.4 a fila do dock vive em MiniTab (glifo+rótulo)");
+            check(dockTabs.find("\"Definições do Projeto\"") ==
+                      std::string::npos,
+                  "36.4 o «Definições do Projeto» SAIU da fila do dock "
+                  "(vive na engrenagem)");
+            int nTabs = 0;
+            for (size_t p = dockTabs.find("MiniTab(");
+                 p != std::string::npos; p = dockTabs.find("MiniTab(", p + 1)) {
+                ++nTabs;
+            }
+            check(nTabs == 6,
+                  "36.4 o dock tem 6 separadores (Consola·Desempenho·"
+                  "Animação·Áudio·Diálogos·Assets)");
+            check(overlay.find("DockGearButton") != std::string::npos &&
+                      overlay.find("onSettings = { settingsOpen = true }") !=
+                          std::string::npos,
+                  "36.4 a ENGRENAGEM abre o painel flutuante das Definições");
+            check(overlay.find("ProjectSettingsBody(") == std::string::npos,
+                  "36.4 o corpo das Definições não vive MAIS no dock (o "
+                  "cabeçalho que comia o dock morre)");
+
+            // o INSPECTOR compacto (o campo de 56dp → 32dp)
+            const std::string insp = readSrc36(
+                "app/src/main/java/vv/goni/editor/InspectorPanel.kt");
+            check(!insp.empty(), "o InspectorPanel.kt abre");
+            const size_t fIni = insp.find("private fun InspectorField");
+            const size_t fFim = insp.find("private fun ApplyInspectorField",
+                                         fIni);
+            const std::string campo =
+                insp.substr(fIni, fFim - fIni);
+            check(campo.find("contentPadding = PaddingValues") !=
+                      std::string::npos,
+                  "36.4 o campo do Inspector tem o contentPadding compacto");
+            check(campo.find(
+                      "defaultMinSize(minHeight = IllusionDims.rowCompact)") !=
+                      std::string::npos,
+                  "36.4 o campo do Inspector vive na banda 32dp (o M3 de 56 "
+                  "morre — o print «campos demasiado grandes»)");
+            check(insp.find("heightIn(min = IllusionDims.rowStd)") !=
+                      std::string::npos,
+                  "36.4 o cabeçalho dos painéis segue o rowStd (34dp)");
+
+            // a CONSOLA: o filtro compacto (o label saiu, o padding desceu)
+            // — os pins são GLOBAIS no ficheiro (o campo fecha multi-linha;
+            // cortar em `)` morde o leadingIcon primeiro)
+            const std::string consola = readSrc36(
+                "app/src/main/java/vv/goni/editor/ConsolePanel.kt");
+            check(!consola.empty(), "o ConsolePanel.kt abre");
+            check(consola.find("placeholder = { Text(\"filtrar\") }") !=
+                      std::string::npos,
+                  "36.4 o filtro da Consola usa PLACEHOLDER (o label que "
+                  "engordava o campo sai)");
+            check(consola.find("contentPadding = PaddingValues") !=
+                      std::string::npos,
+                  "36.4 o filtro da Consola tem o contentPadding compacto");
+            check(consola.find(
+                      "defaultMinSize(minHeight = IllusionDims.rowStd)") !=
+                      std::string::npos,
+                  "36.4 o filtro da Consola vive no rowStd (a banda 32-36)");
+
+            // a BARRA DE TOPO: os índices renumerados do dock
+            const std::string top = readSrc36(
+                "app/src/main/java/vv/goni/editor/EditorTopBar.kt");
+            check(!top.empty(), "o EditorTopBar.kt abre");
+            check(top.find("dockTab(5)") != std::string::npos &&
+                      top.find("dockTab(6)") == std::string::npos,
+                  "36.4 o Assets é o 5.º separador (o 6 antigo morre)");
+            check(top.find("dockTab(2)") != std::string::npos &&
+                      top.find("dockTab(3)") == std::string::npos,
+                  "36.4 a Animação é o 2.º separador (o 3 antigo morre)");
         }
     }
 

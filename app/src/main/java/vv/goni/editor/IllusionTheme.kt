@@ -203,6 +203,30 @@ object IllusionDims {
     // a BARRA LATERAL do hub (Projects/Install/Settings/Help do mockup)
     val sideRailW = 168.dp
     val sideRailWCompact = 56.dp   // só ícones (ecrãs estreitos)
+
+    // ---- 1.3.6 — OS TOKENS DE DENSIDADE (a ordem do dono: a ESCALA ÚNICA
+    // de 4/8/12 · 3 níveis de texto · linhas 32-36dp · toque ≥40dp · ícones
+    // 20/24dp — o print 1.3.4: «botões/campos demasiado grandes» no
+    // 800×360dp). O ESPELHO C++ afervel no CI é o ui/ChromeDims.h (o
+    // molde do DockBudget.h — a FASE 1.3.6 do c33_virtual pina os DOIS
+    // lados). TODA a UI nova usa ESTES tokens — o audit ficheiro:linha
+    // vive no RELATORIO-1.3.6.md §1. ----
+    /** o espaçamento de ZONA — dentro do elemento (ícone↔texto). */
+    val spaceXs = 4.dp
+    /** o espaçamento ENTRE elementos irmãos (linhas de uma secção). */
+    val spaceSm = 8.dp
+    /** o espaçamento de SECÇÃO — a margem do painel (o 12 histórico). */
+    val spaceMd = 12.dp
+    /** a linha COMPACTA (cabeçalhos de secção — o 32 histórico). */
+    val rowCompact = 32.dp
+    /** a linha PADRÃO (rows de lista/inspector — a banda 32-36 da ordem). */
+    val rowStd = 34.dp
+    /** o ALVO DE TOQUE mínimo (a lei da casa — a largura total conta). */
+    val touchMin = 40.dp
+    /** o ícone em FILA COMPACTA (os separadores do dock — 20dp). */
+    val iconSm = 20.dp
+    /** o ícone PADRÃO de botão (o 24 histórico — NÃO cresce). */
+    val iconMd = 24.dp
 }
 
 /** O tema ILLUSION — a raiz de TODO o conteúdo Compose da app. */

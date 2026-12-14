@@ -161,18 +161,36 @@ fun CollapsibleSection(
 }
 
 /**
+ * 1.3.6 — O SEPARADOR do dock: GLIFO + RÓTULO CURTO (o print 1.3.4: os
+ * rótulos longos truncavam a «Á…» na fila de 30dp — «Consola/Definições
+ * do Projeto/Desempenho…» não cabem no 800×360dp). O [label] é o curto
+ * (o que VIVE na fila); o [fullName] (contentDescription) é o nome
+ * inteiro para a acessibilidade.
+ */
+data class MiniTab(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val label: String,
+    val fullName: String = label,
+)
+
+/**
  * A FILA DE SEPARADORES compacta (30dp de ALTURA TOTAL): o ATIVO ganha o
- * fundo `selectedRow`, o texto azul-elétrico e o TRAÇO DE 2dp por baixo
- * (o padrão que a toolbar do viewport replica); os outros ficam na cor
- * secundária. Separadores finos entre tabs; cada tab tem ≥ 40dp de
- * largura de toque (o padding horizontal compensa a altura compacta).
+ * fundo `selectedRow`, o glifo+rótulo azul-elétrico e o TRAÇO DE 2dp por
+ * baixo (o INDICADOR — o padrão que a toolbar do viewport replica); os
+ * outros ficam na cor secundária. A fila FAZ SCROLL HORIZONTAL (a ordem
+ * 1.3.6: ícone + rótulo curto + rolagem + indicador); cada separador tem
+ * ≥ 40dp de largura de toque (o token touchMin — a LARGURA compensa a
+ * altura compacta; a fila de 30dp é o chrome DOCK_CHROME do espelho C++).
+ * O [trailing] é o RODA DENTRO (a 1.3.6: o «Definições do Projeto» SAIU
+ * da fila — vive na engrenagem que abre o PAINEL flutuante).
  */
 @Composable
 fun MiniTabRow(
-    tabs: List<String>,
+    tabs: List<MiniTab>,
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier
@@ -181,13 +199,13 @@ fun MiniTabRow(
             .horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        tabs.forEachIndexed { index, label ->
+        tabs.forEachIndexed { index, tab ->
             key("MiniTabRow/$index") {
                 Box(
                     Modifier
                         .fillMaxHeight()
-                        .defaultMinSize(minWidth = 40.dp)
-                        .clickable(role = Role.Button) {
+                        .defaultMinSize(minWidth = IllusionDims.touchMin)
+                        .clickable(role = Role.Button, onClickLabel = tab.fullName) {
                             runCatching { onSelect(index) }
                         }
                         .then(
@@ -198,22 +216,36 @@ fun MiniTabRow(
                             }
                         ),
                 ) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (index == selected) IllusionTokens.electricAccent
-                        else IllusionTokens.textSecondary,
-                        // 1.2.21 (Bloco B · «sem rótulos dobrados»): uma
-                        // linha SÓ — o separador tem 30dp e um rótulo que
-                        // dobra saía CORTADO (a fila faz o scroll na largura)
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(horizontal = 10.dp),
-                    )
-                    // o traço de 2dp por baixo do separador ATIVO (desenhado
-                    // sempre — o alpha desliga — para o texto não tremer)
+                    Row(
+                        Modifier.align(Alignment.Center),
+                        verticalAlignment = Alignment.CenterVertically,
+                        // 1.3.6 — o token spaceXs: o glifo (iconSm/20dp) e o
+                        // rótulo separados pela ESCALA de densidade
+                        horizontalArrangement = androidx.compose.foundation.layout
+                            .Arrangement.spacedBy(IllusionDims.spaceXs),
+                    ) {
+                        androidx.compose.material3.Icon(
+                            tab.icon,
+                            contentDescription = null,
+                            tint = if (index == selected) IllusionTokens.electricAccent
+                            else IllusionTokens.textSecondary,
+                            modifier = Modifier.size(IllusionDims.iconSm),
+                        )
+                        Text(
+                            tab.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (index == selected) IllusionTokens.electricAccent
+                            else IllusionTokens.textSecondary,
+                            // 1.2.21 (Bloco B · «sem rótulos dobrados»): uma
+                            // linha SÓ — o separador tem 30dp e um rótulo que
+                            // dobra saía CORTADO (a fila faz o scroll na largura)
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    // o TRAÇO DE 2dp por baixo do separador ATIVO (o
+                    // INDICADOR — desenhado sempre, o alpha desliga, para o
+                    // texto não tremer)
                     Box(
                         Modifier
                             .align(Alignment.BottomCenter)
@@ -234,6 +266,18 @@ fun MiniTabRow(
                             .background(IllusionTokens.hairlineSoft),
                     )
                 }
+            }
+        }
+        // 1.3.6 — o RODA no FIM da fila (o separador de sempre + a
+        // engrenagem: as Definições do Projeto ABREM EM PAINEL, o cabeçalho
+        // gigante que comia o dock MORRE)
+        if (trailing != null) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .width(IllusionDims.touchMin + IllusionDims.iconMd),
+            ) {
+                trailing()
             }
         }
     }

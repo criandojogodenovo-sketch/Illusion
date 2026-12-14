@@ -79,7 +79,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import vv.goni.settings.EditorSettingsWindow
-import vv.goni.settings.ProjectSettingsBody
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -521,6 +520,10 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
                                     bodyDp = with(density) { budget.viewport.toDp() }.value,
                                     scripts = scripts,
                                     onAudioWindow = { layout.window = WorkspaceWindow.AUDIO },
+                                    // 1.3.6 — a ENGRENAGEM da fila do dock:
+                                    // o painel FLUTUANTE das Definições (o
+                                    // separador antigo morre)
+                                    onSettings = { settingsOpen = true },
                                 )
                             }
                         }
@@ -1103,9 +1106,17 @@ private fun PlayChromeButton(
 // 1.2.10 (FASE 3.2) — O PAINEL INFERIOR DO MOCKUP DO DONO: os separadores
 // (Consola · Definições do Projeto · Desempenho · Animação · Áudio ·
 // Diálogos · Assets) RECOLHÍVEIS.
+// 1.3.6 (A ORDEM DO DONO «editor de densidade e layout»): a fila ganha
+// GLIFO + RÓTULO CURTO com rolagem horizontal (o print 1.3.4: os rótulos
+// compridos truncavam a «Á…» no 800×360dp) e o «Definições do Projeto»
+// SAIU da fila — vive na ENGRENAGEM no fim da fila (abre o PAINEL
+// flutuante de definições; o cabeçalho titleLarge que comia o dock
+// morre). A ORDEM nova: Consola · Desempenho · Animação · Áudio ·
+// Diálogos · Assets (6 separadores; a renumeração é da SESSÃO — o estado
+// do bottomDockTab não persiste entre reinícios).
 // Recolhido = SÓ a fila de separadores (peek de dockPeek/30dp sobre
 // panelAlt com o traço fino hairlineSoft NO TOPO); aberto = a fila + o
-// corpo (dockOpen/188dp por defeito no painel dokado PanelShell, os
+// corpo (o default é 38% do corpo — o dockApplied; os
 // cantos de CIMA).
 // O painel é DOKADO POR BAIXO: o corpo (weight 1f) cede-lhe a ALTURA — a
 // viewport encolhe em altura e NUNCA leva scrim (o gate afere os 50% de
@@ -1115,17 +1126,23 @@ private fun PlayChromeButton(
 // separador preserva a viewport — a Animação até 50% do corpo (a
 // timeline pede espaço), os outros ~35%; o chão de 96dp = a fila (30)
 // + conteúdo útil; a altura SOBREVIVE à rotação (saveable).
-// 1.2.17 (Bloco E · a fase de paridade) — O ASSETS ENTRA NO DOCK (o 7.º
-// separador): a janela flutuante que TAPAVA a viewport morreu — o browser
+// 1.2.17 (Bloco E · a fase de paridade) — O ASSETS ENTRA NO DOCK (o 6.º
+// separador agora): a janela flutuante que TAPAVA a viewport morreu — o browser
 // de recursos vive DOKADO como a Consola (o print do dono 1.2.9 «a
 // Consola/Assets tapam o jogo» morre no dock recolhível).
 // ---------------------------------------------------------------------------
-/** os separadores do dock (a ORDEM é o contrato do `bottomDockTab`; o 4
- * é a ÁUDIO da 1.2.11 — a aba de áudio da FASE 4 do dono; o 5 é a
- * DIÁLOGOS da 1.2.12 — a FASE 5; o 6 é o ASSETS da 1.2.17 — o Bloco E
- * da fase de paridade: o browser de recursos como separador DOCKADO,
- * nunca mais a janela flutuante que tapava a viewport). */
-private val DockTabs = listOf("Consola", "Definições do Projeto", "Desempenho", "Animação", "Áudio", "Diálogos", "Assets")
+/** 1.3.6 — os separadores do dock com GLIFO + RÓTULO CURTO (a MiniTab:
+ * o rótulo curto vive na fila; o fullName é o contentDescription — o
+ * «Á…» truncado do print morre: o glifo diz o que as letras não
+ * alcançam). A ORDEM é o contrato do `bottomDockTab`. */
+private val DockTabs = listOf(
+    MiniTab(IllusionIcons.console, "Consola"),
+    MiniTab(IllusionIcons.speed, "Desemp.", "Desempenho"),
+    MiniTab(IllusionIcons.timeline, "Anim.", "Animação"),
+    MiniTab(IllusionIcons.audio, "Áudio"),
+    MiniTab(IllusionIcons.chat, "Diál.", "Diálogos"),
+    MiniTab(IllusionIcons.assets, "Assets"),
+)
 
 @Composable
 private fun EditorBottomDock(
@@ -1145,6 +1162,10 @@ private fun EditorBottomDock(
     scripts: ScriptWorkspaceState,
     // 1.2.23 (Bloco D): abre a JANELA de áudio (o MESMO corpo em grande)
     onAudioWindow: () -> Unit,
+    // 1.3.6 — a ENGRENAGEM no fim da fila: abre o PAINEL flutuante das
+    // Definições do Projeto (o separador antigo «Definições do Projeto»
+    // morre — o cabeçalho titleLarge que comia o dock do print 1.3.4)
+    onSettings: () -> Unit,
 ) {
     // 1.2.21 (Bloco B): o CLAMP vive na dockClamp (EditorHeightBudget —
     // a MESMA fonte que o harness C++ aferra pelo ESPELHO ui/DockBudget.h).
@@ -1176,6 +1197,11 @@ private fun EditorBottomDock(
                 tabs = DockTabs,
                 selected = -1,
                 onSelect = { index -> runCatching { onTab(index) } },
+                // 1.3.6 — a ENGRENAGEM também na fila RECOLHIDA (o acesso
+                // às Definições nunca depende do dock estar aberto)
+                trailing = {
+                    DockGearButton(onSettings)
+                },
             )
         }
     } else {
@@ -1206,28 +1232,27 @@ private fun EditorBottomDock(
                     onSelect = { index ->
                         runCatching { onTab(if (index == tab) -1 else index) }
                     },
+                    trailing = {
+                        DockGearButton(onSettings)
+                    },
                 )
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
                         // 0 — a CONSOLA (o MESMO corpo da janela flutuante)
                         0 -> ConsoleBody(snap, Modifier.fillMaxSize())
-                        // 1 — as DEFINIÇÕES DO PROJETO (o corpo partilhado
-                        // com a janela flutuante de definições)
-                        1 -> ProjectSettingsBody(
-                            onClose = { runCatching { onTab(-1) } },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        // 2 — o DESEMPENHO (a leitura da engine em texto)
-                        2 -> PerformanceBody(snap, bridgeOk, Modifier.fillMaxSize())
-                        // 3 — a ANIMAÇÃO (o corpo compacto da timeline)
-                        3 -> AnimationPanel(snap, Modifier.fillMaxSize(), compact = true)
-                        // 4 — a ÁUDIO da 1.2.11 (FASE 4: clipes + import +
+                        // 1 — o DESEMPENHO (a leitura da engine em texto)
+                        // 1.3.6 — era o 2 (o «Definições do Projeto» saiu da
+                        // fila e vive na ENGRENAGEM — o painel flutuante)
+                        1 -> PerformanceBody(snap, bridgeOk, Modifier.fillMaxSize())
+                        // 2 — a ANIMAÇÃO (o corpo compacto da timeline; era o 3)
+                        2 -> AnimationPanel(snap, Modifier.fillMaxSize(), compact = true)
+                        // 3 — a ÁUDIO da 1.2.11 (FASE 4: clipes + import +
                         // pré-escuta + misturador + 3D — o corpo faz o seu
                         // scroll na altura AJUSTÁVEL da 1.2.16)
                         // 1.2.23 (Bloco D · o print «o áudio sem janela
                         // própria»): o botão ABRIR JANELA (o MESMO corpo
                         // em GRANDE — o molde do «expandir» do Inspector)
-                        4 -> Column(Modifier.fillMaxSize()) {
+                        3 -> Column(Modifier.fillMaxSize()) {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
@@ -1247,13 +1272,14 @@ private fun EditorBottomDock(
                             }
                             AudioTabBody(snap, Modifier.weight(1f).fillMaxWidth())
                         }
-                        // 5 — os DIÁLOGOS da 1.2.12 (FASE 5: as falas/opções
+                        // 4 — os DIÁLOGOS da 1.2.12 (FASE 5: as falas/opções
                         // do diálogo selecionado + os waypoints e o link do
-                        // NPC — o padrão da aba Áudio)
-                        5 -> DialogsTabBody(snap, Modifier.fillMaxSize())
-                        // 6 — o ASSETS da 1.2.17 (Bloco E: o browser de
+                        // NPC — o padrão da aba Áudio; era o 5)
+                        4 -> DialogsTabBody(snap, Modifier.fillMaxSize())
+                        // 5 — o ASSETS da 1.2.17 (Bloco E: o browser de
                         // recursos DOCKADO — a altura segue o clamp ~35% dos
-                        // «outros» separadores; o conteúdo faz o SEU scroll)
+                        // «outros» separadores; o conteúdo faz o SEU scroll;
+                        // era o 6)
                         else -> AssetsPanel(
                             snap, Modifier.fillMaxSize(),
                             onChooseScript = { dir ->
@@ -1271,6 +1297,32 @@ private fun EditorBottomDock(
                 }
             }
         }
+    }
+}
+
+/**
+ * 1.3.6 — A ENGRENAGEM do fim da fila do dock: abre o PAINEL FLUTUANTE
+ * das Definições do Projeto (o separador antigo «Definições do Projeto»
+ * morreu — o seu cabeçalho titleLarge «Definições» comia o dock inteiro
+ * do print 1.3.4; a engrenagem é o acesso de UM toque e o painel vive
+ * GRANDE por cima — o MESMO corpo da janela flutuante de definições).
+ */
+@Composable
+private fun DockGearButton(onSettings: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxHeight()
+            .clickable(role = Role.Button, onClickLabel = "Definições do projeto") {
+                runCatching(onSettings)
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Icon(
+            IllusionIcons.settings,
+            contentDescription = null,
+            tint = IllusionTokens.textSecondary,
+            modifier = Modifier.size(IllusionDims.iconMd),
+        )
     }
 }
 
