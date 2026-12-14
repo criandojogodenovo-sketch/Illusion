@@ -1,15 +1,15 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-14 · vc: 201 · 1.3.6 — A DENSIDADE E O LAYOUT
-> A ESCALA ÚNICA de densidade (4/8/12 · linhas 32-36 · toque ≥40 ·
-> ícones 20/24 — os tokens do IllusionDims + o ESPELHO C++
-> ui/ChromeDims.h) · a fila do dock com GLIFO+rótulo curto+scroll+
-> indicador (o «Á…» do print morre) · o «Definições» vira ENGRENAGEM
-> que abre o painel flutuante (6 separadores) · o Inspector e o filtro
-> da Consola COMPACTOS (o campo ~56dp do M3 desce a 32dp) · o orçamento
-> do dock AFIRMADO (default 38% + viewport mínima 160dp no 800×360dp).
-> RELATORIO-1.3.6.md (o audit dp ficheiro:linha no §1); as 1.3.5/1.3.4/
-> 1.3.3/1.3.2/1.3.1/1.3.0 embaixo; as sete aguardam o dono no C33.
+Atualizado: 2026-12-14 · vc: 202 · 1.3.7 — O CANVA COM O CÓDIGO DO JOGO
+> A AUDITORIA-UI (docs/AUDITORIA-UI.md — cada controlo do
+> UiRuntime.cpp:368-707 + os DOIS canvas + o padrão Canva/Godot/Unity/
+> Unreal) · o PREVIEW: a ENGINE desenha a árvore pelo MESMO drawElement
+> do Play e o Canva Compose BLITA o PNG (a bridge «uiPreview» {v,png}) ·
+> a CASCATA de nascimento (o print «os novos EMPILHAM» morre) · os
+> ESTILOS REAIS (raio/sombra/inset/contorno + o ESTADO Down — a brasa
+> acende antes do release) + o elemento novo nasce COM RAIO · os GIZMOS
+> (4 cantos · snap 15° · a âncora ax/ay com a cruz). RELATORIO-1.3.7.md;
+> as 1.3.6/1.3.5/1.3.4/1.3.3/1.3.2/1.3.1/1.3.0 embaixo; as oito aguardam o dono no C33.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -18,6 +18,16 @@ Atualizado: 2026-12-14 · vc: 201 · 1.3.6 — A DENSIDADE E O LAYOUT
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.3.7 (vc 202) — O CANVA COM O CÓDIGO DO JOGO (RELATORIO-1.3.7.md; a
+  AUDITORIA-UI §4)**: o PREVIEW blitado (a engine renderiza pelo
+  drawUiTreePreview + os joysticks; o PNG base64 viaja UMA vez por
+  mudança) · a CASCATA (48px por irmão; o 2.º joystick deslocado) · os
+  ESTILOS (radius/shadow/inset + Outline + o State Normal/Hot/Down — o
+  armed acende a brasa; o nascimento com raio 8/6) · os GIZMOS (4 cantos
+  + snap 15° + a âncora) · o Inspector a 34 props no scroll. PROVADO no
+  harness (FASE 1.3.7: 1637/0 com PIXEL — o PNG relido pelo loadPng + o
+  gate check_137_canva_estilos.py no CI + M-1..M-8 vermelho→verde);
+  **NÃO VERIFICADO no C33** (a §5 do relatório).
 - **1.3.6 (vc 201) — A DENSIDADE E O LAYOUT (RELATORIO-1.3.6.md)**: a
   ESCALA ÚNICA (os tokens spaceXs/Sm/Md · rowCompact/Std · touchMin ·
   iconSm/Md no IllusionDims + o ESPELHO GL-free ui/ChromeDims.h) · a
@@ -44,28 +54,18 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   VoniSystem.h:44; o port proposto, NÃO implementado). PROVADO no
   harness (FASE 1.3.5: 1558/0 + o gate check_135 + M-1..M-8);
   **NÃO VERIFICADO no C33** (a §5 — o print do conteúdo dos erros).
-- **1.3.4 (vc 199) — A VIDA, O DANO E O HITSCAN (RELATORIO-1.3.4.md; a
-  linha TPS §10)**: o HealthComp (HP/morrer/respawn; o passo da vida numa
-  FONTE ÚNICA — o healthPlayStep ao lado do npcPlayStep) + o raycast
-  MELHORADO (rayPonto/rayNormal/rayDist devolvem ponto/normal/distância e
-  VÊM o heightfield; o raycast() de 1.2.6 fica como está) + o
-  hit()→dano por script, a munição como variável V.ONI, o crosshair e o
-  marcador de acerto (o HUD por script — o hook HudFn) e a HealthBar
-  ligada por script (o adendo tic.COMP.campo) + a sandbox do HP no
-  PlaySnapshot (o campo Hps). PROVADO no harness (test_health134 NOVO:
-  7 pins + FASE 1.3.4 do c33_virtual: 1537/0 + as mutações M-1..M-7
-  vermelho→verde); **NÃO VERIFICADO no C33** (a §5).
-- **1.3.3 (vc 198) — A CÂMARA TPS (RELATORIO-1.3.3.md; a linha TPS §3)**:
-  5 componentes V.ONI NO FIM da tabela — o camcol (o braço encurta contra
-  paredes/TICs sólidos pelo sweep de esfera do Host), o ombro (o rig
-  desloca sem tombar a vista), o tremor (a borda da acao2 ARMA e decai
-  e^(−dec·t)), o campitch (o clamp −20..70 abre) e a mira (o FOV
-  interpola e devolve; a recusa ensina) + o CONTROLO DE OLHAR no
-  TouchControls (lookMode/zona/stick/sens — o dedo FORA da zona não é
-  olhar; defaults = o LIVRE byte-compat) + o campo Cam do PlaySnapshot
-  (o FOV de volta ao sair a MIRAR). PROVADO no harness
-  (test_camtps133 NOVO: 7 pins + FASE 1.3.3 do c33_virtual: 1514/0 +
-  as mutações M-1..M-7 vermelho→verde); **NÃO VERIFICADO no C33** (§5).
+- **1.3.4 (vc 199) — A VIDA, O DANO E O HITSCAN (RELATORIO-1.3.4.md)**:
+  o HealthComp (HP/morrer/respawn — o healthPlayStep) + o raycast
+  MELHORADO (ponto/normal/distância + heightfield) + o hit()→dano por
+  script, a munição V.ONI, o crosshair/marcador (o HUD por script) e a
+  HealthBar ligada (tic.COMP.campo) + a sandbox Hps. PROVADO
+  (test_health134: 7 pins + FASE 1.3.4: 1537/0 + M-1..M-7);
+  **NÃO VERIFICADO no C33** (a §5).
+- **1.3.3 (vc 198) — A CÂMARA TPS (RELATORIO-1.3.3.md)**: 5 componentes
+  V.ONI (camcol/ombro/tremor/campitch/mira) + o CONTROLO DE OLHAR no
+  TouchControls (defaults = o LIVRE byte-compat) + o campo Cam do
+  PlaySnapshot. PROVADO (test_camtps133: 7 pins + FASE 1.3.3: 1514/0 +
+  M-1..M-7); **NÃO VERIFICADO no C33** (§5).
 - **1.3.2 (vc 197) — A PARIDADE DO EDITOR C++ + O CÉU COM DONO
   (RELATORIO-1.3.2.md)**: as 4 «FALTA» da §0 (pan 1 dedo ·
   alinhar-câmara · colar · HDRI pela bridge) + o céu com dono (o starter

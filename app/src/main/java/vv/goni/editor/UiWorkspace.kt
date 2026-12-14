@@ -93,6 +93,11 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import vv.goni.hub.HubIconButton
 import androidx.compose.ui.draw.clip
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlin.math.roundToInt
 
 // ---------------------------------------------------------------------------
 // A PALETA — o vocabulário CANÓNICO do uiAddElement (a bridge recusa o que
@@ -238,8 +243,36 @@ private fun CanvaBody(snap: EditorSnapshot, onDismiss: () -> Unit) {
     val tree = snap.uiTree
     val selected = snap.selection
 
+    // 1.3.7 (AUDITORIA-UI §4-C1) — o PREVIEW BLITADO: a cache do BITMAP
+    // por VERSÃO (o png viaja UMA vez por mudança — a engine manda {v,png}
+    // e o resto dos polls trazem SÓ a v; aqui troca-se o bitmap quando a
+    // v avança e o png veio). O decode é defensivo: png corrompido = a
+    // cache fica (o desenho de sempre é o fallback).
+    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var previewVersion by remember { mutableStateOf(-1) }
+    LaunchedEffect(snap.uiPreview) {
+        val p = snap.uiPreview ?: return@LaunchedEffect
+        if (p.version != previewVersion && p.png != null) {
+            runCatching {
+                val bytes = Base64.decode(p.png, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }.getOrNull()?.let { bmp ->
+                previewBitmap = bmp
+                previewVersion = p.version
+            }
+        }
+    }
+    // ao ABRIR (e a cada RAIZ nova — projeto/cena carregada): pede o 1.º
+    // render à engine (o Canva abre com o JOGO à vista, não com rects)
+    LaunchedEffect(tree?.root) {
+        if (tree != null) {
+            EditorClient.send("uiPreview")
+        }
+    }
+
     // o «painel de vidro»: a engine JÁ selecionou o painel novo → aplica a
-    // cor translúcida (o glifo do vidro dos mockups: painel + alpha .45)
+    // cor translúcida (o glifo do vidro dos mockups: painel + alpha .45);
+    // 1.3.7: o preview REFRESCO depois das props (o vidro VÊ-SE)
     LaunchedEffect(st.pendingGlass, selected) {
         if (st.pendingGlass && selected != 0L) {
             runCatching {
@@ -248,6 +281,7 @@ private fun CanvaBody(snap: EditorSnapshot, onDismiss: () -> Unit) {
                 EditorClient.setComponentProp(selected, "Control", "op", 0.85f)
             }
             st.pendingGlass = false
+            EditorClient.send("uiPreview")
         }
     }
 
@@ -290,6 +324,8 @@ private fun CanvaBody(snap: EditorSnapshot, onDismiss: () -> Unit) {
                         EditorClient.setComponentProp(selected, "Control", "estilo", it)
                     }
                     st.clearStyle()
+                    // 1.3.7 (§C1) — o preview refresca (o estilo VÊ-SE)
+                    EditorClient.send("uiPreview")
                 } else if (props != null) {
                     // COPIAR do selecionado (lê o ESPETRO publicado)
                     st.styleCor = props.firstOrNull { it.id == "cor" }?.value
@@ -323,6 +359,8 @@ private fun CanvaBody(snap: EditorSnapshot, onDismiss: () -> Unit) {
                         if (item.kind == null) return@PaletteRow
                         st.pendingGlass = item.glass && item.kind == "panel"
                         EditorClient.send("uiAddElement", "kind" to item.kind)
+                        // 1.3.7 (§C1) — o preview do NOVO (nasce COM CARA)
+                        EditorClient.send("uiPreview")
                     }
                 }
                 // 1.2.22 (Bloco C): a fila «EM BREVE» morre com os TRÊS
@@ -365,6 +403,7 @@ private fun CanvaBody(snap: EditorSnapshot, onDismiss: () -> Unit) {
                 tree = tree,
                 selected = selected,
                 snapOn = st.snapOn,
+                preview = previewBitmap,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
 
@@ -427,6 +466,9 @@ private fun CanvaCanvas(
     tree: UiTreeState?,
     selected: Long,
     snapOn: Boolean,
+    // 1.3.7 (AUDITORIA-UI §4-C1) — o RENDER da ENGINE (o bitmap do
+    // MESMO código do Play, blitado ao palco; null = o fallback de sempre)
+    preview: Bitmap? = null,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -448,6 +490,10 @@ private fun CanvaCanvas(
     // o arrasto em curso (o item + o modo: move ou resize de canto)
     var dragItem by remember { mutableStateOf<UiTreeItem?>(null) }
     var dragResize by remember { mutableStateOf(false) }
+    // 1.3.7 (AUDITORIA-UI §4-C4) — o CANTO agarrado (0=TL 1=TR 2=BL 3=BR —
+    // o MESMO layout do uiGizmoCornerRect do C++): redimensionar por
+    // QUALQUER dos 4 (o print era só o inf-dir)
+    var dragCorner by remember { mutableStateOf(3) }
     var dragStart by remember { mutableStateOf(Offset.Zero) }
     var dragOrig by remember { mutableStateOf(listOf(0f, 0f, 0f, 0f)) }
     // 1.2.22 (Bloco C · o print «sem controlos de escala/rotação»): a
@@ -518,7 +564,11 @@ private fun CanvaCanvas(
         }
     }
 
-    fun commitResize(it: UiTreeItem, dxLocal: Float, dyLocal: Float) {
+    // 1.3.7 (AUDITORIA-UI §4-C4) — o redimensionar pelo CANTO dado
+    // (0=TL 1=TR 2=BL 3=BR): o lado AGARRADO anda, o oposto PRENDE — o
+    // MESMO contrato do uiGizmoCornerRect do editor C++
+    fun commitResize(it: UiTreeItem, dxLocal: Float, dyLocal: Float,
+                     corner: Int) {
         if (it.kind == "joystick" || it.kind == "botao") {
             // o joystick cresce pelo `size` do TouchControls (o raio base
             // 75px; escala 0.2..4) — a partir do delta médio
@@ -529,10 +579,26 @@ private fun CanvaCanvas(
                 ((it.w + grow) / base).coerceIn(0.2f, 4f))
             return
         }
+        val dx = localToStage(dxLocal)
+        val dy = localToStage(dyLocal)
+        val (nx, ny, nw, nh) = when (corner) {
+            0 -> listOf(it.x + dx, it.y + dy, it.w - dx, it.h - dy)  // TL
+            1 -> listOf(it.x, it.y + dy, it.w + dx, it.h - dy)      // TR
+            2 -> listOf(it.x + dx, it.y, it.w - dx, it.h + dy)      // BL
+            else -> listOf(it.x, it.y, it.w + dx, it.h + dy)          // BR
+        }
+        if (corner == 0 || corner == 2) {
+            EditorClient.setComponentProp(
+                it.handle, "Control", "x", snap(nx, snapOn))
+        }
+        if (corner == 0 || corner == 1) {
+            EditorClient.setComponentProp(
+                it.handle, "Control", "y", snap(ny, snapOn))
+        }
         EditorClient.setComponentProp(
-            it.handle, "Control", "w", snap((it.w + localToStage(dxLocal)).coerceAtLeast(1f), snapOn))
+            it.handle, "Control", "w", snap(nw.coerceAtLeast(1f), snapOn))
         EditorClient.setComponentProp(
-            it.handle, "Control", "h", snap((it.h + localToStage(dyLocal)).coerceAtLeast(1f), snapOn))
+            it.handle, "Control", "h", snap(nh.coerceAtLeast(1f), snapOn))
     }
 
     Box(
@@ -583,17 +649,43 @@ private fun CanvaCanvas(
                             dragResize = false
                             if (it != null) {
                                 val p = stageToLocal(it)
-                                // o canto INF-DIR (12dp desenhado; alvo de
-                                // toque ~20dp a partir do canto) redimensiona
+                                // 1.3.7 (§C4) — OS 4 CANTOS (o print era SÓ o
+                                // inf-dir): o mais PRÓXIMO dentro do alvo de
+                                // toque ~20dp redimensiona PELO SEU LADO
                                 val cr = with(density) { 20.dp.toPx() }
-                                dragResize = pos.x > p.x + it.w * scale - cr &&
-                                    pos.y > p.y + it.h * scale - cr
+                                val corners = listOf(
+                                    0 to Offset(p.x, p.y),
+                                    1 to Offset(p.x + it.w * scale, p.y),
+                                    2 to Offset(p.x, p.y + it.h * scale),
+                                    3 to Offset(p.x + it.w * scale,
+                                                 p.y + it.h * scale))
+                                var melhor = -1
+                                var melhorD = Float.MAX_VALUE
+                                for ((cIdx, c) in corners) {
+                                    val ddx = pos.x - c.x
+                                    val ddy = pos.y - c.y
+                                    val d = ddx * ddx + ddy * ddy
+                                    if (d <= cr * cr && d < melhorD) {
+                                        melhor = cIdx
+                                        melhorD = d
+                                    }
+                                }
+                                dragResize = melhor >= 0
+                                dragCorner = if (melhor >= 0) melhor else 3
                                 dragStart = pos
                                 dragOrig = listOf(it.x, it.y, it.w, it.h)
                                 if (!dragResize) {
                                     EditorClient.send("select", "handle" to it.handle)
                                 }
                             }
+                        },
+                        // 1.3.7 (§C1) — ao LARGAR o gesto: o preview REFRESCA
+                        // (o render é a pedido — nunca por frame)
+                        onDragEnd = {
+                            EditorClient.send("uiPreview")
+                        },
+                        onDragCancel = {
+                            EditorClient.send("uiPreview")
                         },
                     ) { change, amount ->
                         change.consume()
@@ -605,6 +697,11 @@ private fun CanvaCanvas(
                                 change.position.y - c.y,
                                 change.position.x - c.x) * 180f / Math.PI.toFloat()
                             var rot = dragRotOrig + (ang - dragRotBase)
+                            // 1.3.7 (§C4) — o SNAP de 15° (o uiGizmoSnapRot
+                            // do C++ — o MESMO passo dos gizmos 3D): a 3° do
+                            // múltiplo PRENDE (o ângulo redondo sai à mão)
+                            val preso = kotlin.math.round(rot / 15f) * 15f
+                            if (kotlin.math.abs(rot - preso) <= 3f) rot = preso
                             while (rot > 180f) rot -= 360f
                             while (rot < -180f) rot += 360f
                             EditorClient.setComponentProp(
@@ -613,7 +710,7 @@ private fun CanvaCanvas(
                         }
                         if (dragResize) {
                             commitResize(it, change.position.x - dragStart.x,
-                                change.position.y - dragStart.y)
+                                change.position.y - dragStart.y, dragCorner)
                         } else {
                             commitMove(it, change.position.x - dragStart.x,
                                 change.position.y - dragStart.y)
@@ -634,46 +731,97 @@ private fun CanvaCanvas(
                 topLeft = Offset(ox, oy),
                 size = Size(stageW * scale, stageH * scale),
             )
+            // 1.3.7 (AUDITORIA-UI §4-C1) — O JOGO NO CANVA: o BITMAP da
+            // ENGINE (o MESMO código do Play — o drawUiTreePreview) blitado
+            // AO PALCO. O print «rectângulos vazios» morre AQUI: o texto, o
+            // raio, a sombra, a imagem, o slider/toggle — tudo o que o JOGO
+            // desenha. Sem preview (a engine ainda não respondeu): o FALLBACK
+            // de sempre (os rects translúcidos por baixo dos gizmos).
+            if (preview != null) {
+                drawImage(
+                    preview.asImageBitmap(),
+                    dstOffset = androidx.compose.ui.unit.IntOffset(
+                        ox.roundToInt(), oy.roundToInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize(
+                        (stageW * scale).roundToInt(),
+                        (stageH * scale).roundToInt()),
+                )
+            }
             drawRect(
                 IllusionTokens.hairline,
                 topLeft = Offset(ox, oy),
                 size = Size(stageW * scale, stageH * scale),
                 style = Stroke(width = with(density) { IllusionDims.hairline.toPx() }),
             )
-            // OS ITENS (pela ordem da árvore = z-order; o último fica por cima)
+            // OS ITENS (pela ordem da árvore = z-order; o último fica por
+            // cima) — só os GIZMOS por cima do preview (o CORPO é o bitmap;
+            // sem preview o corpo é o fallback de sempre)
             tree.items.forEach { it ->
                 if (!it.visible) return@forEach
                 val p = Offset(ox + it.x * scale, oy + it.y * scale)
                 val s = Size(it.w * scale, it.h * scale)
                 val isSel = it.handle == selected
-                // 1.2.22 (Bloco C · o print «a rotação não aparece no
-                // canva»): o corpo GIRA à volta do centro (o MESMO pivô do
-                // drawElement da engine — os handles ficam DE FORA)
-                if (it.rot != 0f && it.kind != "joystick" && it.kind != "botao") {
-                    rotate(
-                        degrees = it.rot,
-                        pivot = Offset(p.x + s.width / 2f, p.y + s.height / 2f),
-                    ) {
+                if (preview == null) {
+                    // 1.2.22 (Bloco C · o print «a rotação não aparece no
+                    // canva»): o corpo GIRA à volta do centro (o MESMO pivô
+                    // do drawElement da engine — os handles ficam DE FORA)
+                    if (it.rot != 0f && it.kind != "joystick" &&
+                        it.kind != "botao") {
+                        rotate(
+                            degrees = it.rot,
+                            pivot = Offset(p.x + s.width / 2f,
+                                           p.y + s.height / 2f),
+                        ) {
+                            drawCorpoItem(it, p, s, density)
+                        }
+                    } else {
                         drawCorpoItem(it, p, s, density)
                     }
-                } else {
-                    drawCorpoItem(it, p, s, density)
+                    // a MARCA (o traço do kind) no canto do item
+                    drawItemMark(it, p)
                 }
-                // a MARCA (o traço do kind) no canto do item
-                drawItemMark(it, p)
-                // a SELEÇÃO: a moldura elétrica + os 2 cantos de resize
+                // a SELEÇÃO: a moldura elétrica + OS 4 CANTOS de resize +
+                // a pega de rotação + a ANCORa
                 if (isSel) {
                     drawRect(
                         IllusionTokens.electricAccent,
                         topLeft = p, size = s,
                         style = Stroke(width = with(density) { 2.dp.toPx() }),
                     )
+                    // 1.3.7 (§C4) — OS 4 CANTOS (o MESMO layout do
+                    // uiGizmoCornerRect do C++: TL/TR/BL/BR — o print era
+                    // SÓ o inf-dir)
                     val hs = with(density) { 12.dp.toPx() }
-                    drawRect(
-                        IllusionTokens.electricAccent,
-                        topLeft = Offset(p.x + s.width - hs, p.y + s.height - hs),
-                        size = Size(hs, hs),
-                    )
+                    listOf(
+                        Offset(p.x, p.y),
+                        Offset(p.x + s.width - hs, p.y),
+                        Offset(p.x, p.y + s.height - hs),
+                        Offset(p.x + s.width - hs, p.y + s.height - hs),
+                    ).forEach { c ->
+                        drawRect(
+                            IllusionTokens.electricAccent,
+                            topLeft = c, size = Size(hs, hs),
+                        )
+                    }
+                    // 1.3.7 (§C4) — a ANCORa do selecionado: a cruz no PONTO
+                    // de âncora publicado pela engine (a linha ao canto do
+                    // elemento — o «onde isto PRENDE quando o ecrã muda»)
+                    if (it.kind != "joystick" && it.kind != "botao" &&
+                        it.anchorX.isFinite() && it.anchorY.isFinite()) {
+                        val ax = ox + it.anchorX * scale
+                        val ay = oy + it.anchorY * scale
+                        val braço = with(density) { 7.dp.toPx() }
+                        drawLine(
+                            IllusionTokens.electricAccent.copy(alpha = .7f),
+                            Offset(ax - braço, ay), Offset(ax + braço, ay),
+                            strokeWidth = with(density) { 1.5.dp.toPx() },
+                        )
+                        drawLine(
+                            IllusionTokens.electricAccent.copy(alpha = .7f),
+                            Offset(ax, ay - braço), Offset(ax, ay + braço),
+                            strokeWidth = with(density) { 1.5.dp.toPx() },
+                        )
+                    }
                     // 1.2.22 (Bloco C · o print «sem controlos de
                     // escala/rotação»): A PEGA DE ROTAÇÃO — o círculo com o
                     // ponto, 18dp acima do topo-centro (o MESMO sítio do

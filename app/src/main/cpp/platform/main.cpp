@@ -2314,7 +2314,109 @@ void drawCanvasPlay(f32 w, f32 h) {
             ui::drawCanvas(g_ui, *c, w, h, g_ui.safeArea());
         }
     });
-    ui::drawUiTree(g_ui, g_scene, w, h, g_ui.safeArea());
+    // 1.3.7 (AUDITORIA-UI §4-C3 — as TRÊS CARAS): o elemento ARMADO desenha
+    // em State::Down (a brasa acende ANTES do release — o feedback visual do
+    // botão premido que faltava no print de sempre)
+    ui::drawUiTree(g_ui, g_scene, w, h, g_ui.safeArea(),
+                   g_playUi.armed ? g_playUi.tic : Handle{},
+                   g_playUi.armed ? g_playUi.element : -1);
+}
+
+// 1.3.7 (AUDITORIA-UI §4-C1) — O PREVIEW DO CANVA (a ordem do dono: «o
+// canva desenha com o MESMO código do runtime»): a engine RENDERIZA a
+// árvore de UI no MESMO drawElement do Play (drawUiTreePreview — o
+// resolver + os estilos + o textScale, escalado ao alvo), LÊ os pixels
+// de volta (glReadPixels — o MESMO pipeline da thumb do projeto) e
+// encoda PNG base64. A UI Compose BLITA a imagem no Canva (o print
+// «rectângulos vazios» morre — o Canva passa a mostrar o JOGO).
+//
+// O render acontece NO frameTick da bridge (a thread do GL, antes dos
+// passes do frame — o canto (0,0,pw,ph) do framebuffer é rascunho que o
+// frame seguinte repinta; o overlay Compose tapa-o de qualquer modo).
+// Sem elementos (ou sem raiz) devolve "" — o Canva desenha o vazio
+// honesto de sempre.
+static std::string g_uiPreviewB64;   // o último render (a bridge publica)
+static u32 g_uiPreviewVersion = 0;   // muda a CADA render novo
+const char* renderUiPreviewPng(f32 maxW) {
+    static std::string s_b64;
+    s_b64.clear();
+    // o PALCO — a MESMA matemática do bh.uiStage (o Canva edita o espaço
+    // onde o jogo corre; a janela de Play é de PLAY, o Canva é EDIÇÃO)
+    const safe::Insets& sa = g_ui.safeArea();
+    f32 sw = sa.left + g_ui.contentWidthPx() + sa.right;
+    f32 sh = sa.top + g_ui.contentHeightPx() + sa.bottom;
+    const f32 aspect = playwin::aspectValue(
+        g_playAspect.load(std::memory_order_relaxed));
+    if (aspect > 0.0f) {
+        playwin::fit(aspect, sw, sh, sw, sh);
+    }
+    if (sw <= 1.0f || sh <= 1.0f) {
+        return "";
+    }
+    // os INSETS do palco (o MESMO contrato do bh.uiStage: no ecrã inteiro
+    // os insets do sistema seguem a mandar — as âncoras batem certo)
+    f32 ins[4] = {sa.left, sa.top, sa.right, sa.bottom};
+    const safe::Insets insets{ins[0], ins[1], ins[2], ins[3]};
+    const f32 alvo = maxW >= 64.0f ? maxW : 480.0f;
+    const f32 k = sw > alvo ? alvo / sw : 1.0f;
+    const u32 pw = static_cast<u32>(sw * k + 0.5f);
+    const u32 ph = static_cast<u32>(sh * k + 0.5f);
+    if (pw == 0u || ph == 0u || pw > 4096u || ph > 4096u) {
+        return "";
+    }
+    // (1) o canto do framebuffer como palco: o viewport SÓ do preview
+    // (0,0,pw,ph), o clear fica ao scissor (não mexe no resto do buffer)
+    g_renderer.beginUiPass(static_cast<i32>(pw), static_cast<i32>(ph));
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(0, 0, static_cast<GLsizei>(pw), static_cast<GLsizei>(ph));
+    glClearColor(theme::kTheme.bg[0], theme::kTheme.bg[1],
+                 theme::kTheme.bg[2], 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDisable(GL_SCISSOR_TEST);
+    // (2) o MESMO código do Play: o contexto PRÓPRIO (o g_ui é do frame)
+    static UiContext pv;   // o atlas liga 1× — a fonte é a MESMA do jogo
+    static bool pvFontOk = false;
+    if (!pvFontOk) {
+        pv.setFont(&g_font);
+        pvFontOk = true;
+    }
+    pv.beginFrame(&g_renderer, nullptr, static_cast<f32>(pw),
+                  static_cast<f32>(ph));
+    const u32 nDesenhados =
+        ui::drawUiTreePreview(pv, g_scene, sw, sh, insets, alvo);
+    // os JOYSTICKS pela MESMA cara do Play (drawTouchControlsAt — o
+    // núcleo partilhado do editor C++ e do Play; base + knob + JUMP)
+    {
+        const f32 aw = sw - insets.left - insets.right;
+        const f32 ah = sh - insets.top - insets.bottom;
+        const auto& tcs = g_scene.components().touchControls();
+        for (u32 i = 0; i < tcs.size(); ++i) {
+            const Tic* tOwner = g_scene.get(tcs.owner(i));
+            if (!tOwner || !tOwner->active) {
+                continue;
+            }
+            editor::drawTouchControlsAt(pv, tcs.at(i),
+                                        insets.left * k, insets.top * k,
+                                        aw, ah, k);
+        }
+    }
+    pv.endFrame();
+    (void)nDesenhados;   // 0 = árvore vazia: o fundo limpo é o preview honesto
+    g_renderer.endFrame();   // o flush com a ortho (pw,ph)
+    // (3) o READBACK — o MESMO pipeline da thumb (flip + PNG + base64)
+    std::vector<u8> rgba(static_cast<size_t>(pw) * ph * 4u);
+    glReadPixels(0, 0, static_cast<GLsizei>(pw), static_cast<GLsizei>(ph),
+                 GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    thumb::flipVerticalRgba(rgba.data(), pw, ph);
+    const std::vector<u8> png =
+        thumb::encodePngRgba(rgba.data(), pw, ph);
+    if (png.empty()) {
+        return "";
+    }
+    s_b64 = thumb::b64Encode(png.data(), png.size());
+    g_uiPreviewB64 = s_b64;
+    ++g_uiPreviewVersion;
+    return s_b64.c_str();
 }
 
 // ---- 0.7.1: CENAS MÚLTIPLAS + TRANSIÇÕES ---------------------------------
@@ -13312,6 +13414,13 @@ static void installEditorBridgeHost() {
                 outIns[3] = sa.bottom;
             }
         }
+    };
+    // 1.3.7 (AUDITORIA-UI §4-C1) — o PREVIEW do Canva: a ENGINE desenha
+    // (drawUiTreePreview — o MESMO drawElement do Play; + os joysticks do
+    // drawTouchControlsAt), LÊ (glReadPixels — o pipeline da thumb) e
+    // devolve PNG base64 (a UI Compose BLITA no Canva)
+    bh.uiPreviewRender = [](f32 maxW) -> const char* {
+        return renderUiPreviewPng(maxW);
     };
     // 1.2.11 (FASE 4 · a aba Áudio): os CLIPES do projeto (o catálogo
     // «audio/*.gi» + os metadados do cache .gi)

@@ -1,26 +1,32 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-14 · vc: 201
+Atualizado: 2026-12-14 · vc: 202
+> 1.3.7 (O CANVA COM O CÓDIGO DO JOGO — a AUDITORIA-UI): os ESTILOS no
+> UiElement NO FIM (radius/shadow/inset + Outline + o State —
+> app/src/main/cpp/components/UiCanvas.h; o desenho no drawElement de
+> app/src/main/cpp/ui/UiRuntime.cpp com panelRounded/frameRounded + o
+> CONTORNO no app/src/main/cpp/ui/UiContext.cpp) + o PREVIEW blitado (o
+> drawUiTreePreview NO UiRuntime.cpp + o renderUiPreviewPng/b64Encode NO
+> app/src/main/cpp/platform/main.cpp + app/src/main/cpp/render/ThumbPng.cpp
+> + o comando «uiPreview»/{v,png} NO EditorBridge.cpp + o BLIT NO UiWorkspace.kt) + a CASCATA (cascadePosFromSiblings +
+> elementDefaultStyles NO app/src/main/cpp/ui/UiEditor.cpp) + os gizmos (4
+> cantos/snap 15°/âncora no UiWorkspace.kt) + o .goni (SceneSerializer.cpp) · pins:
+> a FASE 1.3.7 do tests/c33_virtual.cpp (o PIXEL relido) + o gate
+> scripts/check_137_canva_estilos.py.
 > 1.3.6 (A DENSIDADE E O LAYOUT): os TOKENS de densidade NO IllusionDims
-> (spaceXs/Sm/Md · rowCompact/Std · touchMin · iconSm/Md —
-> app/src/main/java/vv/goni/editor/IllusionTheme.kt) + o ESPELHO C++ GL-free
-> app/src/main/cpp/ui/ChromeDims.h · a fila do dock com GLIFO+rótulo curto
-> (a MiniTab de IllusionPanels.kt + os glifos speed/chat NOVOS de
-> IllusionIcons.kt) e o «Definições» vira ENGRENAGEM (o DockGearButton —
-> os 6 DockTabs renumerados em EditorOverlay.kt + EditorTopBar.kt) · o
-> Inspector/filtro da Consola compactos (o contentPadding+defaultMinSize
-> de InspectorPanel.kt/ConsolePanel.kt) · pins: a FASE 1.3.6 do
-> tests/c33_virtual.cpp + o gate scripts/check_136_densidade_layout.py.
+> (vv/goni/editor/IllusionTheme.kt) + o ESPELHO C++ GL-free
+> app/src/main/cpp/ui/ChromeDims.h · a fila do dock com GLIFO+rótulo
+> curto (a MiniTab de IllusionPanels.kt) e o «Definições» vira
+> ENGRENAGEM (o DockGearButton de EditorOverlay.kt) · o Inspector/filtro
+> da Consola compactos · pins: a FASE 1.3.6 do tests/c33_virtual.cpp +
+> o gate scripts/check_136_densidade_layout.py.
 > 1.3.5 (O PLAY SÓ COM O JOGO): o g_playGridOn/g_stGridLast + o gate do
-> showGrid + a camada «playGrid» + o hook playHasCamera em
-> app/src/main/cpp/platform/main.cpp; o eco (play.camera +
-> viewportLayers.playGrid) no EditorBridge.cpp · o scrim OPACO/o aviso
+> showGrid + a camada «playGrid» + o hook playHasCamera
+> (app/src/main/cpp/platform/main.cpp); o eco no EditorBridge.cpp · o scrim OPACO/o aviso
 > «sem câmara»/o toggle no EditorOverlay.kt; o FASE UI C + as reticências
 > no HierarchyPanel.kt; a Consola (dedup «×N» + chip que filtra + ACK) no
-> ConsolePanel.kt + EditorTopBar.kt (o consoleAck no EditorClient.kt) ·
-> pins: a FASE 1.3.5 do tests/c33_virtual.cpp + o gate
-> check_135_play_toque_consola.py. O Run do editor C++ (a auditoria A5):
-> app/src/main/cpp/ui/ScriptEditor.cpp:1307 + app/src/main/cpp/core/VoniSystem.h:44.
+> ConsolePanel.kt + EditorTopBar.kt · pins: a FASE 1.3.5 do
+> tests/c33_virtual.cpp + o gate check_135_play_toque_consola.py.
 > 1.3.4 (A VIDA, O DANO E O HITSCAN): o HealthComp NOVO em
 > app/src/main/cpp/components/HealthComp.h + o PASSO DA VIDA no
 > HealthComp.cpp (a FONTE ÚNICA — o main chama-o ao lado do npcPlayStep;
@@ -32,33 +38,27 @@ Atualizado: 2026-12-14 · vc: 201
 > pins em tests/test_health134.cpp + a FASE 1.3.4 do tests/c33_virtual.cpp.
 > 1.3.3 (A CÂMARA TPS): os 5 COMPONENTES do rig NO FIM da tabela do
 > app/src/main/cpp/voni/VoniRegistry.cpp (campitch/camcol/ombro/tremor/
-> mira — os handlers em app/src/main/cpp/voni/VoniTykers.cpp:726-1015) +
-> as 4 faces do Host (camSweep/inputAction/getCamFov/setCamFov em
-> app/src/main/cpp/voni/VoniEngineHost.cpp) + o CONTROLO DE OLHAR do
-> TouchControls (app/src/main/cpp/components/TouchControls.h; o desenho
-> em app/src/main/cpp/ui/EditorUi.cpp:3763) + a sandbox do FOV (o campo
-> Cam do PlaySnapshot) · pins em tests/test_camtps133.cpp + a FASE 1.3.3.
+> mira) + as 4 faces do Host (VoniEngineHost.cpp) + o CONTROLO DE OLHAR
+> do TouchControls (app/src/main/cpp/components/TouchControls.h) + a sandbox do FOV (o
+> campo Cam do PlaySnapshot) · pins em tests/test_camtps133.cpp.
 > 1.3.2 (A PARIDADE DO EDITOR C++ + O CÉU COM DONO): o kNoEnvCoverage
-> (a FONTE ÚNICA da cobertura) em app/src/main/cpp/components/Environment.h
-> + o starter PROCEDURAL em app/src/main/cpp/core/Project.cpp + o
-> ensureSceneAmbienteTic no app/src/main/cpp/platform/main.cpp + os ops
-> de paridade (setPanMode/alignCamToView/pasteTic + o hdriImportApply no
-> EditorBridge.cpp) + o drag-reparent/multi-seleção em HierarchyPanel.kt ·
-> pins em tests/test_editor_bridge.cpp + a FASE 1.3.2.
+> (app/src/main/cpp/components/Environment.h) + o starter PROCEDURAL
+> (app/src/main/cpp/core/Project.cpp) + o ensureSceneAmbienteTic
+> (app/src/main/cpp/platform/main.cpp) + os ops de paridade +
+> o drag-reparent/multi-seleção (EditorBridge.cpp/HierarchyPanel.kt) ·
+> pins em tests/test_editor_bridge.cpp.
 > 1.3.1 (O CharacterBody DE JOGO): os 11 parâmetros POR CORPO em
 > app/src/main/cpp/components/BodyComp.h + o tick do CHARACTER refeito
 > em app/src/main/cpp/physics/PhysicsSystem.cpp + os props no
 > app/src/main/cpp/editor-bridge/ComponentProps.cpp (kBodyComp 18) ·
 > pins em tests/test_charbody131.cpp + a FASE 1.3.1.
 > 1.3.0 (O FLUXO DE NÍVEIS + OS GLIFOS): os 5 ops de CENA por ÍNDICE +
-> o campo "scenes"/o ask "autosave" no snapshot + o glifo do SOM e o
-> losango drawFieldIconGlyph (a session «icons») + o menu «Cenas» no
-> SceneManagerDialog.kt · pins em tests/test_editor_bridge.cpp.
+> o campo "scenes"/o ask "autosave" + o glifo do SOM e o losango
+> (a session «icons») + o menu «Cenas» (SceneManagerDialog.kt).
 > 1.2.29–1.2.31 (O PLAY EM JANELA · O FIX R-088 · OS COLISORES + A
-> ANIMAÇÃO POR CANAIS): o PlayWindow.h ↔ EditorOverlay.kt · o scrim em
-> FAIXAS + o DOCK (DockBudget.h) · o gizmo ColliderGizmo.h + o clipLine
-> (Gizmo.h) · os chips P/R/E (AnimationWorkspace.kt) · pins nos
-> test_fix1230.cpp + test_colliders1231 + test_playwindow1229.cpp.
+> ANIMAÇÃO): o PlayWindow.h ↔ EditorOverlay.kt · o scrim em FAIXAS + o
+> DOCK (DockBudget.h) · o ColliderGizmo.h · os chips P/R/E · pins nos
+> test_fix1230/test_colliders1231/test_playwindow1229.cpp.
 > 1.2.8–1.2.28 (OS ADRs + A PARIDADE + O HOTFIX DO BOOT): a TABELA DE
 > REFLEXÃO em app/src/main/cpp/editor-bridge/ComponentProps.h/.cpp (o
 > gate R-078) · os DIÁLOGOS/NPC (DialogComp.h + DialogsTab.kt) · o

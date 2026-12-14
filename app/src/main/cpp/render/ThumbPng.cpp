@@ -252,5 +252,40 @@ std::vector<u8> encodePngRgba(const u8* rgba, u32 w, u32 h) {
     return out;
 }
 
+// 1.3.7 (AUDITORIA-UI §4-C1) — o BASE64 do preview do Canva: o PNG
+// (qualquer payload) viaja no snapshot da bridge como string; o alfabeto
+// canónico A-Za-z0-9+/ com o padding '=' — 4 bytes de saída por 3 de
+// entrada, sem dependências (o GltfImporter tem o DECODE; o ENCODE
+// morava em lado nenhum)
+std::string b64Encode(const u8* data, size_t n) {
+    static const char* kAlfabeto =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve((n / 3u + 1u) * 4u + 1u);
+    size_t i = 0;
+    for (; i + 3 <= n; i += 3) {
+        const u32 triplo = (u32)data[i] << 16 |
+                          (u32)data[i + 1] << 8 | (u32)data[i + 2];
+        out += kAlfabeto[(triplo >> 18) & 0x3F];
+        out += kAlfabeto[(triplo >> 12) & 0x3F];
+        out += kAlfabeto[(triplo >> 6) & 0x3F];
+        out += kAlfabeto[triplo & 0x3F];
+    }
+    const size_t resto = n - i;
+    if (resto == 1) {
+        const u32 duplo = (u32)data[i] << 16;
+        out += kAlfabeto[(duplo >> 18) & 0x3F];
+        out += kAlfabeto[(duplo >> 12) & 0x3F];
+        out += "==";
+    } else if (resto == 2) {
+        const u32 duplo = (u32)data[i] << 16 | (u32)data[i + 1] << 8;
+        out += kAlfabeto[(duplo >> 18) & 0x3F];
+        out += kAlfabeto[(duplo >> 12) & 0x3F];
+        out += kAlfabeto[(duplo >> 6) & 0x3F];
+        out += '=';
+    }
+    return out;
+}
+
 } // namespace thumb
 } // namespace vv

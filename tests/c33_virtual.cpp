@@ -16217,6 +16217,391 @@ int main() {
         }
     }
 
+    // ======================================================================
+    // FASE 1.3.7 — O CANVA QUE DESENHA COM O CÓDIGO DO JOGO (AUDITORIA-UI
+    // §4; o print do dono 1.3.4: «elementos da UI todos rectângulos VAZIOS
+    // (sem texto/raio/borda/imagem), os novos EMPILHAM no mesmo sítio»):
+    // (C1) a ENGINE renderiza a árvore pelo MESMO drawElement do Play (o
+    // comando «uiPreview» → PNG base64 no snapshot — o Canva Compose BLITA)
+    // e o PIXEL é AFERIDO no rasterizador soft (o PNG é RELIDO pelo loadPng
+    // de produção — o molde da FASE 13); (C2) a CASCATA de nascimento mata
+    // o empilhar; (C3) os ESTILOS REAIS (raio/sombra/inset/contorno + o
+    // ESTADO Down — as três caras) nascem com o elemento.
+    // ======================================================================
+    fase("FASE 1.3.7 — o canva com o código do jogo: o preview blitado, os estilos, a cascata");
+    {
+        // o ambiente: a GPU do stub deixa de ser no-op — RASTERIZA (o pixel
+        // do preview LÊ-SE de volta; o MESMO molde da FASE 13)
+        glstub::fb::resetState();
+        glstub::fb::enabled = true;
+        resetEngineForHarness();
+        auto st37 = std::make_unique<FakeStorage>();
+        FakeStorage* rawSt37 = st37.get();
+        check(Project::createNew(*rawSt37, "c33", g_project),
+              "37.0 projeto criado (a base da fase)");
+        g_storage = std::move(st37);
+        g_projectReady = true;
+        g_resources.setStorage(rawSt37);
+        g_gpu.init(&g_resources);
+        g_texCache = std::make_unique<TextureCache>(*rawSt37);
+        g_pipeline = std::make_unique<TexturePipeline>(g_hwCompressor, *g_texCache);
+        eglstub::g_surfaceW = 1536;
+        eglstub::g_surfaceH = 720;
+        android_app app37;
+        std::memset(&app37, 0, sizeof(app37));
+        app37.contentRect = {0, 24, 1512, 720};
+        onAppCmd(&app37, APP_CMD_INIT_WINDOW);
+        if (!g_font.ok()) {
+            const char* paths[] = {FONT_FIXTURE};
+            g_font.loadFromPaths(paths, 1, 28.0f);
+        }
+        g_ui.setFont(&g_font);
+        check(g_ready, "37.0 boot com o framebuffer REAL (o rasterizador soft)");
+        check(glstub::fb::enabled, "37.0 o modo fb persiste ao boot (ambiente)");
+
+        auto send37 = [](const std::string& json) -> bool {
+            return bridge::enqueueCommand(json.c_str(), json.size());
+        };
+        auto pump37 = [](int n = 2) {
+            for (int i = 0; i < n; ++i) {
+                bridge::frameTick(1.0f / 60.0f);
+                frame();
+            }
+        };
+        auto elemOf37 = [](const char* name) -> const UiElement* {
+            const Tic* t = g_scene.get(g_scene.find(name));
+            const Control* c = t ? t->getComponent<Control>() : nullptr;
+            return c ? &c->elem : nullptr;
+        };
+        auto b64Dec = [](const std::string& s, std::vector<u8>& out) -> bool {
+            static const char* A =
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            auto val = [&](char ch) -> int {
+                for (int i = 0; A[i]; ++i) {
+                    if (A[i] == ch) return i;
+                }
+                return -1;
+            };
+            out.clear();
+            u32 buf = 0;
+            int bits = 0;
+            for (char ch : s) {
+                if (ch == '=' || ch == '\n' || ch == '\r' || ch == ' ') continue;
+                const int v = val(ch);
+                if (v < 0) return false;
+                buf = (buf << 6) | static_cast<u32>(v);
+                bits += 6;
+                if (bits >= 8) {
+                    bits -= 8;
+                    out.push_back(static_cast<u8>((buf >> bits) & 0xFFu));
+                }
+            }
+            return !out.empty();
+        };
+        // o snapshot (o MESMO leitor do snapTics da FASE 8/35)
+        auto snap37 = []() -> Json {
+            const std::string s = bridge::snapshotCopy();
+            Json j;
+            if (s.empty() || !Json::parse(s.c_str(), s.size(), j)) {
+                return Json();
+            }
+            return j;
+        };
+
+        // ---- 37.1 O PREVIEW: a engine desenha; o PNG viaja; o PIXEL confere
+        passo("o preview: a engine desenha com o MESMO código do Play (o pixel confere)");
+        {
+            // o 1.º botão NASCE com cara (raio 8 + texto «Botão») e SOZINHO
+            // no palco (o pixel é DELE, sem irmãos por cima)
+            send37("{\"op\":\"uiAddElement\",\"kind\":\"button\"}");
+            pump37(3);
+            const UiElement* b1 = elemOf37("button");
+            check(b1 != nullptr, "37.1 o 1.º botão nasceu pela bridge");
+            check(b1 && std::fabs(b1->ox - (-b1->w * 0.5f)) < 0.01f,
+                  "37.1 o 1.º nasce CENTRADO no palco (o default de sempre)");
+            check(b1 && b1->radius == 8.0f,
+                  "37.1 o botão NOVO nasce com o RAIO do tema (8 — o print "
+                  "«rectângulos vazios» morre NA CRIAÇÃO)");
+            // o RENDER: a engine desenha a árvore pelo drawUiTreePreview
+            send37("{\"op\":\"uiPreview\",\"maxW\":1600}");
+            pump37(3);
+            Json j37 = snap37();
+            const Json* pv = j37.find("uiPreview");
+            check(pv != nullptr, "37.1 o snapshot publica o uiPreview {v,png}");
+            const Json* vJ = pv ? pv->find("v") : nullptr;
+            check(vJ && vJ->type == Json::Type::Number && vJ->number >= 1.0,
+                  "37.1 a versão do preview avança (v=1 no 1.º render)");
+            const Json* pngJ = pv ? pv->find("png") : nullptr;
+            check(pngJ && pngJ->type == Json::Type::String &&
+                      !pngJ->string.empty(),
+                  "37.1 o PNG base64 VIAJA no snapshot (uma vez por mudança)");
+            if (pngJ && !pngJ->string.empty() && b1) {
+                std::vector<u8> png;
+                check(b64Dec(pngJ->string, png) && png.size() > 8 &&
+                          png[0] == 0x89 && png[1] == 'P' && png[2] == 'N' &&
+                          png[3] == 'G',
+                      "37.1 o base64 descodifica em PNG (a assinatura 0x89PNG)");
+                vv::RawImage img;
+                std::string err;
+                check(vv::loadPng(png.data(), png.size(), img, err) &&
+                          img.ok(),
+                      "37.1 o PNG do preview RELIDO pelo loadPng de produção "
+                      "(o MESMO círculo da FASE 13)");
+                if (img.ok()) {
+                    // o palco: a largura do preview == o palco em k=1 (1536)
+                    const Json* treeJ = j37.find("uiTree");
+                    const Json* swJ = treeJ ? treeJ->find("w") : nullptr;
+                    const f32 sw37 = (swJ && swJ->type == Json::Type::Number)
+                        ? static_cast<f32>(swJ->number) : 0.0f;
+                    const Json* shJ = treeJ ? treeJ->find("h") : nullptr;
+                    const f32 sh37 = (shJ && shJ->type == Json::Type::Number)
+                        ? static_cast<f32>(shJ->number) : 0.0f;
+                    check(sw37 > 1000.0f && sh37 > 600.0f,
+                          "37.1 o palco do Canva publicado (1536×720)");
+                    check(img.width == static_cast<u32>(sw37 + 0.5f) &&
+                              img.height == static_cast<u32>(sh37 + 0.5f),
+                          "37.1 o preview é o PALCO INTEIRO (k=1 no maxW "
+                          "grande — WYSIWYG ao pixel)");
+                    // o rect do botão no palco (o resolver: Center/Middle)
+                    const f32 bx = sw37 * 0.5f + b1->ox;
+                    const f32 by = sh37 * 0.5f + b1->oy;
+                    auto px = [&](u32 x, u32 y) -> const u8* {
+                        const size_t i =
+                            (static_cast<size_t>(y) * img.width + x) * 4u;
+                        return i + 4 < img.rgba.size() + 1 &&
+                               i + 3 < img.rgba.size()
+                            ? &img.rgba[i] : nullptr;
+                    };
+                    const u8* cCentro = px(static_cast<u32>(bx + b1->w * 0.5f),
+                                           static_cast<u32>(by + b1->h * 0.5f));
+                    const u8* cDentro = px(static_cast<u32>(bx + 9.0f),
+                                           static_cast<u32>(by + 9.0f));
+                    const u8* cFora = px(static_cast<u32>(bx + 1.0f),
+                                          static_cast<u32>(by + 1.0f));
+                    check(cCentro && cDentro && cCentro[0] >= 40 &&
+                              cCentro[0] <= 52 && cDentro[0] >= 40 &&
+                              cDentro[0] <= 52,
+                          "37.1 o CENTRO do botão é o FILL LINE do tema "
+                          "(46 — o corpo está desenhado)");
+                    // O RAIO: (1,1) do canto está FORA do arco de 8 E do
+                    // traço (dist ao centro do arco 9,90 > 9) → BG 30; o
+                    // (9,9) está DENTRO (1,41 < 8) → FILL
+                    if (cFora) {
+                        std::printf(
+                            "    [dbg] canto(2,2)=%d,%d,%d "
+                            "(%d,%d)=? bgEsperado=30 fill=46\n",
+                            cFora[0], cFora[1], cFora[2], 0, 0);
+                    }
+                    check(cFora && cFora[0] <= 36,
+                          "37.1 o CANTO (1,1) é o BG (o arco ROUNDED corta — "
+                          "a 1.3.6 a casa desenhava QUADRADOS)");
+                    check(cDentro && cDentro[0] >= 40,
+                          "37.1 o (9,9) é o FILL (o arco cobre por dentro)");
+                    // O TEXTO: algum pixel ~245 (o «Botão» — o print
+                    // «sem texto»)
+                    int texto = 0;
+                    for (u32 y = static_cast<u32>(by + 6);
+                         y < static_cast<u32>(by + b1->h - 6) && y < img.height;
+                         ++y) {
+                        for (u32 x = static_cast<u32>(bx + 6);
+                             x < static_cast<u32>(bx + b1->w - 6) &&
+                             x < img.width; ++x) {
+                            const u8* p = px(x, y);
+                            if (p && p[0] > 200 && p[1] > 200) {
+                                ++texto;
+                            }
+                        }
+                    }
+                    check(texto > 4,
+                          "37.1 o TEXTO do botão está desenhado (os glifos "
+                          "do «Botão» — pixels ~245)");
+                }
+            }
+        }
+
+        // ---- 37.2 A CASCATA (o print «os novos EMPILHAM»)
+        passo("a cascata de nascimento: o 2.º a +48 do selecionado, o 3.º pelo n.º de irmãos");
+        {
+            send37("{\"op\":\"uiAddElement\",\"kind\":\"button\"}");
+            pump37(3);
+            const UiElement* b1 = elemOf37("button");
+            const UiElement* b2 = elemOf37("button.001");
+            check(b2 != nullptr, "37.2 o 2.º botão nasceu");
+            check(b1 && b2 && std::fabs(b2->ox - (b1->ox + 48.0f)) < 0.01f,
+                  "37.2 o 2.º nasce a +48px do selecionado (o +24 invisível "
+                  "a olho nu morre — Canva desloca a olho)");
+            // SEM seleção: seleciona a RAIZ (não é Control — o seed cala)
+            Handle rootH{};
+            g_scene.forEachActive([&](const Tic& t) {
+                if (!rootH.valid() &&
+                    g_scene.components().uiRoots().find(t.handle) != nullptr) {
+                    rootH = t.handle;
+                }
+            });
+            check(rootH.valid(), "37.2 a raiz da árvore de UI existe");
+            if (rootH.valid()) {
+                const u64 raw = (static_cast<u64>(rootH.generation) << 32) |
+                                rootH.index;
+                char sel[96];
+                std::snprintf(sel, sizeof(sel),
+                               "{\"op\":\"select\",\"handle\":%llu}",
+                               static_cast<unsigned long long>(raw));
+                send37(sel);
+                pump37(2);
+                send37("{\"op\":\"uiAddElement\",\"kind\":\"button\"}");
+                pump37(3);
+                const UiElement* b3 = elemOf37("button.002");
+                check(b3 && std::fabs(b3->ox -
+                      (-b3->w * 0.5f + 96.0f)) < 0.01f,
+                      "37.2 SEM seleção a CASCATA desloca pelo n.º de irmãos "
+                      "(o 3.º a +96 do centro — NUNCA empilha)");
+            }
+            // o 2.º JOYSTICK também nasce deslocado (o default relX/relY é
+            // o MESMO para todos — os stick caíam UNS POR CIMA DOS OUTROS)
+            send37("{\"op\":\"uiAddElement\",\"kind\":\"joystick\"}");
+            pump37(3);
+            send37("{\"op\":\"select\",\"handle\":0}");
+            pump37(2);
+            send37("{\"op\":\"uiAddElement\",\"kind\":\"joystick\"}");
+            pump37(3);
+            const Tic* j2 = g_scene.get(g_scene.find("joystick.001"));
+            const TouchControls* t2 = j2
+                ? j2->getComponent<TouchControls>() : nullptr;
+            check(t2 && std::fabs(t2->relX - (0.09375f + 0.12f)) < 0.001f,
+                  "37.2 o 2.º joystick nasce deslocado (+12% da largura — o "
+                  "default empilhado morre)");
+        }
+
+        // ---- 37.3 OS ESTILOS pela ponte (a FONTE ÚNICA é a tabela)
+        passo("os estilos REAIS pela bridge: raio/sombra/inset/contorno");
+        {
+            const Tic* bt = g_scene.get(g_scene.find("button"));
+            const u64 rawH = bt
+                ? (static_cast<u64>(bt->handle.generation) << 32) |
+                  bt->handle.index : 0ull;
+            auto setProp = [&](const char* prop, double valor) {
+                char c[160];
+                std::snprintf(c, sizeof(c),
+                              "{\"op\":\"setComponentProp\",\"handle\":%llu,"
+                              "\"component\":\"Control\",\"prop\":\"%s\","
+                              "\"value\":%.4f}",
+                              static_cast<unsigned long long>(rawH), prop,
+                              valor);
+                send37(c);
+                pump37(3);
+            };
+            if (bt) {
+                setProp("raio", 20.0);
+                check(elemOf37("button")->radius == 20.0f,
+                      "37.3 o RAIO escreve pela bridge e a engine guarda (20)");
+                setProp("sombra", 6.0);
+                check(elemOf37("button")->shadow == 6.0f,
+                      "37.3 a SOMBRA escreve pela bridge (6px de offset)");
+                setProp("inset", 24.0);
+                check(elemOf37("button")->inset == 24.0f,
+                      "37.3 o INSET do texto escreve pela bridge (24)");
+                send37("{\"op\":\"setComponentProp\",\"handle\":" +
+                           std::to_string(static_cast<unsigned long long>(rawH)) +
+                           ",\"component\":\"Control\",\"prop\":\"estilo\","
+                           "\"value\":\"contorno\"}");
+                pump37(3);
+                check(elemOf37("button")->textStyle ==
+                          UiElement::TextStyle::Outline,
+                      "37.3 o estilo CONTORNO chega ao elemento (o HUD que "
+                      "se lê sobre qualquer fundo)");
+            } else {
+                check(false, "37.3 o botão para os estilos (falta o TIC)");
+            }
+        }
+
+        // ---- 37.4 os DEFAULTS de estilo + o serializer (a fonte única)
+        passo("os defaults por tipo (elementDefaultStyles) + o .goni grava os estilos");
+        {
+            f32 r = -1.0f, in = -1.0f;
+            UiCanvas::elementDefaultStyles(UiElement::Kind::Button, r, in);
+            check(r == 8.0f && in == 10.0f,
+                  "37.4 o Button nasce raio 8 / inset 10 (kRadiusCard)");
+            UiCanvas::elementDefaultStyles(UiElement::Kind::Panel, r, in);
+            check(r == 0.0f,
+                  "37.4 o Panel nasce QUADRADO (raio 0 — o .goni antigo "
+                  "abre como sempre, byte a byte)");
+            UiCanvas::elementDefaultStyles(UiElement::Kind::InputText, r, in);
+            check(r == 6.0f,
+                  "37.4 o InputText nasce raio 6 (kRadiusField)");
+            // o serializer: as chaves raio/sombra/inset (o molde do
+            // readSrc36 — a RAIZ nasce do __FILE__, NUNCA do cwd: o ctest
+            // corre em build-tests/ e o fopen relativo morria no CI)
+            std::string f37 = __FILE__;
+            const size_t s137 = f37.find_last_of('/');
+            const size_t s237 = f37.substr(0, s137).find_last_of('/');
+            const std::string serPath = f37.substr(0, s237 + 1) +
+                "app/src/main/cpp/core/SceneSerializer.cpp";
+            std::FILE* fp = std::fopen(serPath.c_str(), "rb");
+            std::string ser;
+            if (fp) {
+                char buf[4096];
+                size_t n = 0;
+                while ((n = std::fread(buf, 1, sizeof(buf), fp)) > 0) {
+                    ser.append(buf, n);
+                }
+                std::fclose(fp);
+            }
+            check(!ser.empty(), "37.4 o SceneSerializer.cpp abre");
+            check(ser.find("je.addMember(\"raio\"") != std::string::npos &&
+                      ser.find("je.addMember(\"sombra\"") != std::string::npos &&
+                      ser.find("je.addMember(\"inset\"") != std::string::npos,
+                  "37.4 o .goni GRAVA os estilos (só != default)");
+            check(ser.find("e.radius = readF(\"raio\", 0.0f);") !=
+                      std::string::npos,
+                  "37.4 o .goni LÊ o raio ao carregar (ausente = 0)");
+        }
+
+        // ---- 37.5 AS TRÊS CARAS (o ESTADO Down acende a brasa)
+        passo("o estado visual: o Down acende a BRASA na moldura (o feedback que faltava)");
+        {
+            // o draw DIRETO no fb do stub (o MESMO caminho do preview):
+            // Normal → moldura TEXT (245); Down → moldura BRASA (255,90,31)
+            static UiContext tctx;
+            tctx.setFont(&g_font);
+            auto molduraDe = [&](UiElement::State st) -> int {
+                g_renderer.beginUiPass(96, 96);
+                const f32 bg[4] = {0.1176f, 0.1176f, 0.1176f, 1.0f};
+                glClearColor(bg[0], bg[1], bg[2], 1.0f);
+                glClear(GL_COLOR_BUFFER_BIT);
+                UiElement be;
+                be.kind = UiElement::Kind::Button;
+                be.w = 96.0f;
+                be.h = 96.0f;
+                be.color[0] = be.color[1] = be.color[2] = 0.1804f;
+                be.color[3] = 1.0f;
+                tctx.beginFrame(&g_renderer, nullptr, 96.0f, 96.0f);
+                ui::drawElement(tctx, be, {0.0f, 0.0f, 96.0f, 96.0f}, false,
+                                st);
+                tctx.endFrame();
+                g_renderer.endFrame();
+                std::vector<u8> rgba(96 * 96 * 4);
+                glReadPixels(0, 0, 96, 96, GL_RGBA, GL_UNSIGNED_BYTE,
+                             rgba.data());
+                // a moldura de 2px: o GL row 0 = o ÚLTIMO y do desenho
+                // (o ortho é y-down — a moldura de fundo vive NELE)
+                const size_t i = (0u * 96u + 2u) * 4u;
+                return rgba[i];
+            };
+            const int rNormal = molduraDe(UiElement::State::Normal);
+            const int rDown = molduraDe(UiElement::State::Down);
+            std::printf("    [dbg] moldura normal=%d down=%d\n", rNormal,
+                        rDown);
+            check(rNormal >= 225,
+                  "37.5 o NORMAL pinta a moldura TEXT (245 — a cara de "
+                  "sempre, byte a byte)");
+            check(rDown >= 250 && rDown <= 255,
+                  "37.5 o DOWN acende a BRASA na moldura (255,90,31 — o "
+                  "botão premido RESPONDE antes do release)");
+            check(rNormal != rDown,
+                  "37.5 as TRÊS CARAS distinguem-se no pixel (Normal/Down)");
+        }
+    }
+
     // ---- sumário -----------------------------------------------------------
     std::printf("\n== C33 VIRTUAL: %d check(s), %d falha(s) ==\n", g_checks, g_failed);
     if (g_failed == 0) {

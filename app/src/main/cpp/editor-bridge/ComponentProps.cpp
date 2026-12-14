@@ -1387,6 +1387,8 @@ const PChoice kAnchorVChoices[] = {
     {nullptr, nullptr}};
 const PChoice kTextStyleChoices[] = {
     {"normal", "Normal"}, {"negrito", "Negrito"}, {"italico", "Itálico"},
+    // 1.3.7 — o CONTORNO (o HUD que se lê sobre qualquer fundo)
+    {"contorno", "Contorno"},
     {nullptr, nullptr}};
 const PChoice kAlignChoices[] = {
     {"start", "Início"}, {"center", "Centro"}, {"end", "Fim"},
@@ -1622,6 +1624,9 @@ const PropDesc kControl[] = {
                    s = UiElement::TextStyle::Bold;
                else if (v.string == "italico")
                    s = UiElement::TextStyle::Italic;
+               // 1.3.7 — o CONTORNO entra no vocabulário do Inspector
+               else if (v.string == "contorno")
+                   s = UiElement::TextStyle::Outline;
                else return false;
                static_cast<Control*>(c)->elem.textStyle = s;
                return true;
@@ -1753,6 +1758,38 @@ const PropDesc kControl[] = {
             return true;
         },
         -100000.0, 100000.0, 0.05, true, ctlIsValueWidget),
+    // 1.3.7 (AUDITORIA-UI §4-C3/C5) — os ESTILOS REAIS no Inspector: o
+    // RAIO dos cantos, a SOMBRA (o offset do quad translúcido) e o INSET
+    // do texto. NO FIM da tabela (a ordem das 31 primeiras segue — o
+    // Inspector de sempre byte a byte; as novas crescem ao fundo no
+    // painel que ROLA)
+    num("raio", "raio",
+        [](const void* c) -> Json { return pstr(fmtNum(elemOf(c).radius)); },
+        [](void* c, const Json& v) -> bool {
+            if (v.type != Json::Type::Number) return false;
+            static_cast<Control*>(c)->elem.radius =
+                static_cast<f32>(std::clamp(v.number, 0.0, 64.0));
+            return true;
+        },
+        0.0, 64.0, 1.0),
+    num("sombra", "sombra",
+        [](const void* c) -> Json { return pstr(fmtNum(elemOf(c).shadow)); },
+        [](void* c, const Json& v) -> bool {
+            if (v.type != Json::Type::Number) return false;
+            static_cast<Control*>(c)->elem.shadow =
+                static_cast<f32>(std::clamp(v.number, 0.0, 32.0));
+            return true;
+        },
+        0.0, 32.0, 1.0),
+    num("inset", "inset",
+        [](const void* c) -> Json { return pstr(fmtNum(elemOf(c).inset)); },
+        [](void* c, const Json& v) -> bool {
+            if (v.type != Json::Type::Number) return false;
+            static_cast<Control*>(c)->elem.inset =
+                static_cast<f32>(std::clamp(v.number, 0.0, 64.0));
+            return true;
+        },
+        0.0, 64.0, 1.0),
 };
 
 // ---------------------------------------------------------------------------
@@ -1808,7 +1845,7 @@ const CompDesc kAllComps[] = {
      nullptr, nullptr},
     {"Skeleton", "Esqueleto (import)", kSkeleton, 1, nullptr, nullptr,
      nullptr},
-    {"Control", "", kControl, 31, nullptr, controlLabel, nullptr},
+    {"Control", "", kControl, 34, nullptr, controlLabel, nullptr},
     {"UIRoot", "Raiz de UI", kUIRoot, 1, nullptr, nullptr, nullptr},
 };
 
@@ -1828,7 +1865,7 @@ static_assert(sizeof(kParticleEmitter) / sizeof(PropDesc) == 11, "Particles");
 static_assert(sizeof(kEnvironment) / sizeof(PropDesc) == 21, "Environment");
 static_assert(sizeof(kTerrenoComp) / sizeof(PropDesc) == 12, "Terreno");
 static_assert(sizeof(kTouchControls) / sizeof(PropDesc) == 14, "Touch");
-static_assert(sizeof(kControl) / sizeof(PropDesc) == 31, "Control");
+static_assert(sizeof(kControl) / sizeof(PropDesc) == 34, "Control");
 
 } // namespace
 

@@ -591,6 +591,15 @@ void UiContext::labelStyled(f32 xBaseline, f32 yBaseline, const char* text,
     auditLabel_(xBaseline, yBaseline, text, 0.0f, false, k);
     const bool bold = style == static_cast<u8>(1);
     const bool italic = style == static_cast<u8>(2);
+    // 1.3.7 — o CONTORNO (AUDITORIA-UI §4-C3): cada glifo desenha 4×
+    // deslocado (1px·k) no tom BG ANTES do centro — o texto lê-se sobre
+    // QUALQUER fundo (o HUD de sempre que faltava; o mono da casa: zero
+    // shaders, o MESMO batch)
+    const bool outline = style == static_cast<u8>(3);
+    const f32 outlineCol[4] = {theme::kTheme.bg[0], theme::kTheme.bg[1],
+                               theme::kTheme.bg[2], 1.0f};
+    // o deslocamento segue a CONVENÇÃO do negrito (1px em k=1; 0.5 abaixo)
+    const f32 ol = k >= 1.0f ? 1.0f : 0.5f;
     // FASE UI H: em monoMode os glifos vão ao batch PRÓPRIO (a textura do
     // 2.º atlas submetida à parte no endFrame — o batch é de textura única)
     QuadBatch& gb = mono_ ? glyphsMono_ : glyphs_;
@@ -611,6 +620,17 @@ void UiContext::labelStyled(f32 xBaseline, f32 yBaseline, const char* text,
         const f32 gy = yBaseline + g->yoff * k;
         const f32 gw = g->w * k;
         const f32 gh = g->h * k;
+        // 1.3.7 — o CONTORNO primeiro (4 deslocamentos no tom BG)
+        if (outline) {
+            emitTo(gb, gx - ol, gy, gw, gh, g->u0, g->v0, g->u1, g->v1,
+                   outlineCol);
+            emitTo(gb, gx + ol, gy, gw, gh, g->u0, g->v0, g->u1, g->v1,
+                   outlineCol);
+            emitTo(gb, gx, gy - ol, gw, gh, g->u0, g->v0, g->u1, g->v1,
+                   outlineCol);
+            emitTo(gb, gx, gy + ol, gw, gh, g->u0, g->v0, g->u1, g->v1,
+                   outlineCol);
+        }
         const u32 passes = bold ? 2u : 1u;
         for (u32 pass = 0; pass < passes; ++pass) {
             const f32 ox = bold ? static_cast<f32>(pass) * (k >= 1.0f ? 1.0f : 0.5f) : 0.0f;

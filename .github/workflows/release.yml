@@ -242,6 +242,15 @@ jobs:
       - name: Gate 1.3.6 (a densidade e o layout)
         run: python3 scripts/check_136_densidade_layout.py
 
+      # 1.3.7 (AUDITORIA-UI §4; o print do dono 1.3.4: «elementos da UI
+      # todos rectângulos VAZIOS, os novos EMPILHAM»): o gate ESTRUTURAL
+      # do Canva que desenha com o código do jogo (o preview da ENGINE
+      # blitado + os estilos raio/sombra/inset/contorno + o estado Down +
+      # a cascata de nascimento + os gizmos 4-cantos/snap-15°/âncora +
+      # as 34 props do Control no painel que ROLA)
+      - name: Gate 1.3.7 (o Canva com o código do jogo)
+        run: python3 scripts/check_137_canva_estilos.py
+
       - name: Gate de formatação e regressão do diagnóstico do overlay
         run: bash scripts/test_overlay_diag.sh
 

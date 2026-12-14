@@ -2111,7 +2111,10 @@ std::string uniqueNewTicName(Scene& scene, const std::string& base) {
 
 // o filho novo herda a posição do elemento selecionado (o padrão 0.7.4:
 // nascer perto de onde se estava a trabalhar — mas no PAI raiz, nunca
-// dentro do selecionado: o reparent é gesto explícito da Hierarchy)
+// dentro do selecionado: o reparent é gesto explícito da Hierarchy).
+// 1.3.7 (AUDITORIA-UI §2.1/§4-C2 — o print «os novos EMPILHAM»): o passo
+// sobe de 24 para 48px — o irmão novo VÊ-SE ao lado do que estava a ser
+// editado (o +24 era invisível a olho nu; Canva desloca o novo a olho)
 void seedPosFromSelection(const Scene& scene, const EditorState& st,
                           UiElement& e) {
     const Tic* sel = scene.get(st.selected);
@@ -2119,11 +2122,33 @@ void seedPosFromSelection(const Scene& scene, const EditorState& st,
         return;
     }
     if (const Control* c = sel->getComponent<Control>()) {
-        e.ox = c->elem.ox + 24.0f;   // o mesmo offset do irmão, deslocado
-        e.oy = c->elem.oy + 24.0f;
+        e.ox = c->elem.ox + 48.0f;   // o mesmo offset do irmão, deslocado
+        e.oy = c->elem.oy + 48.0f;
         e.anchorH = c->elem.anchorH;
         e.anchorV = c->elem.anchorV;
     }
+}
+
+// 1.3.7 — A CASCATA SEM SELEÇÃO: sem elemento selecionado, o novo nasce
+// deslocado pelo N.º DE IRMÃOS (o print do dono: TODO o elemento caía no
+// CENTRO EXATO do palco — o default centrado só vale para o PRIMEIRO).
+// O passo de 48px com 6 colunas / 4 filas cabe no palco de sempre (1600px)
+// e repete SEM voltar ao centro (o dono vê o novo AQUILO a andar)
+static void cascadePosFromSiblings(const Scene& scene, const Handle root,
+                                   const Handle novo, UiElement& e) {
+    const i32 rootSlot = static_cast<i32>(root.index);
+    u32 n = 0;
+    scene.forEachActive([&](const Tic& t) {
+        if (t.handle != novo && t.parent == rootSlot &&
+            scene.components().controls().find(t.handle) != nullptr) {
+            ++n;
+        }
+    });
+    if (n == 0) {
+        return;   // o PRIMEIRO fica centrado (o default de sempre)
+    }
+    e.ox += (n % 6u) * 48.0f;
+    e.oy += (n % 4u) * 48.0f;
 }
 
 } // namespace
@@ -2171,11 +2196,19 @@ bool uiAddTreeElement(Scene& scene, EditorState& st, u32 kind, f32 sw,
     // os MESMOS defaults de criação do addElement (tamanho/cor/texto —
     // a FONTE ÚNICA partilhada), centrado como sempre
     UiCanvas::elementDefaults(k, ctl->elem.w, ctl->elem.h, ctl->elem.color);
+    // 1.3.7 (AUDITORIA-UI §4-C2/§4-C3) — os DEFAULTS DE ESTILO: o elemento
+    // NOVO nasce COM CARA (o raio do kRadiusCard/kRadiusField por tipo) —
+    // o print «rectângulos vazios» morre NA CRIAÇÃO; os .goni antigos sem
+    // raio continuam a abrir QUADRADOS byte a byte
+    UiCanvas::elementDefaultStyles(k, ctl->elem.radius, ctl->elem.inset);
     ctl->elem.anchorH = UiElement::AnchorH::Center;
     ctl->elem.anchorV = UiElement::AnchorV::Middle;
     ctl->elem.ox = -ctl->elem.w * 0.5f;
     ctl->elem.oy = -ctl->elem.h * 0.5f;
     UiCanvas::elementDefaultText(k, ctl->elem.text);
+    // 1.3.7 — a CASCATA sem seleção (o print «os novos EMPILHAM no mesmo
+    // sítio»: o centrado só vale para o PRIMEIRO irmão)
+    cascadePosFromSiblings(scene, root, h, ctl->elem);
     seedPosFromSelection(scene, st, ctl->elem);
     (void)sw;
     (void)sh;
@@ -2206,6 +2239,28 @@ bool uiAddTreeJoystick(Scene& scene, EditorState& st) {
     }
     ctl->setKind(Control::Kind::Joystick);
     ctl->elem.name = t->name;
+    // 1.3.7 (AUDITORIA-UI §4-C2 — o print «os novos EMPILHAM»): o 2.º
+    // joystick nasce DESLOCADO — o default relX/relY é o MESMO para todos
+    // (o canto inferior-esquerdo) e os stick caíam UNS POR CIMA DOS OUTROS;
+    // a cascata desloca 12% da largura por irmão (3 colunas, depois sobe).
+    // (o TIC novo JÁ está na cena: conta-se EXCLUINDO-o)
+    {
+        const i32 rootSlot = static_cast<i32>(root.index);
+        u32 n = 0;
+        scene.forEachActive([&](const Tic& t2) {
+            if (t2.handle != h && t2.parent == rootSlot &&
+                scene.components().touchControls().find(t2.handle) !=
+                    nullptr) {
+                ++n;
+            }
+        });
+        if (n > 0) {
+            tc->relX = std::clamp(
+                tc->relX + (n % 3u) * 0.12f, 0.02f, 0.95f);
+            tc->relY = std::clamp(
+                tc->relY - (n / 3u) * 0.12f, 0.05f, 0.98f);
+        }
+    }
     selectTic(st, h);
     st.selJoystick = true;   // nasce em edição (o padrão do +Joystick)
     return true;

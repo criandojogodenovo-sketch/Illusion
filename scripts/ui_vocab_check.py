@@ -131,11 +131,14 @@ def main() -> int:
                 print(f"  FALHOU  {rel}: {pat} — {why}")
     # (M12) a CAPTURA fora do hot path: em main.cpp o encodePngRgb vive
     # SÓ (1) no worker do thumb (assíncrono — D7), (2) no export de layout
-    # (diagnóstico PEDIDO — nunca corre no frame) e, desde a F4-Z2, (3) no
-    # worker da CAIXA NEGRA (o MESMO padrão do thumb: o frame GL entrega o
-    # rgba cru no PONTO SEGURO; o flip+encode+escrita vivem no thread de
-    # jobs — platform/main.cpp blackboxWorker). O encode NO FRAME do render
-    # segue VERMELHO — a mutação M12.
+    # (diagnóstico PEDIDO — nunca corre no frame), (3) no worker da CAIXA
+    # NEGRA (o MESMO padrão do thumb: o frame GL entrega o rgba cru no
+    # PONTO SEGURO; o flip+encode+escrita vivem no thread de jobs —
+    # platform/main.cpp blackboxWorker) e, desde a 1.3.7, (4) no PREVIEW
+    # do Canva (renderUiPreviewPng — A PEDIDO do comando «uiPreview»: ao
+    # abrir/largar/criar, NUNCA por frame; o caminho do comando da bridge
+    # é fora dos passes do frame — o hot path do render segue INTOCADO).
+    # O encode NO FRAME do render segue VERMELHO — a mutação M12.
     main_cpp = strip_comments(
         (ROOT / "app/src/main/cpp/platform/main.cpp").read_text(encoding="utf-8"))
     n_enc = main_cpp.count("encodePngRgb")
@@ -147,12 +150,17 @@ def main() -> int:
     bb_end = main_cpp.find("static void blackboxCaptureIfPending")
     enc_in_bb = (bb_start >= 0 and bb_end > bb_start and
                  main_cpp[bb_start:bb_end].count("encodePngRgb") == 1)
-    if n_enc != 3 or not enc_in_worker or not enc_in_bb:
+    pv_start = main_cpp.find("const char* renderUiPreviewPng(f32 maxW)")
+    pv_end = main_cpp.find("thumb::b64Encode(png.data(), png.size())")
+    enc_in_pv = (pv_start >= 0 and pv_end > pv_start and
+                 main_cpp[pv_start:pv_end].count("encodePngRgb") == 1)
+    if n_enc != 4 or not enc_in_worker or not enc_in_bb or not enc_in_pv:
         bad += 1
         print(f"  FALHOU  platform/main.cpp: encodePngRgb ×{n_enc} fora do "
               f"padrão (1 no worker do thumb + 1 no export de layout + 1 "
-              f"no worker da caixa negra, cada um no SEU thread de jobs) — "
-              f"a captura no hot path do render é a mutação M12")
+              f"no worker da caixa negra + 1 no preview do Canva — cada um "
+              f"no SEU thread/pedido) — a captura no hot path do render "
+              f"é a mutação M12")
 
     # (D15 · 0.9.6.19) A TABELA DO MENU é PT: os fragmentos EN na tabela
     # kMenu (e nos rótulos dinâmicos) do drawFileMenu são VERMELHOS. A

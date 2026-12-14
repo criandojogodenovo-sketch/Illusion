@@ -366,7 +366,7 @@ static const f32* texTint(const UiElement& e) {
 }
 
 bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
-                 bool sel) {
+                 bool sel, UiElement::State st) {
     if (!e.visible || r.w <= 0.0f || r.h <= 0.0f) {
         return false;
     }
@@ -381,6 +381,58 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
     // desenho escalam com ele (10*k, 20*k, molduras*k...) — o mini-canvas é
     // o Play REDUZIDO ao pixel; no Play k = 1 (comportamento 0.7.3 exato)
     const f32 k = uictx.textScale();
+
+    // 1.3.7 (AUDITORIA-UI §1/§4-C3) — OS ESTILOS REAIS no MESMO código do
+    // Play: o RAIO (panelRounded/frameRounded — os primitivos da casa já
+    // existiam para o CHROME do editor; agora o JOGO os usa), a SOMBRA (o
+    // quad translúcido deslocado por baixo — a simulação honesta, zero
+    // blur) e o ESTADO Down (o botão ARMADO acende brasa — o feedback que
+    // faltava). radius=0/shadow=0 = o desenho de sempre, byte a byte.
+    const bool rounded = e.radius > 0.0f;
+    const f32 rad = e.radius * k;   // o raio ESCALA com o contexto (paridade)
+    auto drawShadow = [&]() {
+        if (e.shadow <= 0.0f) return;
+        const f32 o = e.shadow * k;
+        const f32 sh[4] = {0.0f, 0.0f, 0.0f, 0.35f};
+        if (rounded) {
+            uictx.panelRounded(r.x + o, r.y + o, r.w, r.h, rad, sh);
+        } else {
+            uictx.panel(r.x + o, r.y + o, r.w, r.h, sh);
+        }
+    };
+    auto drawFill = [&](const f32 col[4]) {
+        if (rounded) {
+            uictx.panelRounded(r.x, r.y, r.w, r.h, rad, col);
+        } else {
+            uictx.panel(r.x, r.y, r.w, r.h, col);
+        }
+    };
+    auto drawFrame = [&](f32 t, const f32 col[4]) {
+        if (rounded) {
+            uictx.frameRounded(r.x, r.y, r.w, r.h, t, rad, col);
+        } else {
+            uictx.frame(r.x, r.y, r.w, r.h, t, col);
+        }
+    };
+    // 1.3.7 — o ESTADO (as TRÊS caras): Normal (a de sempre) · Down (o dedo
+    // em cima do botão ARMADO — o fill mistura a BRASA 25% e a moldura
+    // ACENDE) · Hot (o cursor por cima — clareia 12%; no toque não vive,
+    // fica para o editor). O print «sem feedback» morre AQUI.
+    const bool down = st == UiElement::State::Down;
+    const bool hot = st == UiElement::State::Hot;
+    f32 fillS[4];
+    auto stateFillInto = [&](const f32 col[4]) -> const f32* {
+        for (int i = 0; i < 4; ++i) fillS[i] = col[i];
+        const f32 mix = down ? 0.25f : (hot ? 0.12f : 0.0f);
+        if (mix > 0.0f) {
+            for (int i = 0; i < 3; ++i) {
+                fillS[i] = col[i] * (1.0f - mix) + brasa[i] * mix;
+            }
+        }
+        return fillS;
+    };
+    // a moldura do elemento COM ESTADO (Button/Menu: o Down acende a BRASA)
+    const f32* const stateFrameColor = down ? brasa : text;
 
     // 0.8.6 — ROTAÇÃO do elemento (não-containers): TODOS os quads emitidos
     // abaixo (fundo/textura/texto) giram à volta do centro do rect. O clip
@@ -424,13 +476,14 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
             // 0.7.4: textura de fundo OPCIONAL (tex: no Inspector — ref em
             // e.image). Com textura: quad texturizado + moldura; sem
             // resolver/textura: fill sólido honesto (nunca finge)
+            drawShadow();
             if (!e.image.empty() &&
                 uictx.imageQuad(r.x, r.y, r.w, r.h, e.image, texTint(e))) {
-                uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
+                drawFrame(1.0f * k, line);
                 break;
             }
-            uictx.panel(r.x, r.y, r.w, r.h, e.color);
-            uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
+            drawFill(e.color);
+            drawFrame(1.0f * k, line);
             break;
 
         case UiElement::Kind::Label: {
@@ -438,30 +491,37 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
             // o fix do C33 "Label com fundo claro fixo"). Fundo OPCIONAL:
             // alpha > 0 desenha o painel com a cor COM ALPHA do elemento.
             if (e.color[3] > 0.001f) {
-                uictx.panel(r.x, r.y, r.w, r.h, e.color);
+                drawShadow();
+                drawFill(e.color);
             }
-            // texto centrado verticalmente, fitted à largura (nunca sai)
+            // texto centrado verticalmente, fitted à largura (nunca sai);
+            // 1.3.7 — o INSET é PROP (default 10 = o gramado de sempre)
             const TextMetrics tmE = fMetrics();
             const f32 baseline =
                 r.y + (r.h - tmE.block()) * 0.5f + tmE.ascent;
-            fText(r.x + 10.0f * k, baseline, e.text.c_str(), r.w - 20.0f * k);
+            fText(r.x + e.inset * k, baseline, e.text.c_str(),
+                  r.w - 2.0f * e.inset * k);
             break;
         }
 
         case UiElement::Kind::Button: {
             // 0.7.4: textura de fundo OPCIONAL (tex: — como o Panel); sem
-            // textura mantém o fill ESCURO default do botão (C33)
+            // textura mantém o fill ESCURO default do botão (C33).
+            // 1.3.7: sombra + raio + o ESTADO Down (o botão ARMADO acende
+            // a BRASA — o feedback que faltava no print)
+            drawShadow();
             const bool textured =
                 !e.image.empty() &&
                 uictx.imageQuad(r.x, r.y, r.w, r.h, e.image, texTint(e));
             if (!textured) {
-                uictx.panel(r.x, r.y, r.w, r.h, e.color);
+                drawFill(stateFillInto(e.color));
             }
-            uictx.frame(r.x, r.y, r.w, r.h, 2.0f * k, text);
+            drawFrame(2.0f * k, stateFrameColor);
             const TextMetrics tmE = fMetrics();
             const f32 baseline =
                 r.y + (r.h - tmE.block()) * 0.5f + tmE.ascent;
-            fText(r.x + 10.0f * k, baseline, e.text.c_str(), r.w - 20.0f * k);
+            fText(r.x + e.inset * k, baseline, e.text.c_str(),
+                  r.w - 2.0f * e.inset * k);
             break;
         }
 
@@ -470,11 +530,12 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
             // partilhado (o main liga ao GpuAssets). SEM imagem escolhida
             // ou carga falhada → PLACEHOLDER claro: moldura + "(sem imagem)"
             // centrado (0.7.4 — o fix do C33 do gap crítico do Image)
+            drawShadow();
             if (uictx.imageQuad(r.x, r.y, r.w, r.h, e.image, texTint(e))) {
                 break;   // textura emitida (batch de imagens do UiContext)
             }
-            uictx.panel(r.x, r.y, r.w, r.h, e.color);
-            uictx.frame(r.x, r.y, r.w, r.h, 2.0f * k, line);
+            drawFill(e.color);
+            drawFrame(2.0f * k, line);
             if (e.image.empty()) {
                 const TextMetrics tm = uictx.textMetrics();
                 const f32 tw = uictx.fontWidth("(sem imagem)");
@@ -496,7 +557,10 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
             // lista vertical de botões (uma linha por item do texto).
             // 0.7.4: espaçamento entre itens (spacing), fundo das linhas
             // ON/OFF (alpha do elemento: 0 = só texto) e alinhamento do
-            // texto nas linhas (start/center/end — default start = 0.7.3)
+            // texto nas linhas (start/center/end — default start = 0.7.3).
+            // 1.3.7: sombra do bloco + o ESTADO Down acende a moldura da
+            // LINHA armada (o menu ARMADO responde antes do release)
+            drawShadow();
             const u32 n = menuLineCount(e);
             const bool rowBg = e.color[3] > 0.001f;
             const TextMetrics tm = uictx.textMetrics();
@@ -505,20 +569,23 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
                 menuLineAt(e, i, label, target);
                 const UiRect row = menuItemRect(e, r, i);
                 if (rowBg) {
-                    uictx.panel(row.x, row.y, row.w, row.h, e.color);
-                    uictx.frame(row.x, row.y, row.w, row.h, 1.0f * k, line);
+                    uictx.panel(row.x, row.y, row.w, row.h,
+                                stateFillInto(e.color));
+                    uictx.frame(row.x, row.y, row.w, row.h, 1.0f * k,
+                                down ? brasa : line);
                 }
                 const f32 baseline =
                     row.y + (row.h - tm.block()) * 0.5f + tm.ascent;
                 const f32 tw = uictx.fontWidth(label.c_str()) * e.fontScale;
-                f32 tx = row.x + 10.0f * k;
+                f32 tx = row.x + e.inset * k;
                 if (e.align == UiElement::Align::Center) {
                     tx = row.x + (row.w - tw) * 0.5f;
                 } else if (e.align == UiElement::Align::End) {
-                    tx = row.x + row.w - 10.0f * k - tw;
+                    tx = row.x + row.w - e.inset * k - tw;
                 }
                 if (e.align == UiElement::Align::Start) {
-                    fText(tx, baseline, label.c_str(), row.w - 20.0f * k);
+                    fText(tx, baseline, label.c_str(),
+                          row.w - 2.0f * e.inset * k);
                 } else {
                     fText(tx, baseline, label.c_str(), row.w);   // já centrado
                 }
@@ -527,20 +594,24 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
         }
 
         case UiElement::Kind::Card: {
-            // panel + borda + label (título no topo)
-            uictx.panel(r.x, r.y, r.w, r.h, e.color);
-            uictx.frame(r.x, r.y, r.w, r.h, 2.0f * k, text);
+            // panel + borda + label (título no topo); 1.3.7 — sombra+raio
+            drawShadow();
+            drawFill(e.color);
+            drawFrame(2.0f * k, text);
             const TextMetrics tmE = fMetrics();
             const f32 titleH = tmE.block() + 12.0f * k;
             uictx.panel(r.x, r.y + titleH, r.w, 1.0f * k, line);
             const f32 baseline = r.y + (titleH - tmE.block()) * 0.5f + tmE.ascent;
-            fText(r.x + 10.0f * k, baseline, e.text.c_str(), r.w - 20.0f * k);
+            fText(r.x + e.inset * k, baseline, e.text.c_str(),
+                  r.w - 2.0f * e.inset * k);
             break;
         }
 
         case UiElement::Kind::Article: {
-            // texto multilinha com wrap pela largura (greedy por palavras)
-            uictx.panel(r.x, r.y, r.w, r.h, e.color);
+            // texto multilinha com wrap pela largura (greedy por palavras);
+            // 1.3.7 — sombra+raio+inset PROP
+            drawShadow();
+            drawFill(e.color);
             const TextMetrics tmE = fMetrics();   // 0.8.6: métricas do elemento
             const f32 rowH = tmE.block() + 4.0f * k;
             f32 cy = r.y + 8.0f * k;
@@ -548,7 +619,7 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
             char word[96];
             char lineBuf[256];
             lineBuf[0] = '\0';
-            const f32 maxW = r.w - 20.0f * k;
+            const f32 maxW = r.w - 2.0f * e.inset * k;
             while (*p && cy + tmE.block() <= r.y + r.h) {
                 // palavra seguinte
                 int wl = 0;
@@ -570,20 +641,20 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
                 if (lineBuf[0] &&
                     uictx.fontWidth(candidate) * e.fontScale > maxW) {
                     // linha cheia → emite e começa nova com a palavra
-                    fText(r.x + 10.0f * k, cy + tmE.ascent, lineBuf, maxW);
+                    fText(r.x + e.inset * k, cy + tmE.ascent, lineBuf, maxW);
                     cy += rowH;
                     std::snprintf(lineBuf, sizeof(lineBuf), "%s", word);
                 } else {
                     std::snprintf(lineBuf, sizeof(lineBuf), "%s", candidate);
                 }
                 if (hardBreak) {
-                    fText(r.x + 10.0f * k, cy + tmE.ascent, lineBuf, maxW);
+                    fText(r.x + e.inset * k, cy + tmE.ascent, lineBuf, maxW);
                     cy += rowH;
                     lineBuf[0] = '\0';
                 }
             }
             if (lineBuf[0] && cy + tmE.block() <= r.y + r.h) {
-                fText(r.x + 10.0f * k, cy + tmE.ascent, lineBuf, maxW);
+                fText(r.x + e.inset * k, cy + tmE.ascent, lineBuf, maxW);
             }
             break;
         }
@@ -594,8 +665,9 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
             // os FILHOS são desenhados pelo chamador (drawCanvas/viewport 2D)
             // com os rects do resolver e o CLIP do rect do pai
             if (e.color[3] > 0.001f) {
-                uictx.panel(r.x, r.y, r.w, r.h, e.color);
-                uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
+                drawShadow();
+                drawFill(e.color);
+                drawFrame(1.0f * k, line);
             }
             break;
 
@@ -603,15 +675,17 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
             // 1.2.7 (ADR-005 P1) — o CAMPO: fundo + moldura + o texto (o
             // VALOR vive em e.text — vazio desenha o campo vazio; o caret e
             // o anel de FOCO são do drawInputFocus do Play, que conhece o
-            // TIC focado — aqui o draw é puro do elemento)
-            uictx.panel(r.x, r.y, r.w, r.h, e.color);
-            uictx.frame(r.x, r.y, r.w, r.h, 2.0f * k, line);
+            // TIC focado — aqui o draw é puro do elemento).
+            // 1.3.7 — sombra + o RAIO do kRadiusField no NASCIMENTO
+            drawShadow();
+            drawFill(e.color);
+            drawFrame(2.0f * k, line);
             if (!e.text.empty()) {
                 const TextMetrics tmE = fMetrics();
                 const f32 baseline =
                     r.y + (r.h - tmE.block()) * 0.5f + tmE.ascent;
-                fText(r.x + 10.0f * k, baseline, e.text.c_str(),
-                      r.w - 20.0f * k);
+                fText(r.x + e.inset * k, baseline, e.text.c_str(),
+                      r.w - 2.0f * e.inset * k);
             }
             break;
         }
@@ -621,8 +695,9 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
             // containers; os FILHOS desenham CLIPADOS ao rect (drawCanvas) e
             // o THUMB vive no drawCanvas (precisa do contentH do resolver)
             if (e.color[3] > 0.001f) {
-                uictx.panel(r.x, r.y, r.w, r.h, e.color);
-                uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
+                drawShadow();
+                drawFill(e.color);
+                drawFrame(1.0f * k, line);
             }
             break;
 
@@ -630,11 +705,14 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
         // widgets de VALOR — desenhados com os QUADS da casa (panel/frame):
         // nada de shaders novos, o orçamento do C33 manda.
         case UiElement::Kind::Slider: {
-            // o TRILHO: a faixa central (h/4) + o BOTÃO quadrado (h/2) na
-            // posição do valor — a fração (value−vmin)/(vmax−vmin) clampada
-            // (o vmax<=vmin degrada a 0 — a defesa honesta, nunca NaN)
-            uictx.panel(r.x, r.y, r.w, r.h, e.color);
-            uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
+            // o TRILHO: a faixa central (h/4) + o BOTÃO (h/2) na posição do
+            // valor — a fração (value−vmin)/(vmax−vmin) clampada (o vmax<=vmin
+            // degrada a 0 — a defesa honesta, nunca NaN). 1.3.7: sombra + o
+            // raio NO CORPO e NO BOTÃO (radius>0 — o botão REDONDO de sempre
+            // quando o dono quer; 0 = o quadrado mono como antes)
+            drawShadow();
+            drawFill(e.color);
+            drawFrame(1.0f * k, line);
             const f32 span = e.vmax - e.vmin;
             const f32 frac = span > 0.0001f
                 ? (e.value - e.vmin) / span
@@ -648,23 +726,34 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
                         brasa);
             uictx.panel(r.x + 4.0f * k + fillW, cy - trackH * 0.5f,
                         (r.w - 8.0f * k) - fillW, trackH, line);
-            // o BOTÃO: um quadrado h/2 centrado na posição (a moldura TEXT)
+            // o BOTÃO: um quadrado h/2 centrado na posição (a moldura TEXT);
+            // com RAIO → a PILARINA da casa (o círculo h/2 honesto)
             const f32 knobS = r.h * 0.5f;
             const f32 knobX = r.x + 4.0f * k + fillW - knobS * 0.5f;
-            uictx.panel(knobX, cy - knobS * 0.5f, knobS, knobS, text);
-            uictx.frame(knobX, cy - knobS * 0.5f, knobS, knobS, 1.0f * k,
-                        line);
+            if (rounded) {
+                uictx.panelPill(knobX, cy - knobS * 0.5f, knobS, knobS, text);
+            } else {
+                uictx.panel(knobX, cy - knobS * 0.5f, knobS, knobS, text);
+                uictx.frame(knobX, cy - knobS * 0.5f, knobS, knobS, 1.0f * k,
+                            line);
+            }
             break;
         }
 
         case UiElement::Kind::Toggle: {
             // o INTERRUPTOR: a pill (h) dividida em duas metades — o
             // «trilho» ON/OFF (a brasa quando value>0.5, LINE quando off) +
-            // o BOTÃO REDONDO (h−8px) na metade corrente (redondo = o panel
-            // com cantos… a casa desenha QUADRADOS: o botão é um quadrado
-            // h−8 com a moldura — a linguagem mono do SDF da casa)
-            uictx.panel(r.x, r.y, r.w, r.h, e.color);
-            uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
+            // o BOTÃO na metade corrente. 1.3.7: com RAIO o corpo é a PILARINA
+            // (panelPill) e o botão REDONDO de verdade (o comentário antigo
+            // confessava «a casa desenha QUADRADOS» — agora SÓ QUANDO se
+            // quer quadrado: radius=0 continua o mono de sempre)
+            drawShadow();
+            if (rounded) {
+                uictx.panelPill(r.x, r.y, r.w, r.h, e.color);
+            } else {
+                uictx.panel(r.x, r.y, r.w, r.h, e.color);
+                uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
+            }
             const bool on = e.value > 0.5f;
             const f32 halfW = r.w * 0.5f;
             uictx.panel(r.x + 2.0f * k, r.y + 2.0f * k,
@@ -673,25 +762,37 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
             const f32 knobS = r.h - 8.0f * k;
             const f32 knobX = on ? r.x + r.w - knobS - 4.0f * k
                                  : r.x + 4.0f * k;
-            uictx.panel(knobX, r.y + (r.h - knobS) * 0.5f, knobS, knobS,
-                        text);
-            uictx.frame(knobX, r.y + (r.h - knobS) * 0.5f, knobS, knobS,
-                        1.0f * k, line);
+            if (rounded) {
+                uictx.panelPill(knobX, r.y + (r.h - knobS) * 0.5f, knobS,
+                                knobS, text);
+            } else {
+                uictx.panel(knobX, r.y + (r.h - knobS) * 0.5f, knobS, knobS,
+                            text);
+                uictx.frame(knobX, r.y + (r.h - knobS) * 0.5f, knobS, knobS,
+                            1.0f * k, line);
+            }
             break;
         }
 
         case UiElement::Kind::HealthBar: {
             // a BARRA: a moldura LINE + o preenchimento pela fração 0..1
             // (a brasa; clampada — a defesa honesta) — o formato clássico
-            // do HUD (o valor escreve-se por V.ONI/Inspector em Play)
-            uictx.panel(r.x, r.y, r.w, r.h, e.color);
-            uictx.frame(r.x, r.y, r.w, r.h, 1.0f * k, line);
+            // do HUD (o valor escreve-se por V.ONI/Inspector em Play).
+            // 1.3.7: sombra + raio no CORPO e no FILL
+            drawShadow();
+            drawFill(e.color);
+            drawFrame(1.0f * k, line);
             const f32 frac = e.value < 0.0f ? 0.0f
                 : (e.value > 1.0f ? 1.0f : e.value);
             const f32 fillW = (r.w - 4.0f * k) * frac;
             if (fillW > 0.0f) {
-                uictx.panel(r.x + 2.0f * k, r.y + 2.0f * k, fillW,
-                            r.h - 4.0f * k, brasa);
+                if (rounded) {
+                    uictx.panelRounded(r.x + 2.0f * k, r.y + 2.0f * k, fillW,
+                                       r.h - 4.0f * k, rad * 0.5f, brasa);
+                } else {
+                    uictx.panel(r.x + 2.0f * k, r.y + 2.0f * k, fillW,
+                                r.h - 4.0f * k, brasa);
+                }
             }
             break;
         }
@@ -709,8 +810,10 @@ bool drawElement(UiContext& uictx, const UiElement& e, const UiRect& r,
 // desenha o canvas inteiro (FONTE ÚNICA de layout: o resolver). Os FILHOS de
 // containers desenham com o CLIP do rect do pai (nada transborda — o Play
 // recorta na borda do ecrã, o editor recorta no mini-ecrã: paridade).
+// 1.3.7: `elemStates` (opcional) carrega o ESTADO visual por elemento
+// (u8 do UiElement::State — o Down do botão ARMADO do Play)
 u32 drawCanvas(UiContext& uictx, const UiCanvas& c, f32 sw, f32 sh,
-               const safe::Insets& ins) {
+               const safe::Insets& ins, const u8* elemStates) {
     std::vector<CanvasLayout> L(c.elements.size());
     resolveCanvasLayout(c, sw, sh, ins, L.data(),
                         static_cast<u32>(c.elements.size()));
@@ -724,11 +827,19 @@ u32 drawCanvas(UiContext& uictx, const UiCanvas& c, f32 sw, f32 sh,
             // FILHO: desenha dentro do clip do PAI (retângulo do container)
             const UiRect& pr = L[static_cast<size_t>(L[i].parentIdx)].rect;
             const UiContext::ScopedClip clip(uictx, pr);
-            if (drawElement(uictx, e, L[i].rect)) {
+            if (drawElement(uictx, e, L[i].rect, false,
+                            elemStates
+                                ? static_cast<UiElement::State>(
+                                      elemStates[i])
+                                : UiElement::State::Normal)) {
                 ++drawn;
             }
         } else {
-            if (drawElement(uictx, e, L[i].rect)) {
+            if (drawElement(uictx, e, L[i].rect, false,
+                            elemStates
+                                ? static_cast<UiElement::State>(
+                                      elemStates[i])
+                                : UiElement::State::Normal)) {
                 ++drawn;   // só os DESENHADOS contam (invisíveis não)
             }
         }
@@ -1021,7 +1132,7 @@ bool collectUiTree(const Scene& scene, f32 sw, f32 sh, const safe::Insets& ins,
 }
 
 u32 drawUiTree(UiContext& uictx, const Scene& scene, f32 sw, f32 sh,
-               const safe::Insets& ins) {
+               const safe::Insets& ins, Handle downTic, i32 downElem) {
     UiTreeView v;
     if (!collectUiTree(scene, sw, sh, ins, v, true)) {
         return 0;
@@ -1032,7 +1143,71 @@ u32 drawUiTree(UiContext& uictx, const Scene& scene, f32 sw, f32 sh,
     if (!rootTic || !rootTic->visible) {
         return 0;
     }
-    return drawCanvas(uictx, v.canvas, sw, sh, ins);
+    // 1.3.7 — o ESTADO Down do elemento ARMADO (o feedCanvasPlay arma o
+    // botão no touch-down; o draw acende a brasa ANTES do release — o
+    // feedback do print). Só o índice dado acende (os outros Normal).
+    std::vector<u8> states;
+    if (downElem >= 0 && downTic.valid()) {
+        states.assign(v.canvas.elements.size(),
+                      static_cast<u8>(UiElement::State::Normal));
+        for (size_t i = 0; i < v.tics.size() && i < states.size(); ++i) {
+            if (v.tics[i] == downTic &&
+                static_cast<i32>(i) == downElem) {
+                states[i] = static_cast<u8>(UiElement::State::Down);
+            }
+        }
+    }
+    return drawCanvas(uictx, v.canvas, sw, sh, ins,
+                      states.empty() ? nullptr : states.data());
+}
+
+// 1.3.7 (AUDITORIA-UI §4-C1) — O PREVIEW DO CANVA: a árvore desenhada pelo
+// MESMO código do Play (o drawElement), resolvida no PALCO e ESCALADA ao
+// alvo (o modelo do viewport 2D do editor C++: rects*k + ScopedTextScale +
+// clip). O chamador (main.cpp, o hook uiPreview) junta os JOYSTICKS
+// (drawTouchControlsAt — a mesma cara do Play) e faz o readback do PNG.
+// O Canva Compose BLITA a imagem — o «rectângulo vazio» do print morre.
+u32 drawUiTreePreview(UiContext& uictx, const Scene& scene, f32 sw, f32 sh,
+                      const safe::Insets& ins, f32 targetW) {
+    if (sw <= 0.0f || sh <= 0.0f) {
+        return 0;
+    }
+    UiTreeView v;
+    if (!collectUiTree(scene, sw, sh, ins, v, false)) {
+        return 0;   // o EDITOR vê o que edita (os invisíveis contam)
+    }
+    // a escala do alvo (o palco inteiro cabe na largura pedida)
+    const f32 k = (targetW > 0.0f && sw > targetW) ? targetW / sw : 1.0f;
+    std::vector<CanvasLayout> L(v.canvas.elements.size());
+    resolveCanvasLayout(v.canvas, sw, sh, ins, L.data(),
+                        static_cast<u32>(v.canvas.elements.size()));
+    // o clip do PALCO escalado (nada sangra — a paridade do mini-ecrã)
+    const UiContext::ScopedClip clipPalco(
+        uictx, {0.0f, 0.0f, sw * k, sh * k});
+    const UiContext::ScopedTextScale ts(uictx, k);
+    u32 drawn = 0;
+    for (size_t i = 0; i < v.canvas.elements.size(); ++i) {
+        const UiElement& e = v.canvas.elements[i];
+        if (!L[i].shown || L[i].rect.w <= 0.0f || L[i].rect.h <= 0.0f) {
+            continue;
+        }
+        const UiRect rs{L[i].rect.x * k, L[i].rect.y * k,
+                        L[i].rect.w * k, L[i].rect.h * k};
+        if (L[i].parentIdx >= 0) {
+            const UiRect& pr =
+                L[static_cast<size_t>(L[i].parentIdx)].rect;
+            const UiContext::ScopedClip clipP(
+                uictx, {pr.x * k, pr.y * k, pr.w * k, pr.h * k});
+            if (drawElement(uictx, e, rs)) {
+                ++drawn;
+            }
+        } else {
+            if (drawElement(uictx, e, rs)) {
+                ++drawn;
+            }
+        }
+    }
+    return drawn;
 }
 
 CanvasHit hitTestUiTree(const Scene& scene, f32 x, f32 y, f32 sw, f32 sh,

@@ -113,6 +113,27 @@ void UiCanvas::elementDefaults(UiElement::Kind k, f32& w, f32& h, f32 color[4]) 
     defaultSize(k, w, h);
     defaultColor(k, color);
 }
+// 1.3.7 — os DEFAULTS DE ESTILO por tipo (a FONTE ÚNICA da AUDITORIA-UI
+// §4-C3): o elemento NOVO nasce COM CARA — Button/Card com o RAIO do
+// kRadiusCard (8) e o InputText com o do kRadiusField (6); os outros
+// QUADRADOS como sempre (o print «rectângulos vazios» morre NA CRIAÇÃO;
+// os .goni antigos sem raio continuam a abrir QUADRADOS byte a byte).
+void UiCanvas::elementDefaultStyles(UiElement::Kind k, f32& radius,
+                                    f32& inset) {
+    radius = 0.0f;
+    inset = 10.0f;   // o inset GRAMADO de sempre vira o DEFAULT da prop
+    switch (k) {
+        case UiElement::Kind::Button:
+        case UiElement::Kind::Card:
+            radius = 8.0f;   // kRadiusCard (tokens do tema espelhados)
+            break;
+        case UiElement::Kind::InputText:
+            radius = 6.0f;   // kRadiusField
+            break;
+        default:
+            break;
+    }
+}
 void UiCanvas::elementDefaultText(UiElement::Kind k, std::string& out) {
     if (k == UiElement::Kind::Button) {
         out = "Botão";   // texto default editável (teclado in-app)

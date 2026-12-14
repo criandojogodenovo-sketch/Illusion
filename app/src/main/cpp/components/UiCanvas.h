@@ -78,7 +78,16 @@ struct UiElement {
     // 0.8.6 — estilo de TEXTO do elemento (Label/Button/Menu/Card/Article):
     // normal | negrito (duplo-draw do glifo, embutido no atlas) | itálico
     // (corte por cisalhamento dos vértices — sem segundo atlas)
-    enum class TextStyle : u8 { Normal = 0, Bold = 1, Italic = 2 };
+    // 1.3.7 — CONTORNO: cada glifo desenha 4× deslocado no tom BG antes
+    // do centro (o texto de HUD que se lê sobre QUALQUER fundo — o estilo
+    // real que faltava; NO FIM do enum, os ids 0..2 ficam)
+    enum class TextStyle : u8 { Normal = 0, Bold = 1, Italic = 2,
+                                Outline = 3 };
+
+    // 1.3.7 — o ESTADO VISUAL do desenho (NÃO serializa — é do momento):
+    // o botão PREMIDO do Play acende Down (o armed do feedCanvasPlay);
+    // o Hot fica para o editor (cursor/hover). O drawElement recebe.
+    enum class State : u8 { Normal = 0, Hot = 1, Down = 2 };
 
     // alinhamento no eixo transversal (0.7.4 — Menu: alinhamento do TEXTO
     // nas linhas; VBox/HBox: alinhamento dos FILHOS no eixo transversal)
@@ -132,6 +141,17 @@ struct UiElement {
     f32 vmin = 0.0f;
     f32 vmax = 1.0f;
     f32 value = 0.0f;
+
+    // 1.3.7 (AUDITORIA-UI §4-C3) — os ESTILOS REAIS do print do dono
+    // («rectângulos VAZIOS»): o RAIO dos cantos (0 = quadrado como
+    // sempre; >0 → panelRounded/frameRounded — o PREVIEW e o JOGO
+    // desenham a mesma coisa), a SOMBRA (o offset px do quad translúcido
+    // por baixo; 0 = sem sombra) e o INSET do texto (o 10 GRAMADO de
+    // sempre fica o DEFAULT — os .goni antigos byte a byte). NO FIM do
+    // struct (a regra da casa) e só serializam != default.
+    f32 radius = 0.0f;
+    f32 shadow = 0.0f;
+    f32 inset = 10.0f;
 };
 
 // nome canônico do tipo de elemento (serializer + labels do editor)
@@ -203,12 +223,16 @@ inline const char* uiTextStyleName(UiElement::TextStyle s) {
         case UiElement::TextStyle::Normal: return "normal";
         case UiElement::TextStyle::Bold:   return "negrito";
         case UiElement::TextStyle::Italic: return "italico";
+        // 1.3.7 — o CONTORNO (o vocabulário do Inspector/serializer)
+        case UiElement::TextStyle::Outline: return "contorno";
     }
     return "?";
 }
 inline UiElement::TextStyle uiTextStyleFromName(const std::string& n) {
     if (n == "negrito") return UiElement::TextStyle::Bold;
     if (n == "italico") return UiElement::TextStyle::Italic;
+    // 1.3.7 — o CONTORNO (ausente = normal como sempre)
+    if (n == "contorno") return UiElement::TextStyle::Outline;
     return UiElement::TextStyle::Normal;
 }
 
@@ -226,6 +250,13 @@ public:
     static void elementDefaults(UiElement::Kind k, f32& w, f32& h,
                                 f32 color[4]);
     static void elementDefaultText(UiElement::Kind k, std::string& out);
+    // 1.3.7 — os DEFAULTS DE ESTILO por tipo (a FONTE ÚNICA partilhada): o
+    // RAIO que o elemento NOVO nasce (Button/Card/InputText 8/6 — o
+    // kRadiusCard/kRadiusField do tema; os outros 0 = quadrado como
+    // sempre) e o INSET do texto (10 — o de sempre). A criação SEM estilo
+    // continua byte a byte; o elemento novo é que nasce COM CARA.
+    static void elementDefaultStyles(UiElement::Kind k, f32& radius,
+                                     f32& inset);
 
     // 0.12-B — RE-ANCORAGEM de UM elemento (a matemática de setAnchor sem o
     // canvas): conserva a posição absoluta ao mudar a âncora. FONTE ÚNICA

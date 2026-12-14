@@ -180,6 +180,10 @@ TABLE = {
         # 1.2.22 (Bloco C): o payload dos widgets de valor (slider/toggle/
         # healthbar — vmin/vmax/valor; as chaves do appendUiElementJson)
         'vmin': 'vmin', 'vmax': 'vmax', 'valor': 'valor',
+        # 1.3.7 (AUDITORIA-UI §4-C3) — os ESTILOS REAIS: raio/sombra/inset
+        # (as chaves do appendUiElementJson de sempre; o contorno vive no
+        # 'tstyle' — o uiTextStyleName ganhou o nome)
+        'raio': 'raio', 'sombra': 'sombra', 'inset': 'inset',
     }),
 }
 

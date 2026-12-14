@@ -120,7 +120,8 @@ void resolveCanvasLayout(const UiCanvas& c, f32 sw, f32 sh,
 // são desenhados pelo chamador com os rects do resolver (drawCanvas/
 // viewport 2D percorrem o array uma vez; o clip do filho é o rect do pai).
 bool drawElement(UiContext& ui, const UiElement& e, const UiRect& r,
-                 bool sel = false);
+                 bool sel = false,
+                 UiElement::State st = UiElement::State::Normal);
 
 // ---- 0.8.6 — GIZMOS de UI (escalar/rodar no modo UI, coerentes com os 3D) -----
 
@@ -142,7 +143,7 @@ f32 uiGizmoSnapRot(f32 deg);
 // 0.7.4: o layout vive no RESOLVER (containers + âncoras) — a MESMA fonte
 // do editor 2D (paridade estrutural).
 u32 drawCanvas(UiContext& ui, const UiCanvas& c, f32 sw, f32 sh,
-               const safe::Insets& ins);
+               const safe::Insets& ins, const u8* elemStates = nullptr);
 
 // ---- hit-test (Play) -----------------------------------------------------------
 
@@ -185,8 +186,19 @@ bool collectUiTree(const Scene& scene, f32 sw, f32 sh, const safe::Insets& ins,
 
 // desenha a árvore no Play (por cima da cena; o raiz/filhos invisíveis não
 // desenham — o MESMO contrato de drawCanvas). Devolve os DESENHADOS.
+// 1.3.7 — `downTic/downElem`: o elemento ARMADO desenha em State::Down (a
+// brasa acende ANTES do release — o feedback que faltava no print).
 u32 drawUiTree(UiContext& uictx, const Scene& scene, f32 sw, f32 sh,
-               const safe::Insets& ins);
+               const safe::Insets& ins, Handle downTic = {},
+               i32 downElem = -1);
+
+// 1.3.7 (AUDITORIA-UI §4-C1) — o PREVIEW do Canva Compose: a árvore
+// desenhada pelo MESMO drawElement do Play, no PALCO (sw×sh) escalada à
+// largura-alvo (rects*k + ScopedTextScale(k) — o modelo do viewport 2D do
+// editor C++). O main.cpp liga o readback do PNG (o hook uiPreview) e junta
+// os joysticks (drawTouchControlsAt). Devolve os desenhados.
+u32 drawUiTreePreview(UiContext& uictx, const Scene& scene, f32 sw, f32 sh,
+                      const safe::Insets& ins, f32 targetW);
 
 // hit-test da árvore (Play): o TOPO ganha; só Button/Menu interativos —
 // o MESMO contrato do hitTestCanvas sobre o espelho da árvore.

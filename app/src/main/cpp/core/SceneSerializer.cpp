@@ -428,6 +428,19 @@ void appendUiElementJson(Json& je, const UiElement& e) {
     if (e.value != 0.0f) {
         je.addMember("valor", Json::makeNumber(e.value));
     }
+    // 1.3.7 (AUDITORIA-UI §4-C3) — os ESTILOS REAIS: raio/sombra/inset SÓ
+    // quando != default (a política de sempre — os .goni antigos byte a
+    // byte; o elemento NOVO nasce com raio e GRAVA-o, o antigo continua
+    // QUADRADO como nasceu)
+    if (e.radius != 0.0f) {
+        je.addMember("raio", Json::makeNumber(e.radius));
+    }
+    if (e.shadow != 0.0f) {
+        je.addMember("sombra", Json::makeNumber(e.shadow));
+    }
+    if (e.inset != 10.0f) {
+        je.addMember("inset", Json::makeNumber(e.inset));
+    }
 }
 
 // 0.7.0 — UiCanvas: elementos de UI criável (kind/nome/texto/rect/cor/
@@ -1332,6 +1345,11 @@ void fillUiElementJson(UiElement& e, const Json& je) {
     e.vmin  = readF("vmin", 0.0f);
     e.vmax  = readF("vmax", 1.0f);
     e.value = readF("valor", 0.0f);
+    // 1.3.7 (AUDITORIA-UI §4-C3) — os ESTILOS REAIS: ausentes = defaults
+    // (os .goni antigos abrem byte a byte — quadrados como sempre)
+    e.radius = readF("raio", 0.0f);
+    e.shadow = readF("sombra", 0.0f);
+    e.inset  = readF("inset", 10.0f);
 }
 
 // 0.7.0 — UiCanvas: reconstrói os elementos do .goni. Campos ausentes =

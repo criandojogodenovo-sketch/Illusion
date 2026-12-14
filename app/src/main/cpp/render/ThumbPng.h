@@ -12,6 +12,7 @@
 //
 // Zero dependências além de <zlib.h> (a mesma libz do ZIP da 0.8.10).
 #include "core/Types.h"
+#include <string>
 #include <vector>
 
 namespace vv {
@@ -53,6 +54,11 @@ std::vector<u8> encodePngRgb(const u8* rgb, u32 w, u32 h);
 // do impostor (0 = o fundo transparente que o lit descarta). O MESMO
 // deflate/CRC; o encodePngRgb de cima fica byte a byte.
 std::vector<u8> encodePngRgba(const u8* rgba, u32 w, u32 h);
+
+// 1.3.7 (AUDITORIA-UI §4-C1) — o BASE64 canónico (o PNG do preview do
+// Canva viaja no snapshot da bridge como string; o DECODE já vivia no
+// GltfImporter, o ENCODE morava em lado nenhum)
+std::string b64Encode(const u8* data, size_t n);
 
 // CRC32 (IEEE) — exposto para os testes aferirem contra valores conhecidos
 u32 crc32(const u8* data, size_t n, u32 seed = 0);

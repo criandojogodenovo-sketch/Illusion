@@ -146,6 +146,13 @@ struct Shared {
     // publicam — o comportamento deles é o de sempre byte a byte).
     bool        playWindowValid = false;
     f32         playWindow[4] = {0.0f, 0.0f, 0.0f, 0.0f};  // x, y, w, h
+    // 1.3.7 (AUDITORIA-UI §4-C1) — o PREVIEW do Canva: o PNG base64 do
+    // último render (o comando uiPreview pede à engine; o snapshot publica
+    // {v, png} SÓ quando a versão AVANÇA — o png viaja UMA vez por mudança,
+    // a UI cacheia por v). b64 vazio = sem preview (árvore vazia honesta).
+    std::string uiPreviewB64;
+    u32         uiPreviewVersion = 0;
+    u32         uiPreviewSent    = 0;   // a versão do ÚLTIMO png publicado
     // 1.2.4.3 — a JANELA DE PERF (o perfil do «colar» do dono no C33):
     // acumula entre publishes (100 ms): o dt de CADA frameTick em ms (o
     // último/a média/o máx — o frame do MOTOR), os uploads de geometria
@@ -1380,6 +1387,26 @@ void execCommand(const Json& cmd) {
                        "a cena recusou", kind.c_str());
         }
         std::lock_guard<std::mutex> lk(S.mtx);
+        S.snapshotDirty = true;
+        return;
+    }
+    // 1.3.7 (AUDITORIA-UI §4-C1) — o PREVIEW do Canva: a ENGINE desenha a
+    // árvore com o MESMO código do Play (drawUiTreePreview + os joysticks
+    // do drawTouchControlsAt) e devolve PNG base64; o snapshot publica
+    // {v, png}. A UI pede ao ABRIR o Canva, ao LARGAR o arrasto e a
+    // aplicar estilo — nunca por frame (o peso é do momento).
+    if (op == "uiPreview") {
+        if (!H.uiPreviewRender) {
+            elog::warn("bridge: uiPreview sem host de render");
+            return;
+        }
+        const Json* mw = get(cmd, "maxW");
+        const f32 maxW = (mw && mw->type == Json::Type::Number)
+            ? static_cast<f32>(mw->number) : 480.0f;
+        const char* b64 = H.uiPreviewRender(maxW);
+        std::lock_guard<std::mutex> lk(S.mtx);
+        S.uiPreviewB64 = (b64 != nullptr) ? b64 : "";
+        ++S.uiPreviewVersion;
         S.snapshotDirty = true;
         return;
     }
@@ -2823,6 +2850,26 @@ void frameTick(f32 dt) {
                     put(it, "op", jnum(t->visible ? 1.0 : 0.0));
                     put(it, "parent", jnum(L.parentIdx >= 0
                         ? static_cast<double>(L.parentIdx) : -1.0));
+                    // 1.3.7 (AUDITORIA-UI §4-C4) — o PONTO DE ÂNCORA no
+                    // palco (o MESMO sítio do elementRect; o gizmo do
+                    // Canva desenha a cruz AQUILO — a engine calcula, o
+                    // Kotlin desenha por estes números)
+                    {
+                        f32 ax = ins[0];
+                        if (e.anchorH == UiElement::AnchorH::Center) {
+                            ax = sw * 0.5f;
+                        } else if (e.anchorH == UiElement::AnchorH::Right) {
+                            ax = sw - ins[2];
+                        }
+                        f32 ay = ins[1];
+                        if (e.anchorV == UiElement::AnchorV::Middle) {
+                            ay = sh * 0.5f;
+                        } else if (e.anchorV == UiElement::AnchorV::Bottom) {
+                            ay = sh - ins[3];
+                        }
+                        put(it, "ax", jnum(ax));
+                        put(it, "ay", jnum(ay));
+                    }
                     items.items.push_back(std::move(it));
                 }
                 // o joystick + os botões de acção (acao/acao2) de CADA TIC
@@ -2866,6 +2913,21 @@ void frameTick(f32 dt) {
                 put(root, "uiTree", std::move(uiT));
             }
         }
+    }
+    {   // 1.3.7 (AUDITORIA-UI §4-C1) — o PREVIEW do Canva: {v, png?}. O
+        // png (base64 do render da ENGINE pelo MESMO código do Play) viaja
+        // SÓ quando a versão AVANÇA (a UI cacheia por v — nunca por poll);
+        // sem render pedido = o v de sempre sem png (o Canva desenha o que
+        // tem em cache).
+        std::lock_guard<std::mutex> lk(S.mtx);
+        Json pv = jobj();
+        put(pv, "v", jnum(static_cast<double>(S.uiPreviewVersion)));
+        if (S.uiPreviewVersion != S.uiPreviewSent &&
+            !S.uiPreviewB64.empty()) {
+            put(pv, "png", jstr(S.uiPreviewB64));
+            S.uiPreviewSent = S.uiPreviewVersion;
+        }
+        put(root, "uiPreview", std::move(pv));
     }
     {   // 1.2.11 (FASE 4 · a aba Áudio do dono): os CLIPES do projeto, o
         // MISTURADOR por barramento e o PREVIEW — objeto ADITIVO (a

@@ -245,6 +245,10 @@ data class UiTreeItem(
     val visible: Boolean,
     val opacity: Float,
     val parentIdx: Int,   // -1 = topo (o resolver dispõe os filhos)
+    // 1.3.7 (AUDITORIA-UI §4-C4) — o PONTO DE ÂNCORA no palco (a engine
+    // publica o sítio de cada âncora — o gizmo desenha a cruz AQUILO)
+    val anchorX: Float = 0f,
+    val anchorY: Float = 0f,
 )
 
 /** o PALCO da UI (a resolução do jogo + os elementos resolvidos). */
@@ -253,6 +257,15 @@ data class UiTreeState(
     val stageH: Float,
     val root: Long,
     val items: List<UiTreeItem>,
+)
+
+/** 1.3.7 (AUDITORIA-UI §4-C1) — o PREVIEW do Canva: o PNG base64
+ * RENDERIZADO PELA ENGINE com o MESMO código do Play (drawUiTreePreview);
+ * v = a versão (avança a CADA render); png viaja SÓ quando muda (null =
+ * usar o cache da UI — o desenho de sempre fica para o fallback). */
+data class UiPreviewState(
+    val version: Int,
+    val png: String?,
 )
 
 /** 1.2.11 (a aba Áudio) — um CLIP do projeto (o catálogo .gi da pasta
@@ -470,6 +483,7 @@ data class EditorSnapshot(
     val authoredLighting: AuthoredLighting? = null,                   // c33-rendering-mobile
     val perf: EnginePerf? = null,                                     // 1.2.4.3 — a vigia do «colar»
     val uiTree: UiTreeState? = null,   // 1.2.11 (FASE 4) — o Canva
+    val uiPreview: UiPreviewState? = null,  // 1.3.7 — o render da ENGINE
     val audio: AudioTabState? = null,  // 1.2.11 (FASE 4) — a aba Áudio
     val dialogs: DialogsTabState? = null,  // 1.2.12 (FASE 5) — a aba Diálogos
     val boot: BootState? = null,   // 1.2.27 (HOTFIX) — o arranque visível
@@ -1007,8 +1021,21 @@ object EditorClient {
                                 visible = it.optBoolean("vis", true),
                                 opacity = it.optDouble("op", 1.0).toFloat(),
                                 parentIdx = it.optInt("parent", -1),
+                                anchorX = it.optDouble("ax", Double.NaN).toFloat(),
+                                anchorY = it.optDouble("ay", Double.NaN).toFloat(),
                             )
                         },
+                    )
+                }
+            }.getOrNull(),
+            // 1.3.7 (AUDITORIA-UI §4-C1) — o PREVIEW do Canva: {v, png?} —
+            // o render da ENGINE pelo MESMO código do Play; a leitura
+            // defensiva como o uiTree (a bridge velha não publica nada)
+            uiPreview = runCatching {
+                o.optJSONObject("uiPreview")?.let { p ->
+                    UiPreviewState(
+                        version = p.optInt("v", 0),
+                        png = p.optString("png", "").ifEmpty { null },
                     )
                 }
             }.getOrNull(),

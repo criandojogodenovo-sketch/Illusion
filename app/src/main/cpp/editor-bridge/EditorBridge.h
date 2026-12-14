@@ -198,6 +198,12 @@ struct Host {
     // (o canvas do Canva desenha NO MESMO espaço do Play; a FONTE é a
     // engine — o Kotlin nunca replica as fórmulas)
     void  (*uiStage)(f32* outW, f32* outH, f32* outInsets) = nullptr;
+    // 1.3.7 (AUDITORIA-UI §4-C1) — o PREVIEW do Canva: a ENGINE renderiza
+    // a árvore de UI pelo MESMO código do Play (drawUiTreePreview + os
+    // joysticks) no canto do framebuffer, lê os pixels e devolve PNG
+    // BASE64 ("" = sem árvore/árvore vazia). maxW = a largura-alvo do
+    // preview (default 480). O comando é a pedido (nunca por frame).
+    const char* (*uiPreviewRender)(f32 maxW) = nullptr;
     // 1.2.11 (FASE 4 · a aba Áudio): os CLIPES do projeto (o catálogo
     // «audio/*.gi» do main), o MISTURADOR por barramento (o SET persiste
     // no manifesto do projeto — settings.audio) e o PREVIEW (o MESMO
