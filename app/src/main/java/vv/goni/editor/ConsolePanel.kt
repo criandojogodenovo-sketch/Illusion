@@ -17,6 +17,7 @@ package vv.goni.editor
 // erros NOVOS — o MESMO contrato do BottomPanel C++ · BottomPanel.h:124).
 //
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,8 +36,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -174,27 +175,20 @@ fun ConsoleBody(snap: EditorSnapshot, modifier: Modifier = Modifier) {
             // «demasiado grandes» no dock de 800×360dp): o label SAI (o
             // placeholder ocupa o LUGAR sem ALTURA extra), o contentPadding
             // desce à escala de densidade e o minHeight é o rowStd — o
-            // campo deixa de comer a fila do filtro
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text("filtrar") },
-                textStyle = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                leadingIcon = {
-                    Icon(
-                        IllusionIcons.search,
-                        contentDescription = null,
-                        modifier = Modifier.size(IllusionDims.iconSm),
-                    )
-                },
+            // campo deixa de comer a fila do filtro. O M3 da casa (1.3.0)
+            // NÃO expõe contentPadding no OutlinedTextField (o parâmetro
+            // nasceria na M3 1.4+ — o run 49513747471 provou): o campo
+            // segue o MOLDE da casa (o CanvaField da 1.2.22 — o
+            // BasicTextField no vidro, NADA se corta na banda 32-36dp)
+            CompactFilterField(
+                query = query,
+                onQuery = { query = it },
+                modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(
                     horizontal = IllusionDims.spaceSm,
                     vertical = IllusionDims.spaceXs + 2.dp,
                 ),
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = IllusionDims.rowStd),
+                placeholder = { Text("filtrar") },
             )
             // o ciclo de nível: tudo → I → W → E
             Box(
@@ -269,6 +263,65 @@ fun ConsoleBody(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                         },
                         modifier = Modifier.padding(vertical = 1.dp),
                     )
+                }
+            }
+        }
+    }
+}
+
+/** 1.3.6 — O FILTRO COMPACTO da Consola (o MOLDE da casa 1.2.22 — o
+ * CanvaField: o BasicTextField no vidro com a lupa e o placeholder por
+ * cima; o label do M3 que engordava o campo saiu — o campo vive no
+ * rowStd da banda 32-36dp, com o contentPadding da escala de densidade). */
+@Composable
+private fun CompactFilterField(
+    query: String,
+    onQuery: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(
+        horizontal = IllusionDims.spaceSm,
+        vertical = IllusionDims.spaceXs + 2.dp,
+    ),
+    placeholder: @Composable () -> Unit = {},
+) {
+    Row(
+        modifier
+            .defaultMinSize(minHeight = IllusionDims.rowStd)
+            .clip(RoundedCornerShape(IllusionDims.cornerSm))
+            .background(IllusionTokens.panelAlt)
+            .border(
+                IllusionDims.hairline,
+                IllusionTokens.hairline,
+                RoundedCornerShape(IllusionDims.cornerSm),
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            IllusionIcons.search,
+            contentDescription = null,
+            modifier = Modifier
+                .padding(start = IllusionDims.spaceSm)
+                .size(IllusionDims.iconSm),
+        )
+        Box(
+            Modifier
+                .weight(1f)
+                .padding(end = IllusionDims.spaceXs),
+        ) {
+            BasicTextField(
+                value = query,
+                onValueChange = onQuery,
+                singleLine = true,
+                textStyle = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(
+                    color = IllusionTokens.textPrimary,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+            )
+            if (query.isEmpty()) {
+                Box(Modifier.padding(contentPadding)) {
+                    placeholder()
                 }
             }
         }

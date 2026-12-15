@@ -21,6 +21,7 @@ package vv.goni.editor
 // O vazio (sem seleção) é o estado HONESTO com convite.
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -46,7 +48,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -617,11 +618,14 @@ private fun FieldCaption(label: String) {
 }
 
 /** Sem ícone no interior: o valor fica com toda a largura e pode quebrar linhas.
- * 1.3.6 — O CAMPO COMPACTO: o contentPadding do M3 (16dp vertical de
- * fábrica → 6dp) e o defaultMinSize de 32dp trazem o campo para a BANDA
- * 32-36dp da escala de densidade (o print do dono 1.3.4: «os campos
- * demasiado grandes» — o M3 empurrava ~56dp por campo e o Inspector de
- * 800×360dp mostrava UMA propriedade e meia). */
+ * 1.3.6 — O CAMPO COMPACTO: o contentPadding denso (6dp vertical — o M3
+ * empurrava ~56dp por campo) e o defaultMinSize de 32dp trazem o campo
+ * para a BANDA 32-36dp da escala de densidade (o print do dono 1.3.4:
+ * «os campos demasiado grandes» — o M3 empurrava ~56dp por campo e o
+ * Inspector de 800×360dp mostrava UMA propriedade e meia). O M3 da casa
+ * (1.3.0) NÃO expõe contentPadding no OutlinedTextField (o parâmetro
+ * nasceria na M3 1.4+ — o run 49513747471 provou): o campo segue o MOLDE
+ * da casa (o CanvaField da 1.2.22 — o BasicTextField no vidro). */
 @Composable
 private fun InspectorField(
     label: String,
@@ -632,22 +636,40 @@ private fun InspectorField(
     onApply: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        isError = invalid,
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodySmall,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
-        contentPadding = PaddingValues(
-            horizontal = IllusionDims.spaceSm,
-            vertical = IllusionDims.spaceXs + 2.dp,
-        ),
-        modifier = modifier
+    val contentPadding = PaddingValues(
+        horizontal = IllusionDims.spaceSm,
+        vertical = IllusionDims.spaceXs + 2.dp,
+    )
+    Box(
+        modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = IllusionDims.rowCompact)
-            .semantics { contentDescription = label },
-    )
+            .clip(RoundedCornerShape(IllusionDims.cornerSm))
+            .background(
+                if (invalid) IllusionTokens.danger.copy(alpha = 0.10f)
+                else IllusionTokens.panelAlt,
+            )
+            .border(
+                IllusionDims.hairline,
+                if (invalid) IllusionTokens.danger else IllusionTokens.hairline,
+                RoundedCornerShape(IllusionDims.cornerSm),
+            ),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodySmall.copy(
+                color = IllusionTokens.textPrimary,
+            ),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding)
+                .semantics { contentDescription = label },
+        )
+    }
     if (onApply != null) {
         ApplyInspectorField(label, onApply, warn = invalid)
     }
