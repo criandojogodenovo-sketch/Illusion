@@ -27,7 +27,10 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   M3 ~56dp desce a 32dp) · o orçamento do dock AFIRMADO (38%+160dp no
   800×360dp e 1600×720px). PROVADO no harness (FASE 1.3.6 do
   c33_virtual: 1602/0 + o gate check_136_densidade_layout.py no CI +
-  as mutações M-1..M-8 vermelho→verde); **NÃO VERIFICADO no C33** (§5).
+  as mutações M-1..M-8 vermelho→verde) · a REPARAÇÃO do push (run
+  49509833234): a RAIZ do repo nos pins de fonte da FASE 1.3.6 (o
+  readSrc36 relativo ao cwd → o __FILE__ de sempre — o ctest corre em
+  build-tests/); **NÃO VERIFICADO no C33** (§5).
 - **1.3.5 (vc 200) — O PLAY SÓ COM O JOGO, O TOQUE E A CONSOLA
   (RELATORIO-1.3.5.md)**: o scrim opaco + a grelha morta em Play salvo a
   camada «playGrid» + o aviso «sem câmara de jogo» · o contrato FASE UI

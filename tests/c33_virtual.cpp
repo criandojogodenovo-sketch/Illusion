@@ -16076,8 +16076,19 @@ int main() {
         // (4) OS PINS DE FONTE nos Kotlin (a UI Compose usa a escala)
         passo("os pins de fonte: o Kotlin usa a escala e o dock novo");
         {
+            // A RAIZ do repo nasce do __FILE__ (tests/c33_virtual.cpp → 2
+            // níveis — o MESMÍSSIMO molde do pin do ESPELHO Kotlin do DOCK
+            // acima): o ctest corre em build-tests/, o cwd NUNCA é a raiz no
+            // CI (o run 49509833234 morreu aqui — o fopen relativo não abria
+            // o .kt e o substr seguinte abortava o processo)
             auto readSrc36 = [](const char* path) -> std::string {
-                std::FILE* fp = std::fopen(path, "rb");
+                std::string f = __FILE__;
+                const size_t s1 = f.find_last_of('/');
+                const std::string tests = f.substr(0, s1);
+                const size_t s2 = tests.find_last_of('/');
+                const std::string repoRoot = tests.substr(0, s2 + 1);
+                std::FILE* fp =
+                    std::fopen((repoRoot + path).c_str(), "rb");
                 if (!fp) return "";
                 std::string out;
                 char buf[4096];
