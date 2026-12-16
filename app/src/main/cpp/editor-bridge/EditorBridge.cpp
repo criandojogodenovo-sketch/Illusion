@@ -2818,9 +2818,7 @@ void frameTick(f32 dt) {
                 Json uiT = jobj();
                 put(uiT, "w", jnum(sw));
                 put(uiT, "h", jnum(sh));
-                put(uiT, "root", jnum(static_cast<double>(
-                    (static_cast<u64>(tv.root.generation) << 32) |
-                    tv.root.index)));
+                put(uiT, "root", handleJson(tv.root));   // 1.3.8 (F1 · ESTUDO-UI-CANVA §3.1-13): string exacta — o jnum %.9g colidia os slots vizinhos (a geração 1, slots 0..5 viravam 4294967300)
                 // o resolver (o MESMO do editor C++; o teto de 32 do draw)
                 ui::CanvasLayout lay[32];
                 const u32 nLay = tv.canvas.elements.size() < 32
@@ -2832,9 +2830,7 @@ void frameTick(f32 dt) {
                     if (!t) continue;
                     const UiElement& e = tv.canvas.elements[i];
                     Json it = jobj();
-                    put(it, "h", jnum(static_cast<double>(
-                        (static_cast<u64>(t->handle.generation) << 32) |
-                        t->handle.index)));
+                    put(it, "h", handleJson(t->handle));   // 1.3.8 (F1): o MESMO fix string da hierarquia/inspector (212-215) — o optLong do Kotlin perdia os slots vizinhos
                     put(it, "n", jstr(t->name));
                     put(it, "kind", jstr(uiElementKindName(e.kind)));
                     const ui::CanvasLayout& L = lay[i];
@@ -2885,9 +2881,7 @@ void frameTick(f32 dt) {
                         auto putCtl = [&](const char* kind, const char* name,
                                           f32 x, f32 y, f32 w, f32 h) {
                             Json it = jobj();
-                            put(it, "h", jnum(static_cast<double>(
-                                (static_cast<u64>(t->handle.generation) << 32) |
-                                t->handle.index)));
+                            put(it, "h", handleJson(t->handle));   // 1.3.8 (F1): idem — o handle do dono do TouchControls por string exacta
                             put(it, "n", jstr(name));
                             put(it, "kind", jstr(kind));
                             put(it, "x", jnum(x));

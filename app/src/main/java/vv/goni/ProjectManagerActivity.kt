@@ -192,6 +192,30 @@ class ProjectManagerActivity : ComponentActivity() {
         }
     }
 
+    // 1.3.8 (F4 · ESTUDO-UI-EDITOR §1.6): o refresco ao VOLTAR do editor.
+    // O launchEditor GRAVA editedAt=agora ANTES de arrancar (VvProjects.
+    // java:217-223) mas a lista composta ANTES da abertura nunca recompõe
+    // sozinha (o load inicial, o entriesSignal e o reload() eram os únicos
+    // caminhos) — o cartão ficava no «há N d» do print. O onResume RELÊ o
+    // projects.json no IO e publica pelo MESMO sinal do criar/importar (o
+    // «agora» aparece sem tocar em nada). O 1.º onResume do arranque SALTA
+    // (o onCreate já carregou a lista — rele-la seria o load duplo de nada).
+    private var resumedOnce = false
+
+    override fun onResume() {
+        super.onResume()
+        if (!resumedOnce) {
+            resumedOnce = true
+            return
+        }
+        launchHubIo("refrescar lista ao voltar") {
+            val fresh = VvProjects.load(this@ProjectManagerActivity)
+            withContext(Dispatchers.Main) {
+                entriesSignal.value = fresh
+            }
+        }
+    }
+
     private fun showPreviousCrash(onDone: () -> Unit = {}) {
         val report = android.util.AtomicFile(
             java.io.File(filesDir, CrashCaptureApplication.REPORT),

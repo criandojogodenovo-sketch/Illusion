@@ -67,6 +67,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -418,6 +419,30 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
             editorHeightBudget(usefulPx, IllusionDims.topBarH.roundToPx(), IllusionDims.statusH.roundToPx())
         }
         SideEffect { OverlayDiag.heightBudget(usefulPx, budget.viewport, layout.window.name) }
+
+        // 1.3.8 (F5 · diag — A REMOVER): o orçamento em NÚMEROS viaja ao
+        // painel Desempenho (o viewportEcho da bridge e o heightBudget
+        // já logados — agora o dono VÊ «útil WxH dp · corpo · dock ·
+        // viewport WxH dp» no ecrã que explica cada print do C33)
+        SideEffect {
+            EditorDiag.usefulW = maxW
+            EditorDiag.usefulH = maxH
+            EditorDiag.bodyH = with(density) { budget.viewport.toDp() }.value
+            // a largura EFECTIVA: a coluna central no «wide»; nas GAVETAS o
+            // buraco é o corpo inteiro (a leitura honesta do regime)
+            EditorDiag.viewportW = if (wide) viewportW else maxW
+        }
+
+        // 1.3.8 (F5 · diag — A REMOVER): o play.mode RECEBIDO do snapshot
+        // fica registado COM HORA (a evidência das hipóteses §1.4 do
+        // ESTUDO-UI-EDITOR: eco atrasado · snapshot sem play.mode)
+        SideEffect {
+            val mode = snap.play.mode
+            if (mode != PlayWindowDiag.lastMode) {
+                PlayWindowDiag.lastMode = mode
+                if (mode) PlayWindowDiag.lastModeTrueAt = diagClock()
+            }
+        }
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 // ---- A TOOLBAR (a sua PRÓPRIA região, com o divisor) -----
@@ -674,6 +699,62 @@ fun EditorOverlayScreen(activity: android.app.Activity, modifier: Modifier = Mod
 }
 
 // ---------------------------------------------------------------------------
+// 1.3.8 (F5 · diag — A REMOVER quando o dono decidir o §1.4): o estado
+// lido pelo painel DESEMPENHO. O scrim OPACO cobre o dock durante o Play
+// — os valores são capturados DURANTE o Play e ficam congelados no Stop
+// (o dono abre o Desempenho depois e fotografa o que a janela era).
+// SÓ LEITURA: nenhum pointerInput novo, nenhum comportamento do Play mexido.
+// ---------------------------------------------------------------------------
+
+/** o orçamento do layout em dp (o OverlayDiag.heightBudget já o loga —
+ *  agora o dono VÊ o número que explica cada print do C33). A raiz
+ *  escreve o útil/corpo/largura; o dock escreve a altura aplicada e a
+ *  viewport que SOBRA (cada dono escreve SÓ o que mede — sem c/átedras). */
+internal object EditorDiag {
+    /** dp — o útil da raiz (pós-insets: 720×312 no C33). */
+    var usefulW by mutableStateOf(0f)
+    var usefulH by mutableStateOf(0f)
+    /** dp — o corpo (útil − topo − rodapé). */
+    var bodyH by mutableStateOf(0f)
+    /** dp — a largura EFECTIVA da viewport (coluna central OU o útil nas gavetas). */
+    var viewportW by mutableStateOf(0f)
+    /** dp — a altura APLICADA do dock (aberto = a aplicada; recolhido = o peek). */
+    var dockDp by mutableStateOf(0f)
+    /** dp — a altura da viewport que sobra sob o dock. */
+    var viewportH by mutableStateOf(0f)
+}
+
+/** o estado da JANELA DE PLAY (a evidência das hipóteses do §1.4 do
+ * ESTUDO-UI-EDITOR: eco atrasado · snapshot sem play.mode verdadeiro ·
+ * montagem da janela). */
+internal object PlayWindowDiag {
+    /** o último play.mode RECEBIDO do snapshot (a transição com hora). */
+    var lastMode by mutableStateOf(false)
+    /** a hora do último play.mode=SIM recebido (o «recebido» da linha). */
+    var lastModeTrueAt by mutableStateOf("—")
+    /** a janela está MONTADA em Compose (o if(snap.play.mode) da raiz). */
+    var mounted by mutableStateOf(false)
+    /** o rect do BURACO no espaço do scrim, px. */
+    var hole by mutableStateOf("—")
+    /** o rect da MOLDURA (chrome+buraco) no espaço do scrim, px. */
+    var frame by mutableStateOf("—")
+    /** as 4 FAIXAS do scrim (topo/fundo/esquerda/direita), px. */
+    var scrim by mutableStateOf("—")
+}
+
+/** a hora curta das transições do diag (o relógio da casa do log). */
+private fun diagClock(): String = runCatching {
+    java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT)
+        .format(java.util.Date())
+}.getOrDefault("?")
+
+/** um rect do diag em texto: «x,y WxHpx» (os inteiros do C33). */
+private fun diagRect(x: Float, y: Float, w: Float, h: Float): String {
+    val i = { v: Float -> v.roundToInt() }
+    return "${i(x)},${i(y)} ${i(w)}×${i(h)}px"
+}
+
+// ---------------------------------------------------------------------------
 // AS PEGAS de redimensionamento (a faixa de 10dp; o arrasto devolve o
 // DELTA em dp ao dono do painel; os TETOS dinâmicos preservam o
 // invariante da viewport — 1.2.1)
@@ -865,6 +946,10 @@ internal fun PlayWindowOverlay(
     // posições na raiz = as coords locais do drawBehind)
     var holeInScrim by remember { mutableStateOf<FloatArray?>(null) }
     var scrimRoot by remember { mutableStateOf(Offset.Zero) }
+    // 1.3.8 (F5 · diag — A REMOVER): o tamanho do scrim em px (o espaço
+    // comum dos rects do diag — buraco · moldura · faixas)
+    var scrimW by remember { mutableStateOf(0f) }
+    var scrimH by remember { mutableStateOf(0f) }
     // 1.3.5 (a ordem do dono: «Play mostra SÓ o jogo … Cobre o editor com
     // scrim modal»): o scrim passa a OPAQUE — as faixas a 80% deixavam a
     // Hierarquia/o Inspector/o dock/toda a grelha do editor VISÍVEIS por
@@ -876,7 +961,11 @@ internal fun PlayWindowOverlay(
     Box(
         modifier
             .fillMaxSize()
-            .onGloballyPositioned { c -> scrimRoot = c.positionInRoot() }
+            .onGloballyPositioned { c ->
+                scrimRoot = c.positionInRoot()
+                scrimW = c.size.width.toFloat()
+                scrimH = c.size.height.toFloat()
+            }
             .drawBehind {
                 val hole = holeInScrim
                 val bands = hole?.let {
@@ -914,6 +1003,39 @@ internal fun PlayWindowOverlay(
         val availW = (bodyW - marginDp * 2f).coerceAtLeast(0f)
         val availH = (bodyH - marginDp * 2f - chromeDp).coerceAtLeast(0f)
         val win = playWindowFit(aspect, availW, availH)
+
+        // 1.3.8 (F5 · diag — A REMOVER): a janela MONTADA e os rects NO
+        // ESPAÇO DO SCRIM (px) — a moldura centrada + o buraco + as 4
+        // faixas que o drawBehind pinta; a evidência §1.4 do
+        // ESTUDO-UI-EDITOR que o dono fotografa no Desempenho (os valores
+        // congelam no Stop — o scrim cobre o dock durante o Play)
+        DisposableEffect(Unit) {
+            PlayWindowDiag.mounted = true
+            onDispose { PlayWindowDiag.mounted = false }
+        }
+        val density = LocalDensity.current
+        SideEffect {
+            val hole = holeInScrim
+            PlayWindowDiag.hole = hole?.let {
+                diagRect(it[0], it[1], it[2], it[3])
+            } ?: "—"
+            val fW = with(density) { win.width.dp.toPx() }
+            val fH = with(density) { (win.height + chromeDp).dp.toPx() }
+            PlayWindowDiag.frame = if (scrimW > 0f && scrimH > 0f) {
+                diagRect((scrimW - fW) / 2f, (scrimH - fH) / 2f, fW, fH)
+            } else "—"
+            val bands = hole?.let {
+                playScrimBands(scrimW, scrimH, it[0], it[1], it[2], it[3])
+            }
+            PlayWindowDiag.scrim = bands?.let { b ->
+                listOf(
+                    "t ${diagRect(b[0], b[1], b[2], b[3])}",
+                    "f ${diagRect(b[4], b[5], b[6], b[7])}",
+                    "e ${diagRect(b[8], b[9], b[10], b[11])}",
+                    "d ${diagRect(b[12], b[13], b[14], b[15])}",
+                ).joinToString(" · ")
+            } ?: "—"
+        }
         // 1.2.30: SEM `.background(panel)` — a moldura pinta SÓ o chrome;
         // o buraco é TRANSPARENTE (a superfície do jogo por trás). A
         // moldura da janela inteira é o border de 1dp (o MESMO traço dos
@@ -1178,6 +1300,14 @@ private fun EditorBottomDock(
     val minDockDp = dockRange.start
     val maxDockDp = dockRange.endInclusive
     val appliedDp = dockApplied(heightDp, bodyDp, console = tab == 0)
+    // 1.3.8 (F5 · diag — A REMOVER): o dono do dock escreve a ALTURA
+    // aplicada e a viewport que sobra (a raiz escreve o resto — o útil/
+    // corpo/largura; o painel Desempenho lê os DOIS sem polling)
+    SideEffect {
+        val occupied = if (tab >= 0) appliedDp else IllusionDims.dockPeek.value
+        EditorDiag.dockDp = occupied
+        EditorDiag.viewportH = (bodyDp - occupied).coerceAtLeast(0f)
+    }
     if (tab < 0) {
         // RECOLHIDO: a fila de separadores sozinha — o peek do mockup
         Column(
@@ -1392,6 +1522,22 @@ private fun PerformanceBody(snap: EditorSnapshot, bridgeOk: Boolean, modifier: M
             "draws" to "${snap.stats.drawCalls}",
             "instâncias" to "${snap.stats.instances}",
             "cena" to if (snap.dirty) "não guardada" else "guardada",
+            // 1.3.8 (F5 · diag — A REMOVER): o orçamento do layout + a
+            // janela de Play em NÚMEROS — o «útil 720×312 dp · corpo 244 ·
+            // dock 84 · viewport 360×160 dp» que explica cada print do
+            // C33 (ESTUDO-UI-EDITOR §1.2) e os rects do §1.4 (a evidência
+            // das hipóteses do Play: eco atrasado · snapshot sem play.mode)
+            "diag útil" to "${EditorDiag.usefulW.roundToInt()}×${EditorDiag.usefulH.roundToInt()} dp",
+            "diag corpo" to "${EditorDiag.bodyH.roundToInt()} dp",
+            "diag dock" to "${EditorDiag.dockDp.roundToInt()} dp",
+            "diag viewport" to "${EditorDiag.viewportW.roundToInt()}×${EditorDiag.viewportH.roundToInt()} dp",
+            "diag play" to "mode recebido " +
+                (if (PlayWindowDiag.lastMode) "SIM" else "não") +
+                " às ${PlayWindowDiag.lastModeTrueAt} · janela " +
+                (if (PlayWindowDiag.mounted) "MONTADA" else "desmontada"),
+            "diag buraco" to PlayWindowDiag.hole,
+            "diag moldura" to PlayWindowDiag.frame,
+            "diag scrim" to PlayWindowDiag.scrim,
         )
     }.getOrDefault(emptyList())
 

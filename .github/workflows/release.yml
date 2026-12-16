@@ -251,6 +251,15 @@ jobs:
       - name: Gate 1.3.7 (o Canva com o código do jogo)
         run: python3 scripts/check_137_canva_estilos.py
 
+      # 1.3.8 (os ESTUDOS da UI da 1.3.7 → a lista cirúrgica F1-F5): o gate
+      # ESTRUTURAL dos ajustes do C33 (os handles do uiTree como STRING
+      # exacta — a colisão %.9g dos slots vizinhos; o ack do contador de
+      # erros com baseline no 1.º snapshot — o «0 erro(s)» vermelho; o
+      # nível do log lido DEPOIS da hora; a lista de projectos ao voltar do
+      # editor; os «diag» do orçamento/da janela de Play no Desempenho)
+      - name: Gate 1.3.8 (os ajustes F1-F5 do C33)
+        run: python3 scripts/check_138_fixes_c33.py
+
       - name: Gate de formatação e regressão do diagnóstico do overlay
         run: bash scripts/test_overlay_diag.sh
 

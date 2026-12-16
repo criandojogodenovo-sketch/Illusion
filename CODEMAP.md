@@ -1,6 +1,18 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-14 · vc: 202
+Atualizado: 2026-12-17 · vc: 203
+> 1.3.8 (OS AJUSTES F1-F5 DO C33 — os ESTUDOS viraram a lista cirúrgica):
+> F1 os handles do uiTree como STRING exacta (o handleJson nos 3 sítios
+> do app/src/main/cpp/editor-bridge/EditorBridge.cpp + o decode pelo
+> TicHandleWire/HierarchyHandleGuard no EditorClient.kt — a colisão %.9g
+> morre) · F2 o BASELINE do ack no 1.º snapshot (EditorClient.kt) · F3 o
+> nível do log DEPOIS da hora (o parseConsoleLevel puro NO
+> app/src/main/java/vv/goni/editor/ConsoleWire.kt) · F4 o onResume que
+> refresca a lista (ProjectManagerActivity.kt) · F5 os «diag» no
+> Desempenho (o EditorDiag/o PlayWindowDiag NO EditorOverlay.kt — A
+> REMOVER) · pins: o UiTreeHandleTest/ConsoleWireTest do
+> tests-java/overlay-diag + o gate scripts/check_138_fixes_c33.py + o
+> scripts/mutations_138.py.
 > 1.3.7 (O CANVA COM O CÓDIGO DO JOGO — a AUDITORIA-UI): os ESTILOS no
 > UiElement NO FIM (radius/shadow/inset + Outline + o State —
 > app/src/main/cpp/components/UiCanvas.h; o desenho no drawElement de
@@ -15,56 +27,45 @@ Atualizado: 2026-12-14 · vc: 202
 > scripts/check_137_canva_estilos.py.
 > 1.3.6 (A DENSIDADE E O LAYOUT): os TOKENS de densidade NO IllusionDims
 > (vv/goni/editor/IllusionTheme.kt) + o ESPELHO C++ GL-free
-> app/src/main/cpp/ui/ChromeDims.h · a fila do dock com GLIFO+rótulo
-> curto (a MiniTab de IllusionPanels.kt) e o «Definições» vira
-> ENGRENAGEM (o DockGearButton de EditorOverlay.kt) · o Inspector/filtro
-> da Consola compactos · pins: a FASE 1.3.6 do tests/c33_virtual.cpp +
-> o gate scripts/check_136_densidade_layout.py.
-> 1.3.5 (O PLAY SÓ COM O JOGO): o g_playGridOn/g_stGridLast + o gate do
-> showGrid + a camada «playGrid» + o hook playHasCamera
-> (app/src/main/cpp/platform/main.cpp); o eco no EditorBridge.cpp · o scrim OPACO/o aviso
-> «sem câmara»/o toggle no EditorOverlay.kt; o FASE UI C + as reticências
-> no HierarchyPanel.kt; a Consola (dedup «×N» + chip que filtra + ACK) no
-> ConsolePanel.kt + EditorTopBar.kt · pins: a FASE 1.3.5 do
-> tests/c33_virtual.cpp + o gate check_135_play_toque_consola.py.
+> app/src/main/cpp/ui/ChromeDims.h · a fila do dock com GLIFO+rótulo curto
+> (a MiniTab de IllusionPanels.kt) e o «Definições» vira ENGRENAGEM · o
+> Inspector/filtro da Consola compactos · pins: a FASE 1.3.6 do
+> tests/c33_virtual.cpp + o gate scripts/check_136_densidade_layout.py.
+> 1.3.5 (O PLAY SÓ COM O JOGO): o g_playGridOn/g_stGridLast + a camada
+> «playGrid» + o hook playHasCamera (app/src/main/cpp/platform/main.cpp)
+> · o scrim OPACO/o aviso «sem câmara» no EditorOverlay.kt · o OLHO/⋮ SÓ
+> na seleccionada no HierarchyPanel.kt · a Consola (dedup «×N» + chip que
+> filtra + ACK) no ConsolePanel.kt + EditorTopBar.kt · pins: a FASE 1.3.5
+> do tests/c33_virtual.cpp + o gate check_135_play_toque_consola.py.
 > 1.3.4 (A VIDA, O DANO E O HITSCAN): o HealthComp NOVO em
-> app/src/main/cpp/components/HealthComp.h + o PASSO DA VIDA no
-> HealthComp.cpp (a FONTE ÚNICA — o main chama-o ao lado do npcPlayStep;
-> o dano só escreve o hp pelo Host damageTic) + o raycast MELHORADO
-> (rayPonto/rayNormal/rayDist com o heightfield — VoniEngineHost.cpp;
-> as 10 ENTRADAS NO FIM da tabela do VoniRegistry.cpp) + o HUD de jogo
-> (g_playCrosshair/g_playHitMarker + o hook setHudFn no main.cpp) + a
-> sandbox do HP (o campo Hps do app/src/main/cpp/core/PlaySnapshot.h) ·
-> pins em tests/test_health134.cpp + a FASE 1.3.4 do tests/c33_virtual.cpp.
-> 1.3.3 (A CÂMARA TPS): os 5 COMPONENTES do rig NO FIM da tabela do
-> app/src/main/cpp/voni/VoniRegistry.cpp (campitch/camcol/ombro/tremor/
-> mira) + as 4 faces do Host (VoniEngineHost.cpp) + o CONTROLO DE OLHAR
-> do TouchControls (app/src/main/cpp/components/TouchControls.h) + a sandbox do FOV (o
-> campo Cam do PlaySnapshot) · pins em tests/test_camtps133.cpp.
-> 1.3.2 (A PARIDADE DO EDITOR C++ + O CÉU COM DONO): o kNoEnvCoverage
-> (app/src/main/cpp/components/Environment.h) + o starter PROCEDURAL
-> (app/src/main/cpp/core/Project.cpp) + o ensureSceneAmbienteTic
-> (app/src/main/cpp/platform/main.cpp) + os ops de paridade +
-> o drag-reparent/multi-seleção (EditorBridge.cpp/HierarchyPanel.kt) ·
-> pins em tests/test_editor_bridge.cpp.
+> app/src/main/cpp/components/HealthComp.h/.cpp + o raycast MELHORADO
+> (VoniEngineHost.cpp) + o HUD de jogo (g_playCrosshair/g_playHitMarker
+> no app/src/main/cpp/platform/main.cpp) + a sandbox Hps
+> (app/src/main/cpp/core/PlaySnapshot.h) — pins em
+> tests/test_health134.cpp + a FASE 1.3.4.
+> 1.3.3 (A CÂMARA TPS): os 5 COMPONENTES do rig NO VoniRegistry.cpp + o
+> CONTROLO DE OLHAR do TouchControls.h + a sandbox FOV (PlaySnapshot) —
+> pins em tests/test_camtps133.cpp.
+> 1.3.2 (A PARIDADE + O CÉU COM DONO): o kNoEnvCoverage + o starter
+> PROCEDURAL (app/src/main/cpp/core/Project.cpp) + o ensureSceneAmbienteTic
+> (app/src/main/cpp/platform/main.cpp) + o drag-reparent/multi-seleção
+> (EditorBridge.cpp/HierarchyPanel.kt) · pins em tests/test_editor_bridge.cpp.
 > 1.3.1 (O CharacterBody DE JOGO): os 11 parâmetros POR CORPO em
-> app/src/main/cpp/components/BodyComp.h + o tick do CHARACTER refeito
-> em app/src/main/cpp/physics/PhysicsSystem.cpp + os props no
-> app/src/main/cpp/editor-bridge/ComponentProps.cpp (kBodyComp 18) ·
-> pins em tests/test_charbody131.cpp + a FASE 1.3.1.
+> app/src/main/cpp/components/BodyComp.h + o tick do CHARACTER refeito em
+> app/src/main/cpp/physics/PhysicsSystem.cpp · pins em
+> tests/test_charbody131.cpp.
 > 1.3.0 (O FLUXO DE NÍVEIS + OS GLIFOS): os 5 ops de CENA por ÍNDICE +
-> o campo "scenes"/o ask "autosave" + o glifo do SOM e o losango
-> (a session «icons») + o menu «Cenas» (SceneManagerDialog.kt).
+> o campo "scenes"/o ask "autosave" + o glifo do SOM e o losango (a
+> session «icons») + o menu «Cenas» (SceneManagerDialog.kt).
 > 1.2.29–1.2.31 (O PLAY EM JANELA · O FIX R-088 · OS COLISORES + A
-> ANIMAÇÃO): o PlayWindow.h ↔ EditorOverlay.kt · o scrim em FAIXAS + o
-> DOCK (DockBudget.h) · o ColliderGizmo.h · os chips P/R/E · pins nos
+> ANIMAÇÃO): o PlayWindow.h ↔ EditorOverlay.kt · o scrim em FAIXAS + o DOCK
+> (DockBudget.h) · o ColliderGizmo.h · os chips P/R/E · pins nos
 > test_fix1230/test_colliders1231/test_playwindow1229.cpp.
 > 1.2.8–1.2.28 (OS ADRs + A PARIDADE + O HOTFIX DO BOOT): a TABELA DE
 > REFLEXÃO em app/src/main/cpp/editor-bridge/ComponentProps.h/.cpp (o
 > gate R-078) · os DIÁLOGOS/NPC (DialogComp.h + DialogsTab.kt) · o
-> Canva/Áudio (UiWorkspace.kt) · o SafDispatch.h · o Ambiente implícito
-> (Project.cpp) · ÁGUA/VEGETAÇÃO/VENTO/CORDA (WaterComp.h e irmãos) · as
-> CAMADAS ESTACIONADAS (Parked.h) + o TRAÇO (BootTrace.h) · ANIM-IMPORT
+> Canva/Áudio (UiWorkspace.kt) · o SafDispatch.h · as CAMADAS
+> ESTACIONADAS (Parked.h) + o TRAÇO (BootTrace.h) · ANIM-IMPORT
 > F1..F4 (AnimationBridge.cpp + AnimationWorkspace.kt + FbxImporter.cpp
 > + a pele no GmeshV3Stream.cpp).
 > 1.2.1/1.2.0: A REPARAÇÃO DO OVERLAY — o MODELO DE MEDIDA (`viewportRect`). 0.12-W-1: a FONTE ÚNICA WE→params (app/src/main/cpp/render/SkyRenderer.h). 0.12-V: a composição parent∘local tem FONTE ÚNICA no app/src/main/cpp/core/TransformSystem.h; a fórmula do gizmo no app/src/main/cpp/ui/Gizmo.h.
@@ -247,7 +248,9 @@ Atualizado: 2026-12-14 · vc: 202
   CEDO + a ViewportToolbar FLUTUANTE — o molde do vpchrome C++)/
   HierarchyPanel/InspectorPanel (a EDIÇÃO REAL)/CreateTicDialog+
   AddComponentDialog (a DESCOBERTA)/AssetsPanel/ConsolePanel — os gates
-  aferram tudo) · **1.2.0: o pacote vv/goni/hub/** (EyeBackground — as 7
+  aferram tudo) · **1.3.8**: o ConsoleWire.kt (o parseConsoleLevel
+  PURA — o nível do log depois da hora) e o EditorListIdentity.kt
+  (o TicHandleWire/HierarchyHandleGuard — os handles exactos) · **1.2.0: o pacote vv/goni/hub/** (EyeBackground — as 7
   animações A..G do olho + o HubMotion) · os scripts/
   illusion_eye_hub_gen.py + ils_icon_gen.py (os geradores — os assets são
   ASSADOS, o runtime só transforma).
@@ -257,7 +260,8 @@ Atualizado: 2026-12-14 · vc: 202
   gmesh_docs_check.py, ui_vocab_check.py, theme_hex_check.py,
   hierarchy_check.py, jni_parity.py, link_parity.sh, check_main.sh,
   glyph_source_check.py, reload_concurrency_check.py, projects_ui_check.py
-  (o hub de sidebar), overlay_layout_check.py (o contrato do overlay) e
+  (o hub de sidebar), overlay_layout_check.py (o contrato do overlay) ·
+  **1.3.8**: check_138_fixes_c33.py (F1-F5) + mutations_138.py ·
 - **docs/** — os y-*.png (os 13 ecrãs da 0.11-Y), REGRESSOES.md (as
   sentinelas R-NNN), GMESH_formato.md e GTEX_formato.md (a fonte de
   verdade dos formatos), LAYOUT_HIERARCHY.md, FASE3.5-PIN.md, os
@@ -273,9 +277,8 @@ Atualizado: 2026-12-14 · vc: 202
 2. app/src/main/cpp/voni/VoniVm.cpp — handler em `kCommands`.
 3. app/src/main/cpp/voni/VoniEngineHost.h/.cpp — se o comando precisa do
    motor (os hosts que não têm motor devolvem «indisponível» honesto).
-4. Regenerar a referência: construir e correr o alvo `voni_refgen`
-   (tests/CMakeLists.txt) — VONI_referencia.md + llms*.txt regenerados; a
-   bijeção é vigiada pela sentinela R-013.
+4. Regenerar a referência: construir e correr o alvo `voni_refgen` —
+   VONI_referencia.md + llms*.txt; a bijeção é vigiada pela R-013.
 5. Pin em tests/test_voni.cpp (ou test_voni_* novo na suíte).
 6. docs/REGRESSOES.md — se for estrutural, sentinela nova com a mutação
    colada no relatório.
@@ -286,10 +289,8 @@ Atualizado: 2026-12-14 · vc: 202
    REGISTO — VoniRegistry.h —, não no Tykers; UMA fonte alimenta tudo).
 2. app/src/main/cpp/voni/VoniTykers.cpp — o handler (o MOTOR executa; a
    tabela do registo aponta para ele).
-3. Regenerar com `voni_refgen`.
-4. Pin na suíte (o ciclo do linker, o find obrigatório, os args na
-   ativação).
-5. docs/REGRESSOES.md — sentinela se estrutural.
+3. Regenerar com `voni_refgen`. Pin na suíte (o ciclo do linker, o find
+   obrigatório, os args na ativação).
 
 ### Adicionar um ELEMENTO DE UI novo (0.12-B)
 1. app/src/main/cpp/components/Control.h — o KIND novo no enum (o
@@ -331,7 +332,7 @@ Atualizado: 2026-12-14 · vc: 202
    docs/GMESH_formato.md atualizado (o gate gmesh-docs aferra).
 
 ### Adicionar um SISTEMA (por frame)
-1. app/src/main/cpp/core/Tick.h — a ordem é o `TickGroup` (enum + 
+1. app/src/main/cpp/core/Tick.h — a ordem é o `TickGroup` (enum +
    `TickGroups::add`); escolher o grupo certo (o UI desenha DEPOIS, não é
    um TickGroup).
 2. app/src/main/cpp/platform/main.cpp — registar o sistema e chamá-lo na
@@ -350,8 +351,7 @@ Atualizado: 2026-12-14 · vc: 202
 
 JUSTIFICAÇÃO (a ferida real): a 3.75b (1524148) pôs ImpostorIndex.cpp só
 no tests/CMakeLists.txt — o APK morreu no link; o fix foi UMA linha
-(caaef02). Os test_*.cpp são só da suíte — a regra dos DOIS CMakeLists é
-para TU do core.
+(caaef02). A regra dos DOIS CMakeLists é para TU do core.
 
 ### Adicionar uma SENTINELA
 1. tests/test_sentinels.cpp — função `regress_<nome>` (o nome é o

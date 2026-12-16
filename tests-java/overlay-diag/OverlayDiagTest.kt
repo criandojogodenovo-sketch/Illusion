@@ -49,5 +49,7 @@ fun main() {
     exerciseTouchTracker()
     exerciseEditorListIdentity()
     exerciseColorMath()   // 1.2.18 (Bloco F): a matemática do seletor de cor
+    exerciseConsoleWire()   // 1.3.8 (F3): o nível do log depois da hora
+    exerciseUiTreeHandles()   // 1.3.8 (F1): os handles do uiTree sem colisão
     println("OverlayDiag: 11 funções emitiram; falhas injetadas não escaparam")
 }

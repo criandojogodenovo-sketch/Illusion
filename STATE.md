@@ -1,15 +1,15 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-14 · vc: 202 · 1.3.7 — O CANVA COM O CÓDIGO DO JOGO
-> A AUDITORIA-UI (docs/AUDITORIA-UI.md — cada controlo do
-> UiRuntime.cpp:368-707 + os DOIS canvas + o padrão Canva/Godot/Unity/
-> Unreal) · o PREVIEW: a ENGINE desenha a árvore pelo MESMO drawElement
-> do Play e o Canva Compose BLITA o PNG (a bridge «uiPreview» {v,png}) ·
-> a CASCATA de nascimento (o print «os novos EMPILHAM» morre) · os
-> ESTILOS REAIS (raio/sombra/inset/contorno + o ESTADO Down — a brasa
-> acende antes do release) + o elemento novo nasce COM RAIO · os GIZMOS
-> (4 cantos · snap 15° · a âncora ax/ay com a cruz). RELATORIO-1.3.7.md;
-> as 1.3.6/1.3.5/1.3.4/1.3.3/1.3.2/1.3.1/1.3.0 embaixo; as oito aguardam o dono no C33.
+Atualizado: 2026-12-17 · vc: 203 · 1.3.8 — OS AJUSTES F1-F5 DO C33
+> Os QUATRO ESTUDOS da UI da 1.3.7 viraram a LISTA CIRÚRGICA (só F1-F5,
+> nada redesenhado): F1 os handles do uiTree como STRING exacta (a
+> colisão %.9g — o «2.º elemento em conflito» do Canva) · F2 o ack do
+> contador com BASELINE no 1.º snapshot (o «0 erro(s) novo(s)» vermelho)
+> · F3 o nível do log DEPOIS da hora (o parse robusto — o filtro/cor da
+> Consola) · F4 a lista de projectos refresca ao VOLTAR do editor (o «há
+> 1 d») · F5 os «diag» no Desempenho (o orçamento do layout + os rects da
+> janela de Play — A REMOVER). RELATORIO-1.3.8.md; as 1.3.7…1.3.0 embaixo;
+> as nove aguardam o dono no C33.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -18,6 +18,18 @@ Atualizado: 2026-12-14 · vc: 202 · 1.3.7 — O CANVA COM O CÓDIGO DO JOGO
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **1.3.8 (vc 203) — OS AJUSTES F1-F5 DO C33 (RELATORIO-1.3.8.md; os
+  ESTUDOS da 1.3.7)**: F1 o handleJson nos 3 sítios do uiTree + o
+  decode pelo TicHandleWire/guard no Kotlin (a geração 1, slots 0..5,
+  viravam TODOS 4294967300 — dois elementos acesos «em conflito») · F2 o
+  baseline do ack no 1.º snapshot + o reset no stop() · F3 o
+  parseConsoleLevel (função PURA no ConsoleWire.kt — procura o «L/GONI»
+  DEPOIS da data, sem índice fixo) · F4 o onResume com o load + o sinal
+  da lista (o 1.º salta) · F5 os «diag» no Desempenho (útil/corpo/
+  dock/viewport + o play.mode/buraco/moldura/scrim). PROVADO no harness
+  (o UiTreeHandles/ConsoleWire do test_overlay_diag + o gate
+  check_138_fixes_c33.py no CI + M-1..M-8 vermelho→verde); **NÃO
+  VERIFICADO no C33** (a §6 do relatório).
 - **1.3.7 (vc 202) — O CANVA COM O CÓDIGO DO JOGO (RELATORIO-1.3.7.md; a
   AUDITORIA-UI §4)**: o PREVIEW blitado (a engine renderiza pelo
   drawUiTreePreview + os joysticks; o PNG base64 viaja UMA vez por
@@ -29,38 +41,28 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   gate check_137_canva_estilos.py no CI + M-1..M-8 vermelho→verde);
   **NÃO VERIFICADO no C33** (a §5 do relatório).
 - **1.3.6 (vc 201) — A DENSIDADE E O LAYOUT (RELATORIO-1.3.6.md)**: a
-  ESCALA ÚNICA (os tokens spaceXs/Sm/Md · rowCompact/Std · touchMin ·
-  iconSm/Md no IllusionDims + o ESPELHO GL-free ui/ChromeDims.h) · a
-  fila do dock com GLIFO+rótulo curto+scroll+indicador (a MiniTab — o
-  «Á…» do print morre) · o «Definições» vira ENGRENAGEM de painel (6
-  separadores; a renumeração) · o Inspector/Consola compactos (o campo
-  M3 ~56dp desce a 32dp) · o orçamento do dock AFIRMADO (38%+160dp no
-  800×360dp e 1600×720px). PROVADO no harness (FASE 1.3.6 do
-  c33_virtual: 1602/0 + o gate check_136_densidade_layout.py no CI +
-  as mutações M-1..M-8 vermelho→verde) · a REPARAÇÃO do push (run
-  49509833234): a RAIZ nos pins de fonte da FASE 1.3.6 (o readSrc36
-  relativo ao cwd → o __FILE__ — o ctest corre em build-tests/) · a
-  REPARAÇÃO do build (run 49513747471): o contentPadding NÃO existe no
-  OutlinedTextField do M3 1.3.0 — o campo e o filtro no MOLDE da casa
-  (o CanvaField 1.2.22: o BasicTextField no vidro com placeholder/
-  contentPadding REAIS); **NÃO VERIFICADO no C33** (§5).
+  ESCALA ÚNICA (os tokens no IllusionDims + o ESPELHO ui/ChromeDims.h) ·
+  a fila do dock com GLIFO+rótulo curto+scroll+indicador · o
+  «Definições» vira ENGRENAGEM de painel · o Inspector/Consola compactos
+  (o campo M3 ~56dp desce a 32dp) · o orçamento do dock AFIRMADO. PROVADO
+  no harness (FASE 1.3.6: 1602/0 + o gate check_136 no CI + M-1..M-8)
+  · as REPARAÇÕES do push/build (runs 49509833234/49513747471: o readSrc36
+  pelo __FILE__; o contentPadding fora do OutlinedTextField M3 1.3.0 — o
+  molde CanvaField); **NÃO VERIFICADO no C33** (§5).
 - **1.3.5 (vc 200) — O PLAY SÓ COM O JOGO, O TOQUE E A CONSOLA
   (RELATORIO-1.3.5.md)**: o scrim opaco + a grelha morta em Play salvo a
-  camada «playGrid» + o aviso «sem câmara de jogo» · o contrato FASE UI
-  C (o OLHO/⋮ SÓ na seleccionada — o 1.º toque selecciona) + as
-  reticências · a Consola com o dedup «×N» + o chip que FILTRA + o ponto
-  com ACK (consoleAck — o «215 erro(s)» explicado: CUMULATIVO) · a
-  auditoria A5 (o Run do editor C++ — ScriptEditor.cpp:1307 +
-  VoniSystem.h:44; o port proposto, NÃO implementado). PROVADO no
-  harness (FASE 1.3.5: 1558/0 + o gate check_135 + M-1..M-8);
-  **NÃO VERIFICADO no C33** (a §5 — o print do conteúdo dos erros).
+  camada «playGrid» + o aviso «sem câmara» · o OLHO/⋮ SÓ na seleccionada
+  (o 1.º toque selecciona) + as reticências · a Consola com o dedup «×N» +
+  o chip que FILTRA + o ponto com ACK (o «215 erro(s)» explicado:
+  CUMULATIVO) · a auditoria A5 (o Run do editor C++; o port PROPOSTO,
+  não implementado). PROVADO (FASE 1.3.5: 1558/0 + o gate check_135 +
+  M-1..M-8); **NÃO VERIFICADO no C33** (a §5).
 - **1.3.4 (vc 199) — A VIDA, O DANO E O HITSCAN (RELATORIO-1.3.4.md)**:
-  o HealthComp (HP/morrer/respawn — o healthPlayStep) + o raycast
-  MELHORADO (ponto/normal/distância + heightfield) + o hit()→dano por
-  script, a munição V.ONI, o crosshair/marcador (o HUD por script) e a
-  HealthBar ligada (tic.COMP.campo) + a sandbox Hps. PROVADO
-  (test_health134: 7 pins + FASE 1.3.4: 1537/0 + M-1..M-7);
-  **NÃO VERIFICADO no C33** (a §5).
+  o HealthComp + o raycast MELHORADO (ponto/normal/distância +
+  heightfield) + o hit()→dano por script, a munição V.ONI, o crosshair/
+  marcador e a HealthBar ligada + a sandbox Hps. PROVADO
+  (test_health134 + FASE 1.3.4: 1537/0 + M-1..M-7); **NÃO VERIFICADO no
+  C33** (a §5).
 - **1.3.3 (vc 198) — A CÂMARA TPS (RELATORIO-1.3.3.md)**: 5 componentes
   V.ONI (camcol/ombro/tremor/campitch/mira) + o CONTROLO DE OLHAR no
   TouchControls (defaults = o LIVRE byte-compat) + o campo Cam do
@@ -72,20 +74,19 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   nasce PROCEDURAL; as cenas SEM Environment ganham o TIC «Ambiente» —
   píxel a píxel, idempotente) + o kCompMeta completo + drag-reparent +
   multi-seleção na HierarchyPanel.kt. PROVADO no harness (1496/0 +
-  M-1..M-7); as reparações do push (runs 49037460855/49040286550): o
-  TETO do CODEMAP (415→398) e a ORDEM das funções LOCAIS do
-  isDescendantHandle.
+  M-1..M-7); as reparações do push (runs 49037460855/49040286550: o
+  TETO do CODEMAP e a ORDEM das funções LOCAIS do isDescendantHandle).
 - **1.3.1 (vc 196) — O CharacterBody DE JOGO (RELATORIO-1.3.1.md)**: os
   11 parâmetros POR CORPO no BodyComp (defaults = o de sempre, gravados
   SÓ quando != default) + o tick refeito (aceleração/atrito, airControl,
-  coyote, salto variável, DEGRAU, SLOPE LIMIT contra o heightfield, o
-  PROBE com normal, faceMove). PROVADO no harness (test_charbody131: 9
-  pins + FASE 1.3.1: 1455/0 + a mutação R-090; as golden INTOCADAS).
+  coyote, salto variável, DEGRAU, SLOPE LIMIT, PROBE com normal, faceMove).
+  PROVADO no harness (test_charbody131: 9 pins + FASE 1.3.1: 1455/0 + a
+  mutação R-090; as golden INTOCADAS).
 - **1.3.0 (vc 195) — O FLUXO DE NÍVEIS + OS GLIFOS (RELATORIO-1.3.0.md)**:
   os 5 ops de CENA na bridge + o menu «Cenas» + o diálogo do AUTO-SAVE
-  com eco + o glifo do SOM + o losango de campo + a camada «icons»
-  (default ON; a pref persiste). PROVADO no harness (FASE 1.3.0 + a
-  mutação R-089); **NÃO VERIFICADO no C33** (a lista §5).
+  com eco + o glifo do SOM + o losango de campo + a camada «icons» (default
+  ON; a pref persiste). PROVADO no harness (FASE 1.3.0 + a mutação R-089);
+  **NÃO VERIFICADO no C33** (a lista §5).
 - **1.2.20–1.2.31 (vc 183–194) — OS BLOCOS A..H DA PARIDADE + OS
   HOTFIX DO BOOT + O PLAY EM JANELA + OS COLISORES**: o birthPos/NPC ·
   a toolbar compacta e o dockClamp · o Slider/Toggle/BarraDeVida + o
@@ -159,7 +160,6 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   NÃO renderiza — CONFIGURA o ParticleEmitter do MESMO TIC (WindTIC ·
   AmbientEnvironment · os presets Wind/Rain/Snow/Storm · o uThunderFlash
   no céu). pins ×5 + R-064.
-
 - **Campanha 0.12-V (OS 3 BUGS DO VIEWPORT 3D) — FECHADA (vc 123)**: o
   TELEPORTE do arrasto · o GIZMO ancorado · o TAMANHO variável — a
   FONTE ÚNICA composeWorld + a fórmula dist·tan(fov/2)·k. R-063.

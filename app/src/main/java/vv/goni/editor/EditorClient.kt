@@ -415,7 +415,10 @@ data class AttachResult(
 
 /** Uma linha da consola da engine. */
 data class ConsoleLine(val raw: String, val id: String) {
-    val level: Char get() = if (raw.length > 11 && raw[11] == '/') raw[10] else '?'
+    // 1.3.8 (F3 · ESTUDO-UI-EDITOR §1.5): o nível lido pelo parse ROBUSTO
+    // (parseConsoleLevel — a «X/GONI» depois da hora; o índice fixo
+    // raw[10]/raw[11] caía no «:» da hora e devia '?' nas linhas reais)
+    val level: Char get() = parseConsoleLevel(raw)
     val text: String get() = raw
 }
 
@@ -576,6 +579,11 @@ object EditorClient {
     // print 1.3.4). O ack regista o que o dono JÁ VIU: a Consola VISTA
     // (composta) faz o ack; o ponto acende só com erros NOVOS a partir
     // daí. Estado de UI em StateFlow — a barra de topo lê-o sem polling.
+    // 1.3.8 (F2 · ESTUDO-UI-EDITOR §1.1-6): o -1 é SÓ o «ainda sem
+    // snapshot» — o PRIMEIRO snapshot da sessão fica o BASELINE (com 0
+    // erros o ponto fica VERDE e o chip não nasce; os «novos» contam
+    // desde esse snapshot ou desde a última Consola VISTA; o g_errCount
+    // segue cumulativo — o contador nunca desce).
     private val _consoleAck = MutableStateFlow(-1L)
     val consoleAck: StateFlow<Long> = _consoleAck
 
@@ -606,6 +614,16 @@ object EditorClient {
                         if (raw.isNotEmpty()) {
                             val next = decode(JSONObject(raw))
                             _snapshot.value = next
+                            // 1.3.8 (F2 · ESTUDO-UI-EDITOR §1.1-6): o
+                            // BASELINE do ack — o -1 arrancava o «0 erro(s)
+                            // novo(s)» a vermelho com 0 erros (0 > −1);
+                            // o PRIMEIRO snapshot da sessão fica o piso e os
+                            // «novos» contam a partir dele (a semântica
+                            // cumulativa do g_errCount mantém-se — o ack só
+                            // sobe, o contador nunca desce).
+                            if (_consoleAck.value == -1L) {
+                                _consoleAck.value = next.consoleErrors
+                            }
                             // 1.2.27 (HOTFIX do boot) — o detector do arranque
                             // PRESO: o fingerprint do boot (passo+falha+
                             // retries+frames) CONGELADO por >5 s, ou nenhum
@@ -671,6 +689,10 @@ object EditorClient {
         pollJob?.cancel()
         pollJob = null
         PerfMonitor.stop()   // 1.2.4.3 — a vigia desliga com o poll
+        // 1.3.8 (F2): a sessão nova parte do BASELINE novo — o primeiro
+        // snapshot seguinte comanda (não do ack da sessão morta: a
+        // engine pode re-arrancar e zerar o g_errCount)
+        _consoleAck.value = -1L
     }
 
     private fun commandJson(op: String, vararg args: Pair<String, Any?>): String {
@@ -1000,17 +1022,26 @@ object EditorClient {
             // 1.2.11 (FASE 4 · o Canva) — a ÁRVORE DE UI com os rects
             // RESOLVIDOS pela engine (a leitura inteira defensiva: a
             // bridge velha não publica e o Canva mostra o vazio honesto)
+            // 1.3.8 (F1 · ESTUDO-UI-CANVA §3.1-13): os handles do uiTree
+            // chegam como STRING exacta (o MESMO fix da hierarquia/
+            // inspector — o jnum %.9g da bridge colidia os slots
+            // vizinhos: geração 1, slots 0..5 viravam TODOS 4294967300
+            // e dois elementos acendiam acesos «em conflito»); o guard
+            // rejeita o repetido como na hierarquia.
             uiTree = runCatching {
                 o.optJSONObject("uiTree")?.let { t ->
                     val items = t.optJSONArray("items") ?: JSONArray()
+                    val guard = HierarchyHandleGuard()
                     UiTreeState(
                         stageW = t.optDouble("w", 0.0).toFloat(),
                         stageH = t.optDouble("h", 0.0).toFloat(),
-                        root = t.optLong("root", 0L),
+                        root = TicHandleWire.decode(t.opt("root")) ?: 0L,
                         items = (0 until items.length()).mapNotNull { i ->
                             val it = items.optJSONObject(i) ?: return@mapNotNull null
+                            val handle = guard.accept(it.opt("h"))
+                                ?: return@mapNotNull null
                             UiTreeItem(
-                                handle = it.optLong("h", 0L),
+                                handle = handle,
                                 name = it.optString("n", "?"),
                                 kind = it.optString("kind", "panel"),
                                 x = it.optDouble("x", 0.0).toFloat(),
