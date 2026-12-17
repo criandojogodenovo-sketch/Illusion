@@ -268,15 +268,39 @@ tabela — por OPERAÇÃO, nunca por frame).
    (RELATORIO-UI2-*), por a ordem da FASE 3 não os pedir e o dono não
    ter autorizado misturá-los com as campanhas da 1.2.x.
 
-## §9 Publicação (branch, commit, CI)
+## §9 Publicação (branch, commit, CI — o veredicto REAL colado)
 
 - **Branch**: `ui2/phase-3-transform` (criada a partir do `1126e5e` da
   `ui2/recovery-phase-1-2`; SEM merge para `main`, SEM force push).
-- **SHA do commit de código**: colado no commit de documentação
-  seguinte (o padrão da casa: o veredicto do CI só se cola DEPOIS de o
-  run existir — ver o RELATORIO-1.2.1 §9 como precedente).
-- **CI**: acompanhar até verde; qualquer falha é investigada e
-  corrigida antes de a fase ser declarada concluída.
+- **SHA do commit de código**:
+  `08f70ffe78ea433a73134550dd3761861359a679` — confirmado no GitHub:
+  o `git ls-remote` devolve EXACTAMENTE este SHA em
+  `refs/heads/ui2/phase-3-transform`, e os 7 ficheiros do diff estão
+  presentes no commit remoto (a API do GitHub a cada um devolve 200 no
+  ref do SHA).
+- **CI (o run REAL do SHA 08f70ffe)**: run `50172906800`,
+  https://github.com/criandojogodenovo-sketch/Illusion/actions/runs/50172906800
+  — **completed / success**, com os jobs:
+  - `Testes do core (Linux)`: **success** (a suíte inteira com os 31
+    casos novos da FASE 3 ao lado dos 18 da FASE 1 e dos 42 da FASE 2 +
+    todos os gates do job: scope-check, docs-lint, STATE, ui-vocab,
+    theme-hex, hierarchy, gizmo, compilação do test_core, execução ao
+    vivo + ctest, check_main, link_parity, jni_parity, projects_ui,
+    overlay_layout, reload, glyph_source);
+  - `C33 virtual (dispositivo + sentinelas + gates)`: **success** (o
+    replay + os gates do dispositivo virtual);
+  - `APK release arm64 (assinado via secrets)`: **success** — o BUILD
+    ANDROID ARM64 compilou a lib inteira com o `ui2/UITransformEngine.cpp`
+    novo dentro (a primeira prova arm64 do Transform System);
+  - `verify-entry-symbols`: **success**;
+  - `init-keystore`: skipped (sem secrets configurados nesta sessão —
+    o comportamento documentado da casa, o APK job assina pelo caminho
+    previsto).
+
+  O registo do CI nos livros da casa segue o padrão do
+  RELATORIO-1.2.1 §9: o veredicto colado DEPOIS de o run existir — o
+  commit de documentação que cola este §9 dispara o SEU run, que também
+  tem de terminar verde (o fecho da publicação).
 
 ## §10 As FASES 1 e 2 continuam intactas
 
