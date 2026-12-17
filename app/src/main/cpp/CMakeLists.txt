@@ -287,7 +287,14 @@ add_library(goni_vv SHARED
         # puro — a engine continua NÃO o referenciando (o renderer e o
         # editor Compose ligam-no nas fases seguintes, quando existirem).
         ui2/UIViewport.cpp
-        ui2/UILayoutEngine.cpp)
+        ui2/UILayoutEngine.cpp
+        # ILLUSION UI 2.0 (FASE 3 — Transform System): o motor de
+        # transformações visuais (matrizes 2D locais/globais por UID, cache
+        # com invalidação de descendentes, conversões local/global). C++17
+        # puro — LÊ o UILayoutEngine (geometria-base) e NUNCA o altera; a
+        # engine continua NÃO o referenciando (gizmos/render/editor Compose
+        # ligam-no nas fases seguintes, quando existirem).
+        ui2/UITransformEngine.cpp)
 
 if(ANDROID)
         target_sources(goni_vv PRIVATE

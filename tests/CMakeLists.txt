@@ -543,8 +543,13 @@ set(GONI_CORE_SRCS
         # sem renderer, sem GL, sem Android/JNI (a FASE 1 segue intacta)
         ${CORE_DIR}/ui2/UIViewport.cpp
         ${CORE_DIR}/ui2/UILayoutEngine.cpp
+        # ILLUSION UI 2.0 (FASE 3 — Transform System): o motor de
+        # transformações visuais (matrizes 2D, cache, conversões) — afervado
+        # SEM renderer ao lado das FASES 1 e 2 (as duas seguem intactas)
+        ${CORE_DIR}/ui2/UITransformEngine.cpp
         test_ui2_core.cpp
         test_ui2_layout.cpp
+        test_ui2_transform.cpp
                 )
 add_executable(c33_virtual ${GONI_CORE_SRCS}
         c33_virtual.cpp)
