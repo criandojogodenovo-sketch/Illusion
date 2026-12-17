@@ -272,7 +272,22 @@ add_library(goni_vv SHARED
         # contra o stub tests/stub/oboe/Oboe.h (tests/stub vem primeiro no
         # include path) — o MESMO código de produção vigiado pelo CI
         platform/OboeBackend.cpp
-        platform/main.cpp)
+        platform/main.cpp
+        # ILLUSION UI 2.0 (FASE 1 — UI Core): o novo núcleo de UI — UID +
+        # documento + hierarquia; C++17 puro, sem GL/Android/JNI/Compose.
+        # A engine AINDA não o referencia (nenhum include novo fora do ui2/)
+        # — as fases seguintes ligam-no ao vivo (layout/transform/render).
+        ui2/UID.cpp
+        ui2/UIComponent.cpp
+        ui2/UIHierarchy.cpp
+        ui2/UIDocument.cpp
+        # ILLUSION UI 2.0 (FASE 2 — Layout Engine): o resolvedor de viewport
+        # (Expand 1280×720 + safe area) e o motor Measure/Arrange (âncoras,
+        # Fixed/Stretch/Hug/Fill, Column/Row, invalidação). Também C++17
+        # puro — a engine continua NÃO o referenciando (o renderer e o
+        # editor Compose ligam-no nas fases seguintes, quando existirem).
+        ui2/UIViewport.cpp
+        ui2/UILayoutEngine.cpp)
 
 if(ANDROID)
         target_sources(goni_vv PRIVATE

@@ -531,6 +531,20 @@ set(GONI_CORE_SRCS
         ${CORE_DIR}/ui/AudioWorkspace.cpp
         ${CORE_DIR}/ui/TextWindow.cpp   # 0.9.1: janela de texto (replay da rotação)
         ${CORE_DIR}/platform/ImeQueue.cpp   # 0.9.1: fila do IME + orientação
+        # ILLUSION UI 2.0 (FASE 1 — UI Core): o núcleo novo INDEPENDENTE —
+        # identidade/árvore/ciclo-de-vida afervados sem renderer (o sistema
+        # antigo UiCanvas/UiRuntime segue intocado nas entradas acima)
+        ${CORE_DIR}/ui2/UID.cpp
+        ${CORE_DIR}/ui2/UIComponent.cpp
+        ${CORE_DIR}/ui2/UIHierarchy.cpp
+        ${CORE_DIR}/ui2/UIDocument.cpp
+        # ILLUSION UI 2.0 (FASE 2 — Layout Engine): resolvedor de viewport
+        # (Expand 1280×720, conversões, safe area) + motor Measure/Arrange —
+        # sem renderer, sem GL, sem Android/JNI (a FASE 1 segue intacta)
+        ${CORE_DIR}/ui2/UIViewport.cpp
+        ${CORE_DIR}/ui2/UILayoutEngine.cpp
+        test_ui2_core.cpp
+        test_ui2_layout.cpp
                 )
 add_executable(c33_virtual ${GONI_CORE_SRCS}
         c33_virtual.cpp)
