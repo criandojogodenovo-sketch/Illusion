@@ -166,9 +166,7 @@ Atualizado: 2026-11-29 · vc: 142
 - **app/src/main/cpp/ui2/** — ILLUSION UI 2.0, as FASES 1–5 ao lado do sistema antigo (intocado):
   UIDocument/UIHierarchy (F1), UIViewport+UILayoutEngine (F2), UITransformEngine (F3, matrizes por
   UID), UIRenderer+UIAsset (F4 — o emissor nos QuadBatch/clip/Renderer de sempre; zero GL em ui2/),
-  UIComponents (F5 — os 17 visuais: a tabela lateral por UID + as peles por tipo pelas primitivas
-  PÚBLICAS do UIRenderer; o walk consome-a por set_component_styles e o Scroll clipa os filhos).
-  Testes: tests/test_ui2_components.cpp e os das FASES 1–4 ao lado, na suíte.- **app/src/main/cpp/components/** — os componentes do TIC: MeshRenderer
+  UIComponents (F5 — os 17 visuais: tabela lateral por UID, as peles pelas primitivas do UIRenderer).- **app/src/main/cpp/components/** — os componentes do TIC: MeshRenderer
   (+ `impostorDistance`), CameraComp, Body3D, RigidBody3D, AudioPlayer,
   **Environment** (o WorldEnvironment: o céu é o clear, o HDRI pela MÉDIA
   CPU, o piso 0.25; **0.12-Y**), **ParticleEmitter** (0.12-Y-F1: as
