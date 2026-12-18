@@ -339,7 +339,16 @@ reservada da F4 (a suíte reutiliza os objectos — endereços estáveis).
    (a integração) + a composição da matriz (a cura documentada).
 7. **glslang_check não corre na sandbox** (ferramenta ausente; nenhum
    shader tocado — o CI valida essa camada).
-8. **O submit não é exercitado no teste puro** (sem GPU — o MESMO
+8. **A LIÇÃO colada do primeiro run VERMELHO do CI** (o
+   `50328412107` do commit de código `646dac4`): os índices
+   STATE.md/CODEMAP.md são VIGIADOS por TETOS DE LINHAS ESTRICTOS nos pins
+   `ctx_state_curto`/`ctx_codemap_curto` (`linhas < 300`/`< 400` —
+   303 linhas FALHAM); a primeira versão dos meus registos de índice
+   cresceu 4 e 2 linhas e pintou o CI de vermelho; a cura foi o MESMO
+   conteúdo comprimido à CONTAGEM ORIGINAL (STATE 299 · CODEMAP 399 —
+   zero linhas novas; o fix commit `169e229`) — o registo fica aqui
+   para as fases seguintes: o índice diz mais com as MESMAS linhas.
+9. **O submit não é exercitado no teste puro** (sem GPU — o MESMO
    contrato por inspeção da F4: o caminho chama a API `submit` de
    sempre; a primeira prova ao vivo é a integração na app, fase
    seguinte).
@@ -360,25 +369,40 @@ reservada da F4 (a suíte reutiliza os objectos — endereços estáveis).
   depois de desenhar; o `doc.validate()` vivo; o move da F1 + o
   re-layout da F2 + a re-passagem da F3 funcionam montados.
 
-## §11 Publicação (branch, commit, CI — o veredicto REAL colado)
+## §11 Publicação (branch, commits, CI — o veredicto REAL colado)
 
 - **Branch**: `ui2/phase-5-components` (criada a partir do `d1d2d31b` da
   `ui2/phase-4-renderer`; SEM merge para `main`, SEM force push).
-- **SHA do commit de código**:
-  `A_COLOCAR_APOS_O_PUSH` — confirmado no GitHub: o `git ls-remote`
-  devolve EXACTAMENTE este SHA em `refs/heads/ui2/phase-5-components`,
-  e os ficheiros do diff estão presentes no commit remoto (a API do
-  GitHub devolve 200 a cada um: UIComponents.cpp, UIComponents.h,
-  test_ui2_components.cpp, RELATORIO-UI2-FASE5.md).
-- **CI (o run REAL do SHA)**: run `A_COLOCAR_APOS_O_CI`,
+- **O commit de código**: `646dac4fd4c361b42934fdaea6079510a228dc0a` —
+  confirmado no GitHub: o `git ls-remote` devolve EXACTAMENTE este SHA e
+  os 10 ficheiros do diff estão presentes no commit remoto (a API do
+  GitHub devolve 200 a cada um: UIComponents.cpp/.h,
+  test_ui2_components.cpp, UIRenderer.cpp/.h, os 2 CMakeLists,
+  RELATORIO-UI2-FASE5.md, CODEMAP.md, STATE.md).
+- **O 1.º run do código (`50328412107`) ficou VERMELHO — a história
+  honesta**: os pins `ctx_state_curto`/`ctx_codemap_curto` caçam os
+  TETOS DE LINHAS dos índices (STATE < 300 · CODEMAP < 400) e a minha
+  primeira actualização dos índices ia a 303/401 — a suíte completa
+  local tinha corrido ANTES de eu escrever os índices, pelo que os pins
+  nunca viram o excesso no hospedeiro; o CI apanhou-o (a lição colada
+  no §9.8). A CURA sem force push: o fix commit
+  `169e229b423354a02b39566c1cea9ca221044935` comprime os mesmos
+  registos à CONTAGEM ORIGINAL (STATE 299 · CODEMAP 399 — as MESMAS
+  linhas de antes da FASE 5, zero linhas novas).
+- **O run REAL do fix commit `169e229`**: run `50331857808`,
+  https://github.com/criandojogodenovo-sketch/Illusion/actions/runs/50331857808
   — **completed / success**, com os jobs:
-  - `Testes do core (Linux)`: success (a suíte inteira com os 27 casos
-    novos da FASE 5 ao lado dos 18/42/31/22 das FASES 1–4 + TODOS os
-    gates do job);
-  - `C33 virtual (dispositivo + sentinelas + gates)`: success;
-  - `APK release arm64 (assinado via secrets)`: success — a primeira
-    compilação ARM64 do `UIComponents.cpp`;
-  - `verify-entry-symbols`: success;
+  - `Testes do core (Linux)`: **success** (a suíte inteira com os 27
+    casos novos da FASE 5 ao lado dos 18 + 42 + 31 + 22 das FASES 1–4 +
+    TODOS os gates do job: scope-check, docs-lint, STATE, ui-vocab,
+    theme-hex, hierarchy, gizmo, compilação do test_core, execução ao
+    vivo + ctest, check_main, link_parity, jni_parity, projects_ui,
+    overlay_layout, reload, glyph_source);
+  - `C33 virtual (dispositivo + sentinelas + gates)`: **success**;
+  - `APK release arm64 (assinado via secrets)`: **success** — a
+    compilação ARM64 do `UIComponents.cpp` (a primeira do composto de
+    componentes no braço do device);
+  - `verify-entry-symbols`: **success**;
   - `init-keystore`: skipped (o comportamento documentado da casa).
 
 O registo do CI nos livros da casa segue o padrão do RELATORIO-1.2.1 §9:
