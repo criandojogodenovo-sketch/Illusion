@@ -246,6 +246,21 @@ SÓ na mudança; a invalidação do pan é incremental — as medições da F2).
    rect só no frame SEGUINTE (o drag interactivio). A cura: a passagem
    incremental da F2 CORRE no próprio move (e no expandir — µs).
 
+8. **O BURACO ESTRUTURAL DO CI que a FASE 6 EXPÔS** (o 1.º run do commit
+   de código ficou VERMELHO — a história colada no §11): as fontes do
+   `ui2/` e os `test_ui2_*` entravam SÓ no bloco `GONI_CORE_SRCS` (o alvo
+   **c33_virtual** — lá são COMPILADOS e nunca CORRIDOS, o main é dele); o
+   alvo **test_core** do job «Testes do core» NÃO os tinha: a suíte ui2
+   NUNCA correu no CI (localmente SIM — o build_tests.py extrai o espaço
+   entre os dois alvos e por isso sempre os juntou); os relatórios das
+   FASES 4/5 descreveram os casos das fases a correr «no job do core» — a
+   realidade do run era a suíte SEM eles (0 falhas num subconjunto). O
+   main.cpp da FASE 6 — incluído pelos wiring tests (012v/z_ctx/wiring087)
+   — precisou dos símbolos e EXPÔS o buraco no LINK. A CURA (o fix
+   commit): as fontes `ui2/` + os `test_ui2_*` entram no alvo `test_core`
+   — o CI passa a correr a suíte ui2 DE VERDADE (1460 casos: 1 446 + os
+   14 novos), e o c33_virtual segue com a SUA lista (como sempre).
+
 ## §9 Limitações conhecidas (honestas)
 
 1. **Sem build Android na sandbox** (sem SDK/NDK/cmake): a prova é a

@@ -389,6 +389,31 @@ add_executable(test_core
         # ILLUSION 1.0.0 (STAGE 1): os pins da PONTE editor↔engine
         # (fila/snapshot/fs/touch — ver o header do contrato)
         test_editor_bridge.cpp
+        # ILLUSION UI 2.0 (FASES 1–6) — A CORRECÇÃO ESTRUTURAL DA FASE 6:
+        # as fontes do ui2/ e os testes_ui2_* entravam SÓ no GONI_CORE_SRCS
+        # (o alvo c33_virtual — compilados mas NUNCA corridos lá) — o
+        # alvo test_core do CI não os tinha: a suíte ui2 NUNCA correu no
+        # job «Testes do core» do CI (só na local, via build_tests.py cuja
+        # extracção atravessa os dois blocos); o main.cpp da FASE 6
+        # (referido pelos wiring tests) EXPÔS o buraco no LINK. A cura: as
+        # fontes entram AQUI — o CI passa a correr a suíte ui2 de verdade.
+        ../app/src/main/cpp/ui2/UID.cpp
+        ../app/src/main/cpp/ui2/UIComponent.cpp
+        ../app/src/main/cpp/ui2/UIHierarchy.cpp
+        ../app/src/main/cpp/ui2/UIDocument.cpp
+        ../app/src/main/cpp/ui2/UIViewport.cpp
+        ../app/src/main/cpp/ui2/UILayoutEngine.cpp
+        ../app/src/main/cpp/ui2/UITransformEngine.cpp
+        ../app/src/main/cpp/ui2/UIAsset.cpp
+        ../app/src/main/cpp/ui2/UIRenderer.cpp
+        ../app/src/main/cpp/ui2/UIComponents.cpp
+        ../app/src/main/cpp/ui2/UIApp.cpp
+        test_ui2_core.cpp
+        test_ui2_layout.cpp
+        test_ui2_transform.cpp
+        test_ui2_render.cpp
+        test_ui2_components.cpp
+        test_ui2_integration.cpp
         test_sentinels.cpp)
 
 
