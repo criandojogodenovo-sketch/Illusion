@@ -55,6 +55,7 @@ build-dbg/
 /y-*.png
 tests/build-obj/
 tests/build-obj-c33/
+tests/build-obj-core/   # FASE 6: o alvo test_core REAL (a verificação do link do CI)
 tests/build-obj-raster/
 tests/build-obj-raster-tsan/
 # ILLUSION UI 2.0 (FASE 4): o dir do ASan/UBSan da suíte (GONI_OBJ_DIR)
