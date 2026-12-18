@@ -521,10 +521,10 @@ std::uint32_t UIApp::feed(const InputState& input) {
                 Track& t = track_[slot];
                 t.uid = h.uid;
                 t.kind = h.kind;
-                t.start = pl;
                 t.last = pl;
-                t.active = true;
                 t.panBase = 0.f;
+                t.joy = false;
+                t.active = true;
                 // a SUPERFÍCIE DESLOCÁVEL: o press num conteúdo NÃO
                 // interactivo (o papel do artigo, o painel do fundo) DENTRO
                 // do scroll é o PAN do contentor dono — o arrasto desloca o
@@ -545,6 +545,27 @@ std::uint32_t UIApp::feed(const InputState& input) {
                         }
                     }
                 }
+                // F7 — A ÂNCORA NO ESPAÇO LOCAL do alvo (o MESMO picking do
+                // hit-test: o dy do pan e as fracções seguem CORRECTAS sob
+                // rotação/escala do componente; sem matriz vinga o ponto
+                // lógico — o degradar honesto, nunca um valor inventado)
+                t.start = pl;
+                Vec2 lc;
+                if (trans_.try_global_to_local(t.uid, pl, &lc)) {
+                    t.start = lc;
+                }
+                // F7 — o knob SEGUE o dedo DESDE o press (o joystick não
+                // espera o 1.º move; o composto decide pela zona de
+                // nascimento — a MESMA geometria da pele)
+                if (t.kind == ComponentKind::Joystick) {
+                    joy_atualiza_(t.uid, ComponentKind::Joystick, t.start);
+                } else if (t.kind == ComponentKind::TouchControls) {
+                    t.joy = joy_zona_(t.uid, t.start);
+                    if (t.joy) {
+                        joy_atualiza_(t.uid, ComponentKind::TouchControls,
+                                      t.start);
+                    }
+                }
                 mask |= (1u << slot);
                 // o feedback visual do nascer do gesto (a pintura — F4)
                 PaintStyle p = component_default_paint(h.kind);
@@ -561,18 +582,29 @@ std::uint32_t UIApp::feed(const InputState& input) {
                 track_[slot] = Track{};   // nasceu fora: NÃO reclama o slot
             }
         } else if (track_[slot].active && input.down(slot)) {
+            // F7 — O CLAIM PERSISTE ENQUANTO O GESTO É NOSSO (o MESMO
+            // contrato do feedTouchControls da casa: ownsSlot ⇒ reclama
+            // TODOS os frames). Sem isto o updateCameraOrbit conta o dedo
+            // do UI2 como LIVRE no meio do arrasto — o PINCH dispara com
+            // o slider na mão (a auditoria F7 §D2 provou-o: um dedo no
+            // orbit + o dedo do UI2 = zoom/pan fantasma da câmara).
+            mask |= (1u << slot);
             // o MOVE do gesto reclamado
             f32 px = 0.f, py = 0.f;
             input.pos(slot, px, py);
             const Vec2 pl = layout_.viewport().to_logical(px, py);
             Track& t = track_[slot];
             t.last = pl;
+            // F7 — o gesto no espaço LOCAL do alvo (insensível à
+            // rotação/escala do componente — o MESMO picking do hit-test;
+            // a identidade devolve o de sempre, o caminho F6 exacto)
+            Vec2 lc = pl;
+            (void)trans_.try_global_to_local(t.uid, pl, &lc);
             switch (t.kind) {
             case ComponentKind::Slider: {
                 const Rect* r = layout_.find_rect(t.uid);
                 if (r != nullptr && r->size.w > 1.f) {
-                    const float frac =
-                        clamp01((pl.x - r->pos.x) / r->size.w);
+                    const float frac = clamp01(lc.x / r->size.w);
                     ComponentStyle& cs = comps_.style_of(t.uid);
                     const float span = cs.vmax - cs.vmin;
                     cs.value = cs.vmin + frac * span;
@@ -583,18 +615,17 @@ std::uint32_t UIApp::feed(const InputState& input) {
                 break;
             }
             case ComponentKind::Joystick: {
-                const Rect* r = layout_.find_rect(t.uid);
-                if (r != nullptr) {
-                    const float jx = r->pos.x + r->size.w * 0.5f;
-                    const float jy = r->pos.y + r->size.h * 0.5f;
-                    const float joyR =
-                        (r->size.w < r->size.h ? r->size.w : r->size.h) * 0.5f;
-                    const float alcance = joyR - 22.f;   // o knob 44/2 (a pele)
-                    ComponentStyle& cs = comps_.style_of(t.uid);
-                    cs.knob_x = (alcance > 1.f)
-                                    ? clamp11_local((pl.x - jx) / alcance) : 0.f;
-                    cs.knob_y = (alcance > 1.f)
-                                    ? clamp11_local((pl.y - jy) / alcance) : 0.f;
+                joy_atualiza_(t.uid, ComponentKind::Joystick, lc);
+                break;
+            }
+            case ComponentKind::TouchControls: {
+                // F7 — O JOYSTICK DO COMPOSTO SEGUE O DEDO: o press na
+                // zona (t.joy) arma o knob ao arrasto — a pele da F5 já o
+                // desenhava pelo knob_x/knob_y, o feed é que NUNCA o
+                // escrevia (a auditoria F7 §D1: o relatório da F6 dizia
+                // «segue o dedo», o código não fazia)
+                if (t.joy) {
+                    joy_atualiza_(t.uid, ComponentKind::TouchControls, lc);
                 }
                 break;
             }
@@ -604,9 +635,10 @@ std::uint32_t UIApp::feed(const InputState& input) {
                 if (r != nullptr && rp != nullptr) {
                     const float maxPan = rp->size.h - r->size.h;
                     if (maxPan > 1.f) {
-                        // o arrasto SOBE o conteúdo (a âncora é o PRESS:
-                        // dy positivo = o dedo desceu = o pan diminui)
-                        float pan = t.panBase + (t.start.y - pl.y);
+                        // o arrasto SOBE o conteúdo (a âncora é o PRESS
+                        // LOCAL do scroll — dy positivo = o dedo desceu = o
+                        // pan diminui; F7: local ⇒ correcto sob rotação)
+                        float pan = t.panBase + (t.start.y - lc.y);
                         if (pan < 0.f) {
                             pan = 0.f;
                         }
@@ -637,17 +669,19 @@ std::uint32_t UIApp::feed(const InputState& input) {
             // o gesto morreu sem release (TERM/PAUSE a meio — a casa repõe
             // o input): o rasto solta sem disparar
             Track& t = track_[slot];
-            if (t.kind == ComponentKind::Joystick) {
+            if (t.kind == ComponentKind::Joystick ||
+                (t.kind == ComponentKind::TouchControls && t.joy)) {
                 comps_.style_of(t.uid).knob_x = 0.f;
                 comps_.style_of(t.uid).knob_y = 0.f;
             }
-            PaintStyle p = component_default_paint(t.kind);
+            // F7 — só repõe a pintura QUE EXISTE (o default sem registo
+            // criava pintura fantasma no fim do gesto morto)
             const PaintStyle* cur = rend_.find_paint(t.uid);
             if (cur != nullptr) {
-                p = *cur;
+                PaintStyle p = *cur;
                 p.state = VisualState::Normal;
+                rend_.set_paint(t.uid, p);
             }
-            rend_.set_paint(t.uid, p);
             t = Track{};
         }
     }
@@ -659,11 +693,36 @@ bool UIApp::pointer_release_(std::uint32_t slot, const InputState& input) {
     Track& t = track_[slot];
     const UID uid = t.uid;
     const ComponentKind kind = t.kind;
+    const bool nasceuJoy = t.joy;   // F7: a zona de nascimento do composto
     f32 px = 0.f, py = 0.f;
     input.pos(slot, px, py);
     const Vec2 pl = layout_.viewport().to_logical(px, py);
     Hit h;
     const bool dentro = hit_test_(*doc_.root(), pl, &h) && h.uid == uid;
+    // F7 — o toque no espaço LOCAL do alvo (a zona testada é a do RELEASE
+    // — o dedo pode escorregar — e o local deixa-a CORRECTA sob
+    // rotação/escala; a identidade devolve o de sempre, o caminho F6)
+    Vec2 lc = pl;
+    (void)trans_.try_global_to_local(uid, pl, &lc);
+
+    // F7 — O FOCO DO TEXTINPUT TRATA-SE ANTES DA PINTURA: o estado visual
+    // do foco (Active) chega NO MESMO release que o concede — antes a
+    // pintura lia focused_ ANTES de o switch o conceder e o realce só
+    // aparecia na 2.ª interacção (a auditoria F7 §D3)
+    if (kind == ComponentKind::TextInput) {
+        if (dentro && focused_ != uid) {
+            focused_ = uid;
+            if (ime_ != nullptr) {
+                ime_(true, imeUser_);
+            }
+        } else if (!dentro && focused_ == uid) {
+            focused_ = UID{};
+            if (ime_ != nullptr) {
+                ime_(false, imeUser_);
+            }
+        }
+    }
+
     // o estado visual volta ao normal (o ciclo press→release completo)
     PaintStyle p = component_default_paint(kind);
     const PaintStyle* cur = rend_.find_paint(uid);
@@ -673,7 +732,7 @@ bool UIApp::pointer_release_(std::uint32_t slot, const InputState& input) {
     }
     if (kind == ComponentKind::TextInput) {
         p.state = (dentro && focused_ == uid) ? VisualState::Active
-                                               : VisualState::Normal;
+                                              : VisualState::Normal;
     }
     rend_.set_paint(uid, p);
 
@@ -708,48 +767,41 @@ bool UIApp::pointer_release_(std::uint32_t slot, const InputState& input) {
                                     : 32.f;
             const float rowH = bloco + 4.f;
             if (r != nullptr && rowH > 1.f) {
-                const int linha = static_cast<int>(
-                    (pl.y - r->pos.y) / rowH);
+                const int linha = static_cast<int>(lc.y / rowH);
                 const int total = conta_linhas(cs.text);
-                cs.value = (linha >= 0 && linha < total)
-                               ? static_cast<float>(linha)
-                               : cs.value;
-            }
-            fired = true;
-            break;
-        }
-        case ComponentKind::TextInput:
-            if (focused_ != uid) {
-                focused_ = uid;
-                if (ime_ != nullptr) {
-                    ime_(true, imeUser_);
+                // F7 — SÓ a linha REAL dispara (o release no vazio do rect
+                // — abaixo da última linha — NÃO conta como escolha: era um
+                // evento fantasma com o valor intacto)
+                if (linha >= 0 && linha < total) {
+                    cs.value = static_cast<float>(linha);
+                    fired = true;
                 }
             }
             break;
+        }
+        case ComponentKind::TextInput:
+            break;   // F7: o foco/blur tratou-se ACIMA (antes da pintura)
         case ComponentKind::TouchControls: {
             // os DOIS botões de acção do composto (o rótulo pela zona):
-            // a zona testada é a do RELEASE (o dedo pode escorregar)
+            // a zona testada é a do RELEASE (o dedo pode escorregar) —
+            // F7: em coordenadas LOCAIS do composto (a MESMA geometria
+            // da pele: 20% × 32% colado à direita)
             const Rect* r = layout_.find_rect(uid);
             if (r != nullptr) {
                 const float bW = r->size.w * 0.20f;
                 const float bH = r->size.h * 0.32f;
-                const float bX = r->pos.x + r->size.w - bW - 6.f;
-                const bool btnA = pl.x >= bX && pl.x <= bX + bW &&
-                                  pl.y >= r->pos.y + 6.f &&
-                                  pl.y <= r->pos.y + 6.f + bH;
+                const float bX = r->size.w - bW - 6.f;
+                const bool btnA = lc.x >= bX && lc.x <= bX + bW &&
+                                  lc.y >= 6.f && lc.y <= 6.f + bH;
                 const bool btnB =
-                    pl.x >= bX && pl.x <= bX + bW &&
-                    pl.y >= r->pos.y + r->size.h - bH - 6.f &&
-                    pl.y <= r->pos.y + r->size.h - 6.f;
+                    lc.x >= bX && lc.x <= bX + bW &&
+                    lc.y >= r->size.h - bH - 6.f &&
+                    lc.y <= r->size.h - 6.f;
                 if (btnA || btnB) {
                     ++taps_;
                     update_estado_label_();
                     fired = true;
                 }
-            }
-            if (!fired) {
-                comps_.style_of(uid).knob_x = 0.f;
-                comps_.style_of(uid).knob_y = 0.f;
             }
             break;
         }
@@ -757,19 +809,13 @@ bool UIApp::pointer_release_(std::uint32_t slot, const InputState& input) {
             break;
         }
     }
-    if (!dentro || kind == ComponentKind::Joystick) {
-        // o mola do joystick volta ao centro ao largar
-        if (kind == ComponentKind::Joystick) {
-            comps_.style_of(uid).knob_x = 0.f;
-            comps_.style_of(uid).knob_y = 0.f;
-        }
-    }
-    // o campo PERDE o foco quando o release cai FORA dele
-    if (kind == ComponentKind::TextInput && !dentro && focused_ == uid) {
-        focused_ = UID{};
-        if (ime_ != nullptr) {
-            ime_(false, imeUser_);
-        }
+    // F7 — O MOLA: o knob do joystick volta ao centro ao largar (o
+    // composto idem — a zona do joystick nasceu com t.joy; o botão de
+    // acção nunca mola nada, o knob era 0 desde o nascimento fora da zona)
+    if (kind == ComponentKind::Joystick ||
+        (kind == ComponentKind::TouchControls && nasceuJoy)) {
+        comps_.style_of(uid).knob_x = 0.f;
+        comps_.style_of(uid).knob_y = 0.f;
     }
     if (fired) {
         fire_action_(kind, uid);
@@ -779,6 +825,22 @@ bool UIApp::pointer_release_(std::uint32_t slot, const InputState& input) {
 }
 
 bool UIApp::hit_test_(const UIComponent& no, const Vec2& p, Hit* out) const {
+    // F7 — O CLIP DO SCROLL NO HIT-TEST: os filhos de um contentor que
+    // recorta só são tocáveis DENTRO da janela visível dele — o MESMO
+    // rect-base que o walk empurra no push_clip (o toque segue o que se
+    // VÊ). Antes: um filho clipado FORA da janela recebia toques numa
+    // área onde estava INVISÍVEL (a auditoria F7 §D6 — o defeito que a
+    // FASE 6 documentava como «o z resolve» só quando outra camada
+    // cobria; SEM cobertura o fantasma recebia o toque).
+    const ComponentStyle* csNo = comps_.find_style(no.id());
+    if (csNo != nullptr && component_kind_clips_children(csNo->kind)) {
+        const Rect* rc = layout_.find_rect(no.id());
+        if (rc == nullptr || p.x < rc->pos.x ||
+            p.x > rc->pos.x + rc->size.w || p.y < rc->pos.y ||
+            p.y > rc->pos.y + rc->size.h) {
+            return false;   // fora da janela: nem os filhos nem o contentor
+        }
+    }
     // pré-ordem INVERSA dos filhos: o ÚLTIMO desenhado é o de CIMA (a ordem
     // z da FASE 1 — o mesmo lado de quem vê o ecrã)
     const auto& filhos = no.children();
@@ -801,9 +863,8 @@ bool UIApp::hit_test_(const UIComponent& no, const Vec2& p, Hit* out) const {
     if (!trans_.try_global_to_local(no.id(), p, &local)) {
         return false;
     }
-    const ComponentStyle* cs = comps_.find_style(no.id());
     const ComponentKind kind =
-        (cs != nullptr) ? cs->kind : ComponentKind::Panel;
+        (csNo != nullptr) ? csNo->kind : ComponentKind::Panel;
     const float w = rect->size.w;
     const float h = rect->size.h;
 
@@ -863,6 +924,47 @@ bool UIApp::hit_test_(const UIComponent& no, const Vec2& p, Hit* out) const {
         }
     }
     return false;
+}
+
+// ---------------------------------------------------------------------------
+// os helpers do joystick (F7 — o knob por GESTO, tudo no espaço LOCAL)
+// ---------------------------------------------------------------------------
+bool UIApp::joy_zona_(UID uid, const Vec2& local) const {
+    const Rect* r = layout_.find_rect(uid);
+    if (r == nullptr) {
+        return false;
+    }
+    // a MESMA geometria da pele: círculo joyR = h·0.45 centrado a 22%×50%
+    const float joyR = r->size.h * 0.45f;
+    const float cx = r->size.w * 0.22f;
+    const float cy = r->size.h * 0.5f;
+    const float dx = local.x - cx, dy = local.y - cy;
+    return dx * dx + dy * dy <= joyR * joyR;
+}
+
+void UIApp::joy_atualiza_(UID uid, ComponentKind kind, const Vec2& local) {
+    const Rect* r = layout_.find_rect(uid);
+    if (r == nullptr) {
+        return;
+    }
+    // o centro e o raio pela pele da F5: o standalone é o círculo INSCRITO
+    // do rect; o composto tem o joystick a 22%×50% com joyR = h·0.45
+    float cx, cy, joyR;
+    if (kind == ComponentKind::TouchControls) {
+        joyR = r->size.h * 0.45f;
+        cx = r->size.w * 0.22f;
+        cy = r->size.h * 0.5f;
+    } else {
+        joyR = (r->size.w < r->size.h ? r->size.w : r->size.h) * 0.5f;
+        cx = r->size.w * 0.5f;
+        cy = r->size.h * 0.5f;
+    }
+    const float alcance = joyR - 22.f;   // o knob 44/2 (a pele)
+    ComponentStyle& cs = comps_.style_of(uid);
+    cs.knob_x = (alcance > 1.f)
+                    ? clamp11_local((local.x - cx) / alcance) : 0.f;
+    cs.knob_y = (alcance > 1.f)
+                    ? clamp11_local((local.y - cy) / alcance) : 0.f;
 }
 
 void UIApp::fire_action_(ComponentKind kind, UID id) {

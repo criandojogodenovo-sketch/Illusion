@@ -414,6 +414,7 @@ add_executable(test_core
         test_ui2_render.cpp
         test_ui2_components.cpp
         test_ui2_integration.cpp
+        test_ui2_interaction.cpp
         test_sentinels.cpp)
 
 
@@ -597,6 +598,11 @@ set(GONI_CORE_SRCS
         # (o #include platform/main.cpp do padrão wiring087: o boot, o frame,
         # o input injetado, os píxeis do stub e o lifecycle por INTEIRO)
         test_ui2_integration.cpp
+        # ILLUSION UI 2.0 (FASE 7 — Interacção/Input Routing): os pins dos
+        # comportamentos corrigidos pela auditoria (claim no arrasto, o
+        # joystick do composto, o espaço local dos gestos, o clip do scroll
+        # no hit-test, o foco no 1.º toque, resolução/transformações)
+        test_ui2_interaction.cpp
                 )
 add_executable(c33_virtual ${GONI_CORE_SRCS}
         c33_virtual.cpp)

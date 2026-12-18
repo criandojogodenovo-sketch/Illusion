@@ -153,6 +153,12 @@ public:
     const ComponentStyle* styleForTest(UID id) const {
         return comps_.find_style(id);
     }
+    /// Escreve uma transformação num componente (o gancho de TESTE da F7:
+    /// os gestos agora correm no espaço LOCAL do alvo — a prova vive sob
+    /// rotação/escala; TransformStyle é o tipo da FASE 3).
+    void setTransformForTest(UID id, const TransformStyle& st) {
+        trans_.set_transform(doc_, id, st);
+    }
     const PaintStyle* paintForTest(UID id) const {
         return rend_.find_paint(id);
     }
@@ -185,6 +191,12 @@ private:
         bool surface = false;       // uma superfície com fill visível (a janela reclama)
     };
     bool hit_test_(const UIComponent& no, const Vec2& p, Hit* out) const;
+    /// A zona do joystick do COMPOSTO no espaço local (a MESMA geometria
+    /// da pele: círculo joyR = h·0.45 centrado a 22%×50% — F7).
+    bool joy_zona_(UID uid, const Vec2& local) const;
+    /// Escreve o knob pelo toque LOCAL (o standalone e o composto — os
+    /// centros/alcances da pele da F5 — F7).
+    void joy_atualiza_(UID uid, ComponentKind kind, const Vec2& local);
     /// O RELEASE de um gesto reclamado (o commit por tipo: dispara/flipa/
     /// foca/mola). Devolve true sse disparou a acção.
     bool pointer_release_(std::uint32_t slot, const InputState& input);
@@ -200,9 +212,13 @@ private:
     struct Track {
         UID uid{};                 // o componente reclamado
         ComponentKind kind = ComponentKind::Panel;
-        Vec2 start{};               // o ponto lógico do PRESS (a âncora do gesto)
+        Vec2 start{};               // o ponto do PRESS no espaço LOCAL do
+                                     // alvo (a âncora do gesto — F7: o dy do
+                                     // pan e as fracções seguem CORRECTAS sob
+                                     // rotação/escala pelo picking da F3)
         Vec2 last{};               // o ponto lógico do último move
         float panBase = 0.f;       // o offset do scroll ao pegar
+        bool joy = false;          // F7: nasceu na ZONA do joystick do composto
         bool active = false;
     };
     Track track_[kSlots] = {};
