@@ -313,16 +313,37 @@ aqui para as fases seguintes.
 
 - **Branch**: `ui2/phase-4-renderer` (criada a partir do `11535cf31` da
   `ui2/phase-3-transform`; SEM merge para `main`, SEM force push).
-- **SHA do commit de código**: ver a linha «Commit:» abaixo — confirmado
-  no GitHub pelo `git ls-remote` e pela presença dos ficheiros do diff
-  no commit remoto.
-- **CI (o run do SHA)**: o veredicto é colado em baixo DEPOIS do run
-  existir e terminar — o registo nos livros da casa segue o padrão do
-  RELATORIO-1.2.1 §9 (o commit de documentação que cola este §9 dispara
-  o SEU run, que também tem de terminar verde — o fecho da publicação).
+- **SHA do commit de código**:
+  `5530df7e91c66884aa30a86e53300711b49408db` — confirmado no GitHub:
+  o `git ls-remote` devolve EXACTAMENTE este SHA em
+  `refs/heads/ui2/phase-4-renderer`, e os ficheiros do diff estão
+  presentes no commit remoto (a API do GitHub devolve 200 a cada um:
+  UIRenderer.cpp, UIAsset.cpp, test_ui2_render.cpp,
+  RELATORIO-UI2-FASE4.md).
+- **CI (o run REAL do SHA 5530df7e)**: run `50289555324`,
+  https://github.com/criandojogodenovo-sketch/Illusion/actions/runs/50289555324
+  — **completed / success**, com os jobs:
+  - `Testes do core (Linux)`: **success** (a suíte inteira com os 22
+    casos novos da FASE 4 ao lado dos 18 da FASE 1, dos 42 da FASE 2 e
+    dos 31 da FASE 3 + TODOS os gates do job: scope-check, docs-lint,
+    STATE, ui-vocab, theme-hex, hierarchy, gizmo, compilação do
+    test_core, execução ao vivo + ctest, check_main, link_parity,
+    jni_parity, projects_ui, overlay_layout, reload, glyph_source);
+  - `C33 virtual (dispositivo + sentinelas + gates)`: **success** (o
+    replay + os gates do dispositivo virtual);
+  - `APK release arm64 (assinado via secrets)`: **success** — o BUILD
+    ANDROID ARM64 compilou a lib inteira com o `ui2/UIRenderer.cpp` e o
+    `ui2/UIAsset.cpp` novos dentro (a primeira compilação ARM64 da
+    FASE 4 — a prova de dispositivo do renderer);
+  - `verify-entry-symbols`: **success**;
+  - `init-keystore`: skipped (sem secrets configurados nesta sessão —
+    o comportamento documentado da casa, o APK job assina pelo caminho
+    previsto).
 
-- Commit: (colado após o push e o CI)
-- CI:    (colado após o run terminar)
+O registo do CI nos livros da casa segue o padrão do RELATORIO-1.2.1 §9:
+o veredicto colado DEPOIS de o run existir — o commit de documentação
+que cola este §9 dispara o SEU run, que também tem de terminar verde (o
+fecho da publicação).
 
 ## §10 As FASES 1, 2 e 3 continuam intactas
 
