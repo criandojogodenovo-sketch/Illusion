@@ -302,10 +302,43 @@ SÓ na mudança; a invalidação do pan é incremental — as medições da F2).
   ZERO no diff excepto o `platform/main.cpp` (o wiring contratado — o
   sítio registrado pela FASE 5 §5) e o parâmetro default do feedGizmo.
 
-## §11 Publicação (branch, commits, CI — o veredicto colado DEPOIS)
+## §11 Publicação (branch, commits, CI — o veredicto REAL colado)
 
 - **Branch**: `ui2/phase-6-integracao` (criada a partir do `5bceb45` da
   `ui2/phase-5-components`; SEM merge para `main`, SEM force push).
-- **SHA do commit de código**: [COLADO APÓS O PUSH].
-- **CI (o run REAL)**: [COLADO APÓS O RUN TERMINAR].
-- **O estado final**: [COLADO NO FECHO].
+- **O commit de código**: `fb7f5d7a401cb3c069cd24c39ff0b737279777a8` — o
+  1.º run (`50380081611`) ficou **VERMELHO no LINK do test_core** — a
+  história honesta do §8.8: as fontes ui2/ e os test_ui2_* NÃO estavam no
+  alvo test_core do CI (só no GONI_CORE_SRCS do c33_virtual — compilados,
+  nunca corridos); o main.cpp da FASE 6 (incluído pelos wiring tests)
+  precisou dos símbolos e EXPÔS o buraco estrutural que as FASES 4/5
+  carregavam (as suítes ui2 delas NUNCA correram no CI — só localmente,
+  pelo build_tests.py que atravessa os dois blocos).
+- **A CURA sem force push** (2 commits):
+  - `3c94e7b69468cd47d7bf00e655573b2bbb51695b` — as fontes `ui2/` + os
+    `test_ui2_*` ENTRAM no alvo `test_core` do tests/CMakeLists.txt: o CI
+    passa a correr a suíte ui2 DE VERDADE. O run REAL `50385363516` —
+    **completed / success**.
+  - `2deb5cd` — os artefactos locais do build de verificação (`build-obj-core/`)
+    que entraram por enganho no commit anterior saem do repo (o `.gitignore`
+    ganha a linha; nenhum ficheiro de produto tocado). O run REAL
+    `50385429648` — **completed / success**, com os jobs:
+    - `Testes do core (Linux)`: **success** — e pela 1.ª VEZ com a suíte ui2
+      DE VERDADE ao lado: o log do run mostra `ui2_integration_*` (os 14
+      novos) e `ui2_component_*` (os 27 da F5) a correr OK, «0 teste(s)
+      com falha» — a cura afervada no run REAL;
+    - `C33 virtual (dispositivo + sentinelas + gates)`: **success**;
+    - `APK release arm64 (assinado via secrets)`: **success** — a PRIMEIRA
+      compilação ARM64 do `UIApp.cpp` (o job configureCMakeRel/buildCMakeRel
+      arm64-v8a verde);
+    - `verify-entry-symbols`: **success**;
+    - `init-keystore`: skipped (o comportamento documentado da casa).
+- **A confirmação da publicação**: o `git ls-remote` devolve o SHA final em
+  `refs/heads/ui2/phase-6-integracao`; os ficheiros do diff presentes no
+  commit remoto (a API devolve 200 a cada um).
+
+**O estado final da FASE 6**: a integração está NO AR — o UI2 corre no
+ciclo REAL da aplicação (inicialização, input, renderização, resize,
+lifecycle), os 17 componentes interagem de verdade, o CI corre a suíte
+ui2 inteira no job do core pela primeira vez e o APK ARM64 assinado
+compila o hospedeiro. A FASE 6 está CONCLUÍDA.
