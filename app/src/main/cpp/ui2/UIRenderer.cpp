@@ -124,6 +124,7 @@ void UIRenderer::reset_frame_() {
     clipDepth_ = 0;       // a pilha MORRE no fim do frame (nada vaza)
     clip_ = visible_;     // o clip começa na área visível toda
     xform_ = nullptr;     // nunca arrastar uma transformação de frame a frame
+    frame_ = nullptr;     // FASE 6: idem a matriz do espaço da submissão
     ++stats_.frames;
 }
 
@@ -138,7 +139,11 @@ bool UIRenderer::emit_to(vv::QuadBatch& b, float x, float y, float w,
     }
     // CULLING BÁSICO: a geometria inteira FORA da área visível não emite.
     // Com transformação: a caixa que envolve os 4 cantos PASSADOS PELA
-    // MATRIZ (o AABB do quad transformado — o quad_bounds da FASE 3).
+    // MATRIZ DO NÓ (o AABB do quad transformado — o quad_bounds da FASE 3).
+    // A MATRIZ DO FRAME (a FASE 6) NÃO ENTRA AQUI: o culling corre no
+    // espaço LÓGICO do documento (a área visível é lógica; compor o frame
+    // aqui cullava cantos FÍSICOS contra a área LÓGICA e matava o painel
+    // inteiro ao re-escalar o viewport — o achado do teste do resize).
     if (xform_ != nullptr) {
         const Vec2 c0 = xform_->transform_point(Vec2{x, y});
         const Vec2 c1 = xform_->transform_point(Vec2{x + w, y});
@@ -159,27 +164,36 @@ bool UIRenderer::emit_to(vv::QuadBatch& b, float x, float y, float w,
         ++stats_.culled;
         return false;
     }
-    // CLIP rectangular reutilizável (o clipQuad da casa — UV interpolado)
+    // CLIP rectangular reutilizável (o clipQuad da casa — UV interpolado; o
+    // clip corre no espaço LÓGICO PRE-transformação — a política 0.8.6)
     scroll::Clipped cl;
     if (!scroll::clipQuad(x, y, w, h, u0, v0, u1, v1, clip_, cl)) {
         ++stats_.clip_rejected;
         return false;
     }
-    if (xform_ != nullptr) {
-        // os 4 cantos do quad CLIPADO passam pela matriz (a aproximação
-        // documentada da casa: clipar antes de rodar — o clip é sempre
-        // axis-aligned, os cantos recortados de um elemento rodado são
-        // aproximados; aceitável e a MESMA política do UiContext 0.8.6)
-        const Vec2 c0 = xform_->transform_point(Vec2{cl.x, cl.y});
-        const Vec2 c1 = xform_->transform_point(Vec2{cl.x, cl.y + cl.h});
-        const Vec2 c2 = xform_->transform_point(
-            Vec2{cl.x + cl.w, cl.y + cl.h});
-        const Vec2 c3 = xform_->transform_point(Vec2{cl.x + cl.w, cl.y});
-        // a convenção do QuadBatch::quadCorners (p0/p3=TL, p1=BL, p2/p4=BR, p5=TR)
-        const float px[6] = {c0.x, c1.x, c2.x, c0.x, c2.x, c3.x};
-        const float py[6] = {c0.y, c1.y, c2.y, c0.y, c2.y, c3.y};
+    if (xform_ != nullptr || frame_ != nullptr) {
+        // os 4 cantos do quad CLIPADO passam PELA MATRIZ DO NÓ (se houver) e
+        // DEPOIS pela MATRIZ DO FRAME (a FASE 6 — o espaço da submissão,
+        // lógico→físico; a composição afim é exacta: frame(no(canto)) ==
+        // (frame∘no)(canto)) — a convenção do QuadBatch::quadCorners
+        // (p0/p3=TL, p1=BL, p2/p4=BR, p5=TR); sem matriz alguma, o quad
+        // axis-aligned de sempre.
+        const float bx[4] = {cl.x, cl.x, cl.x + cl.w, cl.x + cl.w};
+        const float by[4] = {cl.y, cl.y + cl.h, cl.y + cl.h, cl.y};
+        Vec2 c[4];
+        for (int i = 0; i < 4; ++i) {
+            c[i] = Vec2{bx[i], by[i]};
+            if (xform_ != nullptr) {
+                c[i] = xform_->transform_point(c[i]);
+            }
+            if (frame_ != nullptr) {
+                c[i] = frame_->transform_point(c[i]);
+            }
+        }
+        const float px[6] = {c[0].x, c[1].x, c[2].x, c[0].x, c[2].x, c[3].x};
+        const float py[6] = {c[0].y, c[1].y, c[2].y, c[0].y, c[2].y, c[3].y};
         b.quadCorners(px, py, cl.u0, cl.v0, cl.u1, cl.v1,
-                     color[0], color[1], color[2], color[3]);
+                      color[0], color[1], color[2], color[3]);
     } else {
         b.quad(cl.x, cl.y, cl.w, cl.h, cl.u0, cl.v0, cl.u1, cl.v1,
                color[0], color[1], color[2], color[3]);
@@ -553,6 +567,11 @@ void UIRenderer::walk(const UIComponent& no, std::size_t profundidade) {
             const Mat2D* m = (walkTrans_ != nullptr)
                                  ? walkTrans_->find_global_matrix(no.id())
                                  : nullptr;
+            // FASE 6 — A MATRIZ DO FRAME FICA SEPARADA (o emit_to compõe-a
+            // SÓ nos cantos finais: o culling e o clip continuam no espaço
+            // LÓGICO do documento EXACTAMENTE como nas FASES 4/5 — a matriz
+            // do nó é a de sempre, o mapa lógico→físico da app entra no fim;
+            // sem frame o caminho é o das FASES 4/5 EXACTO, linha a linha).
             Mat2D composta;
             const Mat2D* efectiva = nullptr;
             if (m != nullptr) {

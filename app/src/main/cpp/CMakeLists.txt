@@ -306,7 +306,12 @@ add_library(goni_vv SHARED
         # sobre as FASES 1-4 (a tabela lateral por UID — NAO uma segunda
         # arvore; os defaults auditados; a pele por tipo pelas primitivas
         # PUBLICAS do UIRenderer — o walk liga-a por set_component_styles).
-        ui2/UIComponents.cpp)
+        ui2/UIComponents.cpp
+        # ILLUSION UI 2.0 (FASE 6 — Integração na aplicação): o HOSPEDEIRO no
+        # ciclo real (INIT/feed/draw/TERM) — o ÚNICO TU do ui2/ que toca a
+        # camada da APP (platform/InputState + ImeQueue + render/GpuAssets);
+        # o platform/main.cpp liga-o ao frame (o ponto do g_ui.endFrame).
+        ui2/UIApp.cpp)
 
 if(ANDROID)
         target_sources(goni_vv PRIVATE

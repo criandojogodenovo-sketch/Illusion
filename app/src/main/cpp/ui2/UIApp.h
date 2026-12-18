@@ -1,0 +1,243 @@
+#pragma once
+// ui2/UIApp.h — ILLUSION UI 2.0 (FASE 6 — a INTEGRAÇÃO NA APLICAÇÃO ANDROID).
+//
+// POSIÇÃO NA ARQUITECTURA (a ordem da FASE 6): o HOSPEDEIRO do sistema UI2
+// no ciclo REAL da aplicação — o ÚNICO ficheiro do ui2/ que toca a camada
+// da APP (platform/ + render/): as FASES 1–5 ficaram GL-free/Android-free
+// por desenho (a disciplina da campanha); a integração PRECISA do InputState
+// do glue, da fila do IME e do Renderer de sempre — este TU é a PONTE (o
+// MESMO papel do editor-bridge: um só sítio toca os dois lados).
+//
+// O CICLO CONTRATADO (o de sempre da app, a mesma forma do UiContext):
+//   INIT_WINDOW  → init(fonte, gpu, neutra, w, h, insets)  — a montagem
+//   RESIZED      → resize(w, h, insets)   — a revisão invalida o layout SOZINHO
+//   frame        → feed(input) → máscara de slots RECLAMADOS (o padrão
+//                  claimed/gizmoClaimed/canvasClaimed do main.cpp)
+//   frame        → draw(renderer) — ENTRE o fim da UI antiga e o endFrame
+//                  do Renderer (o ponto registrado no RELATORIO-UI2-FASE5 §5)
+//   TERM_WINDOW  → term() — os ids GL morreram; o cache de assets limpa
+//
+// A MÁSCARA DE CLAIM: o mesmo contrato dos TouchControls/gizmo/canvas —
+// feed() devolve (1<<slot) por slot que NASCEU em cima de um componente
+// interactivO OU de uma superfície visível do UI2 (a janela vidro reclamam
+// o seu rect — o dedo na camada UI2 não orbita a câmara por baixo). O
+// main.cpp soma-a à máscara que updateCameraOrbit/viewportTapClearsSelection
+// já consomem.
+//
+// O DOCUMENTO (a integração REAL dos 17 componentes da FASE 5): um painel
+// de vidro ancorado ao canto da ÁREA SEGURA, com os 17 tipos VIVOS — o
+// botão conta toques (o rótulo actualiza), o slider ARRASTA e conduz a
+// barra de vida, o toggle liga, o campo de texto recebe o IME do Android, o
+// scroll DESLOCA o conteúdo (pela tabela lateral do layout da F2 — o offset
+// do painel interno + invalidate: EXACTO, sem segunda árvore), o joystick
+// segue o dedo (knob_x/knob_y), o TouchControls dispara os botões de acção.
+// O estado visual vive NAS TABELAS LATERAIS de sempre (ComponentStyle da
+// F5 + PaintStyle da F4) — NÃO há estado paralelo: feed() escreve nas
+// tabelas, draw_document consome-as (o MESMO padrão do editor futuro).
+//
+// DESEMPENHO (Realme C33): o feed é O(toques) (hit-test descrito pela
+// árvore VIVA, consultas O(1) às tabelas); o draw é a passagem de sempre
+// (buffers reservados, zero alocação em estado estável); o scroll paga a
+// INVALIDAÇÃO incremental da F2 (µs — as medições do RELATORIO-UI2-FASE2).
+#include <cstddef>
+#include <cstdint>
+
+#include "ui2/UIAsset.h"
+#include "ui2/UIComponents.h"
+#include "ui2/UIDocument.h"
+#include "ui2/UILayoutEngine.h"
+#include "ui2/UIRenderer.h"
+#include "ui2/UITransformEngine.h"
+#include "ui2/UIViewport.h"
+
+namespace vv {
+
+class FontAtlas;   // ui/FontAtlas.h (o MESMO atlas da UI antiga)
+class GpuAssets;   // render/GpuAssets.h (o MESMO cache de texturas)
+class Renderer;    // render/Renderer.h (a submissão de sempre)
+class InputState;  // platform/InputState.h (os toques do glue)
+
+namespace ui2 {
+
+/// O hospedeiro do UI2 na aplicação (a FASE 6).
+class UIApp {
+public:
+    /// O número de slots do InputState que o feed vigia (o da casa).
+    static constexpr std::uint32_t kSlots = 8;
+
+    UIApp() = default;
+    ~UIApp() = default;
+    UIApp(const UIApp&) = delete;
+    UIApp& operator=(const UIApp&) = delete;
+
+    // ---- hooks da app (o main liga as MESMAS acções da casa) ----------------
+    /// O evento de INTERACÇÃO: o botão largado, o toggle virado, a linha do
+    /// menu escolhida, o botão de acção dos TouchControls (o main liga o
+    /// toast/log; o estado interno actualiza SEMPRE, o hook é o aviso).
+    using ActionFn = void (*)(ComponentKind kind, UID id, void* user);
+    void set_action_sink(ActionFn fn, void* user) noexcept {
+        action_ = fn;
+        actionUser_ = user;
+    }
+    /// O pedido do IME do Android (o foco do TextInput pede MOSTRA/ESCONDE —
+    /// o main liga ao jniImeShow/jniImeHide da StorageBridge).
+    using ImeFn = void (*)(bool mostrar, void* user);
+    void set_ime_sink(ImeFn fn, void* user) noexcept {
+        ime_ = fn;
+        imeUser_ = user;
+    }
+
+    // ---- ciclo de vida ---------------------------------------------------------
+    /// A MONTAGEM (INIT_WINDOW, depois da fonte e do renderer prontos):
+    /// os adaptadores sobre o atlas e o GpuAssets de SEMPRE + a textura
+    /// branca (a neutra do placeholder) + o documento dos 17 + os buffers
+    /// reservados do emissor. w/h/insets FÍSICOS da superfície corrente.
+    void init(const FontAtlas* fonte, GpuAssets* gpu, std::uint32_t neutra,
+              float w, float h, const SafeAreaInsets& insets);
+    /// O desmonte (TERM_WINDOW: os ids GL morreram — o cache de refs limpa;
+    /// a CPU pode remontar no próximo INIT com init()).
+    void term();
+    bool ready() const noexcept { return ready_; }
+
+    /// O RESIZE (WINDOW_RESIZED/CONTENT_RECT_CHANGED): viewport e área
+    /// segura FÍSICOS — a revisão do resolvedor sobe e o layout invalida
+    /// SOZINHO no próximo draw (o contrato da FASE 2).
+    void resize(float w, float h, const SafeAreaInsets& insets);
+
+    /// A ACODAGEM (por frame — no-op se não muda): o rect FÍSICO da JANELHA
+    /// 3D (o buraco publicado pela Compose na 1.2.0 · o centerRect do
+    /// editor C++ · o contentRect do Play) — o painel acoda ao canto
+    /// sup.-dir. DELE: em modo Compose os toques reencaminhados chegam ao
+    /// g_input EXACTAMENTE ali (a bridge injecta o buraco — a 1.2.0), e nos
+    /// outros modos o rect é o de sempre. A escrita é na TABELA lateral do
+    /// layout (offsets da raiz + invalidate — por MUDANÇA, nunca por frame).
+    void dock(float vrX, float vrY, float vrW, float vrH);
+
+    // ---- o frame ---------------------------------------------------------------
+    /// O INPUT do frame (os toques FÍSICOS do glue): converte ao espaço
+    /// lógico, faz o hit-test pela árvore VIVA (as consultas O(1) da FASE 3
+    /// — o MESMO caminho do picking), conduz os gestos por tipo de
+    /// componente e devolve a MÁSCARA de slots reclamados (1<<slot). Consome
+    /// também a fila do IME para o TextInput focado (o mecanismo do Android
+    /// da casa — platform/ImeQueue.h).
+    std::uint32_t feed(const InputState& input);
+
+    /// O DESENHO do frame: begin_frame(resolvedor) → a matriz do frame
+    /// (lógico→físico: origem + escala do Expand da FASE 2) →
+    /// draw_document (layout → transform → peles) → submit ao Renderer de
+    /// SEMPRE. Chamado ENTRE o g_ui.endFrame() e o g_renderer.endFrame().
+    void draw(Renderer& renderer);
+
+    // ---- acesso de teste (o padrão ForTest da casa) ----------------------------
+    const UIDocument& docForTest() const { return doc_; }
+    const UIComponentStyles& componentsForTest() const { return comps_; }
+    const ViewportResolver& viewportForTest() const {
+        return layout_.viewport();
+    }
+    const UIRenderer& rendererForTest() const { return rend_; }
+    /// O rótulo de contagem (o alvo do botão — os testes lêem o estado).
+    const char* counterTextForTest() const;
+    /// O UID focado do TextInput (0 = nenhum).
+    UID focusedForTest() const { return focused_; }
+    /// A contagem de eventos disparados (o botão/toggle/menu/acção).
+    std::uint64_t actionsForTest() const { return actions_; }
+    /// O painel está aberto (expandido) ou só o botão?
+    bool expandedForTest() const { return expanded_; }
+    /// A última máscara de claims do feed (1<<slot — o contrato do main).
+    std::uint32_t lastClaimForTest() const { return lastClaim_; }
+    /// O rect da raiz (o sítio do painel — píxeis/afirmações por posição).
+    bool rootRectForTest(float* x, float* y, float* w, float* h) const;
+    /// O rect de QUALQUER componente (a consulta O(1) da tabela da F2).
+    bool rectForTest(UID id, float* x, float* y, float* w, float* h) const;
+    /// O estado de um componente (a tabela da F5) e a pintura (a da F4).
+    const ComponentStyle* styleForTest(UID id) const {
+        return comps_.find_style(id);
+    }
+    const PaintStyle* paintForTest(UID id) const {
+        return rend_.find_paint(id);
+    }
+    // os UIDs do documento montado (os testes de input precisam deles)
+    UID rootForTest() const { return root_; }
+    UID btnMenuForTest() const { return btnMenu_; }
+    UID btnContarForTest() const { return btnContar_; }
+    UID sliderForTest() const { return slider_; }
+    UID barraForTest() const { return barra_; }
+    UID toggleForTest() const { return toggle_; }
+    UID campoForTest() const { return campo_; }
+    UID scrollForTest() const { return scroll_; }
+    UID painelScrollForTest() const { return painelScroll_; }
+    UID menuForTest() const { return menu_; }
+    UID artigoForTest() const { return artigo_; }
+    UID joystickForTest() const { return joystick_; }
+    UID controlosForTest() const { return controlos_; }
+
+private:
+    void build_document_();
+    void apply_expanded_state_();
+    void update_estado_label_();
+
+    /// O hit-test de um toque (devolve o UID do componente interativo ou
+    /// da superfície visível apanhado pelo ponto lógico).
+    struct Hit {
+        UID uid;
+        ComponentKind kind = ComponentKind::Panel;
+        bool interactive = false;   // botão/slider/toggle/campo/scroll/joystick/menu/TouchControls
+        bool surface = false;       // uma superfície com fill visível (a janela reclama)
+    };
+    bool hit_test_(const UIComponent& no, const Vec2& p, Hit* out) const;
+    /// O RELEASE de um gesto reclamado (o commit por tipo: dispara/flipa/
+    /// foca/mola). Devolve true sse disparou a acção.
+    bool pointer_release_(std::uint32_t slot, const InputState& input);
+    void fire_action_(ComponentKind kind, UID id);
+
+    // ---- os 17 (os UIDs do documento montado) ----------------------------------
+    UID root_{}, btnMenu_{}, card_{}, coluna_{}, lblEstado_{}, btnContar_{},
+        slider_{}, barra_{}, toggle_{}, campo_{}, scroll_{}, painelScroll_{},
+        colunaScroll_{}, menu_{}, artigo_{}, imagem_{}, linha_{}, joystick_{},
+        controlos_{};
+
+    // ---- os gestos por slot (o rasto do feed) ----------------------------------
+    struct Track {
+        UID uid{};                 // o componente reclamado
+        ComponentKind kind = ComponentKind::Panel;
+        Vec2 start{};               // o ponto lógico do PRESS (a âncora do gesto)
+        Vec2 last{};               // o ponto lógico do último move
+        float panBase = 0.f;       // o offset do scroll ao pegar
+        bool active = false;
+    };
+    Track track_[kSlots] = {};
+
+    UID focused_{};                // o TextInput com o foco do IME
+    bool expanded_ = false;        // o painel abre pelo botão (o footprint pequeno)
+    std::uint64_t taps_ = 0;       // o contador do botão (o rótulo ecoa)
+    std::uint64_t actions_ = 0;    // os eventos disparados
+    std::uint32_t lastClaim_ = 0;  // a última máscara do feed (a prova do claim)
+
+    ActionFn action_ = nullptr;
+    void* actionUser_ = nullptr;
+    ImeFn ime_ = nullptr;
+    void* imeUser_ = nullptr;
+
+    bool ready_ = false;
+
+    // o último rect da JANELHA 3D (o dock re-acoda ao expandir/recolher:
+    // a âncora é à aresta INFERIOR — a altura muda e o painel cresce PARA
+    // CIMA no MESMO frame, sem o glitch de um frame fora do sítio)
+    float dockVr_[4] = {0.f, 0.f, 0.f, 0.f};
+    bool dockValid_ = false;
+
+    // a pilha UI2 completa (UM de cada — a ÚNICA instância; o MESMO ciclo
+    // de sempre: documento + tabelas laterais + emissor + assets)
+    UIDocument doc_{"ui2-app"};
+    UILayoutEngine layout_;
+    UITransformEngine trans_;
+    UIRenderer rend_;
+    UIComponentStyles comps_;
+    UIAsset assets_;
+    FontAtlasSource fonteAdaptador_{nullptr};
+    GpuAssetsSource imagensAdaptador_{nullptr, 0u};
+    Mat2D frameMat_ = Mat2D::identity();   // lógico→físico (recomputa no resize)
+};
+
+} // namespace ui2
+} // namespace vv

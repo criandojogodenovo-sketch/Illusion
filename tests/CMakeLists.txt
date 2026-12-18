@@ -558,11 +558,20 @@ set(GONI_CORE_SRCS
         # pelas primitivas PÚBLICAS do UIRenderer — a passagem de documento
         # consome-a; o walk liga-a pela tabela set_component_styles)
         ${CORE_DIR}/ui2/UIComponents.cpp
+        # ILLUSION UI 2.0 (FASE 6 — Integração na aplicação): o HOSPEDEIRO no
+        # ciclo real (INIT/feed/draw/TERM) — liga o InputState/ImeQueue da
+        # APP ao sistema UI2 e desenha no Renderer de sempre; o teste do
+        # wiring (test_ui2_integration.cpp) liga o platform/main.cpp REAL.
+        ${CORE_DIR}/ui2/UIApp.cpp
         test_ui2_core.cpp
         test_ui2_layout.cpp
         test_ui2_transform.cpp
         test_ui2_render.cpp
         test_ui2_components.cpp
+        # ILLUSION UI 2.0 (FASE 6): os testes de integração — o CAMINHO REAL
+        # (o #include platform/main.cpp do padrão wiring087: o boot, o frame,
+        # o input injetado, os píxeis do stub e o lifecycle por INTEIRO)
+        test_ui2_integration.cpp
                 )
 add_executable(c33_virtual ${GONI_CORE_SRCS}
         c33_virtual.cpp)

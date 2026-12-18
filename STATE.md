@@ -1,7 +1,7 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-18 · vc: 142 · Último commit: a FASE 5 da campanha UI 2.0
-(docs/RELATORIO-UI2-FASE5.md); antes a FASE 4 (RELATORIO-UI2-FASE4.md);
+Atualizado: 2026-12-19 · vc: 142 · Último commit: a FASE 6 da campanha UI 2.0
+(docs/FASE-6-INTEGRACAO.md); antes a FASE 5 (RELATORIO-UI2-FASE5.md);
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -10,9 +10,9 @@ Atualizado: 2026-12-18 · vc: 142 · Último commit: a FASE 5 da campanha UI 2.0
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2 e a 1.2.1
 FECHADAS
 
-- **A campanha UI 2.0 (app/src/main/cpp/ui2/)**: as FASES 1–5 publicadas
-  (núcleo, layout, transform, renderer e os 17 visuais; o RELATORIO-UI2-FASE5
-  §11 com o SHA/CI, §3 a cura da F4) — o antigo intocado; FASE 6 aguarda.
+- **A campanha UI 2.0 (app/src/main/cpp/ui2/)**: as FASES 1–6 publicadas
+  (núcleo, layout, transform, renderer, os 17 visuais e a INTEGRAÇÃO na
+  app pelo UIApp no ciclo real; docs/FASE-6-INTEGRACAO.md) — o antigo segue intocado.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
   (RELATORIO-1.2.1.md)**: o dono viu a 1.2.0 FALHAR no Realme C33

@@ -246,6 +246,21 @@ public:
     void set_transform(const Mat2D* m) noexcept { xform_ = m; }
     const Mat2D* transform() const noexcept { return xform_; }
 
+    // ---- a matriz do frame (a FASE 6 — o espaço da SUBMISSÃO) -------------
+    /// A matriz de ESPAÇO do frame: composta À FRENTE da matriz global de
+    /// cada nó no walk (emissão = frame ∘ nó). As primitivas continuam a
+    /// receber os rects no espaço LÓGICO do documento — o clip e o culling
+    /// operam NESSE espaço, EXACTAMENTE como nas FASES 4/5; só os cantos
+    /// FINAIS dos quads saem no espaço da matriz (a submissão).
+    /// A integração na APP (FASE 6) liga-a com o mapa lógico→físico do
+    /// resolvedor da FASE 2 (físico = origem + lógico·escala — o Renderer
+    /// de sempre submete com a ortográfica FÍSICA 0..w×0..h, a MESMA que a
+    /// UI antiga consome); nullptr = identidade — o comportamento das
+    /// FASES 4/5 EXACTO (o gancho é aditivo: nenhum teste da F4/F5 liga-o
+    /// e o walk sem matriz composta em NOTHING muda).
+    void set_frame_matrix(const Mat2D* m) noexcept { frame_ = m; }
+    const Mat2D* frame_matrix() const noexcept { return frame_; }
+
     // ---- a pintura por UID (a tabela lateral — o padrão da casa) ----------
     /// Guarda a pintura (cria/substitui o registo). Por OPERAÇÃO, nunca
     /// por frame (a alocação é do editor montando a cena).
@@ -363,6 +378,7 @@ private:
     UiRect visible_;         // a área visível do frame (o culling)
 
     const Mat2D* xform_ = nullptr;   // a transformação corrente (observação)
+    const Mat2D* frame_ = nullptr;   // a matriz do frame (a FASE 6 — o espaço da submissão)
     UIAsset* assets_ = nullptr;      // a camada de assets (fonte/imagens)
     const UIComponentStyles* components_ = nullptr;  // a tabela da FASE 5
 

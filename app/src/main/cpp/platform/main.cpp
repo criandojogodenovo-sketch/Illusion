@@ -130,6 +130,7 @@ static const char* hostDir();
                             // teclado in-app, menu contextual, diálogos)
 #include "ui/UiRuntime.h"  // 0.7.0: runtime da UI criável (draw/hit/ações)
 #include "ui/SceneFx.h"   // 0.7.1: transições de cena (fade/slide)
+#include "ui2/UIApp.h"    // FASE 6 (UI 2.0): o hospedeiro no ciclo da app
 
 using namespace vv;
 
@@ -140,6 +141,7 @@ Renderer   g_renderer;
 FontAtlas  g_font;
 FontAtlas  g_fontMono;   // FASE UI H: o 2.º atlas — o MONO do código
 UiContext  g_ui;
+ui2::UIApp g_ui2;   // FASE 6 (UI 2.0): o hospedeiro no ciclo REAL da app
 InputState g_input;
 Scene      g_scene;
 Time       g_time;
@@ -659,7 +661,8 @@ void applyCamHandleDrag(const Mat4& vp, const gizmo::ViewBasis& basis,
 // origem de volta). O gate do press usa as coords de ECRÃ (o dedo é do
 // mundo; o rect é que é o mapa).
 u32 feedGizmo(const Mat4& vp, const Vec3& origin, f32 len,
-              const UiRect& view, const gizmo::ViewBasis& basis) {
+              const UiRect& view, const gizmo::ViewBasis& basis,
+              u32 jaReclamado = 0) {   // FASE 6: os slots do UI2 não agarram
     const f32 mw = view.w;
     const f32 mh = view.h;
     if (!gizmo::visible(g_editor.playMode, true)) {
@@ -708,9 +711,16 @@ u32 feedGizmo(const Mat4& vp, const Vec3& origin, f32 len,
     }
     // press edge → GRAB (hit-test com alvo GENEROSO, âncoras capturadas;
     // só se o gesto nasce no viewport central — em coords de ECRÃ)
+    // FASE 6: o slot reclamado pelo UI2 (a camada por CIMA) NÃO agarram
+    // o gizmo — o toque pertence à camada de cima (a MESMA regra do
+    // claimed/gizmoClaimed do orbit; sem isto o painel aberto sobre o
+    // gizmo arrastava o TIC por baixo).
     for (u32 slot = 0; slot < kMaxPointerSlots; ++slot) {
         if (!g_input.pressed(slot)) {
             continue;
+        }
+        if (jaReclamado & (1u << slot)) {
+            continue;   // FASE 6: nasceu na camada UI2 — não é do gizmo
         }
         f32 px, py;
         g_input.pos(slot, px, py);
@@ -4393,6 +4403,13 @@ void applyContentRect(android_app* app) {
         static_cast<f32>(sw), static_cast<f32>(sh),
         cr.left, cr.top, cr.right, cr.bottom);
     g_ui.setSafeArea(ins);
+    // FASE 6 (UI 2.0): a área segura entra no RESOLVEDOR do UI2 (os insets
+    // FÍSICOS — o contrato da FASE 2 que os esperava; a revisão sobe e o
+    // layout invalida sozinho no próximo draw; a remontagem posterior do
+    // init() recebe os MESMOS números por AQUI)
+    g_ui2.resize(static_cast<f32>(sw), static_cast<f32>(sh),
+                  ui2::SafeAreaInsets{ins.top, ins.right, ins.bottom,
+                                      ins.left});
     // 0.9.6.1 (PASSO 0 · R-018): a IDENTIDADE DO ECRÃ no log do arranque —
     // a densidade (DisplayMetrics.density), a superfície e os insets EM PX E
     // EM DP (o dono mediu o cabeçalho a 56px num ecrã de densidade 2.0: as
@@ -6252,6 +6269,46 @@ void onAppCmd(android_app* app, i32 cmd) {
                                texPerfilName(g_texPerfil));
                 }
             }
+            // FASE 6 (UI 2.0) — A MONTAGEM DO HOSPEDEIRO: a fonte (o atlas de
+            // sempre — o MESMO que a UI antiga), o GpuAssets (o MESMO cache
+            // de texturas) e a textura branca do renderer (a NEUTRA do
+            // placeholder da F4). Os insets vieram no applyContentRect do
+            // arranque; o ciclo do resize segue por ELE. A remontagem no
+            // TERM→INIT é completa (a lição do 0.6.7: NENHUM id GL sobrevive).
+            {
+                const safe::Insets& ins = g_ui.safeArea();
+                g_ui2.init(&g_font, &g_gpu, g_renderer.whiteTexture(),
+                           static_cast<f32>(g_egl.width()),
+                           static_cast<f32>(g_egl.height()),
+                           ui2::SafeAreaInsets{ins.top, ins.right, ins.bottom,
+                                               ins.left});
+                // o MESMO toast/log da casa (o aviso da INTERACÇÃO — o
+                // estado interno actualiza sempre; o hook é o aviso)
+                g_ui2.set_action_sink(
+                    [](ui2::ComponentKind k, ui2::UID id, void*) {
+                        char msg[72];
+                        std::snprintf(msg, sizeof(msg), "UI2: %s",
+                                      ui2::component_kind_name(k));
+                        (void)id;
+                        showToast(msg);
+                        elog::info("ui2: acção do componente %s",
+                                   ui2::component_kind_name(k));
+                    },
+                    nullptr);
+                // o IME do Android pelo caminho da casa (a StorageBridge —
+                // o MESMO mecanismo do editor de script/texto)
+                g_ui2.set_ime_sink(
+                    [](bool mostrar, void*) {
+                        if (mostrar) {
+                            storage::jniImeShow();
+                        } else {
+                            storage::jniImeHide();
+                        }
+                    },
+                    nullptr);
+                elog::info("ui2: hospedeiro montado (17 componentes, o ciclo "
+                           "real: init→feed→draw→term)");
+            }
             elog::info("[boot 4/6] renderer OK (shaders, materiais, geometria)");
             // 0.8.11: backend de áudio (AAudio; fallback AudioTrack) — o
             // misturador já vive no callback desde o arranque
@@ -6461,6 +6518,10 @@ void onAppCmd(android_app* app, i32 cmd) {
                 // redimensionamento» — o term É a perda.
                 editorRecalcHitCaches();
                 g_input.resetAll();
+                // FASE 6 (UI 2.0): o cache de refs do UI2 morre com os ids
+                // GL (a regra do 0.6.7 — NENHUM recurso sobrevive ao term;
+                // a remontagem é completa no próximo INIT_WINDOW)
+                g_ui2.term();
                 const u32 detached = detachRenderersFromGpu();
                 const u32 gpuMeshes = g_gpu.meshCount();
                 const u32 gpuTextures = g_gpu.textureCount();
@@ -7810,6 +7871,15 @@ void frame() {
         }
     }
     (void)tlVisible;
+    // FASE 6 (UI 2.0) — O UI2 NO CICLO REAL, ANTES DE TODOS OS CONSUMIDORES
+    // do toque: o painel acoda ao rect da JANELA 3D (compose: o buraco
+    // publicado pela bridge — os toques reencaminhados chegam EXACTAMENTE
+    // ali; editor C++: o centerRect de sempre; play: o rect do contentRect)
+    // e COME o frame de input pela MÁSCARA da casa (1<<slot — o MESMO
+    // contrato do claimed/gizmoClaimed/canvasClaimed: o orbit, o tap-de-
+    // seleção e o gizmo abaixo já vêem os slots do UI2 como RECLAMADOS).
+    g_ui2.dock(viewRect.x, viewRect.y, viewRect.w, viewRect.h);
+    const u32 ui2Claimed = g_ui2.feed(g_input);
     u32 gizmoClaimed = 0;
     Tic* gizmoTic = g_scene.get(g_editor.selected);
     Transform3D* gizmoTr =
@@ -7832,7 +7902,8 @@ void frame() {
         // sincroniza o modo/snap da toolbar com o estado do gizmo
         g_gizmo.mode = static_cast<gizmo::Mode>(g_gizmoMode.mode);
         g_gizmo.snap = g_gizmoMode.snap;
-        gizmoClaimed = feedGizmo(gvp, gizmoPos, gizmoLen, viewRect, gbasis);
+        gizmoClaimed = feedGizmo(gvp, gizmoPos, gizmoLen, viewRect, gbasis,
+                                  ui2Claimed);   // FASE 6: a camada de cima reclama primeiro
     } else {
         g_gizmo.active = gizmo::Axis::None;
         g_gizmo.hovered = gizmo::Axis::None;
@@ -7844,7 +7915,7 @@ void frame() {
     // g_physics.frame.fwd); o consumo zera o acumulador. O dedo nasce com
     // a máscara do press: se nasceu reclamado, NUNCA é olhar (a regra F3).
     if (g_editor.playMode) {
-        const u32 uiClaimed = claimed | gizmoClaimed | canvasClaimed;
+        const u32 uiClaimed = claimed | gizmoClaimed | canvasClaimed | ui2Claimed;
         for (u32 s = 0; s < kMaxPointerSlots; ++s) {
             if (g_input.released(s)) {
                 g_lookTrack[s] = LookTrack{};
@@ -7888,7 +7959,7 @@ void frame() {
     // de orbit; o pan de 2 dedos é LIVRE e vive dentro do updateCameraOrbit)
     editor::updateCameraOrbit(
         g_camera, g_orbit, g_input, viewRect,
-        claimed | gizmoClaimed | canvasClaimed,
+        claimed | gizmoClaimed | canvasClaimed | ui2Claimed,
         g_editor.playMode || g_editor.uiMode || g_editor.audioMode ||
             // 0.9.6 (G1-3): overlay aberto = o toque pertence AO overlay —
             // o orbit da câmara por trás morria AQUI (a cena mexia-se por
@@ -7920,7 +7991,7 @@ void frame() {
         !editor::anyOverlayOpen(g_editor)) {
         if (editor::viewportTapClearsSelection(
                 g_editor, g_input, viewRect,
-                claimed | gizmoClaimed)) {
+                claimed | gizmoClaimed | ui2Claimed)) {
             // GRUPO D: o tap-de-seleção projeta com o ASPECTO DO RECT e o
             // pick corre RETO-LOCAL (consistente com o render/draw do 3D)
             const Mat4 tapVp =
@@ -8504,6 +8575,7 @@ void frame() {
         }
         drawToast();
         if (g_ui.auditing()) g_ui.auditEnd();
+        g_ui2.draw(g_renderer);   // FASE 6: o UI2 por CIMA da UI antiga
         g_ui.endFrame();
         g_lastUiStats = g_renderer.endFrame();
         layoutDumpIfPending(w, h);   // GRUPO B: o modal também é ecrã
@@ -8557,6 +8629,7 @@ void frame() {
         statusLine(st3d, stGrid);
         // 0.7.1: o overlay da transição por cima de TUDO (a troca ao escuro)
         ui::transitionDraw(g_ui, g_sceneTrans, w, h);
+        g_ui2.draw(g_renderer);   // FASE 6: o UI2 por CIMA da UI antiga (a coexistência)
         g_ui.endFrame();                       // submete solids + glyphs
         g_lastUiStats = g_renderer.endFrame(); // UI por cima do 3D
         if (g_ui.auditing()) g_ui.auditEnd();
@@ -8599,6 +8672,8 @@ void frame() {
                              viewRect.x, viewRect.y);
         }
         drawToast();
+        g_ui2.draw(g_renderer);   // FASE 6: o UI2 por CIMA (o ponto registrado
+                                  // na FASE 5 §5 — entre a UI antiga e o endFrame)
         g_ui.endFrame();                       // submete solids + glyphs
         g_lastUiStats = g_renderer.endFrame(); // UI por cima do 3D
         if (g_ui.auditing()) g_ui.auditEnd();
@@ -10538,6 +10613,12 @@ void frame() {
     // 0.7.1: o overlay da transição por cima de TUDO no editor também
     ui::transitionDraw(g_ui, g_sceneTrans, w, h);
 
+    // FASE 6 (UI 2.0): A PASSAGEM NO PONTO REGISTRADO — o fim da UI antiga
+    // (os runs submetidos) e ANTES do endFrame do renderer: os quads do UI2
+    // saem DEPOIS (por cima — a coexistência de transição; o MESMO sítio
+    // que o RELATORIO-UI2-FASE5 §5 registrou para ESTA fase).
+    g_ui2.draw(g_renderer);
+
     g_ui.endFrame();                       // submete solids + glyphs
     g_lastUiStats = g_renderer.endFrame(); // desenha a UI por cima do 3D
     if (g_ui.auditing()) g_ui.auditEnd();
@@ -10683,6 +10764,7 @@ void android_main(android_app* app) {
     g_primOwners.clear();   // 0.8.10: TERM_WINDOW já destruiu (ids=0, no-op)
     g_primGrave.clear();
     g_input.resetAll();
+    g_ui2.term();   // FASE 6: a remontagem limpa (a sessão anterior não vinga)
     g_project = Project{};
     g_projectReady = false;
     g_prevAssetMenu = 0;
