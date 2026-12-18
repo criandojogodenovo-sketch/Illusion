@@ -1,8 +1,7 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-11-29 · vc: 142 · Último commit: a 1.2.1 — a
-REPARAÇÃO do overlay no C33 real + o hub em duas colunas
-(RELATORIO-1.2.1.md);
+Atualizado: 2026-12-18 · vc: 142 · Último commit: a FASE 4 da campanha
+UI 2.0 (docs/RELATORIO-UI2-FASE4.md); antes a 1.2.1 (RELATORIO-1.2.1.md);
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -10,6 +9,10 @@ REPARAÇÃO do overlay no C33 real + o hub em duas colunas
 
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2 e a 1.2.1
 FECHADAS
+
+- **A campanha UI 2.0 (app/src/main/cpp/ui2/)**: as FASES 1–4 publicadas
+  (o núcleo, o layout, o transform e o renderer; docs/RELATORIO-UI2-FASE4.md
+  §9 traz o SHA/CI de cada) — o sistema antigo segue intocado; FASE 5: os 17.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
   (RELATORIO-1.2.1.md)**: o dono viu a 1.2.0 FALHAR no Realme C33
@@ -24,15 +27,15 @@ FECHADAS
   styles.xml + cutout shortEdges) + decorFitsSystemWindows(false) +
   insets UMA vez; o MODELO DE MEDIDA EditorMeasure (hier ~20%/160dp ·
   insp ~24%/280dp · viewport NUNCA <50% — gavetas SEM scrim se não
-  couber); a INSTRUMENTAÇÃO OverlayDiagnostics.kt (janela+insets+
-  origem+enviado+eco on-change no logcat ILLUSION/OVERLAY + o «viewport
-  USADO» pós-clamp do main.cpp); o HUB em DUAS COLUNAS (marca+acções |
-  lista com o SCROLL PRÓPRIO — nunca mais cortada) com o olho REDUZIDO
-  CENTRADO (íris INTEIRA: 1.8× a dimensão menor) + o SCRIM de
-  legibilidade (tokens hubScrim*); o gate overlay_layout_check.py NOVO
-  no CI. **NÃO VERIFICADO em ecrã real** (sandbox/CI sem SDK/emulador —
-  as screenshots/logcat são do dono; §5). O R do tema é
-  Illusion_EditorOverlay (o ponto vira UNDERSCORE no R — a lição do CI).
+  couber); a INSTRUMENTAÇÃO OverlayDiagnostics.kt (janela+insets+origem+
+  enviado+eco on-change no logcat ILLUSION/OVERLAY + o «viewport USADO»
+  pós-clamp do main.cpp); o HUB em DUAS COLUNAS (marca+acções | lista com
+  o SCROLL PRÓPRIO) com o olho REDUZIDO CENTRADO (íris INTEIRA: 1.8× a
+  dimensão menor) + o SCRIM (tokens hubScrim*); o gate
+  overlay_layout_check.py NOVO no CI. **NÃO VERIFICADO em ecrã real**
+  (sandbox/CI sem SDK/emulador — as screenshots/logcat são do dono; §5).
+  O R do tema é Illusion_EditorOverlay (o ponto vira UNDERSCORE — a
+  lição do CI).
 
 - **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: (a) o
   REPAIR DO WORKSPACE LANDSCAPE com o MODELO DE MEDIDA AUTORITATIVO (o
@@ -40,19 +43,17 @@ FECHADAS
   insets UMA vez; as larguras proporcionais; a toolbar com a SUA região
   + os toggles cedo; a TOOLBAR DO VIEWPORT flutuante; os toques em
   coords do ecrã) — os sintomas que o dono ainda viu no C33 são curados
-  pela 1.2.1 (a janela FLUTUANTE e o double-inset eram invisíveis ao
-  audit da 1.2.0, que só via o dispositivo virtual); (b) O OLHO
-  HIPER-REALISTA ANIMADO do hub (as 9 camadas + as 7 animações A..G em
-  FloatState — zero bitmap por frame); (c) O ÍCONE «ILS» (monograma
-  safira→elétrico + monochrome Android 13+; o over() uint8 curado).
+  pela 1.2.1; (b) O OLHO HIPER-REALISTA ANIMADO do hub (as 9 camadas +
+  as 7 animações A..G em FloatState — zero bitmap por frame); (c) O
+  ÍCONE «ILS» (monograma safira→elétrico + monochrome Android 13+).
 
 - **STAGE 1.1 (1.1.0, vc 140) — FECHADA (RELATORIO-1.1.0.md)**: a PONTE
   1.1.0 (o CATÁLOGO publicado PELA ENGINE — 13 PresetKind + a Camera
-  especial + os 17 do registo com as regras; a EDIÇÃO por componente
-  attach/detach/setComponentProp com a lista branca e as MESMAS clamps
-  do Inspector C++; undo/redo/duplicate/save/reparent/snap às MESMAS
-  funções dos botões C++; o dirty; o protocolo 1→2; O BUG DA CÂMARA da
-  1.0.0 curado; pins ×7) · a IDENTIDADE «buraco negro + olho» (a
+  especial + os 17 do registo; a EDIÇÃO por componente attach/detach/
+  setComponentProp com a lista branca e as MESMAS clamps do Inspector
+  C++; undo/redo/duplicate/save/reparent/snap às MESMAS funções dos
+  botões C++; o dirty; o protocolo 1→2; O BUG DA CÂMARA curado; pins ×7)
+  · a IDENTIDADE «buraco negro + olho» (a
   pupila=horizonte com o anel de fótons + o fosso, a íris de fibras em
   espiral de acreção, o disco com doppler extremo, o arco da lente; 7
   rondas de crítica até ACCEPT; o hub com a peça central) · o LAYOUT
@@ -102,8 +103,8 @@ FECHADAS
 - **Campanha 0.12-Y-F2 (O CLIMA E O VENTO) — FECHADA no código
   (vc 124; a história no RELATORIO-0.12-Y-F2-WEATHER.md)** (a cláusula
   calma: SÓ o prompt; a DECISÃO DE ARQUITETURA honrada: o clima NÃO
-  renderiza — CONFIGURA o ParticleEmitter do MESMO TIC). **F2 (vc
-  124)**: o WindTIC (o vento GLOBAL, a fonte pura windVector) · o
+  renderiza — CONFIGURA o ParticleEmitter do MESMO TIC). **F2 (vc 124)**:
+  o WindTIC (o vento GLOBAL, a fonte pura windVector) · o
   AmbientEnvironment (o applyWeatherPreset com os valores EXATOS corre
   NA CRIAÇÃO E no Inspector; o updateStorm do flash) · o VS ganha
   `+ (uWind * localTime)` · o FS do céu ganha o uThunderFlash · os
@@ -239,8 +240,7 @@ Commits puramente documentais não são afetados.
 
 ## §7 Bloqueios conhecidos
 
-- **Perna 2 do 0.11-T-FIX** — adiada pelo dono (o dono sabe; retoma só
-  por ordem dele).
+- **Perna 2 do 0.11-T-FIX** — adiada pelo dono (o dono sabe; retoma só por ordem dele).
 - **Pin C33 da 0.11-W** — depende do dono (instalar APK vc 76, importar
   203 MB, R-017, PNG do HUD). Nada na fila depende disto para arrancar.
 - **R-048 (streaming progressivo)** — a verificar no fecho da 0.11-W;

@@ -294,7 +294,14 @@ add_library(goni_vv SHARED
         # puro — LÊ o UILayoutEngine (geometria-base) e NUNCA o altera; a
         # engine continua NÃO o referenciando (gizmos/render/editor Compose
         # ligam-no nas fases seguintes, quando existirem).
-        ui2/UITransformEngine.cpp)
+        ui2/UITransformEngine.cpp
+        # ILLUSION UI 2.0 (FASE 4 — Renderer): o emissor visual + a camada de
+        # assets. CONSOME os rects do UILayoutEngine e as matrizes do
+        # UITransformEngine (SÓ LÊ) e emite nos QuadBatch/Renderer EXISTENTES
+        # (o GL continua TODO no render/ — nenhum shader novo, nenhuma
+        # segunda gestão de texturas, o renderer antigo segue intocado).
+        ui2/UIAsset.cpp
+        ui2/UIRenderer.cpp)
 
 if(ANDROID)
         target_sources(goni_vv PRIVATE

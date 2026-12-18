@@ -57,6 +57,8 @@ tests/build-obj/
 tests/build-obj-c33/
 tests/build-obj-raster/
 tests/build-obj-raster-tsan/
+# ILLUSION UI 2.0 (FASE 4): o dir do ASan/UBSan da suíte (GONI_OBJ_DIR)
+tests/build-obj-asan/
 out-raster/
 raster-logs/
 raster-cache/
