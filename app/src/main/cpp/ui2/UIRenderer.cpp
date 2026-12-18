@@ -17,6 +17,7 @@
 #include "ui/FontAtlas.h"         // o utf8Decode inline de sempre (GL-free)
 #include "ui2/UIAsset.h"
 #include "ui2/UIComponent.h"
+#include "ui2/UIComponents.h"    // a FASE 5: a pele por tipo (draw_component)
 #include "ui2/UIDocument.h"
 #include "ui2/UILayoutEngine.h"
 #include "ui2/UITransformEngine.h"
@@ -528,23 +529,63 @@ void UIRenderer::walk(const UIComponent& no, std::size_t profundidade) {
     const Rect* rect = (walkLayout_ != nullptr)
                            ? walkLayout_->find_rect(no.id())
                            : nullptr;
+    bool clip_do_no = false;   // o Scroll empurra clip para OS FILHOS (F5)
     if (rect != nullptr) {
         const PaintStyle* p = find_paint(no.id());
-        if (p != nullptr && p->visible) {
+        // FASE 5: o ComponentStyle da tabela lateral (SEM tabela ligada o
+        // comportamento é o da FASE 4 EXACTAMENTE — cs == nullptr sempre)
+        const ComponentStyle* cs = (components_ != nullptr)
+                                       ? components_->find_style(no.id())
+                                       : nullptr;
+        const bool visivel = (p == nullptr) || p->visible;
+        if (visivel && (cs != nullptr || p != nullptr)) {
             // a GEOMETRIA-BASE (find_rect) com a MATRIZ GLOBAL em cache — a
-            // leitura O(1) que a FASE 3 contratou para o renderer
+            // leitura O(1) que a FASE 3 contratou para o renderer. A
+            // MATRIZ da FASE 3 mapeia o CONTEÚDO (0..w × 0..h) ao espaço do
+            // DOCUMENTO; as primitivas recebem o rect JÁ no espaço do
+            // documento — a composição M·T(−rect.pos) faz a primitiva
+            // emitir EXACTAMENTE M·(cantos do conteúdo) == o
+            // try_transformed_quad da F3. (A FASE 4 aplicava a M ao rect
+            // absoluto — a DUPLA translação de um nó posicionado; os
+            // testes da F4 tinham os nós à origem (0,0) e não a viam; os
+            // componentes aninhados da FASE 5 expuseram-na — a
+            // inconsistência documentada no RELATORIO-UI2-FASE5 §3.)
             const Mat2D* m = (walkTrans_ != nullptr)
                                  ? walkTrans_->find_global_matrix(no.id())
                                  : nullptr;
-            set_transform(m);
-            state_rect(rect->pos.x, rect->pos.y, rect->size.w,
-                       rect->size.h, *p);
+            Mat2D composta;
+            const Mat2D* efectiva = nullptr;
+            if (m != nullptr) {
+                composta = (*m) * Mat2D::translation(-rect->pos.x,
+                                                    -rect->pos.y);
+                efectiva = &composta;
+            }
+            set_transform(efectiva);
+            if (cs != nullptr) {
+                // FASE 5 — A PELE DO TIPO: o estilo do componente + a
+                // pintura registada (ou o default do tipo) no SEU rect
+                const PaintStyle& pintura =
+                    (p != nullptr) ? *p : component_default_paint(cs->kind);
+                draw_component(*this, *cs, pintura, *rect);
+                // o Scroll RECORTA os filhos ao SEU rect (o empurra aqui,
+                // o fecha no fim da descida — a pilha da casa)
+                if (component_kind_clips_children(cs->kind)) {
+                    clip_do_no = push_clip(rect->pos.x, rect->pos.y,
+                                           rect->size.w, rect->size.h);
+                }
+            } else {
+                state_rect(rect->pos.x, rect->pos.y, rect->size.w,
+                           rect->size.h, *p);
+            }
             set_transform(nullptr);
         }
     }
     // a descida PRÉ-ORDEM pela árvore VIVA (a ordem dos filhos = z-order)
     for (const std::unique_ptr<UIComponent>& filho : no.children()) {
         walk(*filho, profundidade + 1);
+    }
+    if (clip_do_no) {
+        pop_clip();   // o clip do contentor MORRE com a descida dele
     }
 }
 

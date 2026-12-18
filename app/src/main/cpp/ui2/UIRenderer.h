@@ -80,6 +80,7 @@ class UIDocument;
 class UILayoutEngine;
 class UITransformEngine;
 class UIAsset;
+class UIComponentStyles;   // ui2/UIComponents.h — a tabela lateral da FASE 5
 
 /// O estado visual de um elemento (a lista da ordem; a FASE 5 passa-os
 /// por componente — a modulação das cores é a state_color abaixo).
@@ -154,6 +155,18 @@ public:
     /// texto/imagens são no-ops honestos (0/false — nada inventado).
     void set_assets(UIAsset* assets) noexcept { assets_ = assets; }
     UIAsset* assets() const noexcept { return assets_; }
+
+    // ---- ligação dos componentes (a FASE 5 — a tabela lateral) ----------
+    /// A tabela lateral de ComponentStyle por UID (a vida é do chamador).
+    /// Com ela, a passagem de documento emite a PELE de cada nó com
+    /// registo (o draw_component por tipo); SEM ela o comportamento é o
+    /// da FASE 4 exactamente (a pintura genérica — regressão zero).
+    void set_component_styles(const UIComponentStyles* componentes) noexcept {
+        components_ = componentes;
+    }
+    const UIComponentStyles* component_styles() const noexcept {
+        return components_;
+    }
 
     /// Reserva TODOS os buffers (UMA vez, na montagem — a capacidade
     /// sobrevive aos frames; zero realloc em estado estável).
@@ -250,8 +263,12 @@ public:
     /// descida pré-ordem pela árvore VIVA (ordem dos filhos = z-order);
     /// cada nó com pintura é emitido no SEU rect-base com a SUA matriz
     /// global (set_transform por nó — culling e clip por primitiva).
-    /// Só LÊ os motores: NENHUM resultado de layout/transform muda
-    /// (afervado em teste — a regressão das F2/F3 é o próprio teste).
+    /// FASE 5: o nó COM ComponentStyle (a tabela lateral ligada por
+    /// set_component_styles) emite a PELE do SEU tipo (draw_component —
+    /// o estilo do tipo + a pintura registada); o Scroll EMPURRA CLIP
+    /// para os filhos (a passagem abre/fecha no próprio walk). Só LÊ os
+    /// motores: NENHUM resultado de layout/transform muda (afervado em
+    /// teste — a regressão das F2/F3 é o próprio teste).
     void draw_document(UIDocument& doc, UILayoutEngine& layout,
                        UITransformEngine& trans);
 
@@ -347,6 +364,7 @@ private:
 
     const Mat2D* xform_ = nullptr;   // a transformação corrente (observação)
     UIAsset* assets_ = nullptr;      // a camada de assets (fonte/imagens)
+    const UIComponentStyles* components_ = nullptr;  // a tabela da FASE 5
 
     /// A tabela lateral de pinturas (o padrão F2/F3 da casa: valores por
     /// identidade — NÃO uma segunda árvore; por OPERAÇÃO, nunca por frame).

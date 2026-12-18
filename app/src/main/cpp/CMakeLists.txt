@@ -301,7 +301,12 @@ add_library(goni_vv SHARED
         # (o GL continua TODO no render/ — nenhum shader novo, nenhuma
         # segunda gestão de texturas, o renderer antigo segue intocado).
         ui2/UIAsset.cpp
-        ui2/UIRenderer.cpp)
+        ui2/UIRenderer.cpp
+        # ILLUSION UI 2.0 (FASE 5 — Componentes visuais): os 17 componentes
+        # sobre as FASES 1-4 (a tabela lateral por UID — NAO uma segunda
+        # arvore; os defaults auditados; a pele por tipo pelas primitivas
+        # PUBLICAS do UIRenderer — o walk liga-a por set_component_styles).
+        ui2/UIComponents.cpp)
 
 if(ANDROID)
         target_sources(goni_vv PRIVATE

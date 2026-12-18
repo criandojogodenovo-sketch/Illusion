@@ -553,10 +553,16 @@ set(GONI_CORE_SRCS
         # de documento F2/F3) — ZERO GL chamado no núcleo (o GL vive no render/)
         ${CORE_DIR}/ui2/UIAsset.cpp
         ${CORE_DIR}/ui2/UIRenderer.cpp
+        # ILLUSION UI 2.0 (FASE 5 — Componentes visuais): os 17 componentes
+        # (a tabela lateral por UID + os defaults auditados + a pele por tipo
+        # pelas primitivas PÚBLICAS do UIRenderer — a passagem de documento
+        # consome-a; o walk liga-a pela tabela set_component_styles)
+        ${CORE_DIR}/ui2/UIComponents.cpp
         test_ui2_core.cpp
         test_ui2_layout.cpp
         test_ui2_transform.cpp
         test_ui2_render.cpp
+        test_ui2_components.cpp
                 )
 add_executable(c33_virtual ${GONI_CORE_SRCS}
         c33_virtual.cpp)
