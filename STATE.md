@@ -16,7 +16,8 @@ a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
   o transplante VERBATIM de bc2ae6f — os 30 TUs `cpp/ui2/` (F1–F9) + 12
   testes + 4 scripts + 25 docs; a união dos CMakeLists (goni_vv E o
   test_core/c33_virtual) SEM remover entrada da engine. SUÍTE UNIÃO:
-  1685/0 (1539+146) · c33_virtual 1366/0 · 15 gates VERDES. O main.cpp
+  1685/0 (1539+146) · c33_virtual 1366/0 · 15 gates VERDES · o CI
+  verde (run 50536685502, os 4 jobs). O main.cpp
   ainda NÃO referencia o ui2/ (ETAPA 2 = os ganchos g_ui2 + os 6 wiring
   tests; os gates ui2_integracao/fase15 esperam as ETAPAS 3/5).
 - **1.2.29 (vc 192) — O PLAY EM JANELA + OS PAINÉIS (RELATORIO-1.2.29.md)**:

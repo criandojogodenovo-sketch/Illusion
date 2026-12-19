@@ -137,5 +137,13 @@ o STATE ganha o literal "vc: 192" e o CODEMAP cita os caminhos reais
 (tests/test_ui2_core.cpp, test_ui2_layout.cpp, …). Verificação local da cura:
 a suíte união re-corrida — **1685/0 com os dois pins VERDES**.
 
+A ronda **CI-2** (run 50536685502, do commit da cura `b8ff5a5`) fechou
+**VERDE INTEIRA**: «Testes do core (Linux)» SUCCESS (a suíte união
+1685/0 + os gates da engine no CI de verdade) · «C33 virtual» SUCCESS ·
+«APK release arm64 (assinado via secrets)» SUCCESS (o artefacto de
+validação do fluxo da casa — NENHUM release publicado; as 3 releases
+públicas do repo seguem as de 15–16/12 da linha C33) · «verify-entry-symbols»
+SUCCESS · o init-keystore SKIPPED (o desenho do push).
+
 — a execução PARA aqui, como ordenado: **a ETAPA 2 (a cirurgia dos ganchos
 `g_ui2` no `main.cpp` da 1.2.29) aguarda autorização do dono.**
