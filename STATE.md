@@ -1,9 +1,11 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-19 · vc: 142 · Último commit: o REDESIGN UX/UI 3 —
-A ARQUITECTURA MOBILE-FIRST (o EditorAdaptive: telemóvel<600dp com a
-folha+navegação inferior · tablet gavetas · desktop dock; a barra
-compacta; Debugger/Performance NOVOS; os pins recalibrados com nota);
+Atualizado: 2026-12-19 · vc: 142 · Último commit: a correção dos 2
+erros de compilação Kotlin que o CI apanhou (o Long==0L do indicador; o
+cursor do anel da curva) — o core 1513/0 e o c33-virtual JÁ VERDES;
+antes o REDESIGN UX/UI 3 — A ARQUITECTURA MOBILE-FIRST (o EditorAdaptive:
+telemóvel<600dp com a folha+navegação inferior · tablet gavetas ·
+desktop dock; a barra compacta; Debugger/Performance NOVOS);
 antes a IDENTIDADE; a AUDITORIA INICIAL; a FORENSE 1–9; a 1.2.1;
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.

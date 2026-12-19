@@ -126,7 +126,7 @@ fun PerformancePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
 private class FpsHistory {
     val buf = FloatArray(FPS_HISTORY)
     var count = 0
-    private var next = 0
+    var next = 0   // o cursor do anel (a curva lê-o — mesmo ficheiro)
 
     fun push(v: Float) {
         buf[next] = v

@@ -650,7 +650,7 @@ fun StatusBar(snap: EditorSnapshot, bridgeOk: Boolean = true) {
                 .size(7.dp)
                 .clip(CircleShape)
                 .background(
-                    if (bridgeOk && snap.consoleErrors == 0) IllusionTokens.ok
+                    if (bridgeOk && snap.consoleErrors == 0L) IllusionTokens.ok
                     else IllusionTokens.warn,
                 ),
         )
