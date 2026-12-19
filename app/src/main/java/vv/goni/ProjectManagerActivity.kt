@@ -7,10 +7,11 @@ package vv.goni
 // ROADMAP: «o hub de projetos Compose que substitui a tela de Views»).
 // Cada botão tem AÇÃO REAL (a regra da casa: nenhum botão decorativo):
 //
-//   · A MARCA: o OLHO (íris azul-safira, reflexos violeta — o asset
-//     estático otimizado gerado pelo scripts/illusion_identity_gen.py —
-//     o BURACO NEGRO COM O OLHO da 1.1.0: a íris é o disco de acreção,
-//     a pupila é o horizonte de eventos) +
+//   · A MARCA: o TRIÂNGULO (a identidade 2.0 do REDESIGN UX/UI: o
+//     briefing manda «preservar o conceito triangular; NÃO utilizar um
+//     olho» — o fundo animado é o TriangleBackground vectorial e o asset
+//     estático illusion_identity_256 é o MARCO TRIANGULAR gerado pelo
+//     scripts/illusion_triangle_gen.py) +
 //     ILLUSION + «A New Beginning.»;
 //   · CRIAR: nome + template (as cenas iniciais REAIS por .goni) + a
 //     pasta escolhida no SAF (a estrutura scenes/meshes/textures/ é criada
@@ -101,8 +102,8 @@ import vv.goni.editor.IllusionDims
 import vv.goni.editor.IllusionIcons
 import vv.goni.editor.IllusionTheme
 import vv.goni.editor.IllusionTokens
-import vv.goni.hub.EyeBackground
 import vv.goni.hub.HubMotion
+import vv.goni.hub.TriangleBackground
 
 /**
  * A memória do arranque no log (o Problema 3 da casa: o Gestor E o editor
@@ -377,8 +378,8 @@ private fun ProjectHubScreen(
     }
 
     // 1.2.1 — O HUB EM DUAS COLUNAS (o visual de engine — Unity Hub/Godot):
-    // o OLHO REDUZIDO e CENTRADO ao fundo (a íris INTEIRA visível, sem o
-    // corte agressivo da 1.2.0 — o EyeBackground 1.2.1), o SCRIM escuro
+    // o TRIÂNGULO REDUZIDO e CENTRADO ao fundo (a marca INTEIRA visível
+    // — o TriangleBackground do REDESIGN), o SCRIM escuro
     // por baixo do TEXTO (a legibilidade) e a UI em cima: À ESQUERDA a
     // marca + as acções (o Criar MANDA em cheio — a hierarquia do hub de
     // engine); À DIREITA a lista de projectos com o SCROLL PRÓPRIO (a
@@ -386,14 +387,14 @@ private fun ProjectHubScreen(
     // .height() calculado dentro dum verticalScroll e a lista CORTAVA em
     // baixo no C33; agora o painel é que limita e a grelha faz o scroll)
     Box(Modifier.fillMaxSize()) {
-        EyeBackground(
+        TriangleBackground(
             modifier = Modifier.fillMaxSize(),
             reducedMotion = reducedMotion,
         )
 
         // o SCRIM da legibilidade (o gradiente HORIZONTAL: SÓLIDO na
         // coluna da marca/acções, a ABRIR para o lado da lista — o texto
-        // ganha contraste, o olho respira por trás do vidro)
+        // ganha contraste, a marca respira por trás do vidro)
         Box(
             Modifier
                 .fillMaxSize()
@@ -449,7 +450,7 @@ private fun ProjectHubScreen(
                     Text(
                         "A New Beginning.",
                         style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                        color = IllusionTokens.violet,
+                        color = IllusionTokens.sapphireSoft,
                     )
                     Text(
                         "O motor da casa — a evolução do G.One VV",
@@ -861,7 +862,7 @@ private fun ProjectHubScreen(
                                 style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
                             )
                             Text(
-                                "o olho fica estático (menos bateria)",
+                                "a marca fica estática (menos bateria)",
                                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                                 color = IllusionTokens.textSecondary,
                             )

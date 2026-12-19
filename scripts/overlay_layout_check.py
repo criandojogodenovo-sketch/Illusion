@@ -41,8 +41,12 @@ O CONTRATO (o briefing do dono, item a item):
     D1. DUAS COLUNAS (pesos 0.40/0.60 — marca+acções | lista);
     D2. a lista com o SCROLL PRÓPRIO (LazyVerticalGrid weight(1f)); o
         hack `.height(((shown.size+1)/2*150).dp)` da 1.2.0 PROIBIDO;
-    D3. o olho REDUZIDO e CENTRADO (eyeScale sobre a dimensão MENOR — a
-        íris inteira; não 1.15× a MAIOR da 1.2.0);
+    D3. a MARCA TRIANGULAR REDUZIDA e CENTRADA (triangleScale sobre a
+        dimensão MENOR — a marca inteira; não 1.15× a MAIOR da 1.2.0);
+        [REDESIGN UX/UI: o olho saiu por ORDEM do briefing — «NÃO
+        utilizar um olho como símbolo» — e o alvo passou a ser o
+        vv/goni/hub/TriangleBackground.kt; recalibrado NO MESMO commit
+        que o trocou, o precedente da casa (0.12-C C-3, 1.2.0)];
     D4. o SCRIM de legibilidade (o gradiente horizontal com os tokens).
 """
 import re
@@ -55,7 +59,7 @@ DIAG = ROOT / "app/src/main/java/vv/goni/editor/OverlayDiagnostics.kt"
 OVER = ROOT / "app/src/main/java/vv/goni/editor/EditorOverlay.kt"
 THEME = ROOT / "app/src/main/java/vv/goni/editor/IllusionTheme.kt"
 ACT = ROOT / "app/src/main/java/vv/goni/ProjectManagerActivity.kt"
-EYE = ROOT / "app/src/main/java/vv/goni/hub/EyeBackground.kt"
+EYE = ROOT / "app/src/main/java/vv/goni/hub/TriangleBackground.kt"
 MAIN = ROOT / "app/src/main/cpp/platform/main.cpp"
 STYLES = ROOT / "app/src/main/res/values/styles.xml"
 STYLES27 = ROOT / "app/src/main/res/values-v27/styles.xml"
@@ -174,10 +178,10 @@ def main():
         if not m or ".weight(1f)" not in m.group(1):
             d += fail("D2: a LazyVerticalGrid sem o weight(1f) — o scroll "
                       "próprio (o painel é que limita)")
-    if "eyeScale: Float = 1.8f" not in eye:
-        d += fail("D3: o olho sem a escala 1.8× sobre a dimensão MENOR")
+    if "triangleScale: Float = 1.8f" not in eye:
+        d += fail("D3: a marca triangular sem a escala 1.8× sobre a dimensão MENOR")
     if "minOf(cfg.screenWidthDp, cfg.screenHeightDp)" not in eye:
-        d += fail("D3: o quadrado do olho não nasce da dimensão MENOR")
+        d += fail("D3: o quadrado da marca não nasce da dimensão MENOR")
     if "hubScrimSolid" not in act:
         d += fail("D4: o scrim de legibilidade ausente no hub")
     if "Brush.horizontalGradient" not in act:
@@ -187,7 +191,7 @@ def main():
             d += fail(f"D4: o token {tok} ausente no IllusionTheme.kt (R-030)")
     if d == 0:
         print("OK  D o hub: duas colunas 0.40/0.60 · lista com scroll próprio "
-              "· olho 1.8× min-dim · scrim de legibilidade nos tokens")
+              "· a marca triangular 1.8× min-dim · scrim de legibilidade nos tokens")
 
     total = a + b + c + d
     if total:

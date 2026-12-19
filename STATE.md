@@ -1,45 +1,45 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-19 · vc: 142 · Último commit: a AUDITORIA FORENSE das
-FASES 1–9 (docs/AUDITORIA-FORENSE-UI2-FASES-1-9.md — 5 defeitos curados com
-mutações coladas; suíte 1 514/0); antes a FASE 9; FASE 8; o COMPLEMENTO da
-FASE 7; a FASE 7; a FASE 6;
+Atualizado: 2026-12-19 · vc: 142 · Último commit: o REDESIGN UX/UI 2 —
+A IDENTIDADE (o TRIÂNGULO por ordem do briefing; a paleta
+#00A8FF/#0066FF/#1A1F2E; gates recalibrados); antes a AUDITORIA
+INICIAL do redesign; antes a FORENSE 1–9 (1514/0); a FASE 9; a 1.2.1;
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
-## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2 e a 1.2.1
-FECHADAS
+## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1 e o
+REDESIGN UX/UI EM CURSO
 
-- **A campanha UI 2.0 (app/src/main/cpp/ui2/)**: as FASES 1–7 publicadas (núcleo, layout, transform, renderer, os 17 visuais, a integração na app, a INTERACÇÃO — 6 defeitos curados no hospedeiro: o claim persiste nos frames do gesto, o joystick do composto segue o dedo, o foco no 1.º toque, o gesto no espaço LOCAL, o clip no hit-test; docs/RELATORIO-UI2-FASE7.md — e o COMPLEMENTO INSPECTOR: o UIInspector pelas tabelas REAIS, a selecção pelo press no viewport, o painel com Enter-COMMIT pelo IME, 14 pins; docs/RELATORIO-UI2-FASE7-INSPECTOR.md) — e a FASE 8 (a Hierarquia: a vista achatada da árvore VIVA com expandir/recolher por UID e as operações da F1 expostas com a limpeza das tabelas; a Biblioteca: o catálogo REAL com a validação da F4 e a associação pela via do Inspector; 13 pins; docs/RELATORIO-UI2-FASE8.md) e a FASE 9 (a estabilização: o ciclo completo com reentrada, os 17 na cadeia inteira, a edição integrada, a varredura orfã global, o repouso 3.38 µs; 7 pins; a família ui2 202/202 ASan-limpa; docs/RELATORIO-UI2-FASE9.md) — A CAMPANHA FECHADA (as FASES 1–9) — e a AUDITORIA
-FORENSE CONTÍNUA que a seguiu (docs/AUDITORIA-FORENSE-UI2-FASES-1-9.md): a expansão
-por UID integral (D1), a remoção sem órfãs (D2), a JANELA VIRTUAL da hierarquia/
-biblioteca (D3), a pré-ordem >72 (D17), o realce estável (D15) — 6 pins, 4
-mutações coladas, mallinfo2 (0 B/frame — D4); o antigo segue intocado.
+- **A campanha REDESIGN UX/UI (mobile-first, a ordem do dono)**: a
+  FASE 1 FECHADA (docs/AUDITORIA-INICIAL-REDESIGN-UX-UI.md — 10
+  problemas com causa, a UI2 verificada, suíte 1511/0) e a FASE 2 —
+  A IDENTIDADE: o TRIÂNGULO por ordem do briefing — o olho sai; o
+  TriangleBackground.kt VECTORIAL (o MESMO molde; zero PNGs; a paleta
+  #00A8FF/#0066FF/#1A1F2E; os PNGs do olho arquivados; o launcher
+  triangular; os gates recalibrados).
+
+- **A campanha UI 2.0 (app/src/main/cpp/ui2/)**: as FASES 1–9 FECHADAS
+  (núcleo/layout/transform/renderer/os 17/integração/interacção — 6
+  defeitos curados no hospedeiro — o INSPECTOR pelas tabelas REAIS, a
+  HIERARQUIA/BIBLIOTECA com a limpeza das tabelas, a ESTABILIZAÇÃO
+  com o repouso 3.38 µs e a família ui2 202/202 ASan-limpa; o
+  RELATORIO-UI2-FASE*.md de cada uma) — e a AUDITORIA FORENSE
+  CONTÍNUA que a seguiu (docs/AUDITORIA-FORENSE-UI2-FASES-1-9.md):
+  D1/D2/D3/D17/D15 curados com pins e mutações coladas, mallinfo2
+  0 B/frame — o sistema antigo segue intocado.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
-  (RELATORIO-1.2.1.md)**: o dono viu a 1.2.0 FALHAR no Realme C33
-  (Inspector solto no centro, viewport em fatia de ~64px, faixas pretas,
-  hierarquia escura). O AUDIT achou a CADEIA: a JANELA do Dialog nascia
-  com o tema POR DEFEITO (FLUTUANTE e apertada + o decor a CONSUMIR os
-  insets, que a raiz Compose aplicava UMA SEGUNDA vez — os painéis
-  desancorados), os DEFAULTS liam cfg.screenWidthDp enquanto a decisão
-  media o maxWidth do diálogo (defaults «largo» em layout de GAVETAS: o
-  scrim da 1.2.0 cobria a hierarquia) e o INVARIANTE da viewport não
-  existia. A CURA: o tema NÃO-flutuante translúcido (res/values*/
-  styles.xml + cutout shortEdges) + decorFitsSystemWindows(false) +
-  insets UMA vez; o MODELO DE MEDIDA EditorMeasure (hier ~20%/160dp ·
-  insp ~24%/280dp · viewport NUNCA <50% — gavetas SEM scrim se não
-  couber); a INSTRUMENTAÇÃO OverlayDiagnostics.kt (janela+insets+origem+
-  enviado+eco on-change no logcat ILLUSION/OVERLAY + o «viewport USADO»
-  pós-clamp do main.cpp); o HUB em DUAS COLUNAS (marca+acções | lista com
-  o SCROLL PRÓPRIO) com o olho REDUZIDO CENTRADO (íris INTEIRA: 1.8× a
-  dimensão menor) + o SCRIM (tokens hubScrim*); o gate
-  overlay_layout_check.py NOVO no CI. **NÃO VERIFICADO em ecrã real**
-  (sandbox/CI sem SDK/emulador — as screenshots/logcat são do dono; §5).
-  O R do tema é Illusion_EditorOverlay (o ponto vira UNDERSCORE — a
-  lição do CI).
+  (RELATORIO-1.2.1.md)**: a CADEIA de causas (o Dialog com o tema POR
+  DEFEITO flutuante + o decor a CONSUMIR os insets que a raiz Compose
+  aplicava UMA SEGUNDA vez; os defaults a ler cfg.screenWidthDp contra o
+  maxWidth do diálogo; o INVARIANTE da viewport inexistente) curada de
+  vez: o tema NÃO-flutuante + decorFitsSystemWindows(false) + insets UMA
+  vez; o MODELO DE MEDIDA EditorMeasure (viewport NUNCA <50%); a
+  INSTRUMENTAÇÃO OverlayDiagnostics (a cadeia de medida no logcat
+  ILLUSION/OVERLAY); o HUB em duas colunas; o gate overlay_layout_check
+  NOVO. **NÃO VERIFICADO em ecrã real** (sem SDK na sandbox/CI; §5).
 
 - **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: (a) o
   REPAIR DO WORKSPACE LANDSCAPE com o MODELO DE MEDIDA AUTORITATIVO (o

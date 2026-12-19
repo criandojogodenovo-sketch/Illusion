@@ -166,7 +166,7 @@ private fun PresetRow(preset: PresetInfo, onClick: () -> Unit) {
                     Text(
                         " · especial",
                         style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                        color = IllusionTokens.violet,
+                        color = IllusionTokens.electric,
                         maxLines = 1,
                     )
                 }

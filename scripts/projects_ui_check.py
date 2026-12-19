@@ -136,14 +136,15 @@ def main():
     else:
         print(f"OK  os {n_dialogs} diálogos escuros (containerColor do tema)")
 
-    # 10) a MARCA (1.2.0 — recalibrado COM A MESMA INTENÇÃO da 1.1.0: o
-    # hub mostra O ASSET DA MARCA + a tagline; o asset é agora o OLHO
-    # ANIMADO em ecrã inteiro — o vv/goni/hub/EyeBackground.kt sobre as
-    # camadas do scripts/illusion_eye_hub_gen.py — em vez do PNG estático
-    # central illusion_identity_512; o eco estático (256) fica no VAZIO.
-    # A INTENÇÃO do check segue: o hub mostra O OLHO da marca + a tagline)
+    # 10) a MARCA (REDESIGN UX/UI — recalibrado COM A MESMA INTENÇÃO:
+    # o hub mostra O ASSET DA MARCA + a tagline; o asset é agora o
+    # TRIÂNGULO ANIMADO em ecrã inteiro (o briefing: «preservar o
+    # conceito triangular; NÃO utilizar um olho») — o
+    # vv/goni/hub/TriangleBackground.kt, vectorial (zero PNGs por
+    # frame); o eco estático (256) fica no VAZIO.
+    # A INTENÇÃO do check segue: o hub mostra A MARCA da engine + a tagline)
     for frag, what in [
-        ("EyeBackground(", "o OLHO ANIMADO (a marca em ecrã inteiro)"),
+        ("TriangleBackground(", "a MARCA TRIANGULAR animada (a marca em ecrã inteiro)"),
         ('"A New Beginning."', "a tagline"),
         ("R.drawable.illusion_identity_256", "o eco estático da marca (o vazio)"),
         ("HubMotion", "o modo de movimento reduzido (a cláusula low-power)"),
@@ -154,7 +155,7 @@ def main():
         bad += fail("card/header usa o PNG gone_logo — o ícone da app nunca "
                     "é conteúdo de card (D7)")
     if bad == 0:
-        print("OK  a marca: o OLHO ANIMADO + «A New Beginning.» + o modo reduzido")
+        print("OK  a marca: o TRIÂNGULO animado + «A New Beginning.» + o modo reduzido")
 
     if bad:
         print(f"projects_ui_check: {bad} problema(s) — o hub Compose divergiu")

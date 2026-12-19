@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ILLUSION 1.2.0 — o round segue o MESMO adaptativo do quadrado (o
-     monograma vive no círculo seguro; ver ic_launcher.xml) -->
+<!-- ILLUSION REDESIGN UX/UI — o round segue o MESMO adaptativo do
+     quadrado (a marca triangular vive no círculo seguro; ver
+     ic_launcher.xml) -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background"/>
     <foreground android:drawable="@mipmap/ic_launcher_foreground"/>

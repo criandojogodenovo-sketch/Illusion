@@ -1,16 +1,23 @@
 package vv.goni.editor
 
-// ILLUSION 1.0.0 (STAGE 1) — O DESIGN SYSTEM ILLUSION.
+// ILLUSION REDESIGN UX/UI — O DESIGN SYSTEM 2.0 (a identidade do briefing).
 //
-// Os tokens da identidade (ROADMAP Etapa 2 §2): grafite profundo/preto,
-// azul-safira, azul-elétrico sutil, reflexos violeta. A FONTE ÚNICA das
-// cores da UI Compose vive AQUI (o gate theme_hex_check.py aferra os
-// literais fora deste ficheiro — o mesmo contrato do ui/Theme.h do C++).
+// A FONTE ÚNICA das cores da UI Compose vive AQUI (o gate theme_hex_check.py
+// aferra os literais fora deste ficheiro — o mesmo contrato do ui/Theme.h
+// do C++). A PALETA vem da referência da missão:
+//   · azul principal   #00A8FF  (o ACÇÃO — botões, focos, selecção)
+//   · azul secundário  #0066FF  (a profundidade — contêineres activos)
+//   · fundo escuro     #1A1F2E  (o chão de tudo)
+//   · branco           #FFFFFF  (o texto primário)
+// As tonalidades secundárias (painéis/bordas/texto 2.º) são DERIVADAS da
+// mesma família azul-frio para contraste e estados (o briefing permite o
+// ajuste); o CÁLCULO de contraste está no docs/REDESIGN-UX-UI.md §2.
+// O editor C++ clássico MANTÉM o seu ui/Theme.h (o fallback por contrato
+// — a coexistência; só o overlay Compose muda de identidade).
 //
-// Os grafites seguem a ESCADA da casa (0.12-C C-3: fundo #0B0B0D · painel
-// #121215 · elementos #1B1B20 · elevado #26262C) — a UI nova HERDA o chão
-// do editor C++ (o modo «UI clássica» convive sem estranheza); o ACENTO
-// muda da brasa para o azul-safira da marca ILLUSION (o olho).
+// A linguagem visual (FASE 4.3 do briefing): fundo escuro, azul como cor
+// de acção, painéis discretos, bordas subtis, separadores consistentes,
+// tipografia compacta, SEM gradientes excessivos nem botões gigantes.
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -26,75 +33,69 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Os tokens ILLUSION (a fonte única — nenhum hex fora daqui). */
+/** Os tokens ILLUSION 2.0 (a fonte única — nenhum hex fora daqui). */
 object IllusionTokens {
-    // ---- a escada de superfícies (herdada da casa 0.12-C C-3) ----------
-    val bg = Color(0xFF0B0B0D)          // fundo profundo
-    val panel = Color(0xFF121215)       // painéis
-    val panelAlt = Color(0xFF1A1A1E)    // superfície alternativa
-    val element = Color(0xFF1B1B20)     // elementos (linhas da lista)
-    val elevated = Color(0xFF26262C)    // elevado (cards/sheets)
+    // ---- a escada de superfícies (a família #1A1F2E, +luminosidade) ------
+    val bg = Color(0xFF1A1F2E)          // o fundo escuro da referência
+    val panel = Color(0xFF1F2537)       // painéis discretos (+1 passo)
+    val panelAlt = Color(0xFF232B41)   // superfície alternativa
+    val element = Color(0xFF202839)     // elementos (linhas da lista)
+    val elevated = Color(0xFF293348)    // elevado (cards/sheets)
 
-    // ---- os azuis da marca (a íris do olho) ------------------------------
-    val sapphire = Color(0xFF3E7BFA)    // o azul-safira do olho (ACENTO)
-    val sapphireDeep = Color(0xFF1D4ED8)
-    val sapphireSoft = Color(0xFFA9C4FF)
-    val electric = Color(0xFF5EA0FF)    // o azul-elétrico sutil (foco)
-
-    // ---- os reflexos violeta (a assinatura) ------------------------------
-    val violet = Color(0xFF8B6CF0)
-    val violetDeep = Color(0xFF6D4DE8)
+    // ---- os azuis da marca (a referência da missão) ----------------------
+    val sapphire = Color(0xFF00A8FF)    // o azul PRINCIPAL (o ACENTO/acção)
+    val sapphireDeep = Color(0xFF0066FF) // o azul SECUNDÁRIO (a profundidade)
+    val sapphireSoft = Color(0xFF8FD5FF) // o azul claro (texto sobre escuro)
+    val electric = Color(0xFF36C6FF)    // o azul-elétrico (o foco sutil)
 
     // ---- os textos --------------------------------------------------------
-    val textPrimary = Color(0xFFE8E6E3)
-    val textSecondary = Color(0xFF8A8A93)
-    val textDisabled = Color(0xFF5A5A63)
+    val textPrimary = Color(0xFFFFFFFF) // o branco da referência
+    val textSecondary = Color(0xFF9AA6C0)
+    val textDisabled = Color(0xFF5A6683)
 
-    // ---- os estados -------------------------------------------------------
+    // ---- os estados (funcionais — herdados: são honestos) -----------------
     val danger = Color(0xFFE5484D)
     val ok = Color(0xFF46A758)
     val warn = Color(0xFFFFB020)
 
-    // ---- o traço ----------------------------------------------------------
-    val border = Color(0xFF24242A)      // o divisor dos INATIVOS (a casa)
-    val borderActive = Color(0xFF3E7BFA)
+    // ---- o traço (subtil, da família do fundo) ----------------------------
+    val border = Color(0xFF2A3450)      // o divisor dos INATIVOS
+    val borderActive = Color(0xFF00A8FF)
 
-    // ---- os tokens da 1.2.0 ------------------------------------------------
-    // a TOOLBAR ganha SUPERFÍCIE PRÓPRIA + divisor (a 1.1.0 fundia a barra
-    // com o inspector — a mesma cor de painel sem fronteira nenhuma)
-    val toolbarBg = Color(0xFF16161A)
-    // o SCRIM dos drawers da 1.2.0 (RETIADO do layout 1.2.1: NENHUM scrim
-    // por cima da viewport 3D — o toque na zona é da engine; o token fica
-    // pela história das gavetas da 1.2.0)
+    // ---- superfície própria da toolbar + divisor ---------------------------
+    val toolbarBg = Color(0xFF1C2232)
+
+    // ---- o SCRIM histórico (RETIADO do layout 1.2.1: NENHUM scrim por
+    //      cima da viewport 3D — o token fica pelo contrato do gate) ---------
     val scrim = Color(0xFF000000).copy(alpha = 0.55f)
-    // o VIDRO do hub (Parte D: os painéis translúcidos sobre o olho — o
-    // contraste vem do border fino + o degrau de alpha, NUNCA de blur
-    // caro por frame; a legibilidade manda sobre o efeito)
-    val glass = Color(0xFF121215).copy(alpha = 0.72f)
-    val glassBorder = Color(0xFF3E7BFA).copy(alpha = 0.22f)
-    val glassStrong = Color(0xFF0B0B0D).copy(alpha = 0.88f)
 
-    // ---- os tokens da 1.2.1 (o scrim do hub — a legibilidade sob o texto)
-    // o gradiente HORIZONTAL do hub: SOLIDO na coluna da marca/acções e a
-    // ABRIR para o lado da lista (o olho respira por trás do vidro). A
-    // íris vive por trás — o texto ganha sempre o contraste de leitura.
-    val hubScrimSolid = Color(0xFF05060A).copy(alpha = 0.82f)
-    val hubScrimFade = Color(0xFF05060A).copy(alpha = 0.42f)
-    val hubScrimClear = Color(0xFF05060A).copy(alpha = 0.10f)
-    // o FUNDO por baixo do olho do modo reduzido (o quadrado do olho não
-    // cobre o ecrã — as margens são desta cor da escada)
-    val hubEyeBack = Color(0xFF07080C)
+    // ---- o VIDRO do hub (os painéis translúcidos sobre o triângulo — o
+    //      contraste vem do border fino + o degrau de alpha, NUNCA de blur
+    //      caro por frame; a legibilidade manda sobre o efeito) --------------
+    val glass = Color(0xFF1F2537).copy(alpha = 0.72f)
+    val glassBorder = Color(0xFF00A8FF).copy(alpha = 0.22f)
+    val glassStrong = Color(0xFF131828).copy(alpha = 0.88f)
+
+    // ---- o gradiente HORIZONTAL do hub: SÓLIDO na coluna da marca/acções
+    //      e a ABRIR para o lado da lista (o triângulo respira por trás do
+    //      vidro; o texto ganha sempre o contraste de leitura) ---------------
+    val hubScrimSolid = Color(0xFF0A0F1A).copy(alpha = 0.82f)
+    val hubScrimFade = Color(0xFF0A0F1A).copy(alpha = 0.42f)
+    val hubScrimClear = Color(0xFF0A0F1A).copy(alpha = 0.10f)
+    // o FUNDO por baixo do triângulo (o quadrado não cobre o ecrã — as
+    // margens são desta cor da família)
+    val hubEyeBack = Color(0xFF0B101C)
 }
 
-/** O esquema material3 ILLUSION (dark, grafite + safira). */
+/** O esquema material3 ILLUSION 2.0 (dark #1A1F2E + azul #00A8FF). */
 private val IllusionScheme: ColorScheme = darkColorScheme(
     primary = IllusionTokens.sapphire,
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = IllusionTokens.sapphireDeep,
-    onPrimaryContainer = Color(0xFFDCE7FF),
-    secondary = IllusionTokens.violet,
-    onSecondary = Color(0xFFFFFFFF),
-    tertiary = IllusionTokens.electric,
+    onPrimaryContainer = Color(0xFFD6EBFF),
+    secondary = IllusionTokens.electric,
+    onSecondary = Color(0xFF06121F),
+    tertiary = IllusionTokens.sapphireSoft,
     background = IllusionTokens.bg,
     onBackground = IllusionTokens.textPrimary,
     surface = IllusionTokens.panel,
@@ -167,6 +168,9 @@ object IllusionDims {
     val sheetPeek = 200.dp
     val rowH = 40.dp
     val thumbSize = 92.dp
+    // o REDESIGN mobile-first: a barra de navegação inferior do telemóvel
+    val bottomNavH = 52.dp
+    val touchMin = 40.dp
 }
 
 /** O tema ILLUSION — a raiz de TODO o conteúdo Compose da app. */
