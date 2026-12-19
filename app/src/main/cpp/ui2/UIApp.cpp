@@ -144,7 +144,16 @@ void UIApp::term() {
     // F8: a vista/tab/biblioteca da sessão morrem (a remontagem herda NADA)
     tabFerr_ = 0;
     hierCount_ = 0;
+    hierScroll_ = 0;   // F8-audit D3: a janela virtual renasce no TOPO
+    bibScroll_ = 0;
+    for (int i = 0; i < kFerrRows; ++i) {   // D15: as bases/acesas limpas
+        hierRowSel_[i] = false;
+        for (int c = 0; c < 4; ++c) {
+            hierRowBase_[i][c] = 0.f;
+        }
+    }
     hierView_.reset();
+    hierRevelada_ = UID{};   // a auto-revelação renasce sem memória
     lib_.begin_scan();   // o vazio honesto (o catálogo re-entra pelo main)
     lib_.end_scan();
     assets_.clear_cache();   // os ids GL morreram no TERM_WINDOW (a casa: cache ≠ verdade)
@@ -915,6 +924,10 @@ int UIApp::bib_row_index_(UID id) const {
 
 /// O REFRESH das ferramentas: a vista da hierarquia + as linhas ligadas
 /// (por OPERAÇÃO — a selecção/toggle/op/tab/catalogo marcam o dirty).
+/// A JANELA VIRTUAL (a cura da D3): as linhas do pool mostram as entradas
+/// [hierScroll_ .. hierScroll_+hierVis_) — TODAS as entradas da vista
+/// ficam ALCANÇÁVEIS pelo arrasto; a SELECÇÃO fora da janela AUTO-REVELA
+/// (o movimento mínimo que a mostra — a sincronia da ordem §3).
 void UIApp::ferr_refresh_() {
     if (!inspMode_ || painelFerr_.value() == 0) {
         ferr_visible_(false);
@@ -925,7 +938,58 @@ void UIApp::ferr_refresh_() {
     // ---- a HIERARQUIA: a vista achatada da árvore VIVA (F8)
     const UID sel = inspector_.selection();
     hierCount_ = hierView_.collect(doc_, comps_, sel);
-    int n = (hierCount_ < kFerrRows) ? hierCount_ : kFerrRows;
+
+    // AS LINHAS VISÍVEIS DE FACTO (D3): a janela FÍSICA do scroll cabe
+    // ~5 linhas de 28 px (o painel é 230 alto com abas+operações no topo)
+    // — o pool de 12 EXISTE mas só as primeiras «vis» estão no ecrã (as
+    // restantes ficam invisíveis ABAIXO da janela, sem hit nem quad).
+    // A JANELA VIRTUAL usa o NÚMERO REAL: TODAS as entradas ficam
+    // alcançáveis pelo arrasto (o maxOff conta o que NÃO está à vista)
+    {
+        const Rect* rs = layout_.find_rect(scrollFerr_);
+        int vis = (rs != nullptr && rs->size.h > 28.f)
+                      ? static_cast<int>(rs->size.h / 28.f)
+                      : 1;
+        if (vis < 1) vis = 1;
+        if (vis > kFerrRows) vis = kFerrRows;
+        hierVis_ = vis;
+        if (vis > kBibRows) vis = kBibRows;
+        bibVis_ = vis;
+    }
+
+    // A AUTO-REVELAÇÃO da janela — SÓ NA MUDANÇA de selecção (nunca a
+    // cada refresh: a janela NÃO cola ao seleccionado — o arrasto manual
+    // navega LIVRE; a linha do NOVO seleccionado fica VISÍVEL com o
+    // movimento mínimo)
+    if (sel != hierRevelada_) {
+        hierRevelada_ = sel;
+        const int janelaH = (hierVis_ > 0) ? hierVis_ : 1;
+        const int maxH = (hierCount_ > janelaH) ? (hierCount_ - janelaH) : 0;
+        if (sel.value() != 0) {
+            const int j = hierView_.find_uid(sel);
+            if (j >= 0) {
+                if (j < hierScroll_) {
+                    hierScroll_ = j;
+                } else if (j >= hierScroll_ + janelaH) {
+                    hierScroll_ =
+                        (j - janelaH + 1 > maxH) ? maxH : (j - janelaH + 1);
+                }
+            }
+        }
+    }
+    {   // os limites duros da janela (a lista pode ter encolhido)
+        const int janelaH2 = (hierVis_ > 0) ? hierVis_ : 1;
+        const int maxHier2 =
+            (hierCount_ > janelaH2) ? (hierCount_ - janelaH2) : 0;
+        if (hierScroll_ < 0) {
+            hierScroll_ = 0;
+        }
+        if (hierScroll_ > maxHier2) {
+            hierScroll_ = maxHier2;
+        }
+    }
+
+    // AS LINHAS: a JANELA [hierScroll_ .. +kFerrRows) sobre a vista
     for (int i = 0; i < kFerrRows; ++i) {
         ComponentStyle& cs = comps_.style_of(hierRowPool_[i]);
         PaintStyle p = component_default_paint(ComponentKind::Button);
@@ -933,10 +997,12 @@ void UIApp::ferr_refresh_() {
         if (cur != nullptr) {
             p = *cur;
         }
-        p.visible = (tabFerr_ == 0) && (i < n);
-        rend_.set_paint(hierRowPool_[i], p);
-        if (i < n) {
-            const UIHierarchyView::Entry* e = hierView_.entry(i);
+        const int indice = hierScroll_ + i;   // a entrada REAL da janela
+        p.visible = (tabFerr_ == 0) && (i < hierVis_) &&
+                     (indice < hierCount_);
+        const UIHierarchyView::Entry* e =
+            (indice < hierCount_) ? hierView_.entry(indice) : nullptr;
+        if (e != nullptr) {
             char rot[80];
             // a indentação por profundidade + a seta nos pais
             int o = 0;
@@ -950,29 +1016,68 @@ void UIApp::ferr_refresh_() {
             }
             std::snprintf(rot + o, sizeof(rot) - o, "%.45s", e->name);
             set_texto(cs, rot);
+
             // a linha SELECIONADA acende (+25% para o branco por canal —
-            // a MESMA modulação do Active da F4, aplicada ao fill base)
+            // a MESMA modulação do Active da F4). A CURA da D15: o realce
+            // aplica-se SEMPRE sobre o fill BASE guardado da linha — o
+            // cur devolvia o fill JÁ realçado da passagem anterior e o
+            // +25% COMPOSTO a cada refresh (a linha derivava para o
+            // branco puro ao longo da sessão)
             if (e->selected) {
-                for (int c = 0; c < 3; ++c) {
-                    p.fill[c] += (1.f - p.fill[c]) * 0.25f;
+                if (!hierRowSel_[i]) {
+                    for (int c = 0; c < 4; ++c) {
+                        hierRowBase_[i][c] = p.fill[c];   // a base da vez ANTES de acender
+                    }
                 }
+                for (int c = 0; c < 3; ++c) {
+                    p.fill[c] = hierRowBase_[i][c] +
+                                (1.f - hierRowBase_[i][c]) * 0.25f;
+                }
+                hierRowSel_[i] = true;
+            } else {
+                if (hierRowSel_[i]) {
+                    for (int c = 0; c < 4; ++c) {
+                        p.fill[c] = hierRowBase_[i][c];   // RESTAURA o real
+                    }
+                } else {
+                    for (int c = 0; c < 4; ++c) {
+                        hierRowBase_[i][c] = p.fill[c];   // aprende o vivo (edits)
+                    }
+                }
+                hierRowSel_[i] = false;
             }
-            rend_.set_paint(hierRowPool_[i], p);
+        } else {
+            // fora da janela/da vista: a base segue o vivo e o estado cai
+            hierRowSel_[i] = false;
         }
+        rend_.set_paint(hierRowPool_[i], p);
     }
-    // o conteúdo dimensiona pelas LINHAS visíveis (o scroll segue)
+    // o conteúdo dimensiona pelas LINHAS VISÍVEIS da janela física (o
+    // conteúdo cabe no viewport — o pan NÃO move o painel: move a janela)
     {
+        const int n = (hierCount_ < hierVis_) ? hierCount_ : hierVis_;
         LayoutStyle& st = layout_.style_of(colunaHier_);
         const float alto = n * 28.f + 8.f;
         if (st.fixed.h != alto) {
             st.fixed.h = alto;
             layout_.invalidate(doc_, colunaHier_);
         }
+        // a posição do conteúdo fica FIXA (o pan NÃO move o painel físico —
+        // move a JANELA; o thumb do scrollFerr_ marca a fracção)
+        LayoutStyle& stc = layout_.style_of(painelScrollFerr_);
+        if (stc.offsets.top != 0.f) {
+            stc.offsets.top = 0.f;
+            layout_.invalidate(doc_, painelScrollFerr_);
+        }
     }
 
     // ---- a BIBLIOTECA: as linhas dos recursos do catálogo REAL
+    // (a MESMA janela virtual — bibScroll_ sobre o total da lista)
     const int nb = lib_.count();
-    int m = (nb < kBibRows) ? nb : kBibRows;
+    const int janelaB = (bibVis_ > 0) ? bibVis_ : 1;
+    const int maxBib = (nb > janelaB) ? (nb - janelaB) : 0;
+    if (bibScroll_ < 0) bibScroll_ = 0;
+    if (bibScroll_ > maxBib) bibScroll_ = maxBib;
     for (int i = 0; i < kBibRows; ++i) {
         ComponentStyle& cs = comps_.style_of(bibRowPool_[i]);
         PaintStyle p = component_default_paint(ComponentKind::Button);
@@ -980,10 +1085,10 @@ void UIApp::ferr_refresh_() {
         if (cur != nullptr) {
             p = *cur;
         }
-        p.visible = (tabFerr_ == 1) && (i < m);
-        rend_.set_paint(bibRowPool_[i], p);
-        if (i < m) {
-            const UILibrary::Entry* e = lib_.entry(i);
+        const int indice = bibScroll_ + i;   // a entrada REAL da janela
+        p.visible = (tabFerr_ == 1) && (i < bibVis_) && (indice < nb);
+        if (indice < nb) {
+            const UILibrary::Entry* e = lib_.entry(indice);
             char rot[80];
             if (e->kind == UILibrary::ResKind::Font) {
                 std::snprintf(rot, sizeof(rot), "F %s %upx", e->ref, e->w);
@@ -995,8 +1100,10 @@ void UIApp::ferr_refresh_() {
             }
             set_texto(cs, rot);
         }
+        rend_.set_paint(bibRowPool_[i], p);
     }
     {
+        const int m = (nb < bibVis_) ? nb : bibVis_;
         LayoutStyle& st = layout_.style_of(colunaBibl_);
         const float alto = m * 28.f + 8.f;
         if (st.fixed.h != alto) {
@@ -1029,8 +1136,46 @@ void UIApp::ferr_refresh_() {
         p.visible = (tabFerr_ == 1);
         rend_.set_paint(colunaBibl_, p);
     }
+    // o THUMB do scroll segue a janela (a fracção da posição corrente)
+    {
+        const bool hier = (tabFerr_ == 0);
+        const int total = hier ? hierCount_ : nb;
+        const int janela = hier ? hierVis_ : bibVis_;
+        const int off = hier ? hierScroll_ : bibScroll_;
+        const int maxOff = (total > janela) ? (total - janela) : 0;
+        comps_.style_of(scrollFerr_).value =
+            (maxOff > 0) ? static_cast<float>(off) / static_cast<float>(maxOff)
+                         : 0.f;
+    }
     layout_.layout_if_dirty(doc_);
     trans_.update_if_dirty(doc_, layout_);
+}
+
+/// O PAN VIRTUAL das ferramentas: «emLinhas» é o deslocamento pedido (em
+/// linhas — o arrasto em px lógicos / 28). A janela da ABA corrente move-se
+/// sobre a lista total; devolve true sse MOVEU (o refresh das linhas segue).
+bool UIApp::ferr_pan_virtual_(int emLinhas) {
+    const bool hier = (tabFerr_ == 0);
+    const int total = hier ? hierCount_ : lib_.count();
+    const int janela = hier ? hierVis_ : bibVis_;
+    const int maxOff = (total > janela) ? (total - janela) : 0;
+    int novo = emLinhas;
+    if (novo < 0) {
+        novo = 0;
+    }
+    if (novo > maxOff) {
+        novo = maxOff;
+    }
+    int& off = hier ? hierScroll_ : bibScroll_;
+    if (novo == off) {
+        return false;
+    }
+    off = novo;
+    comps_.style_of(scrollFerr_).value =
+        (maxOff > 0) ? static_cast<float>(novo) / static_cast<float>(maxOff)
+                     : 0.f;
+    inspDirty_ = true;   // as linhas da janela refrescam no fim do feed
+    return true;
 }
 
 /// O SCAN da biblioteca pelo catálogo REAL (o main entrega a lista; a
@@ -1039,7 +1184,9 @@ void UIApp::ferr_refresh_() {
 /// existem): a lista fica em STASH e o init RE-ESCANEIA com a fonte REAL.
 void UIApp::set_texture_catalog(const char* const* refs, std::size_t n) {
     catRefs_.clear();
-    for (std::size_t i = 0; i < n && i < 48u; ++i) {
+    // D3: o tecto segue a capacidade REAL da biblioteca (96 — antes o 48
+    // duro deixava cair em silêncio as refs a mais do catálogo dinâmico)
+    for (std::size_t i = 0; i < n && i < static_cast<std::size_t>(UILibrary::kMaxEntries); ++i) {
         catRefs_.emplace_back(refs[i] != nullptr ? refs[i] : "");
     }
     scan_library_();
@@ -1347,7 +1494,21 @@ std::uint32_t UIApp::feed(const InputState& input) {
                 t.last = pl;
                 t.panBase = 0.f;
                 t.joy = false;
+                t.list = false;
+                t.panY0 = 0.f;
                 t.active = true;
+                // F8-audit D3 — O PRESS NUMA LINHA DAS FERRAMENTAS arma o
+                // PAN VIRTUAL: o arrasto (para cima/baixo) vira a JANELA
+                // da lista (hierScroll_/bibScroll_) sobre a vista inteira;
+                // um toque PARADO (sem arrasto ≥ 1 linha) segue o caminho
+                // do BOTÃO (seleccionar/expandir — o release decide pelo
+                // «dentro» do MESMO elemento, um arrasto NÃO dispara)
+                if (hier_row_index_(h.uid) >= 0 || bib_row_index_(h.uid) >= 0) {
+                    t.list = true;
+                    t.panY0 = pl.y;
+                    t.panBase = static_cast<float>(
+                        (tabFerr_ == 0) ? hierScroll_ : bibScroll_);
+                }
                 // a SUPERFÍCIE DESLOCÁVEL: o press num conteúdo NÃO
                 // interactivo (o papel do artigo, o painel do fundo) DENTRO
                 // de um SCROLL é o PAN do contentor dono — o arrasto desloca
@@ -1355,7 +1516,9 @@ std::uint32_t UIApp::feed(const InputState& input) {
                 // interactivo: o toque na linha SELECCIONA, não pan).
                 // F8 — GENERALIZADO: QUALQUER Scroll do documento (o dos 17
                 // de sempre + o da hierarquia — a MESMA matemática, os
-                // alvos são os do próprio gesto)
+                // alvos são os do próprio gesto).
+                // F8-audit D3: o scroll das FERRAMENTAS é VIRTUAL — o pan
+                // vira a janela da lista, NÃO move o painel do conteúdo
                 if (!h.interactive) {
                     for (const UIComponent* no = doc_.find(h.uid);
                          no != nullptr; no = no->parent()) {
@@ -1366,14 +1529,22 @@ std::uint32_t UIApp::feed(const InputState& input) {
                             t.kind = ComponentKind::Scroll;
                             t.uid = no->id();
                             h.kind = ComponentKind::Scroll;
-                            const UIComponent* conteudo =
-                                doc_.find(no->id())->child_at(0);
-                            const LayoutStyle* st =
-                                (conteudo != nullptr)
-                                    ? layout_.find_style(conteudo->id())
-                                    : nullptr;
-                            t.panBase =
-                                (st != nullptr) ? -st->offsets.top : 0.f;
+                            if (no->id() == scrollFerr_) {
+                                // o VIRTUAL: a âncora é a janela corrente (em linhas)
+                                t.list = true;
+                                t.panY0 = pl.y;
+                                t.panBase = static_cast<float>(
+                                    (tabFerr_ == 0) ? hierScroll_ : bibScroll_);
+                            } else {
+                                const UIComponent* conteudo =
+                                    doc_.find(no->id())->child_at(0);
+                                const LayoutStyle* st =
+                                    (conteudo != nullptr)
+                                        ? layout_.find_style(conteudo->id())
+                                        : nullptr;
+                                t.panBase =
+                                    (st != nullptr) ? -st->offsets.top : 0.f;
+                            }
                             break;
                         }
                     }
@@ -1440,6 +1611,17 @@ std::uint32_t UIApp::feed(const InputState& input) {
             // a identidade devolve o de sempre, o caminho F6 exacto)
             Vec2 lc = pl;
             (void)trans_.try_global_to_local(t.uid, pl, &lc);
+            // F8-audit D3 — O PAN VIRTUAL DAS FERRAMENTAS: o arrasto numa
+            // LINHA (ou no fundo do scroll das ferramentas) vira a JANELA
+            // da lista — o deslocamento em LINHAS (28 px lógicos por linha,
+            // a MESMA régua da coluna) move hierScroll_/bibScroll_ sobre a
+            // lista TOTAL da aba corrente. O scroll FÍSICO do painel NÃO
+            // corre (o conteúdo fica fixo — o thumb marca a fracção).
+            if (t.list) {
+                const float linhas =
+                    t.panBase + (t.panY0 - pl.y) / 28.f;
+                (void)ferr_pan_virtual_(static_cast<int>(linhas));
+            } else
             switch (t.kind) {
             case ComponentKind::Slider: {
                 const Rect* r = layout_.find_rect(t.uid);
@@ -1476,7 +1658,9 @@ std::uint32_t UIApp::feed(const InputState& input) {
             }
             case ComponentKind::Scroll: {
                 // F8 — GENERALIZADO: o alvo é o SCROLL do gesto (o dos 17
-                // de sempre + o das ferramentas); o CONTEÚDO é o 1.º filho
+                // de sempre + o das ferramentas); o CONTEÚDO é o 1.º filho.
+                // F8-audit D3: o das FERRAMENTAS é VIRTUAL (t.list tratou-o
+                // ACIMA — nunca chega aqui); este caminho é o FÍSICO de sempre
                 const Rect* r = layout_.find_rect(t.uid);
                 const UIComponent* conteudo =
                     (doc_.find(t.uid) != nullptr)
@@ -1706,10 +1890,14 @@ bool UIApp::pointer_release_(std::uint32_t slot, const InputState& input) {
                 // F8 — A LINHA da hierarquia: a zona da SETA (à esquerda,
                 // o MESMO padrão de zona do joystick da F7) expande/
                 // recolhe; o resto SELECIONA o alvo da linha (a selecção
-                // PARTILHADA do Inspector — a sincronização da ordem §3)
+                // PARTILHADA do Inspector — a sincronização da ordem §3).
+                // F8-audit D3 — a JANELA VIRTUAL: a linha i do pool mostra
+                // a entrada hierScroll_+i (o arrasto moveu a janela)
                 const int i = hier_row_index_(uid);
-                if (i >= 0 && i < hierCount_) {
-                    const UIHierarchyView::Entry* e = hierView_.entry(i);
+                const int indice = hierScroll_ + i;
+                if (i >= 0 && indice < hierCount_) {
+                    const UIHierarchyView::Entry* e =
+                        hierView_.entry(indice);
                     if (e != nullptr) {
                         Vec2 lcRow;
                         if (!trans_.try_global_to_local(uid, pl, &lcRow)) {
@@ -1728,10 +1916,12 @@ bool UIApp::pointer_release_(std::uint32_t slot, const InputState& input) {
                 // F8 — A LINHA da biblioteca: ASSOCIA o recurso ao
                 // seleccionado pela via EXISTENTE (o set_text("imagem")
                 // do Inspector — o MESMO caminho da F7c; recusa honesta
-                // se o seleccionado não é um Image)
+                // se o seleccionado não é um Image).
+                // F8-audit D3 — a JANELA VIRTUAL: bibScroll_+i
                 const int i = bib_row_index_(uid);
-                if (i >= 0 && i < lib_.count()) {
-                    lib_.associate(inspector_, i);
+                const int indice = bibScroll_ + i;
+                if (i >= 0 && indice < lib_.count()) {
+                    lib_.associate(inspector_, indice);
                     inspDirty_ = true;
                 }
             } else {

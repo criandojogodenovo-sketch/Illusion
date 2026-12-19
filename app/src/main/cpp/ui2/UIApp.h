@@ -146,6 +146,9 @@ public:
     UID focusedForTest() const { return focused_; }
     /// A contagem de eventos disparados (o botão/toggle/menu/acção).
     std::uint64_t actionsForTest() const { return actions_; }
+    /// Os testes da auditoria lêem a JANELA virtual (a D3 afervável).
+    int hierScrollForTest() const { return hierScroll_; }
+    int bibScrollForTest() const { return bibScroll_; }
     /// O painel está aberto (expandido) ou só o botão?
     bool expandedForTest() const { return expanded_; }
     /// A última máscara de claims do feed (1<<slot — o contrato do main).
@@ -280,7 +283,16 @@ private:
     int bib_row_index_(UID id) const;
     /// O refresh das ferramentas: a vista da hierarquia + as linhas ligadas
     /// + as abas e os pools (por OPERAÇÃO — o dirty marca-se nos eventos).
+    /// A JANELA VIRTUAL: as linhas do pool mostram as entradas
+    /// [hierScroll_ .. hierScroll_+kFerrRows) da vista — o scroll das
+    /// ferramentas é VIRTUAL (o pan vira a janela sobre a lista INTEIRA).
+    /// A SELECÇÃO fora da janela AUTO-REVELA (a linha do elemento
+    /// seleccionado fica VISÍVEL — a sincronia da ordem §3).
     void ferr_refresh_();
+    /// O PAN VIRTUAL das ferramentas: o arrasto (em linhas de 28 px) move
+    /// a janela hierScroll_/bibScroll_ sobre a lista total da ABA corrente.
+    /// Devolve true sse a janela mudou (o refresh das linhas segue).
+    bool ferr_pan_virtual_(int emLinhas);
     /// O SCAN da biblioteca (a validação REAL pelos adaptadores).
     void scan_library_();
 
@@ -319,7 +331,11 @@ private:
     // o painel do inspector (os UIDs da montagem)
     UID painelInsp_{}, inspCard_{}, inspColuna_{}, lblTipoValor_{};
 
-    // o painel de ferramentas (FASE 8 — hierarquia/biblioteca)
+    /// O painel de ferramentas (FASE 8): a hierarquia e a biblioteca em
+    /// abas — as linhas da lista pelo POOL fixo de botões com a JANELA
+    /// VIRTUAL (a cura da D3: TODAS as entradas da vista ficam ALCANÇÁVEIS
+    /// pelo arrasto — o offset avança sobre a lista inteira, as linhas do
+    /// pool mostram a janela [offset .. offset+rows)).
     static constexpr int kFerrRows = 12;
     static constexpr int kBibRows = 8;
     UID painelFerr_{}, tabsRow_{}, btnTabHier_{}, btnTabBibl_{}, opsRow_{},
@@ -331,6 +347,13 @@ private:
     UILibrary lib_;              // a biblioteca dos recursos REAIS
     int tabFerr_ = 0;           // 0=hierarquia · 1=biblioteca
     int hierCount_ = 0;         // as linhas da última vista
+    int hierScroll_ = 0;       // a JANELA virtual: o índice da 1.ª linha visível (D3)
+    int bibScroll_ = 0;        // idem na biblioteca (D3)
+    int hierVis_ = 0;          // as linhas VISÍVEIS de facto (a janela FÍSICA do scroll — D3)
+    int bibVis_ = 0;           // idem na biblioteca
+    UID hierRevelada_{};       // a selecção que a janela JÁ revela (a auto-revelação só MEXE na MUDANÇA — nunca cola a janela ao seleccionado)
+    float hierRowBase_[kFerrRows][4] = {};  // o fill BASE de cada linha (a cura do realce composto D15: o +25% aplica-se SEMPRE sobre a base — nunca sobre o já realçado)
+    bool hierRowSel_[kFerrRows] = {};       // a linha estava acesa na passagem anterior?
     std::vector<std::string> catRefs_;   // o catálogo em STASH (main entrega)
     UID rowNome_{}, rowTipo_{}, rowPosx_{}, rowPosy_{}, rowRot_{}, rowEscx_{},
         rowEscy_{}, rowAlfa_{}, rowTexto_{}, rowValor_{}, rowImagem_;
@@ -348,6 +371,9 @@ private:
         Vec2 last{};               // o ponto lógico do último move
         float panBase = 0.f;       // o offset do scroll ao pegar
         bool joy = false;          // F7: nasceu na ZONA do joystick do composto
+        bool list = false;         // D3: o press numa LINHA das ferramentas —
+                                     // o arrasto vira a JANELA VIRTUAL
+        float panY0 = 0.f;         // D3: o doc-y do PRESS (a âncora do pan virtual)
         bool active = false;
     };
     Track track_[kSlots] = {};
