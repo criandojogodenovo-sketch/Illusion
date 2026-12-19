@@ -120,5 +120,22 @@ recusaria — documentado no próprio CMakeLists.)
 2. o commit da ETAPA 1 (este ficheiro viaja nele) — o transplante + as
    uniões + o STATE/CODEMAP (regra §6: STATE 298<300 · CODEMAP 399<400).
 
+## §6 A ronda CI-1 e a cura dos pins ctx (a honestidade da execução)
+
+O push da ETAPA 1 disparou o CI (run 50534323337 do `ui2/integracao-1.2.29`):
+o job **C33 virtual: SUCCESS** (o alvo com os 14 TUs ui2 compilou e o replay
+passou); o job **Testes do core** apanhou DUAS falhas — `ctx_state_vc_bate`
+(o parse literal "vc:" — o cabeçalho do STATE desta execução trazia "vc 192"
+sem os dois-pontos) e `ctx_codemap_ficheiros_existem` (o token
+`tests/test_ui2_{core,layout,…}.cpp` — a expansão de chaves não é um caminho
+no git). **As duas falhas eram das MINHAS entradas de STATE/CODEMAP, não do
+transplante**: na run, os 1539 testes da engine e os 146 da família ui2
+correram VERDES (o log inteiro confirma — só os 2 pins falharam; a suíte
+local pré-edição também estava verde — os pins leem os meta-ficheiros em
+runtime e a edição veio DEPOIS da corrida local). A cura (o commit seguinte):
+o STATE ganha o literal "vc: 192" e o CODEMAP cita os caminhos reais
+(tests/test_ui2_core.cpp, test_ui2_layout.cpp, …). Verificação local da cura:
+a suíte união re-corrida — **1685/0 com os dois pins VERDES**.
+
 — a execução PARA aqui, como ordenado: **a ETAPA 2 (a cirurgia dos ganchos
 `g_ui2` no `main.cpp` da 1.2.29) aguarda autorização do dono.**

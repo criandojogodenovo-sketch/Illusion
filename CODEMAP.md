@@ -1,6 +1,6 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-20 · branch ui2/integracao-1.2.29 · ETAPA 1: o núcleo UI 2.0 transplantado de bc2ae6f vive em app/src/main/cpp/ui2/ (30 TUs F1–F9 — compila nos DOIS alvos goni_vv+test_core/c33_virtual; o main.cpp da 1.2.29 AINDA não o referencia, a ETAPA 2 liga os ganchos g_ui2) + os 6 testes puros na suíte (tests/test_ui2_{core,layout,transform,render,components}.cpp + test_fase15_console.cpp; os 6 wiring tests + os gates ui2_integracao_check/fase15_check entram nas ETAPAS 2–5)
+Atualizado: 2026-12-20 · branch ui2/integracao-1.2.29 · ETAPA 1: o núcleo UI 2.0 transplantado de bc2ae6f vive em app/src/main/cpp/ui2/ (30 TUs F1–F9 — compila nos DOIS alvos goni_vv+test_core/c33_virtual; o main.cpp da 1.2.29 AINDA não o referencia, a ETAPA 2 liga os ganchos g_ui2) + os 6 testes puros na suíte (tests/test_ui2_core.cpp, test_ui2_layout.cpp, test_ui2_transform.cpp, test_ui2_render.cpp, test_ui2_components.cpp e o test_fase15_console.cpp; os 6 wiring tests e os gates ui2_integracao_check/fase15_check entram nas ETAPAS 2–5)
 > 1.2.29 (O PLAY EM JANELA): a matemática PURA em
 > app/src/main/cpp/ui/PlayWindow.h (proporções/clamp/toLocal/fit — o
 > ESPELHO do playWindowFit do Kotlin) + o ScopedScreen do

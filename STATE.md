@@ -1,7 +1,7 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-20 · branch ui2/integracao-1.2.29 (NASCE da tag
-v1.2.29-C33 · vc 192 · 1.2.29 intocada) — a ETAPA 1 da INTEGRAÇÃO UI2
+Atualizado: 2026-12-20 · branch ui2/integracao-1.2.29 · vc: 192 (a
+1.2.29 da tag v1.2.29-C33, intocada) — a ETAPA 1 da INTEGRAÇÃO UI2
 (RELATORIO-UI2-INTEGRACAO-ETAPA-0-1.md): o núcleo ui2/ transplantado
 de bc2ae6f; a ETAPA 2 (a cirurgia do main.cpp) aguarda autorização.
 
