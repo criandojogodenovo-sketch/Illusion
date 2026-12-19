@@ -1,11 +1,11 @@
 # STATE.md — estado do projeto
 
 Atualizado: 2026-12-19 · vc: 142 · Último commit: a FASE 15 — A SEGUNDA
-AUDITORIA INDEPENDENTE do redesign (8 desvios com ficheiro:linha curados,
-suíte 1517/0, o gate fase15_check, o CI reconciliado —
+AUDITORIA INDEPENDENTE do redesign FECHADA com o CI VERDE INTEIRO (o
+run 168/97067d6: core+c33+APK+símbolos; o ciclo de 3 rondas — a 1.ª
+apanhou 4 erros de tipos no APK, a 3.ª fechou verde; a suíte 1517/0 —
 docs/AUDITORIA-REDESIGN-FASE-15.md); antes o REDESIGN UX/UI (o verde
-FINAL no run 165/e8f373c — o fecho 7b9d76c fechou VERMELHO no STATE 302;
-a cadeia inteira reconciliada no §12 do REDESIGN-UX-UI.md), a 1.2.1;
+FINAL no run 165/e8f373c — o fecho 7b9d76c VERMELHO no STATE 302), a 1.2.1;
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.

@@ -235,7 +235,7 @@ pollSeq/LaunchedEffect/SEM SideEffect · §3.6 `>=` + a TAG · §5 o ramo do
 play (nada de EditorTopBar/Nav/StatusBar/PanelSheet DENTRO dele) · os
 alvos ≥40dp.
 
-### 6.3 A BATERIA DE MUTAÇÕES (vermelho→verde colado — 9/9 MORDEM)
+### 6.3 A BATERIA DE MUTAÇÕES (vermelho→verde colado — 10/10 MORDEM)
 | Mutação | O gate/teste disse |
 |---|---|
 | M1 fronteira `>` (o bug original) | FALHOU F11: «a 1.ª linha nova nasce EXACTAMENTE no corte» |
@@ -247,6 +247,7 @@ alvos ≥40dp.
 | M7 nível por índice fixo | FALHOU F12: «o parse não usa a TAG real» |
 | M8 insets fora da medida | FALHOU F3: «windowInsetsPadding 0× — insets UMA vez» |
 | M9 (C++ ENGINE) a TAG do engine.log `GONI→GXXX` | **os testes comportamentais ficaram VERMELHOS** (`tail[i].find(" W/GONI") != npos`) — repostos → verdes |
+| M10 o retorno Unit do fillTriangleVerts | FALHOU F8: «não devolve o buffer» — a lição da ronda 2 do CI INCORPORADA no gate |
 
 ### 6.4 A SUÍTE COMPLETA EXECUTADA
 `test_core` **1517 casos OK / 0 falhas** (1511 da campanha + 6 novos),
@@ -255,6 +256,23 @@ R-039 exige 7.4GB livres em disco; a sandbox tem 6.9GB — limitação
 FÍSICA, não do código). TODOS os gates Python verdes (incluindo o novo
 fase15_check e os 8 de sempre). O scope-check: todo o diff dentro de
 ci/scope.txt.
+
+### 6.5 O CICLO ITERATIVO DE CI DESTA FASE (correu de verdade — 3 rondas)
+- **Ronda 1** (f5bc1a3, run **166/50503242813** FALHOU): os jobs dos
+  testes do core e do C33 virtual VERDES; o job do APK apanhou **4 erros
+  de TIPOS Kotlin** no TriangleBackground (o `fillTriangleVerts` devolvia
+  `Unit` nas 4 chamadas NESTED — «Argument type mismatch: actual type is
+  kotlin.Unit») — **o CI FUNCIONOU: apanhou um defeito que o gate
+  estrutural não apanha** (o gate não é compilador; a verificação de
+  tipos vive no job do APK).
+- **Ronda 2** (5168c30, run **167/50505058590** FALHOU): a cura do
+  retorno deixou o PIN F8 do gate VERMELHO (a assinatura virou
+  multi-linha e o pin era um literal de UMA linha).
+- **Ronda 3** (97067d6, run **168/50505108922 SUCESSO INTEIRO**): os
+  4 jobs (core+c33-virtual+APK arm64 assinado+verify-entry-symbols)
+  VERDES na MESMA ronda; o pin F8 aferra agora TAMBÉM o retorno
+  (`: FloatArray`) — a lição da ronda 2 incorporada no gate com a
+  mutação M10 colada.
 
 ## §7 OS FICHEIROS MODIFICADOS (o diff real)
 
@@ -345,12 +363,16 @@ final = e8f373c/50493447148).
 
 A entrega desta FASE 15 considera-se concluída por: problemas
 comprovados corrigidos com evidência (§3–§5), testes de regressão
-executados e verdes (1517/0), a bateria de mutações a morder (9/9), os
-gates verdes, a bridge INTACTA (nenhum comando novo — zero mudanças
+executados e verdes (1517/0), a bateria de mutações a morder (10/10),
+os gates verdes, a bridge INTACTA (nenhum comando novo — zero mudanças
 C++), as funcionalidades anteriores disponíveis (a suíte inteira +
 c33-virtual no CI), o Play Mode investigado e documentado (§5), e as
-afirmações sem evidência RECONCILIADAS (§8). Commits pequenos e
-descritivos na branch de trabalho; SEM merge para main.
+afirmações sem evidência RECONCILIADAS (§8). **O CI FINAL: o run
+168/50505108922 do `97067d6` — os 4 jobs VERDES na mesma ronda (o
+APK arm64 assinado incluído: o Kotlin das curas COMPILOU e montou;** os
+símbolos ANativeActivity_onCreate/android_main/JNI verificados no .so).
+Commits pequenos e descritivos na branch de trabalho
+(f47d073→fc5b177→f5bc1a3→5168c30→97067d6); SEM merge para main.
 
 — a auditoria fecha; o que ficou aferido está posto a ferros e o que
 não pôde correr está dito por extenso.
