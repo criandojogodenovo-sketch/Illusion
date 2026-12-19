@@ -119,13 +119,16 @@ private const val COS60 = 0.5f
  * é a MESMA (os mesmos sin60/cos60, os mesmos vértices); só o destino
  * muda (os buffers pré-alocados no remember do composable).
  */
-private fun fillTriangleVerts(out: FloatArray, cx: Float, cy: Float, r: Float) {
+private fun fillTriangleVerts(
+    out: FloatArray, cx: Float, cy: Float, r: Float,
+): FloatArray {
     out[0] = cx
     out[1] = cy - r                          // o topo (a ponta da marca)
     out[2] = cx + r * SIN60
     out[3] = cy + r * COS60                  // o canto inferior DIREITO
     out[4] = cx - r * SIN60
     out[5] = cy + r * COS60                  // o canto inferior ESQUERDO
+    return out
 }
 
 /** as três arestas por LINHAS (cap redondo — sem Path, sem alocação). */
