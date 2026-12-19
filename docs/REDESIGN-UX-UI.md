@@ -235,11 +235,20 @@ StatusBar.
 | A suíte C++ COMPLETA local (1511 casos + os novos) | VERDE (0 falhas; GONI_SKIP=010m,r039,streaming_paralelo — os saltos DOCUMENTADOS da casa: a R-039 exige 7.4GB+ livres em disco, a sandbox tem 6.9GB — limitação FÍSICA da sandbox, NÃO do código) |
 | Os pins recalibrados (icon_ia_mipmaps, y0_background, y0_escala, ctx_codemap_*) | VERDES um a um (a LEI do y0_escala INTACTA — a arte entrou na janela [51..55]%: 51.9–53.2%) |
 | Os gates Python (overlay/projects/theme-hex/ui-vocab/hierarchy/glyph/docs-lint) | TODOS VERDES localmente |
-| O CI (os 5 jobs: core-tests → c33-virtual → build-release → verify-entry-symbols) | o commit da identidade FECHOU com 12 falhas nos pins da identidade antiga (o CI FUNCIONOU — apanhou a divergência); o commit da arquitectura (com as recalibrações) — o resultado FINAL colado no §11 |
-| A compilação Kotlin + o APK arm64 | SÓ no CI (a sandbox não tem SDK Android — a compilação local é impossível; documentado) |
+| O CI (os 5 jobs: core-tests → c33-virtual → build-release → verify-entry-symbols) | o commit da identidade FECHOU com 12 falhas nos pins da identidade antiga (o CI FUNCIONOU — apanhou a divergência); o commit da arquitectura (com as recalibrações) — o resultado FINAL colado no §12 |
+| A compilação Kotlin + o APK arm64 | **VERDE no CI** (o run final 50491431555 do `1407b25`: o job «APK release arm64 (assinado via secrets)» SUCCESS — o Kotlin do redesign COMPILOU, o APK montado e assinado) |
+| O gate verify-entry-symbols | **VERDE no CI** (os símbolos ANativeActivity_onCreate/android_main/JNI verificados no .so arm64 do APK montado) |
 | A validação VISUAL em ecrã real (screenshots por dispositivo/orientação/densidade) | NÃO EXECUTÁVEL na sandbox (sem SDK/emulador) — ver §10 |
 
-**A regressão zero:** a família ui2 (202 casos), os pins da bridge
+**O CICLO ITERATIVO da FASE 12 (AUDITAR→IDENTIFICAR→REPRODUZIR→CORRIGIR→
+TESTAR→REAUDITAR) correu de VERDADE por 3 rondas de CI:** a ronda 1
+(085683e) FECHOU VERMELHA com 12 falhas nos pins da identidade antiga
+(o CI FUNCIONOU — apanhou a divergência no acto); a ronda 2 (887feda)
+apanhou 2 erros de compilação Kotlin (o Long==Int do indicador + o
+cursor privado do anel) e o teto do STATE em 300 (o pin ctx_state_curto
+exige <300); a ronda 3 (1407b25) **FECHOU VERDE INTEIRA** — as 4
+correcções não introduziram regressões (a suíte completa + o c33-virtual
++ o APK + os símbolos, tudo verde na MESMA ronda). **A regressão zero:** a família ui2 (202 casos), os pins da bridge
 (13+7+3), os sentinelas R-NNN e os pins do editor C++ correm na MESMA
 suíte — VERDE (o C++ intocado). O OverlayLayout gate recalibrado AFERRA
 o modelo de medida INTACTO (as expressões `!wide &&` e os literais
@@ -288,13 +297,16 @@ HIER_PCT/INSP_PCT/VIEWPORT_MIN_PCT continuam a ser postos a ferros).
 - **Branch**: `redesign/ux-ui-mobile-first` (base `c744252`, NÃO tocada
   a main — a regra «sem merge para main sem autorização»; sem force
   push; sem operações destrutivas).
-- **Commits**: (1) `docs:` a AUDITORIA-INICIAL-REDESIGN-UX-UI (a FASE 1);
-  (2) `feat:` a IDENTIDADE (a FASE 2 — o triângulo, a paleta, os
-  recursos, os gates); (3) `feat:` a ARQUITECTURA MOBILE-FIRST (a FASE
-  3 — o EditorAdaptive, a folha, a navegação, os painéis novos, as
-  recalibrações); (4) `docs:` este REDESIGN-UX-UI + STATE/CODEMAP (a
-  FASE 13).
-- **O CI final**: o veredicto do run de fecho colado AQUI pelo dono da
-  campanha após o push do último commit (a linha de evidência).
+- **Commits** (a partir da base `c744252`): `48d9487` (docs: a
+  AUDITORIA-INICIAL — a FASE 1) · `459458e` (docs: a evidência da
+  suíte) · `085683e` (feat: a IDENTIDADE — a FASE 2) · `067c7f1`
+  (feat: a ARQUITECTURA MOBILE-FIRST — a FASE 3+4+8) · `887feda` (fix:
+  os 2 erros Kotlin + este REDESIGN-UX-UI — a FASE 13) · `1407b25`
+  (fix: o STATE ao teto) · o fecho documental (a FASE 14).
+- **O CI final (a linha de evidência)**: o run **50491431555** do
+  `1407b25` — «Testes do core (Linux)» SUCCESS · «C33 virtual» SUCCESS ·
+  «APK release arm64 (assinado via secrets)» SUCCESS ·
+  «verify-entry-symbols» SUCCESS · init-keystore skipped (o
+  workflow_dispatch de sempre) — **CONCLUSÃO: SUCCESS**.
 
 — o fim da campanha do REDESIGN UX/UI; a engine segue preservada.

@@ -1,8 +1,9 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-19 · vc: 142 · Último commit: a correção dos 2
-erros de compilação Kotlin do CI (o Long==0L; o cursor do anel); antes
-o REDESIGN UX/UI 3 — A ARQUITECTURA MOBILE-FIRST (o EditorAdaptive:
+Atualizado: 2026-12-19 · vc: 142 · Último commit: o FECHO do REDESIGN
+UX/UI — o run 50491431555 do 1407b25 VERDE INTEIRO (core+c33+APK
+arm64+símbolos; o ciclo iterativo 3 rondas: 12 pins→2 Kotlin+STATE→
+verde); antes a ARQUITECTURA MOBILE-FIRST (o EditorAdaptive:
 telemóvel<600dp com a folha+navegação inferior · tablet gavetas ·
 desktop dock; a barra compacta; Debugger/Performance NOVOS);
 antes a IDENTIDADE; a AUDITORIA INICIAL; a FORENSE 1–9; a 1.2.1;
@@ -14,7 +15,9 @@ antes a IDENTIDADE; a AUDITORIA INICIAL; a FORENSE 1–9; a 1.2.1;
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1 e o
 REDESIGN UX/UI EM CURSO
 
-- **A campanha REDESIGN UX/UI (mobile-first, a ordem do dono)**: a
+- **A campanha REDESIGN UX/UI (mobile-first) — o CI VERDE INTEIRO
+  (docs/REDESIGN-UX-UI.md — o run 50491431555: core+c33-virtual+APK
+  arm64+símbolos; a evidência e as limitações honestas lá)**: a
   FASE 1 FECHADA (docs/AUDITORIA-INICIAL-REDESIGN-UX-UI.md — 10
   problemas com causa, a UI2 verificada, suíte 1511/0); a FASE 2 — A
   IDENTIDADE (o TRIÂNGULO por ordem do briefing: o olho sai; o
