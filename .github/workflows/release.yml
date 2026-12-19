@@ -255,6 +255,17 @@ jobs:
       - name: Gate de acentos do fonte (R-008)
         run: python3 scripts/glyph_source_check.py
 
+      # ILLUSION UI 2.0 — ETAPA 1 da INTEGRAÇÃO 1.2.29 (2026-12-20, branch
+      # ui2/integracao-1.2.29): os gates das DUAS famílias UNEM-SE por etapa
+      # (a auditoria §5) — o ui2_integracao_check.py entra na ETAPA 3 (os 3
+      # ponteiros do Host + os comandos assignMesh/assignTex/importHdri da
+      # bridge, inexistentes na 1.2.29) e o fase15_check.py na ETAPA 5 (a
+      # casca Kotlin do redesign — o TriangleBackground.kt et al.). A suíte
+      # ui2 JÁ corre neste job pela união do tests/CMakeLists.txt (os 14 TUs
+      # do núcleo ui2/ + os 6 testes puros transplantados de bc2ae6f); os 6
+      # wiring tests entram na ETAPA 2 com os ganchos g_ui2 no main.cpp.
+      # NADA se removeu — todos os gates da engine acima seguem intocados.
+
   # 0.8.12 — O DISPOSITIVO VIRTUAL + SENTINELAS + GATES: o "PC virtual"
   # obrigatório do dono. Reproduz o C33 (1536x720 + insets, /tmp read-only
   # errno=30, cache dir da app via JNI, content:// SAF, lifecycle EGL

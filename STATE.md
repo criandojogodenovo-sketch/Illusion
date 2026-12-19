@@ -1,9 +1,9 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-10 · vc: 192 · 1.2.29 — O PLAY EM JANELA SOBREPOSTA
-+ OS PAINÉIS A 1600×720 (RELATORIO-1.2.29.md); as DUAS releases (a 1.2.28
-do boot + esta) aguardam o dono no C33 (as listas §6 dos relatórios — o
-ecrã real é dele; a ordem «para no fim da B» está cumprida).
+Atualizado: 2026-12-20 · branch ui2/integracao-1.2.29 (NASCE da tag
+v1.2.29-C33 · vc 192 · 1.2.29 intocada) — a ETAPA 1 da INTEGRAÇÃO UI2
+(RELATORIO-UI2-INTEGRACAO-ETAPA-0-1.md): o núcleo ui2/ transplantado
+de bc2ae6f; a ETAPA 2 (a cirurgia do main.cpp) aguarda autorização.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -12,6 +12,13 @@ ecrã real é dele; a ordem «para no fim da B» está cumprida).
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1/1.2.2,
 a ANIM-IMPORT F1..F4, a 1.2.3, a INTEGRAÇÃO 1.2.4 e as 1.2.4.1..1.2.4.4
 
+- **ETAPA 1 da INTEGRAÇÃO UI2 (2026-12-20, branch ui2/integracao-1.2.29)**:
+  o transplante VERBATIM de bc2ae6f — os 30 TUs `cpp/ui2/` (F1–F9) + 12
+  testes + 4 scripts + 25 docs; a união dos CMakeLists (goni_vv E o
+  test_core/c33_virtual) SEM remover entrada da engine. SUÍTE UNIÃO:
+  1685/0 (1539+146) · c33_virtual 1366/0 · 15 gates VERDES. O main.cpp
+  ainda NÃO referencia o ui2/ (ETAPA 2 = os ganchos g_ui2 + os 6 wiring
+  tests; os gates ui2_integracao/fase15 esperam as ETAPAS 3/5).
 - **1.2.29 (vc 192) — O PLAY EM JANELA + OS PAINÉIS (RELATORIO-1.2.29.md)**:
   o Play abre o jogo NUMA JANELA por cima do editor PAUSADO (o canal
   PRÓPRIO playWindowRect na bridge; o ScopedScreen do UiContext: a UI de

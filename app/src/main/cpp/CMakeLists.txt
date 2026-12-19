@@ -316,7 +316,63 @@ add_library(goni_vv SHARED
         # contra o stub tests/stub/oboe/Oboe.h (tests/stub vem primeiro no
         # include path) — o MESMO código de produção vigiado pelo CI
         platform/OboeBackend.cpp
-        platform/main.cpp)
+        platform/main.cpp
+        # ILLUSION UI 2.0 — ETAPA 1 da INTEGRAÇÃO 1.2.29 (2026-12-20): o
+        # transplante VERBATIM das fontes ui2/ da ponta UI2 bc2ae6f (a
+        # «zona limpa» da auditoria §4.4 — a engine nunca tocou o dir).
+        # NESTA ETAPA o main.cpp da 1.2.29 AINDA NÃO referencia o ui2/ (a
+        # ETAPA 2 aplica os ganchos g_ui2); os comentários das FASES abaixo
+        # são os ORIGINAIS da linha UI2.
+        # ILLUSION UI 2.0 (FASE 1 — UI Core): o novo núcleo de UI — UID +
+        # documento + hierarquia; C++17 puro, sem GL/Android/JNI/Compose.
+        # A engine AINDA não o referencia (nenhum include novo fora do ui2/)
+        # — as fases seguintes ligam-no ao vivo (layout/transform/render).
+        ui2/UID.cpp
+        ui2/UIComponent.cpp
+        ui2/UIHierarchy.cpp
+        ui2/UIDocument.cpp
+        # ILLUSION UI 2.0 (FASE 2 — Layout Engine): o resolvedor de viewport
+        # (Expand 1280×720 + safe area) e o motor Measure/Arrange (âncoras,
+        # Fixed/Stretch/Hug/Fill, Column/Row, invalidação). Também C++17
+        # puro — a engine continua NÃO o referenciando (o renderer e o
+        # editor Compose ligam-no nas fases seguintes, quando existirem).
+        ui2/UIViewport.cpp
+        ui2/UILayoutEngine.cpp
+        # ILLUSION UI 2.0 (FASE 3 — Transform System): o motor de
+        # transformações visuais (matrizes 2D locais/globais por UID, cache
+        # com invalidação de descendentes, conversões local/global). C++17
+        # puro — LÊ o UILayoutEngine (geometria-base) e NUNCA o altera; a
+        # engine continua NÃO o referenciando (gizmos/render/editor Compose
+        # ligam-no nas fases seguintes, quando existirem).
+        ui2/UITransformEngine.cpp
+        # ILLUSION UI 2.0 (FASE 4 — Renderer): o emissor visual + a camada de
+        # assets. CONSOME os rects do UILayoutEngine e as matrizes do
+        # UITransformEngine (SÓ LÊ) e emite nos QuadBatch/Renderer EXISTENTES
+        # (o GL continua TODO no render/ — nenhum shader novo, nenhuma
+        # segunda gestão de texturas, o renderer antigo segue intocado).
+        ui2/UIAsset.cpp
+        ui2/UIRenderer.cpp
+        # ILLUSION UI 2.0 (FASE 5 — Componentes visuais): os 17 componentes
+        # sobre as FASES 1-4 (a tabela lateral por UID — NAO uma segunda
+        # arvore; os defaults auditados; a pele por tipo pelas primitivas
+        # PUBLICAS do UIRenderer — o walk liga-a por set_component_styles).
+        ui2/UIComponents.cpp
+        # ILLUSION UI 2.0 (FASE 6 — Integração na aplicação): o HOSPEDEIRO no
+        # ciclo real (INIT/feed/draw/TERM) — o ÚNICO TU do ui2/ que toca a
+        # camada da APP (platform/InputState + ImeQueue + render/GpuAssets);
+        # o platform/main.cpp liga-o ao frame (o ponto do g_ui.endFrame).
+        ui2/UIApp.cpp
+        # ILLUSION UI 2.0 (FASE 7-complemento — o INSPECTOR): o modelo de
+        # inspecção/edição pelas tabelas REAIS (F1 árvore/F2 layout/F3
+        # transform/F4 pintura/F5 componentes — puro C++17, zero GL).
+        ui2/UIInspector.cpp
+        # ILLUSION UI 2.0 (FASE 8 — HIERARQUIA e BIBLIOTECA): a vista
+        # achatada da árvore REAL (expandir/recolher por UID, a revelação
+        # da selecção) + as operações de organização da F1 com a limpeza
+        # das tabelas + o modelo puro da biblioteca de recursos (o catálogo
+        # chega pelo main; a validação pela resolução da F4).
+        ui2/UIHierarchyView.cpp
+        ui2/UILibrary.cpp)
 
 if(ANDROID)
         target_sources(goni_vv PRIVATE

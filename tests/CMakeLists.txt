@@ -498,6 +498,43 @@ add_executable(test_core
         test_light_gizmo.cpp
         test_light_render.cpp
         test_animation_bridge.cpp
+        # ILLUSION UI 2.0 — ETAPA 1 da INTEGRAÇÃO 1.2.29 (2026-12-20): a
+        # UNIÃO das listas (a auditoria §5·ETAPA 1) — as fontes ui2/ e os
+        # testes vêm VERBATIM da ponta UI2 bc2ae6f; a suíte da engine
+        # SEGUE INTEIRA acima (nada se remove, nada se reordena).
+        ../app/src/main/cpp/ui2/UID.cpp
+        ../app/src/main/cpp/ui2/UIComponent.cpp
+        ../app/src/main/cpp/ui2/UIHierarchy.cpp
+        ../app/src/main/cpp/ui2/UIDocument.cpp
+        ../app/src/main/cpp/ui2/UIViewport.cpp
+        ../app/src/main/cpp/ui2/UILayoutEngine.cpp
+        ../app/src/main/cpp/ui2/UITransformEngine.cpp
+        ../app/src/main/cpp/ui2/UIAsset.cpp
+        ../app/src/main/cpp/ui2/UIRenderer.cpp
+        ../app/src/main/cpp/ui2/UIComponents.cpp
+        ../app/src/main/cpp/ui2/UIApp.cpp
+        ../app/src/main/cpp/ui2/UIInspector.cpp
+        ../app/src/main/cpp/ui2/UIHierarchyView.cpp
+        ../app/src/main/cpp/ui2/UILibrary.cpp
+        test_ui2_core.cpp
+        test_ui2_layout.cpp
+        test_ui2_transform.cpp
+        test_ui2_render.cpp
+        test_ui2_components.cpp
+        # ETAPA 2 (a cirurgia dos ganchos g_ui2 no main.cpp da 1.2.29)
+        # reativa ESTES 6 wiring tests — cada um inclui o platform/main.cpp
+        # REAL e usa o global g_ui2 que SÓ existe no main.cpp da linha UI2:
+        # test_ui2_integration.cpp
+        # test_ui2_interaction.cpp
+        # test_ui2_inspector.cpp
+        # test_ui2_hierarchy.cpp
+        # test_ui2_stabilization.cpp
+        # test_ui2_auditoria.cpp
+        # FASE 15 (a auditoria independente do redesign UX/UI): o contrato
+        # da CONSOLA que a UI Compose lê — o prefixo "X/GONI" (o parse do
+        # nível), o contador global monótono, a janela deslizante do tail
+        # (a aritmética `base`) e a FRONTEIRA da limpeza da vista (>= vs >)
+        test_fase15_console.cpp
         test_sentinels.cpp)
 
 
@@ -663,6 +700,54 @@ set(GONI_CORE_SRCS
         ${CORE_DIR}/ui/AudioWorkspace.cpp
         ${CORE_DIR}/ui/TextWindow.cpp   # 0.9.1: janela de texto (replay da rotação)
         ${CORE_DIR}/platform/ImeQueue.cpp   # 0.9.1: fila do IME + orientação
+        # ILLUSION UI 2.0 — ETAPA 1 da INTEGRAÇÃO 1.2.29 (2026-12-20): os
+        # 14 TUs do núcleo ui2/ (VERBATIM de bc2ae6f) entram no set do
+        # c33_virtual — compilam ao lado do main.cpp da 1.2.29, que AINDA
+        # NÃO os referencia (a ETAPA 2 liga os ganchos g_ui2). Os ficheiros
+        # test_ui2_*.cpp que a linha UI2 também listava neste set ficam
+        # FORA daqui: o build_c33.py não os parseia e o link do c33 com o
+        # main.cpp da engine (sem g_ui2) os recusaria.
+        # ILLUSION UI 2.0 (FASE 1 — UI Core): o núcleo novo INDEPENDENTE —
+        # identidade/árvore/ciclo-de-vida afervados sem renderer (o sistema
+        # antigo UiCanvas/UiRuntime segue intocado nas entradas acima)
+        ${CORE_DIR}/ui2/UID.cpp
+        ${CORE_DIR}/ui2/UIComponent.cpp
+        ${CORE_DIR}/ui2/UIHierarchy.cpp
+        ${CORE_DIR}/ui2/UIDocument.cpp
+        # ILLUSION UI 2.0 (FASE 2 — Layout Engine): resolvedor de viewport
+        # (Expand 1280×720, conversões, safe area) + motor Measure/Arrange —
+        # sem renderer, sem GL, sem Android/JNI (a FASE 1 segue intacta)
+        ${CORE_DIR}/ui2/UIViewport.cpp
+        ${CORE_DIR}/ui2/UILayoutEngine.cpp
+        # ILLUSION UI 2.0 (FASE 3 — Transform System): o motor de
+        # transformações visuais (matrizes 2D, cache, conversões) — afervado
+        # SEM renderer ao lado das FASES 1 e 2 (as duas seguem intactas)
+        ${CORE_DIR}/ui2/UITransformEngine.cpp
+        # ILLUSION UI 2.0 (FASE 4 — Renderer): a camada de assets (as interfaces
+        # puras + os adaptadores sobre o atlas/GpuAssets EXISTENTES) + o emissor
+        # (os quads nos batches de sempre, clip/ScrollMath, estados, passagem
+        # de documento F2/F3) — ZERO GL chamado no núcleo (o GL vive no render/)
+        ${CORE_DIR}/ui2/UIAsset.cpp
+        ${CORE_DIR}/ui2/UIRenderer.cpp
+        # ILLUSION UI 2.0 (FASE 5 — Componentes visuais): os 17 componentes
+        # (a tabela lateral por UID + os defaults auditados + a pele por tipo
+        # pelas primitivas PÚBLICAS do UIRenderer — a passagem de documento
+        # consome-a; o walk liga-a pela tabela set_component_styles)
+        ${CORE_DIR}/ui2/UIComponents.cpp
+        # ILLUSION UI 2.0 (FASE 6 — Integração na aplicação): o HOSPEDEIRO no
+        # ciclo real (INIT/feed/draw/TERM) — liga o InputState/ImeQueue da
+        # APP ao sistema UI2 e desenha no Renderer de sempre; o teste do
+        # wiring (test_ui2_integration.cpp) liga o platform/main.cpp REAL.
+        ${CORE_DIR}/ui2/UIApp.cpp
+        # ILLUSION UI 2.0 (FASE 7-complemento — o INSPECTOR): o modelo de
+        # inspecção/edição pelas tabelas REAIS (selecção + leitura + escrita
+        # por set_transform/set_style/set_paint/style_of — puro C++17)
+        ${CORE_DIR}/ui2/UIInspector.cpp
+        # ILLUSION UI 2.0 (FASE 8 — HIERARQUIA e BIBLIOTECA): a vista da
+        # árvore + as operações da F1 + o modelo da biblioteca (o teste
+        # test_ui2_hierarchy.cpp cobre o modelo puro E o caminho REAL)
+        ${CORE_DIR}/ui2/UIHierarchyView.cpp
+        ${CORE_DIR}/ui2/UILibrary.cpp
                 )
 add_executable(c33_virtual ${GONI_CORE_SRCS}
         c33_virtual.cpp)
