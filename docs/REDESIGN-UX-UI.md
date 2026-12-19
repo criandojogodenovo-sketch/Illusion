@@ -140,7 +140,14 @@ mexidas.**
 - **Inspector** (§8): o nome/visibilidade/Transform (9 campos com commit
   por campo), os componentes com as props EDITÁVEIS com as clamps da
   engine, o só-leitura MARCADO, as secções colapsáveis — INTACTO (só
-  muda de CONTÊINER: dock/gaveta/folha).
+  muda de CONTÊINER: dock/gaveta/folha) — e a UI2-INTEGRAÇÃO
+  (docs/AUDITORIA-CORRECCAO-UI2-INTEGRACAO.md) acrescentou o fluxo que
+  faltava: os campos MESH/TEX/HDRI (só-leitura até então — sem comando
+  de atribuição na bridge) ganharam a LINHA assignável (40dp) + o
+  seletor do projeto + o browser do HDRI público: a escolha viaja pelos
+  comandos aditivos assignMesh/assignTex/importHdri ao MESMO
+  applyAssetPick/importHdriToEnv dos seletores C++ (undo+auto-bind+
+  normalização na engine; o snapshot seguinte confirma).
 - **Assets** (§11): a navegação real por ProjectStorage (SAF), o
   breadcrumb, a grelha/lista com as miniaturas da engine, a pesquisa, o
   filtro por tipo, a ordenação, as operações reais (criar/renomear/mover/

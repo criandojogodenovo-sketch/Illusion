@@ -1,30 +1,34 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-19 · vc: 142 · Último commit: a FASE 15 — A SEGUNDA
-AUDITORIA INDEPENDENTE do redesign FECHADA com o CI VERDE INTEIRO (o
-run 168/97067d6: core+c33+APK+símbolos; o ciclo de 3 rondas — a 1.ª
-apanhou 4 erros de tipos no APK, a 3.ª fechou verde; a suíte 1517/0 —
-docs/AUDITORIA-REDESIGN-FASE-15.md); antes o REDESIGN UX/UI (o verde
-FINAL no run 165/e8f373c — o fecho 7b9d76c VERMELHO no STATE 302), a 1.2.1;
+Atualizado: 2026-12-20 · vc: 142 · Último commit: a campanha UI2-INTEGRAÇÃO
+(docs/AUDITORIA-CORRECCAO-UI2-INTEGRACAO.md: FASE 15 revalidada + a LACUNA
+da atribuição CURADA por 3 comandos aditivos na bridge ao applyAssetPick/
+importHdriToEnv do editor C++ + o fluxo no Inspector; suíte 1519/0); antes
+a FASE 15 (run 168 VERDE), o REDESIGN UX/UI e a 1.2.1.
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
 > Atualiza-se no MESMO commit que fecha a sub-fase (regra §6 abaixo).
 
-## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1 e o
-REDESIGN UX/UI EM CURSO
+## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1, o
+REDESIGN UX/UI e a UI2-INTEGRAÇÃO
+
+- **A campanha UI2-INTEGRAÇÃO FECHADA (docs/AUDITORIA-CORRECCAO-UI2-
+  INTEGRACAO.md)**: a FASE 15 revalidada (8 curas confirmadas; suíte
+  1517→1519/0) + a LACUNA curada — os 3 comandos ADITIVOS
+  (assignMesh/assignTex/importHdri, protocolo SEGUE 2) chamam o MESMO
+  applyAssetPick/importHdriToEnv dos seletores C++ (undo+guard+auto-
+  bind; o núcleo HDRI extraído VERBATIM — zero duplicação); o Inspector
+  ganhou a LINHA assignável (40dp) + o seletor + o browser do HDRI; os
+  alvos sub-40dp a touchMin; o gate ui2_integracao_check (5 mutações)
+  + o fase15_check AMBOS no CI de vez.
 
 - **A campanha REDESIGN UX/UI + a FASE 15 FECHADA (docs/AUDITORIA-
-  REDESIGN-FASE-15.md — a 2.ª AUDITORIA independente: 8 desvios com
-  ficheiro:linha CURADOS — o PLAY do jogo exclusivo · o 1.º ecrã do
-  telemóvel=viewport · a medida PÓS-insets · os slots 64dp · o zero-
-  alocação REAL · a amostra por poll · a fronteira >= do «limpar
-  vista» · o nível pela TAG; a suíte 1517/0 + o gate fase15_check +
-  9 mutações a morder; ZERO linhas C++; o CI reconciliado — o verde
-  final é o run 165/e8f373c, o fecho 7b9d76c fechou VERMELHO)**:
-  FASE 1 (a AUDITORIA-INICIAL — 10 problemas); FASE 2 A IDENTIDADE
-  (o TRIÂNGULO · a paleta · o olho arquivado); FASE 3 A ARQUITECTURA
-  (folha+navegação · gavetas · dock · os painéis reais · o long-press).
+  REDESIGN-FASE-15.md — 8 desvios CURADOS pelo código; o verde FINAL é
+  o run 165/e8f373c — o fecho 7b9d76c fechou VERMELHO)**: FASE 1 (a
+  AUDITORIA-INICIAL — 10 problemas); FASE 2 A IDENTIDADE (o TRIÂNGULO ·
+  a paleta · o olho arquivado); FASE 3 A ARQUITECTURA (folha+navegação
+  · gavetas · dock · os painéis reais · o long-press).
 
 - **A campanha UI 2.0 (app/src/main/cpp/ui2/)**: as FASES 1–9 FECHADAS
   (núcleo/layout/transform/renderer/os 17/integração/interacção — 6
@@ -37,10 +41,8 @@ REDESIGN UX/UI EM CURSO
   0 B/frame — o sistema antigo segue intocado.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
-  (RELATORIO-1.2.1.md)**: a CADEIA de causas curada de vez (o tema
-  flutuante do Dialog + os insets DUPLICADOS + o INVARIANTE ausente):
-  o tema NÃO-flutuante + insets UMA vez; o MODELO DE MEDIDA
-  EditorMeasure (viewport NUNCA <50%); a INSTRUMENTAÇÃO
+  (RELATORIO-1.2.1.md)**: o tema NÃO-flutuante + insets UMA vez; o MODELO
+  DE MEDIDA EditorMeasure (viewport NUNCA <50%); a INSTRUMENTAÇÃO
   OverlayDiagnostics; o HUB em duas colunas; o gate overlay_layout_check
   NOVO. **NÃO VERIFICADO em ecrã real** (sem SDK na sandbox/CI; §5).
 
@@ -59,19 +61,16 @@ REDESIGN UX/UI EM CURSO
   especial + os 17 do registo; a EDIÇÃO por componente attach/detach/
   setComponentProp com a lista branca e as MESMAS clamps do Inspector
   C++; undo/redo/duplicate/save/reparent/snap às MESMAS funções dos
-  botões C++; o dirty; o protocolo 1→2; O BUG DA CÂMARA curado; pins ×7)
-  · a IDENTIDADE «buraco negro + olho» (SUPERADA pelo REDESIGN — a
-  peça do hub; a história no RELATORIO) · o LAYOUT
-  responsivo (largos: dock; estreitos: drawers; o offset da janela
-  nos toques) — pendências no §9 do RELATORIO.
+  botões C++; o protocolo 1→2; O BUG DA CÂMERA curado; pins ×7) · a
+  IDENTIDADE «buraco negro + olho» (SUPERADA pelo REDESIGN) · o LAYOUT
+  responsivo (largos: dock; estreitos: drawers) — pendências no §9 do
+  RELATORIO.
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
   reconstruída em Kotlin + Compose (o hub + o overlay do editor pela
   PONTE cpp/editor-bridge/ — comandos assíncronos + snapshots ≤10 Hz;
   os toques pelo MESMO InputState; o editor C++ INTACTO como fallback)
-  · a ASSINATURA: a D-6 FECHADA — keystore NOVA (RSA 4096, alias
-  `illusion`) + os 4 secrets `VV_*` (docs/SIGNING.md; a identidade
-  antiga 44f39bed… NÃO era recuperável) · pins ×13 · 12 gates VERDES
-  (5 recalibrados ao Compose) · c33_virtual 1113/0.
+  · a ASSINATURA: a D-6 FECHADA — keystore NOVA + os 4 secrets `VV_*`
+  (docs/SIGNING.md) · pins ×13 · 12 gates VERDES · c33_virtual 1113/0.
 - **ETAPA 0 — FECHADA (MIGRATION.md)**: o repo ativo é o `Illusion` (a origem `g.oni.vv` INTOCIDA, 5/5 ramos SHA-idênticos, fsck limpo) · a build VERDE no pin ubuntu-24.04 (o ubuntu-latest GCC 15.2 virava 2 testes FP — MIGRATION.md §3-a).
 
 ## §1 Onde estamos

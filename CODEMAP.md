@@ -1,6 +1,6 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-19 · vc: 142 · REDESIGN UX/UI EM CURSO
+Atualizado: 2026-12-20 · vc: 142 · UI2-INTEGRAÇÃO FECHADA
 
 > REDESIGN UX/UI (mobile-first): a identidade 2.0 — o TRIÂNGULO por
 > ordem do briefing (TriangleBackground.kt VECTORIAL, paleta
@@ -47,13 +47,13 @@ Atualizado: 2026-12-19 · vc: 142 · REDESIGN UX/UI EM CURSO
 
 | Quero... | Onde | Símbolos-chave |
 |---|---|---|
-| mexer na PONTE do editor Compose | app/src/main/cpp/editor-bridge/ (o EditorBridge.h é o contrato) | `bridge::install` / `frameTick` / `enqueueCommand` / `viewportRect` |
+| mexer na PONTE do editor Compose | app/src/main/cpp/editor-bridge/ (o EditorBridge.h é o contrato) | `bridge::install` / `frameTick` / `enqueueCommand` / `viewportRect` / os ADITIVOS `assignMesh`/`assignTex`/`importHdri` (o Host liga-os ao applyAssetPick/importHdriToEnv do main.cpp — a ATRIBUIÇÃO da UI2-INTEGRAÇÃO) |
 | mexer na UI COMPOSE (o hub/os painéis) | app/src/main/java/vv/goni/editor/ + vv/goni/hub/ + ProjectManagerActivity.kt | `EditorClient` / `EditorOverlayScreen` / `TriangleBackground` |
 | A INSTRUMENTAÇÃO do overlay (os logs de medida) | app/src/main/java/vv/goni/editor/OverlayDiagnostics.kt | `OverlayDiag` (janela/insets/origem/enviado/eco; tag ILLUSION/OVERLAY) |
 | A JANELA do overlay (fullscreen/transparente) | app/src/main/java/vv/goni/editor/OverlayHost.kt + app/src/main/res/values*/styles.xml | `Illusion.EditorOverlay` / `setDecorFitsSystemWindows(false)` |
 | O MODELO DE MEDIDA + a CLASSE + o PLAY (1.2.1 + REDESIGN + FASE 15) | app/src/main/java/vv/goni/editor/EditorOverlay.kt | `EditorMeasure` (hier 20%/160 · insp 24%/280 · viewport ≥50%) · `EditorAdaptive` (telemóvel<600 pós-insets / tablet / desktop≥840) · o ramo `playing` (o jogo exclusivo — docs/AUDITORIA-REDESIGN-FASE-15.md) |
 | o rect USADO pela engine (o log pós-clamp) | app/src/main/cpp/platform/main.cpp | `viewport USADO` (on-change) |
-| os gates do contrato do overlay no CI (1.2.1 + FASE 15) | scripts/overlay_layout_check.py + scripts/fase15_check.py | a janela + o modelo + a cadeia + o hub · AS CURAS da FASE 15 (estado inicial/slots 64/play/consola/alvos) |
+| os gates do contrato do overlay no CI (1.2.1 + FASE 15 + UI2-INTEGRAÇÃO) | scripts/overlay_layout_check.py + scripts/fase15_check.py + scripts/ui2_integracao_check.py | a janela + o modelo + a cadeia + o hub · AS CURAS da FASE 15 (agora por RUN) · A ATRIBUIÇÃO (3 comandos + o fluxo do Inspector + os alvos) |
 | mexer no TRIÂNGULO ANIMADO do hub | app/src/main/java/vv/goni/hub/TriangleBackground.kt (vectorial — zero PNGs) | `TriangleBackground` / `HubMotion` |
 | mexer no ÍCONE da app (triangular) | scripts/ils_triangle_icon_gen.py — o ils_icon_gen.py é história | `foreground` / `monochrome` / `legacy_icon` |
 | a IDENTIDADE estática (o eco no vazio) | scripts/illusion_triangle_gen.py | `illusion_identity*.png` |
@@ -236,7 +236,7 @@ Atualizado: 2026-12-19 · vc: 142 · REDESIGN UX/UI EM CURSO
   larguras PROPORCIONAIS, o ViewportGeometry que PUBLICA o rect do
   buraco em coords do ECRÃ com o REPUBLISH)/EditorTopBar (a SUA região
   + os toggles CEDO) + a ViewportToolbar FLUTUANTE (o molde do
-  vpchrome C++)/HierarchyPanel/InspectorPanel (a EDIÇÃO REAL)/
+  vpchrome C++)/HierarchyPanel/InspectorPanel (a EDIÇÃO REAL + a ATRIBUIÇÃO mesh/tex/hdri da UI2-INTEGRAÇÃO — AssignPropRow+AssetAssignDialog+HdriImportDialog)/
   CreateTicDialog+AddComponentDialog (a DESCOBERTA)/AssetsPanel/
   ConsolePanel — os gates aferram tudo) · **1.2.0: o pacote
   vv/goni/hub/** (REDESIGN: o TriangleBackground VECTORIAL — o molde
