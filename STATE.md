@@ -1,8 +1,9 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-19 · vc: 142 · Último commit: a FASE 9 — a ESTABILIZAÇÃO
-FECHA a campanha (RELATORIO-UI2-FASE9.md); antes a FASE 8; antes o
-COMPLEMENTO da FASE 7; antes a FASE 7; antes a FASE 6;
+Atualizado: 2026-12-19 · vc: 142 · Último commit: a AUDITORIA FORENSE das
+FASES 1–9 (docs/AUDITORIA-FORENSE-UI2-FASES-1-9.md — 5 defeitos curados com
+mutações coladas; suíte 1 514/0); antes a FASE 9; FASE 8; o COMPLEMENTO da
+FASE 7; a FASE 7; a FASE 6;
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -11,7 +12,11 @@ COMPLEMENTO da FASE 7; antes a FASE 7; antes a FASE 6;
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2 e a 1.2.1
 FECHADAS
 
-- **A campanha UI 2.0 (app/src/main/cpp/ui2/)**: as FASES 1–7 publicadas (núcleo, layout, transform, renderer, os 17 visuais, a integração na app, a INTERACÇÃO — 6 defeitos curados no hospedeiro: o claim persiste nos frames do gesto, o joystick do composto segue o dedo, o foco no 1.º toque, o gesto no espaço LOCAL, o clip no hit-test; docs/RELATORIO-UI2-FASE7.md — e o COMPLEMENTO INSPECTOR: o UIInspector pelas tabelas REAIS, a selecção pelo press no viewport, o painel com Enter-COMMIT pelo IME, 14 pins; docs/RELATORIO-UI2-FASE7-INSPECTOR.md) — e a FASE 8 (a Hierarquia: a vista achatada da árvore VIVA com expandir/recolher por UID e as operações da F1 expostas com a limpeza das tabelas; a Biblioteca: o catálogo REAL com a validação da F4 e a associação pela via do Inspector; 13 pins; docs/RELATORIO-UI2-FASE8.md) e a FASE 9 (a estabilização: o ciclo completo com reentrada, os 17 na cadeia inteira, a edição integrada, a varredura orfã global, o repouso 3.38 µs; 7 pins; a família ui2 202/202 ASan-limpa; docs/RELATORIO-UI2-FASE9.md) — A CAMPANHA FECHADA (as FASES 1–9) — o antigo segue intocado.
+- **A campanha UI 2.0 (app/src/main/cpp/ui2/)**: as FASES 1–7 publicadas (núcleo, layout, transform, renderer, os 17 visuais, a integração na app, a INTERACÇÃO — 6 defeitos curados no hospedeiro: o claim persiste nos frames do gesto, o joystick do composto segue o dedo, o foco no 1.º toque, o gesto no espaço LOCAL, o clip no hit-test; docs/RELATORIO-UI2-FASE7.md — e o COMPLEMENTO INSPECTOR: o UIInspector pelas tabelas REAIS, a selecção pelo press no viewport, o painel com Enter-COMMIT pelo IME, 14 pins; docs/RELATORIO-UI2-FASE7-INSPECTOR.md) — e a FASE 8 (a Hierarquia: a vista achatada da árvore VIVA com expandir/recolher por UID e as operações da F1 expostas com a limpeza das tabelas; a Biblioteca: o catálogo REAL com a validação da F4 e a associação pela via do Inspector; 13 pins; docs/RELATORIO-UI2-FASE8.md) e a FASE 9 (a estabilização: o ciclo completo com reentrada, os 17 na cadeia inteira, a edição integrada, a varredura orfã global, o repouso 3.38 µs; 7 pins; a família ui2 202/202 ASan-limpa; docs/RELATORIO-UI2-FASE9.md) — A CAMPANHA FECHADA (as FASES 1–9) — e a AUDITORIA
+FORENSE CONTÍNUA que a seguiu (docs/AUDITORIA-FORENSE-UI2-FASES-1-9.md): a expansão
+por UID integral (D1), a remoção sem órfãs (D2), a JANELA VIRTUAL da hierarquia/
+biblioteca (D3), a pré-ordem >72 (D17), o realce estável (D15) — 6 pins, 4
+mutações coladas, mallinfo2 (0 B/frame — D4); o antigo segue intocado.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
   (RELATORIO-1.2.1.md)**: o dono viu a 1.2.0 FALHAR no Realme C33
@@ -257,33 +262,29 @@ Commits puramente documentais não são afetados.
 - `docs/RELATORIO-0.12-QoL.md` — o relatório da 0.12-QoL (o A no §1 —
   a limpeza visual; o B no §2 — o navegador compacto; as mutações
   coladas, as recalibrações com nota; os C/D entram nos §3/§4).
-- `docs/RELATORIO-0.12-X-CAMRIG.md` — o relatório da 0.12-X (a câmara
-  de terceira pessoa: as convenções fechadas, o hook lookDelta, o
-  TIMING do input, as mutações coladas no §5).
+- `docs/RELATORIO-0.12-X-CAMRIG.md` — a 0.12-X (a câmara de terceira
+  pessoa: as convenções, o hook lookDelta, o TIMING, as mutações §5).
 - `docs/RELATORIO-0.12-X-ABERTURA.md` — a abertura da 0.12-X (as 3
   verificações §0.2 + as 5 perguntas com ficheiro:linha).
-- `docs/RELATORIO-0.12-E.md` — o relatório da 0.12-E (a EMERGÊNCIA: o
-  E-1 no §1 — o aborto do SDF 3D, os pins reformados, as recalibrações;
-  as FASE 2/3 do redesign 2.5D fecham nos §2/§3).
+- `docs/RELATORIO-0.12-E.md` — a 0.12-E (a EMERGÊNCIA: o aborto do SDF
+  3D, os pins reformados; as FASE 2/3 do redesign 2.5D nos §2/§3).
 - `docs/RELATORIO-0.12-D.md` — o relatório da 0.12-D (a D-1 no §1 — o
   shader SDF, o toggle, os pins, as mutações, os achados do rebind e da
   corrida dos jobs; D-1..D-3 DORMENTES desde a 0.12-E — a história).
 - `docs/RELATORIO-0.12-C.md` — o relatório da 0.12-C (a C-1 no §1, a C-2
   no §2, a C-3 no §3, a C-4 no §4 — o picker, os vazios, os achados do
   gesto/claim/drawer, a REPARAÇÃO da árvore, as mutações coladas).
-- `docs/RELATORIO-0.12-B.md` — o relatório da 0.12-B (a B-1 no §1..13,
-  a B-2 no §14+, a B-3 no §20+, a B-4 no §25+ — as ações de cena, o
-  R-051 e o fecho da campanha).
+- `docs/RELATORIO-0.12-B.md` — a 0.12-B (a B-1 no §1..13, a B-2 no §14+,
+  a B-3 no §20+, a B-4 no §25+ — as ações de cena, o R-051 e o fecho).
 - `docs/RELATORIO-0.12-A.md` + `docs/RELATORIO-0.12-A-INVEST-RAM.md` —
-  a 0.12-A (os 4 bugs P0 com ficheiro:linha, os pins ×11, as 6 mutações
-  coladas; a investigação RAM vs GPU com o veredito CACHE THRASH).
-- `tests/bench_ram_curve.cpp` + o alvo `bench_ram` (tests/CMakeLists,
-  option GONI_BENCH_RAM OFF) — a curva 50k…12,3M do A-4 no hospedeiro.
+  a 0.12-A (4 bugs P0 com ficheiro:linha, pins ×11, 6 mutações coladas;
+  a investigação RAM vs GPU com o veredito CACHE THRASH).
+- `tests/bench_ram_curve.cpp` + o alvo `bench_ram` — a curva 50k…12,3M do A-4.
 - `scripts/y0_gen_icons.py` — o gerador dos PNGs do launcher a partir
   da fonte do dono (o threshold de luminância documentado lá dentro).
-- `docs/arquivo/` — os relatórios das campanhas FECHADAS (71, git mv;
-  o RELATORIO-0.9.6.md NÃO está lá — é a âncora do gate release-identity
-  R-015; a 0.11-T-FIX também não — Perna 2 adiada, a campanha não fechou).
+- `docs/arquivo/` — os relatórios das campanhas FECHADAS (71, git mv; o
+  RELATORIO-0.9.6.md NÃO está lá — âncora do gate R-015; a 0.11-T-FIX
+  também não — Perna 2 adiada, a campanha não fechou).
 - `docs/TEMPLATE_PROMPT.md` — a pirâmide de leitura dos prompts.
 - `VONI_referencia.md` — a referência V.ONI gerada (fonte: VoniRegistry).
 - `ci/scope.txt` — os caminhos que uma campanha pode tocar.
