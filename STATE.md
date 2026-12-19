@@ -1,8 +1,8 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-19 · vc: 142 · Último commit: o COMPLEMENTO da FASE 7
-(docs/RELATORIO-UI2-FASE7-INSPECTOR.md — o Inspector funcional); antes a FASE 7
-(RELATORIO-UI2-FASE7.md + RELATORIO-LOC-FASE7.md); antes a FASE 6;
+Atualizado: 2026-12-19 · vc: 142 · Último commit: a FASE 8 (RELATORIO-UI2-FASE8.md
+— a Hierarquia e a Biblioteca); antes o COMPLEMENTO da FASE 7
+(RELATORIO-UI2-FASE7-INSPECTOR.md); antes a FASE 7; antes a FASE 6;
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -11,7 +11,7 @@ Atualizado: 2026-12-19 · vc: 142 · Último commit: o COMPLEMENTO da FASE 7
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2 e a 1.2.1
 FECHADAS
 
-- **A campanha UI 2.0 (app/src/main/cpp/ui2/)**: as FASES 1–7 publicadas (núcleo, layout, transform, renderer, os 17 visuais, a integração na app, a INTERACÇÃO — 6 defeitos curados no hospedeiro: o claim persiste nos frames do gesto, o joystick do composto segue o dedo, o foco no 1.º toque, o gesto no espaço LOCAL, o clip no hit-test; docs/RELATORIO-UI2-FASE7.md — e o COMPLEMENTO INSPECTOR: o UIInspector pelas tabelas REAIS, a selecção pelo press no viewport, o painel com Enter-COMMIT pelo IME, 14 pins; docs/RELATORIO-UI2-FASE7-INSPECTOR.md) — o antigo segue intocado.
+- **A campanha UI 2.0 (app/src/main/cpp/ui2/)**: as FASES 1–7 publicadas (núcleo, layout, transform, renderer, os 17 visuais, a integração na app, a INTERACÇÃO — 6 defeitos curados no hospedeiro: o claim persiste nos frames do gesto, o joystick do composto segue o dedo, o foco no 1.º toque, o gesto no espaço LOCAL, o clip no hit-test; docs/RELATORIO-UI2-FASE7.md — e o COMPLEMENTO INSPECTOR: o UIInspector pelas tabelas REAIS, a selecção pelo press no viewport, o painel com Enter-COMMIT pelo IME, 14 pins; docs/RELATORIO-UI2-FASE7-INSPECTOR.md) — e a FASE 8 (a Hierarquia: a vista achatada da árvore VIVA com expandir/recolher por UID e as operações da F1 expostas com a limpeza das tabelas; a Biblioteca: o catálogo REAL com a validação da F4 e a associação pela via do Inspector; 13 pins; docs/RELATORIO-UI2-FASE8.md) — o antigo segue intocado.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
   (RELATORIO-1.2.1.md)**: o dono viu a 1.2.0 FALHAR no Realme C33
