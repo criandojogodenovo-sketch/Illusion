@@ -1,7 +1,8 @@
 # STATE.md — estado do projeto
 
 Atualizado: 2026-12-20 · vc: 142 · Último commit: a campanha UI2-INTEGRAÇÃO
-(docs/AUDITORIA-CORRECCAO-UI2-INTEGRACAO.md: FASE 15 revalidada + a LACUNA
+FECHADA com o CI VERDE INTEIRO (o run 170/ef11d1e: core+c33+APK+símbolos;
+docs/AUDITORIA-CORRECCAO-UI2-INTEGRACAO.md: FASE 15 revalidada + a LACUNA
 da atribuição CURADA por 3 comandos aditivos na bridge ao applyAssetPick/
 importHdriToEnv do editor C++ + o fluxo no Inspector; suíte 1519/0); antes
 a FASE 15 (run 168 VERDE), o REDESIGN UX/UI e a 1.2.1.

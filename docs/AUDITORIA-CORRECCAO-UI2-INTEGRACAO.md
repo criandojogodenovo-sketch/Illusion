@@ -306,7 +306,12 @@ campanha anterior; os PNGs do olho arquivados por git mv).
 - A FASE 15 aferida POR RUN no CI (a lacuna de infra) ✓
 - Testes: suíte 1519/0 + 5/5 mutações a morder + todos os gates verdes ✓
 - Commits pequenos na branch de trabalho; SEM merge para main; SEM force
-  push; o CI observado até VERDE (o SHA final no fecho documental)
+  push; **o CI FINAL: o run 170/50517163658 do `ef11d1e` — os 4 jobs
+  VERDES na mesma ronda (Testes do core com a suíte 1519 + OS DOIS GATES
+  NOVOS NO CI · c33-virtual · APK arm64 assinado — o Kotlin das curas
+  COMPILOU e montou · verify-entry-symbols);** cadeia de commits:
+  `976fcbd` (a bridge) → `ec1b5c3` (o Inspector) → `b336d55` (os
+  testes+gate) → `955f141` (os alvos+CI) → `ef11d1e` (os docs+STATE)
 
 — a campanha fecha; a UI 2.0 ganhou o derradeiro fluxo de EDIÇÃO REAL:
 importar → atribuir → ver na viewport, tudo pela bridge, com a engine
