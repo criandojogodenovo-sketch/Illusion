@@ -420,6 +420,7 @@ add_executable(test_core
         test_ui2_interaction.cpp
         test_ui2_inspector.cpp
         test_ui2_hierarchy.cpp
+        test_ui2_stabilization.cpp
         test_sentinels.cpp)
 
 
@@ -625,6 +626,10 @@ set(GONI_CORE_SRCS
         # árvore (vista/expandir/recolher/sincronia/operações) e da
         # biblioteca (catálogo/validade/associação) — puro + o REAL
         test_ui2_hierarchy.cpp
+        # ILLUSION UI 2.0 (FASE 9 — ESTABILIZAÇÃO FINAL): os pins da
+        # consolidação (o ciclo completo com reentrada, os 17 na cadeia
+        # inteira, a edição integrada, a varredura orfã global, o repouso)
+        test_ui2_stabilization.cpp
                 )
 add_executable(c33_virtual ${GONI_CORE_SRCS}
         c33_virtual.cpp)
