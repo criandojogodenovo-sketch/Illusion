@@ -195,6 +195,23 @@ jobs:
       - name: Gate overlay layout (1.2.1 — o modelo de medida do briefing)
         run: python3 scripts/overlay_layout_check.py
 
+      # ILLUSION 1.2.2 (UI2-INTEGRAÇÃO) — GATE DA ATRIBUIÇÃO DE ASSETS: as
+      # curas da campanha (docs/AUDITORIA-CORRECCAO-UI2-INTEGRACAO.md)
+      # postas a ferros ESTRUTURALMENTE: os 3 ponteiros do Host ligados ao
+      # applyAssetPick/importHdriToEnv, os 3 comandos da bridge com reqId,
+      # as recusas honestas, o dirty, o undo/guard do caminho e o fluxo do
+      # Inspector (a LINHA de 40dp + os diálogos reais) — o comportamento
+      # vive nos 2 testes da suíte (bridge_atribuicao_*)
+      - name: Gate da atribuição de assets (1.2.2 — UI2-integração)
+        run: python3 scripts/ui2_integracao_check.py
+
+      # ILLUSION 1.2.2 — A FASE 15 ENTRA NO CI DE VEZ: o gate das 8 curas
+      # (docs/AUDITORIA-REDESIGN-FASE-15.md) corria só LOCALMENTE na campanha
+      # original; a auditoria desta campanha achou a lacuna (as curas não
+      # eram aferidas por RUN) — agora são (o MESMO gate, SEM alteração)
+      - name: Gate das curas da FASE 15 (agora no CI)
+        run: python3 scripts/fase15_check.py
+
       # 0.9.3 (hotfix REG-001/R-005) — SENTINELAS JVM DO RELOAD: o portão
       # ReloadGate (single-flight + coalesce) + o modelo do esqueleto da
       # tela: 10/100 threads, projetos corrompidos, heap pressionada

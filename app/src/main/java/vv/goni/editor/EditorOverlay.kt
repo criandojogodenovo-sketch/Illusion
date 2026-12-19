@@ -61,6 +61,9 @@ package vv.goni.editor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -919,11 +922,16 @@ private fun BottomTabsHeader(layout: EditorLayoutState) {
 
 @Composable
 private fun TabLabel(text: String, active: Boolean, onClick: () -> Unit) {
+    // UI2-INTEGRAÇÃO (docs/AUDITORIA-CORRECCAO-UI2-INTEGRACAO.md) — a altura mínima de 40dp (a lei do
+    // toque da casa, o MESMO remédio da FASE 15 nos chips da consola: o
+    // rótulo de texto ficava a ~30dp de alvo no cabeçalho das abas)
     Text(
         text,
         style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
         color = if (active) IllusionTokens.sapphire else IllusionTokens.textSecondary,
         modifier = Modifier
+            .heightIn(min = IllusionDims.touchMin)
+            .clip(CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     )

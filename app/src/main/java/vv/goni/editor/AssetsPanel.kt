@@ -246,9 +246,11 @@ fun AssetsPanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                 modifier = Modifier.weight(1f),
             )
             // o filtro por tipo (cicla: tudo → malhas → texturas → cenas)
+            // UI2-INTEGRAÇÃO (docs/AUDITORIA-CORRECCAO-UI2-INTEGRACAO.md) — o alvo mínimo de 40dp (a lei
+            // do toque da casa; o chip ficava a 36dp)
             Box(
                 Modifier
-                    .size(36.dp)
+                    .size(IllusionDims.touchMin)
                     .clip(CircleShape)
                     .clickableDep {
                         typeFilter = when (typeFilter) {
