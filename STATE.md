@@ -1,12 +1,9 @@
 # STATE.md — estado do projeto
 
 Atualizado: 2026-12-19 · vc: 142 · Último commit: o FECHO do REDESIGN
-UX/UI — o run 50491431555 do 1407b25 VERDE INTEIRO (core+c33+APK
-arm64+símbolos; o ciclo iterativo 3 rondas: 12 pins→2 Kotlin+STATE→
-verde); antes a ARQUITECTURA MOBILE-FIRST (o EditorAdaptive:
-telemóvel<600dp com a folha+navegação inferior · tablet gavetas ·
-desktop dock; a barra compacta; Debugger/Performance NOVOS);
-antes a IDENTIDADE; a AUDITORIA INICIAL; a FORENSE 1–9; a 1.2.1;
+UX/UI (o run 50491431555 VERDE INTEIRO: core+c33+APK arm64+símbolos;
+o ciclo de 3 rondas → verde); antes a ARQUITECTURA MOBILE-FIRST, a
+IDENTIDADE, a AUDITORIA INICIAL, a FORENSE 1–9, a 1.2.1;
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
