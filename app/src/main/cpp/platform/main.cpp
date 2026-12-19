@@ -3982,23 +3982,23 @@ void browserImportAudio(const fileapi::DirEntry& e) {
 // aviso diz o que usar; outra coisa → o aviso do formato. Devolve FALSE
 // só quando o browser deve CONTINUAR ABERTO (ficheiro desapareceu — o
 // MESMO contrato do browserImportFile).
-bool browserImportHdri(const fileapi::DirEntry& e) {
-    if (!g_storage || e.isDir) {
-        return true;
-    }
-    if (!fileapi::isFile(e.path)) {
-        char msg[128];
-        std::snprintf(msg, sizeof(msg),
-                      "ficheiro não encontrado: %s (a lista atualizou)",
-                      e.name.c_str());
-        showToast(msg);
-        elog::warn("environment: HDRI '%s' desapareceu (lista "
-                   "desatualizada) — browser re-listado",
-                   e.path.c_str());
-        g_browser.failed =
-            !fileapi::listDirEntries(g_browser.cwd, g_browser.entries);
-        return false;
-    }
+//
+// UI2-INTEGRAÇÃO — o NÚCLEO do import vive AGORA em
+// importHdriToEnv (extraído VERBATIM): o lado da bridge chama-o com o
+// Environment do TIC dado pelo overlay Compose — a MESMA validação PNG,
+// o mesmo nome sanitizado, o mesmo ambient médio CPU (zero duplicação).
+// importHdriToEnv devolve TRUE só quando o HDRI ficou ATRIBUÍDO; as
+// recusas tostam+logam como de sempre (o browser fecha — o contrato de
+// sempre; o devolve-true original do browser fica no wrapper).
+//
+// UI2-INTEGRAÇÃO — o NÚCLEO do import de HDRI (extraído
+// do browserImportHdri para o reutilizar do lado da bridge SEM duplicação:
+// o overlay Compose pede "importHdri" com o handle do TIC com
+// Environment; a engine faz o MESMO trabalho do botão "hdri:" do editor
+// C++). Devolve TRUE só quando o ref ficou ATRIBUÍDO ao Environment
+// (hdriPath + ambient escritos); as recusas tostam+logam por aqui.
+static bool importHdriToEnv(Environment* env, Tic* owner,
+                             const fileapi::DirEntry& e) {
     // a extensão decide (o local lowerExt — o FileApi não exporta o seu)
     std::string ext;
     {
@@ -4010,15 +4010,12 @@ bool browserImportHdri(const fileapi::DirEntry& e) {
             }
         }
     }
-    Tic* tsel = g_scene.get(g_editor.selected);
-    Environment* env =
-        tsel ? tsel->getComponent<Environment>() : nullptr;
     if (!env) {
         showToast("seleciona um TIC WorldEnvironment");
         elog::warn("environment: HDRI '%s' sem TIC WorldEnvironment "
                    "selecionado — pick ignorado",
                    e.path.c_str());
-        return true;
+        return false;
     }
     if (ext != "png") {
         char msg[128];
@@ -4029,14 +4026,14 @@ bool browserImportHdri(const fileapi::DirEntry& e) {
         elog::warn("environment: HDRI '%s' recusado (extensão .%s — o "
                    "decoder da casa é PNG; o .hdr precisa do RGBE)",
                    e.path.c_str(), ext.c_str());
-        return true;
+        return false;
     }
     std::vector<u8> bytes;
     if (!fileapi::readAll(e.path, bytes) || bytes.empty()) {
         showToast("leitura falhou (causa no engine.log)");
         elog::error("environment: leitura do HDRI '%s' FALHOU",
                     e.path.c_str());
-        return true;
+        return false;
     }
     // valida ANTES de escrever: um PNG ilegível nunca entra no projeto
     RawImage probe;
@@ -4047,7 +4044,7 @@ bool browserImportHdri(const fileapi::DirEntry& e) {
         showToast(msg);
         elog::error("environment: HDRI '%s' inválido — %s", e.path.c_str(),
                     perr.c_str());
-        return true;
+        return false;
     }
     // nome sanitizado + colisão (hdri_<stem>.png; existe → sufixo -2, -3)
     const std::string stem = convert::sanitizeName(
@@ -4062,7 +4059,7 @@ bool browserImportHdri(const fileapi::DirEntry& e) {
         !g_storage->writeBytes(rel, bytes.data(), bytes.size())) {
         showToast("gravar HDRI falhou (engine.log)");
         elog::error("environment: writeBytes '%s' FALHOU", rel.c_str());
-        return true;
+        return false;
     }
     env->hdriPath = rel;
     // o ambient sai da MÉDIA CPU (as MESMAS fontes puras do apply de
@@ -4088,8 +4085,32 @@ bool browserImportHdri(const fileapi::DirEntry& e) {
     showToast(msg);
     elog::info("environment: HDRI '%s' → %s (ambient %.2f, TIC '%s')",
                e.path.c_str(), rel.c_str(), static_cast<double>(env->ambient),
-               tsel->name.c_str());
+               owner ? owner->name.c_str() : "?");
     return true;
+}
+
+bool browserImportHdri(const fileapi::DirEntry& e) {
+    if (!g_storage || e.isDir) {
+        return true;
+    }
+    if (!fileapi::isFile(e.path)) {
+        char msg[128];
+        std::snprintf(msg, sizeof(msg),
+                      "ficheiro não encontrado: %s (a lista atualizou)",
+                      e.name.c_str());
+        showToast(msg);
+        elog::warn("environment: HDRI '%s' desapareceu (lista "
+                   "desatualizada) — browser re-listado",
+                   e.path.c_str());
+        g_browser.failed =
+            !fileapi::listDirEntries(g_browser.cwd, g_browser.entries);
+        return false;
+    }
+    Tic* tsel = g_scene.get(g_editor.selected);
+    Environment* env =
+        tsel ? tsel->getComponent<Environment>() : nullptr;
+    (void)importHdriToEnv(env, tsel, e);   // as recusas tostam+logam lá
+    return true;   // o caminho foi encaminhado — o browser fecha (de sempre)
 }
 
 // 0.12-Y-F1 — o IMPORT da TEXTURA DA PARTÍCULA (o irmão do
@@ -11139,6 +11160,136 @@ void android_main(android_app* app) {
         }
         g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
     } };
+        // UI2-INTEGRAÇÃO — A ATRIBUIÇÃO DE ASSETS pelo
+        // overlay Compose: o MESMO applyAssetPick dos seletores C++ (o
+        // guard do picker, o undo com o snapshot ANTES, o auto-bind de
+        // texturas, a normalização de escala do import, o toast+log — o
+        // caminho INTEIRO de sempre; a bridge só transporta). O índice do
+        // catálogo resolve o pick do seletor (mesh: pick-3 com cube=2 e
+        // none=1; textura: pick-2 com none=1 — o contrato do EditorUi.h).
+        bh.assignMesh = [](Handle h, const char* rel) {
+            if (!rel) {
+                return false;
+            }
+            if (editor::pickerGuardBlocked(g_scene, h)) {
+                showToast("sem TIC com MeshRenderer");
+                return false;
+            }
+            // o pick do seletor: "" = NONE (limpa o slot); senão o índice
+            // do caminho no catálogo (+3 — cube=2 e none=1 de sempre)
+            int pick = 1;
+            if (rel[0] != '\0') {
+                const std::string want = rel;
+                bool found = false;
+                for (size_t i = 0; i < g_catalog.meshes.size(); ++i) {
+                    if (g_catalog.meshes[i] == want) {
+                        pick = static_cast<int>(i) + 3;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    // o catálogo pode estar por trás de um import ACABADO
+                    // (a finalize refresca no frame seguinte) — refresca e
+                    // VOLTA a procurar antes de recusar
+                    refreshCatalog();
+                    for (size_t i = 0; i < g_catalog.meshes.size(); ++i) {
+                        if (g_catalog.meshes[i] == want) {
+                            pick = static_cast<int>(i) + 3;
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+                if (!found) {
+                    elog::warn("bridge: mesh '%s' fora do catalogo", rel);
+                    return false;
+                }
+            }
+            const editor::TicSnap uBefore = editor::snapTic(g_scene, h);
+            const editor::AssetPickOutcome out = editor::applyAssetPick(
+                g_scene, h, 1, pick, g_catalog, makeAssetResolvers());
+            if (out.applied) {
+                pushUndo(uBefore, g_scene.get(h));
+            }
+            if (out.toast[0] != '\0') {
+                showToast(out.toast);
+            }
+            if (out.log[0] != '\0') {
+                elog::info("%s", out.log);
+            }
+            return out.applied;
+        };
+        bh.assignTex = [](Handle h, const char* rel) {
+            if (!rel) {
+                return false;
+            }
+            if (editor::pickerGuardBlocked(g_scene, h)) {
+                showToast("sem TIC com MeshRenderer");
+                return false;
+            }
+            // o pick do seletor de texturas: "" = NONE (liberta o slot 0);
+            // senão o índice do catálogo (+2 — none=1 de sempre)
+            int pick = 1;
+            if (rel[0] != '\0') {
+                const std::string want = rel;
+                bool found = false;
+                for (size_t i = 0; i < g_catalog.textures.size(); ++i) {
+                    if (g_catalog.textures[i] == want) {
+                        pick = static_cast<int>(i) + 2;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    refreshCatalog();
+                    for (size_t i = 0; i < g_catalog.textures.size(); ++i) {
+                        if (g_catalog.textures[i] == want) {
+                            pick = static_cast<int>(i) + 2;
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+                if (!found) {
+                    elog::warn("bridge: textura '%s' fora do catalogo", rel);
+                    return false;
+                }
+            }
+            const editor::TicSnap uBefore = editor::snapTic(g_scene, h);
+            const editor::AssetPickOutcome out = editor::applyAssetPick(
+                g_scene, h, 2, pick, g_catalog, makeAssetResolvers());
+            if (out.applied) {
+                pushUndo(uBefore, g_scene.get(h));
+            }
+            if (out.toast[0] != '\0') {
+                showToast(out.toast);
+            }
+            if (out.log[0] != '\0') {
+                elog::info("%s", out.log);
+            }
+            return out.applied;
+        };
+        // UI2-INTEGRAÇÃO — o IMPORT DE HDRI pelo overlay
+        // Compose: o MESMO núcleo do botão "hdri:" do editor C++
+        // (importHdriToEnv — extraído VERBATIM do browserImportHdri) com o
+        // Environment do TIC DADO (não da seleção — a bridge nomeia o alvo).
+        bh.importHdri = [](Handle h, const char* absPath, const char* name) {
+            if (!g_storage || !absPath || !absPath[0] || !name || !name[0]) {
+                return false;
+            }
+            Tic* t = g_scene.get(h);
+            if (!t) {
+                return false;
+            }
+            Environment* env = t->getComponent<Environment>();
+            fileapi::DirEntry e;
+            e.name = name;
+            e.path = absPath;
+            e.isDir = false;
+            e.kind = fileapi::kindOfExtension(absPath);
+            return importHdriToEnv(env, t, e);
+        };
         bh.touchDown = [](f32 x, f32 y, i32 pid) {
             const u32 slot = pid < 0 ? 0 : (pid >= static_cast<i32>(kMaxPointerSlots)
                                             ? kMaxPointerSlots - 1 : pid);

@@ -134,6 +134,27 @@ struct Host {
     void  (*touchDown)(f32 x, f32 y, i32 pointerId) = nullptr;
     void  (*touchMove)(f32 x, f32 y, i32 pointerId) = nullptr;
     void  (*touchUp)(f32 x, f32 y, i32 pointerId) = nullptr;
+
+    // UI2-INTEGRAÇÃO — A ATRIBUIÇÃO DE ASSETS:
+    // o fluxo applyAssetPick do editor C++ (o seletor de meshes/texturas
+    // do Inspector clássico), agora alcançável do overlay Compose. A engine
+    // continua a dona de TUDO — a bridge chama as MESMAS funções que os
+    // seletores C++ chamam (o mesmo undo, o mesmo auto-bind de texturas,
+    // a mesma normalização de escala do import). nullptr = o host antigo
+    // sem o fluxo — a bridge recusa com a causa na consola (nunca finge).
+    // rel = o caminho do CATÁLOGO ("assets/x.gmesh" · "textures/x.gtext"
+    // · "meshes/x.obj" legado); "" = NONE (limpa o slot — o pick 1 do
+    // seletor C++). devolve true se a escolha CHEGOU ao MeshRenderer.
+    bool  (*assignMesh)(Handle handle, const char* rel) = nullptr;
+    bool  (*assignTex)(Handle handle, const char* rel) = nullptr;
+    // o IMPORT DE HDRI (o browserImportHdri do editor C++: o PNG equirect
+    // do armazenamento público entra como textures/hdri_<nome>.png + o
+    // ref + o ambient médio ESCREVEM no Environment do TIC dado).
+    // devolve true se o HDRI ficou atribuído (as recusas — sem
+    // Environment no TIC, extensão fora do escopo, PNG inválido — vêm
+    // com o toast+log do caminho de sempre; a bridge devolve false).
+    bool  (*importHdri)(Handle handle, const char* absPath,
+                        const char* name) = nullptr;
 };
 
 // instala/desinstala (android_main arranque/termo; idempotente)

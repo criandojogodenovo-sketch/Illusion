@@ -1586,6 +1586,65 @@ void execCommand(const Json& cmd) {
         } else {
             fsErr(result, reqId, "import indisponivel");
         }
+    } else if (op == "assignMesh" || op == "assignTex") {
+        // UI2-INTEGRAÇÃO — a ATRIBUIÇÃO de malha/textura ao
+        // MeshRenderer do TIC dado: o MESMO applyAssetPick dos seletores C++
+        // (o undo, o auto-bind de texturas e a normalização de escala vivem
+        // no host — a bridge só transporta o pedido e o resultado). O rel
+        // vazio = NONE (limpa o slot — o pick 1 do seletor de sempre).
+        const Handle h = handleFromRaw(
+            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        const std::string rel = jsonStr(get(cmd, "rel"));
+        const bool mesh = (op == "assignMesh");
+        if (!H.scene || !h.valid()) {
+            fsErr(result, reqId, "tic invalido");
+        } else if (!rel.empty() && !validRelPath(rel)) {
+            fsErr(result, reqId, "caminho invalido");
+        } else if (mesh && !H.assignMesh) {
+            fsErr(result, reqId, "atribuicao de malha indisponivel");
+        } else if (!mesh && !H.assignTex) {
+            fsErr(result, reqId, "atribuicao de textura indisponivel");
+        } else {
+            const bool applied = mesh
+                ? H.assignMesh(h, rel.c_str())
+                : H.assignTex(h, rel.c_str());
+            if (applied) {
+                // a cena MUDOU (meshPath/texPath escritos) — o dirty do
+                // título acende como o setComponentProp faz
+                std::lock_guard<std::mutex> lk(S.mtx);
+                S.dirty = true;
+                fsOk(result, reqId, jbool(true));
+            } else {
+                fsErr(result, reqId, mesh
+                    ? "malha nao aplicada (causa na consola)"
+                    : "textura nao aplicada (causa na consola)");
+            }
+        }
+    } else if (op == "importHdri") {
+        // UI2-INTEGRAÇÃO — o IMPORT de HDRI para o
+        // Environment do TIC dado (o browserImportHdri do editor C++: o PNG
+        // equirect entra como textures/hdri_<nome>.png + ambient médio).
+        const Handle h = handleFromRaw(
+            static_cast<u64>(jsonNum(get(cmd, "handle"))));
+        const std::string src = jsonStr(get(cmd, "src"));
+        const std::string name = jsonStr(get(cmd, "name"));
+        if (!H.scene || !h.valid()) {
+            fsErr(result, reqId, "tic invalido");
+        } else if (src.empty() || src[0] != '/') {
+            fsErr(result, reqId, "caminho absoluto esperado");
+        } else if (!H.importHdri) {
+            fsErr(result, reqId, "import de hdri indisponivel");
+        } else {
+            const bool assigned = H.importHdri(h, src.c_str(), name.c_str());
+            if (assigned) {
+                // o Environment ganhou o ref + o ambient — a cena mudou
+                std::lock_guard<std::mutex> lk(S.mtx);
+                S.dirty = true;
+                fsOk(result, reqId, jbool(true));
+            } else {
+                fsErr(result, reqId, "hdri nao atribuido (causa na consola)");
+            }
+        }
     } else if (op == "fsWriteText") {
         const std::string rel = jsonStr(get(cmd, "rel"));
         const std::string text = jsonStr(get(cmd, "text"));
