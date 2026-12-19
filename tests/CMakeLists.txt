@@ -424,6 +424,11 @@ add_executable(test_core
         # AUDITORIA FORENSE FASES 1–9: os PINS das CURAS D1/D2/D3/D15 e
         # a INSTRUMENTAÇÃO de alocações D4 (mallinfo2 — a prova SEM ASan)
         test_ui2_auditoria.cpp
+        # FASE 15 (a auditoria independente do redesign UX/UI): o contrato
+        # da CONSOLA que a UI Compose lê — o prefixo "X/GONI" (o parse do
+        # nível), o contador global monótono, a janela deslizante do tail
+        # (a aritmética `base`) e a FRONTEIRA da limpeza da vista (>= vs >)
+        test_fase15_console.cpp
         test_sentinels.cpp)
 
 
