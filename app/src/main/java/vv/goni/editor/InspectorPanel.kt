@@ -14,9 +14,15 @@ package vv.goni.editor
 //     o componente (o detachComponent — o Transform é o corpo do TIC e a
 //     engine recusa-o) e o «+ componente» abre o diálOGO DE DESCOBERTA
 //     (as regras de dependência/uniqueness vivem NA ENGINE);
+//   · MESH/TEX/HDRI (a UI2-INTEGRAÇÃO — o fluxo de ATRIBUIÇÃO por cima: a linha
+//     abre o seletor do projeto e a escolha viaja pela bridge ao MESMO
+//     applyAssetPick do editor C++ — o auto-bind de texturas, a
+//     normalização da escala e o UNDO correm na engine; o HDRI entra
+//     pelo import do público: PNG equirect → textures/hdri_*.png + o
+//     ambient médio CPU);
 //   · as propriedades SÓ LEITURA vêm MARCADAS pela engine (w=0 — a UI
-//     nunca finge edição; o mesh/textura/os scripts vivem nos fluxos
-//     próprios das próximas etapas do ROADMAP).
+//     nunca finge edição; os scripts vivem nos fluxos próprios das
+//     próximas etapas do ROADMAP).
 //
 // O vazio (sem seleção) é o estado HONESTO com convite.
 
@@ -37,15 +43,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +65,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 
 /** o painel do Inspector (o dock direito / o drawer do estreito). */
 @Composable
@@ -306,6 +319,16 @@ private fun ComponentSection(
 // ---------------------------------------------------------------------------
 @Composable
 private fun PropRow(prop: PropInfo, handle: Long, comp: String) {
+    // UI2-INTEGRAÇÃO (docs/AUDITORIA-CORRECCAO-UI2-INTEGRACAO.md) — os campos ASSIGNÁVEIS têm o fluxo
+    // próprio (a linha inteira é o alvo — ≥40dp sem quebrar a densidade):
+    // mesh/tex do MeshRenderer + hdri do Environment
+    val assignable =
+        (comp == "MeshRenderer" && (prop.id == "mesh" || prop.id == "tex")) ||
+        (comp == "Environment" && prop.id == "hdri")
+    if (assignable) {
+        AssignPropRow(prop = prop, handle = handle, comp = comp)
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -664,3 +687,395 @@ private fun commit(handle: Long, field: String, raw: String) {
 
 private fun fmt(v: Float): String =
     if (v == v.toLong().toFloat()) "${v.toLong()}" else "%.2f".format(v)
+
+// ---------------------------------------------------------------------------
+// UI2-INTEGRAÇÃO (docs/AUDITORIA-CORRECCAO-UI2-INTEGRACAO.md) — A ATRIBUIÇÃO DE ASSETS NO INSPECTOR
+//
+// Os campos mesh/tex/hdri (SÓ LEITURA na 1.1.0 — o snapshot publicava w=0
+// porque NÃO existia fluxo de escrita) ganham o caminho REAL: a LINHA é
+// o alvo (≥40dp — o padrão da casa) e abre o seletor do PROJETO; a escolha
+// viaja pela bridge ("assignMesh"/"assignTex"/"importHdri") e a ENGINE faz
+// o MESMO trabalho dos seletores C++ (applyAssetPick: o auto-bind das
+// texturas do .gmesh, a normalização da escala do import, o UNDO; o HDRI:
+// o PNG equirect → textures/hdri_*.png + o ambient da MÉDIA CPU). O
+// snapshot seguinte CONFIRMA com o valor novo — nunca um sucesso fingido.
+// ---------------------------------------------------------------------------
+
+/**
+ * A linha ASSIGNÁVEL: o rótulo + o valor atual + o chevron — a LINHA
+ * inteira é o alvo de toque (≥40dp — a lei da casa sem quebrar a densidade
+ * do painel; o C++ clássico usa o MESMO padrão: «o alvo é a LINHA»).
+ */
+@Composable
+private fun AssignPropRow(prop: PropInfo, handle: Long, comp: String) {
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(IllusionDims.rowH)
+            .clickable { open = true }
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            prop.key,
+            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+            color = IllusionTokens.textSecondary,
+            modifier = Modifier
+                .width(96.dp)
+                .padding(end = 6.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            prop.value,
+            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+            color = IllusionTokens.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            IllusionIcons.chevronRight,
+            contentDescription = "atribuir",
+            tint = IllusionTokens.sapphire,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+    if (open) {
+        if (comp == "Environment" && prop.id == "hdri") {
+            HdriImportDialog(handle = handle, onDismiss = { open = false })
+        } else {
+            AssetAssignDialog(
+                handle = handle,
+                tex = prop.id == "tex",
+                current = prop.value,
+                onDismiss = { open = false },
+            )
+        }
+    }
+}
+
+/**
+ * O SELETOR de malhas/texturas do PROJETO (o catálogo REAL: os .gmesh/
+ * .gtext de assets/ + as fontes de meshes/ e as texturas de textures/ — o
+ * MESMO universo do catálogo da engine). A escolha envia o "assignMesh"/
+ * "assignTex" pela bridge — o applyAssetPick corre NA ENGINE.
+ */
+@Composable
+private fun AssetAssignDialog(
+    handle: Long,
+    tex: Boolean,
+    current: String,
+    onDismiss: () -> Unit,
+) {
+    val snap by EditorClient.snapshot.collectAsState()
+    var assetsReq by remember { mutableStateOf(0L) }
+    var dirReq by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        // o catálogo da engine nasce de assets/ + meshes//textures/ — o
+        // fsList REAL do storage (os rel devolvem o formato do catálogo)
+        assetsReq = EditorClient.sendFs("fsList", "dir" to "assets")
+        dirReq = EditorClient.sendFs(
+            "fsList", "dir" to if (tex) "textures" else "meshes",
+        )
+    }
+    // os candidatos (o MESMO filtro por kind do catálogo: mesh/mesh-src
+    // para malhas · texture/image para texturas)
+    val choices = remember(snap.fsResults) {
+        val assets =
+            snap.fsResults.lastOrNull { it.reqId == assetsReq && it.ok }
+                ?.entries ?: emptyList()
+        val dir =
+            snap.fsResults.lastOrNull { it.reqId == dirReq && it.ok }
+                ?.entries ?: emptyList()
+        (assets + dir)
+            .filter { e ->
+                !e.isDir && (
+                    if (tex) {
+                        e.kind == "texture" || e.kind == "image"
+                    } else {
+                        e.kind == "mesh" || e.kind == "mesh-src"
+                    }
+                    )
+            }
+            .map { it.rel }
+    }
+    val loading = remember(snap.fsResults) {
+        val a = snap.fsResults.lastOrNull { it.reqId == assetsReq }
+        val d = snap.fsResults.lastOrNull { it.reqId == dirReq }
+        a == null || d == null
+    }
+    // a falha honesta do catálogo (pasta inacessível — a causa visível)
+    val fsError = remember(snap.fsResults) {
+        val a = snap.fsResults.lastOrNull { it.reqId == assetsReq }
+        val d = snap.fsResults.lastOrNull { it.reqId == dirReq }
+        (a?.takeIf { !it.ok }?.err) ?: (d?.takeIf { !it.ok }?.err)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = IllusionTokens.elevated,
+        title = { Text(if (tex) "Atribuir textura" else "Atribuir malha") },
+        text = {
+            Column {
+                Text(
+                    if (tex) {
+                        "O slot baseColor do material do TIC selecionado"
+                    } else {
+                        "A malha do MeshRenderer do TIC selecionado — a " +
+                            "textura do .gmesh vem colada (auto-bind da engine)"
+                    },
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = IllusionTokens.textSecondary,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+                if (fsError != null) {
+                    Text(
+                        "erro: $fsError",
+                        color = IllusionTokens.danger,
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                } else if (loading) {
+                    Text(
+                        "a carregar o catálogo do projeto…",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = IllusionTokens.textDisabled,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        Modifier
+                            .heightIn(max = 420.dp)
+                            .padding(top = 4.dp),
+                    ) {
+                        // NONE primeiro (o pick 1 do seletor C++ — limpa o slot)
+                        item(key = "none") {
+                            AssignChoiceRow("(sem — limpa o slot)") {
+                                EditorClient.sendFs(
+                                    if (tex) "assignTex" else "assignMesh",
+                                    "handle" to handle, "rel" to "",
+                                )
+                                onDismiss()
+                            }
+                        }
+                        items(choices, key = { it }) { rel ->
+                            val isCurrent = rel == current
+                            AssignChoiceRow(
+                                rel,
+                                selected = isCurrent,
+                            ) {
+                                EditorClient.sendFs(
+                                    if (tex) "assignTex" else "assignMesh",
+                                    "handle" to handle, "rel" to rel,
+                                )
+                                onDismiss()
+                            }
+                        }
+                        if (choices.isEmpty()) {
+                            item(key = "empty") {
+                                Text(
+                                    "sem ${if (tex) "texturas" else "malhas"} no projeto — " +
+                                        "importe pelo painel de Assets",
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                    color = IllusionTokens.textDisabled,
+                                    modifier = Modifier.padding(vertical = 12.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        },
+    )
+}
+
+/** Uma linha de escolha do seletor (a LINHA é o alvo — ≥40dp). */
+@Composable
+private fun AssignChoiceRow(label: String, selected: Boolean = false, onPick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(IllusionDims.rowH)
+            .clip(CircleShape)
+            .clickable(onClick = onPick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (selected) IllusionIcons.check else IllusionIcons.chevronRight,
+            contentDescription = null,
+            tint = if (selected) IllusionTokens.ok else IllusionTokens.textSecondary,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            label,
+            style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+            color = if (selected) IllusionTokens.sapphire else IllusionTokens.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 10.dp),
+        )
+    }
+}
+
+/** uma entrada pública do browser (o fsListPublic traz name/abs/dir/kind). */
+private data class HdriEntry(val name: String, val abs: String, val isDir: Boolean)
+
+/**
+ * O IMPORT DE HDRI pelo overlay Compose: o browser do armazenamento
+ * público (Download/Documents — o MESMO fsListPublic do painel de Assets),
+ * SÓ os .png (o decoder da casa é PNG equirect 2:1 — o .hdr precisa do
+ * RGBE e está FORA do escopo hoje; a engine valida de novo ao aplicar).
+ * A escolha envia o "importHdri" pela bridge: o PNG vira
+ * textures/hdri_*.png no projeto e o ref + o ambient (MÉDIA CPU — NÃO é
+ * IBL: é a iluminação ambiente média calculada do HDRI) escrevem no
+ * Environment do TIC dado.
+ */
+@Composable
+private fun HdriImportDialog(handle: Long, onDismiss: () -> Unit) {
+    var publicDir by remember { mutableStateOf("/storage/emulated/0/Download") }
+    var entries by remember { mutableStateOf<List<HdriEntry>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var req by remember { mutableStateOf(0L) }
+    val snap by EditorClient.snapshot.collectAsState()
+
+    LaunchedEffect(publicDir) {
+        req = EditorClient.sendFs("fsListPublic", "dir" to publicDir)
+    }
+    LaunchedEffect(snap.fsResults) {
+        val r = snap.fsResults.lastOrNull { it.reqId == req } ?: return@LaunchedEffect
+        if (r.ok) {
+            // o fsListPublic devolve name/abs/dir/kind NO DATA (o MESMO
+            // contrato do ImportDialog do painel de Assets)
+            entries = r.data?.optJSONArray("entries")?.let { arr ->
+                (0 until arr.length()).map {
+                    val o = arr.getJSONObject(it)
+                    HdriEntry(
+                        name = o.optString("name"),
+                        abs = o.optString("abs"),
+                        isDir = o.optBoolean("dir", false),
+                    )
+                }
+            }
+            error = null
+        } else {
+            entries = emptyList()
+            error = r.err
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = IllusionTokens.elevated,
+        title = { Text("Importar HDRI (PNG equirect 2:1)") },
+        text = {
+            Column {
+                Text(
+                    "O PNG vira textures/hdri_*.png e o ref + o ambient " +
+                        "médio escrevem no Environment deste TIC",
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = IllusionTokens.textSecondary,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+                // as raízes rápidas (o MESMO FileApi do browser C++)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Download", "Documents").forEach { root ->
+                        Text(
+                            root,
+                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                            color = if (publicDir.endsWith(root)) {
+                                IllusionTokens.sapphire
+                            } else {
+                                IllusionTokens.textSecondary
+                            },
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    publicDir = "/storage/emulated/0/$root"
+                                }
+                                .padding(6.dp),
+                        )
+                    }
+                }
+                when {
+                    entries == null -> Text(
+                        "a carregar…",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = IllusionTokens.textDisabled,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                    error != null -> Text(
+                        "erro: $error",
+                        color = IllusionTokens.danger,
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                    entries!!.isEmpty() -> Text(
+                        "pasta vazia (ou sem PNG — o decoder da casa é PNG)",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = IllusionTokens.textDisabled,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                    else -> LazyColumn(
+                        Modifier
+                            .heightIn(max = 320.dp)
+                            .fillMaxWidth(),
+                    ) {
+                        items(
+                            entries!!.filter { !it.isDir },
+                            key = { it.abs },
+                        ) { e ->
+                            // SÓ os .png (o decoder da casa; a engine
+                            // re-valida — a defesa nos dois lados)
+                            val png = e.name.endsWith(".png", ignoreCase = true)
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(IllusionDims.rowH)
+                                    .clickable(enabled = png) {
+                                        EditorClient.sendFs(
+                                            "importHdri",
+                                            "handle" to handle,
+                                            "src" to e.abs,
+                                            "name" to e.name,
+                                        )
+                                        onDismiss()
+                                    }
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    IllusionIcons.texture,
+                                    contentDescription = null,
+                                    tint = if (png) IllusionTokens.sapphire
+                                    else IllusionTokens.textDisabled,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    e.name,
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                    color = if (png) IllusionTokens.textPrimary
+                                    else IllusionTokens.textDisabled,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        },
+    )
+}
