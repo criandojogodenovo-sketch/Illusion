@@ -184,8 +184,12 @@ def main():
     if "triangleVertices(" in tri:
         a += fail("F8: a triangleVertices( alocadora ainda existe — a "
                   "promessa «zero alocação por frame» era FALSA (§3.4)")
-    if "private fun fillTriangleVerts(out: FloatArray" not in tri:
+    if not re.search(r"fillTriangleVerts\(\s*out: FloatArray", tri):
         a += fail("F8: falta o fillTriangleVerts (a escrita no buffer dado)")
+    if not re.search(r"fillTriangleVerts\(\s*out: FloatArray[^)]*\):\s*"
+                     r"FloatArray", tri):
+        a += fail("F8: o fillTriangleVerts não devolve o buffer (Unit não "
+                  "serve para as chamadas NESTED — a ronda 2 do CI apanhou-o)")
     for v in ("vRing", "vMark", "vInner", "vCore"):
         if f"val {v} = remember {{ FloatArray(6) }}" not in tri:
             a += fail(f"F8: o buffer pré-alocado {v} não existe (§3.4)")
