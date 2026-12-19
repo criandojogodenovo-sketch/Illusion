@@ -49,8 +49,11 @@ public:
         std::uint32_t h = 0;
     };
 
-    /// Capacidade da lista (fixa — zero alocação).
-    static constexpr int kMaxEntries = 48;
+    /// Capacidade da lista (fixa — zero alocação). A AUDITORIA FORENSE D3:
+    /// os 48 antigos deixavam cair em silêncio as refs do catálogo REAL
+    /// (dinâmico — o projecto pode ter mais) — 96 cobre o real com folga
+    /// e a JANELA VIRTUAL do painel torna TODAS alcançáveis.
+    static constexpr int kMaxEntries = 96;
 
     /// Os contadores honestos.
     struct Stats {

@@ -52,8 +52,10 @@ public:
         bool selected = false;        // == a selecção do UIInspector
     };
 
-    /// Capacidade da lista (o documento vivo cabe: 64 linhas visíveis).
-    static constexpr int kMaxEntries = 64;
+    /// Capacidade da lista (o documento vivo cabe: o documento REAL da
+    /// app monta ~90 nós — 128 linhas visíveis com folga; a AUDITORIA
+    /// FORENSE D1/D3: os 64 antigos TRUNCAVAM o documento real).
+    static constexpr int kMaxEntries = 128;
 
     /// Os contadores honestos (a vista é AFERVADA, não afirmada).
     struct Stats {
@@ -104,9 +106,28 @@ public:
 private:
     bool set_expanded_(const UIDocument& doc, UID id, bool valor);
 
+    // ---- a tabela de expansão por UID INTEGRAL (a cura da D1) --------
+    /// O slot do hash de endereçamento aberto (UID 0 = vazio — o UID
+    /// nulo nunca é chave). A sonda é LINEAR e o apagamento por RECUO
+    /// (backward-shift: sem túmulos, o encadeamento fica sempre denso).
+    /// Capacidade FIXA: zero alocação, chaves por valor INTEGRAL do UID
+    /// (os UIDs que diferem de 256 NÃO partilham estado — o defeito D1
+    /// da auditoria: a tabela de 256 BITS antiga indexava (uid/64)%4 e
+    /// (uid%64), colidindo UIDs a cada 256).
+    static constexpr int kExpSlots = 256;
+    struct ExpSlot {
+        std::uint64_t uid = 0;   // 0 = vazio (o UID nulo nunca é chave)
+        bool on = false;
+    };
+    ExpSlot expanded_[kExpSlots];
+    int  exp_casa_(std::uint64_t uid) const noexcept;   // o slot natural
+    int  exp_slot_(std::uint64_t uid) const noexcept;   // −1 se ausente
+    bool exp_poe_(std::uint64_t uid, bool on) noexcept; // false = cheia
+    void exp_apaga_(std::uint64_t uid) noexcept;        // o recuo da sonda
+    void exp_varre_(const UIDocument& doc);              // mortos saem
+
     Entry entries_[kMaxEntries];
     int count_ = 0;
-    std::uint64_t expanded_era_[4] = {};   // a tabela: bits por UID (256 UIDs)
     Stats stats_;
 };
 
