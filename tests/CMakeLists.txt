@@ -408,6 +408,7 @@ add_executable(test_core
         ../app/src/main/cpp/ui2/UIRenderer.cpp
         ../app/src/main/cpp/ui2/UIComponents.cpp
         ../app/src/main/cpp/ui2/UIApp.cpp
+        ../app/src/main/cpp/ui2/UIInspector.cpp
         test_ui2_core.cpp
         test_ui2_layout.cpp
         test_ui2_transform.cpp
@@ -415,6 +416,7 @@ add_executable(test_core
         test_ui2_components.cpp
         test_ui2_integration.cpp
         test_ui2_interaction.cpp
+        test_ui2_inspector.cpp
         test_sentinels.cpp)
 
 
@@ -589,6 +591,10 @@ set(GONI_CORE_SRCS
         # APP ao sistema UI2 e desenha no Renderer de sempre; o teste do
         # wiring (test_ui2_integration.cpp) liga o platform/main.cpp REAL.
         ${CORE_DIR}/ui2/UIApp.cpp
+        # ILLUSION UI 2.0 (FASE 7-complemento — o INSPECTOR): o modelo de
+        # inspecção/edição pelas tabelas REAIS (selecção + leitura + escrita
+        # por set_transform/set_style/set_paint/style_of — puro C++17)
+        ${CORE_DIR}/ui2/UIInspector.cpp
         test_ui2_core.cpp
         test_ui2_layout.cpp
         test_ui2_transform.cpp
@@ -603,6 +609,10 @@ set(GONI_CORE_SRCS
         # joystick do composto, o espaço local dos gestos, o clip do scroll
         # no hit-test, o foco no 1.º toque, resolução/transformações)
         test_ui2_interaction.cpp
+        # ILLUSION UI 2.0 (FASE 7-complemento — o INSPECTOR): os pins da
+        # inspecção/edição (o modelo puro + o painel no caminho REAL: a
+        # selecção pelo press, o commit pelo Enter do IME, o refresh)
+        test_ui2_inspector.cpp
                 )
 add_executable(c33_virtual ${GONI_CORE_SRCS}
         c33_virtual.cpp)

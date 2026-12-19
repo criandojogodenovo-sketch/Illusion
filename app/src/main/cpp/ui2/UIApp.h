@@ -45,6 +45,7 @@
 #include "ui2/UIAsset.h"
 #include "ui2/UIComponents.h"
 #include "ui2/UIDocument.h"
+#include "ui2/UIInspector.h"
 #include "ui2/UILayoutEngine.h"
 #include "ui2/UIRenderer.h"
 #include "ui2/UITransformEngine.h"
@@ -145,7 +146,35 @@ public:
     bool expandedForTest() const { return expanded_; }
     /// A última máscara de claims do feed (1<<slot — o contrato do main).
     std::uint32_t lastClaimForTest() const { return lastClaim_; }
+
+    // ---- acesso de teste ao INSPECTOR (o complemento da FASE 7) ----------
+    /// O modelo do Inspector (as leituras/escritas pelas tabelas REAIS).
+    UIInspector& inspectorForTest() { return inspector_; }
+    /// O modo INSP está ligado (o opt-in: sem ele o feed segue F6/F7 exacto).
+    bool inspModeForTest() const { return inspMode_; }
+    /// O rect do painel do Inspector (false sse não montado).
+    bool inspPanelRectForTest(float* x, float* y, float* w, float* h) const {
+        return rectForTest(painelInsp_, x, y, w, h);
+    }
+    /// Os campos do painel (os alvos do IME — os testes lhes tocam).
+    UID btnInspForTest() const { return btnInsp_; }
+    UID fldNomeForTest() const { return fldNome_; }
+    UID fldPosxForTest() const { return fldPosx_; }
+    UID fldPosyForTest() const { return fldPosy_; }
+    UID fldRotForTest() const { return fldRot_; }
+    UID fldEscxForTest() const { return fldEscx_; }
+    UID fldEscyForTest() const { return fldEscy_; }
+    UID fldAlfaForTest() const { return fldAlfa_; }
+    UID fldTextoForTest() const { return fldTexto_; }
+    UID fldValorForTest() const { return fldValor_; }
+    UID fldImagemForTest() const { return fldImagem_; }
+    /// O rótulo do TIPO (a linha só-leitura do painel).
+    UID lblTipoForTest() const { return lblTipoValor_; }
     /// O rect da raiz (o sítio do painel — píxeis/afirmações por posição).
+    /// FASE 7-complemento: a raiz ganhou o PAPEL de BANCADA invisível (o
+    /// painel de vidro dos 17 é o FILHO painelDemo_) — o contrato do teste
+    /// segue o MESMO: o rect devolvido é o do PAINEL DEMO (o sítio de
+    /// sempre, os mesmos números).
     bool rootRectForTest(float* x, float* y, float* w, float* h) const;
     /// O rect de QUALQUER componente (a consulta O(1) da tabela da F2).
     bool rectForTest(UID id, float* x, float* y, float* w, float* h) const;
@@ -159,11 +188,16 @@ public:
     void setTransformForTest(UID id, const TransformStyle& st) {
         trans_.set_transform(doc_, id, st);
     }
+    /// O motor de transformações (a leitura da F7-complemento: o quad
+    /// transformado do elemento editado pelo Inspector — a prova de que a
+    /// edição chega à MATRIZ REAL, não a um valor solto).
+    const UITransformEngine& transForTest() const { return trans_; }
     const PaintStyle* paintForTest(UID id) const {
         return rend_.find_paint(id);
     }
     // os UIDs do documento montado (os testes de input precisam deles)
     UID rootForTest() const { return root_; }
+    UID painelDemoForTest() const { return painelDemo_; }
     UID btnMenuForTest() const { return btnMenu_; }
     UID btnContarForTest() const { return btnContar_; }
     UID sliderForTest() const { return slider_; }
@@ -179,8 +213,27 @@ public:
 
 private:
     void build_document_();
+    void build_inspector_panel_();
     void apply_expanded_state_();
     void update_estado_label_();
+
+    // ---- o INSPECTOR (o complemento da FASE 7) ----------------------------
+    /// O UID pertence à SUBÁRVORE do painel do Inspector? (as suas próprias
+    /// ferramentas não seleccionam — o Inspector não inspeciona a si mesmo)
+    bool is_inspector_uid_(UID id) const;
+    /// O UID é um CAMPO do painel (TextInput de edição)?
+    bool is_inspector_field_(UID id) const;
+    /// A chave de propriedade de um campo ("" sse não é campo).
+    const char* insp_field_key_(UID id) const;
+    /// O COMMIT de um campo (o Enter do IME): lê o texto do campo, escreve
+    /// pela propriedade correspondente no elemento SELECIONADO e refresca
+    /// (a escrita pelas TABELAS REAIS via UIInspector).
+    void insp_commit_(UID campo);
+    /// Mostra/esconde o painel do Inspector (a subárvore inteira).
+    void insp_visible_(bool on);
+    /// O REFRESH: recolhe as propriedades do seleccionado e escreve os
+    /// campos do painel (o campo FOCADO fica intacto — o utilizador escreve).
+    void insp_refresh_();
 
     /// O hit-test de um toque (devolve o UID do componente interativo ou
     /// da superfície visível apanhado pelo ponto lógico).
@@ -203,10 +256,23 @@ private:
     void fire_action_(ComponentKind kind, UID id);
 
     // ---- os 17 (os UIDs do documento montado) ----------------------------------
-    UID root_{}, btnMenu_{}, card_{}, coluna_{}, lblEstado_{}, btnContar_{},
+    UID root_{}, painelDemo_{}, btnMenu_{}, btnInsp_{}, card_{}, coluna_{},
+        lblEstado_{}, btnContar_{},
         slider_{}, barra_{}, toggle_{}, campo_{}, scroll_{}, painelScroll_{},
         colunaScroll_{}, menu_{}, artigo_{}, imagem_{}, linha_{}, joystick_{},
         controlos_{};
+
+    // ---- o INSPECTOR (o complemento da FASE 7) -----------------------------
+    UIInspector inspector_;        // o modelo (as tabelas REAIS de sempre)
+    bool inspMode_ = false;       // o opt-in: ligado pelo botao «insp»
+    bool inspDirty_ = false;      // o refresh pendente (por OPERACAO)
+
+    // o painel do inspector (os UIDs da montagem)
+    UID painelInsp_{}, inspCard_{}, inspColuna_{}, lblTipoValor_{};
+    UID rowNome_{}, rowTipo_{}, rowPosx_{}, rowPosy_{}, rowRot_{}, rowEscx_{},
+        rowEscy_{}, rowAlfa_{}, rowTexto_{}, rowValor_{}, rowImagem_;
+    UID fldNome_{}, fldPosx_{}, fldPosy_{}, fldRot_{}, fldEscx_{}, fldEscy_{},
+        fldAlfa_{}, fldTexto_{}, fldValor_{}, fldImagem_;
 
     // ---- os gestos por slot (o rasto do feed) ----------------------------------
     struct Track {

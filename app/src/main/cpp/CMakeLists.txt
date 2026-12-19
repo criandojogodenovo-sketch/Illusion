@@ -311,7 +311,11 @@ add_library(goni_vv SHARED
         # ciclo real (INIT/feed/draw/TERM) — o ÚNICO TU do ui2/ que toca a
         # camada da APP (platform/InputState + ImeQueue + render/GpuAssets);
         # o platform/main.cpp liga-o ao frame (o ponto do g_ui.endFrame).
-        ui2/UIApp.cpp)
+        ui2/UIApp.cpp
+        # ILLUSION UI 2.0 (FASE 7-complemento — o INSPECTOR): o modelo de
+        # inspecção/edição pelas tabelas REAIS (F1 árvore/F2 layout/F3
+        # transform/F4 pintura/F5 componentes — puro C++17, zero GL).
+        ui2/UIInspector.cpp)
 
 if(ANDROID)
         target_sources(goni_vv PRIVATE

@@ -49,6 +49,12 @@ constexpr float kPainelHAberto = 600.f;
 constexpr float kPainelHFechado = 42.f;
 constexpr float kMargem = 12.f;
 
+// o painel do INSPECTOR (o complemento da FASE 7): à esquerda do
+// viewport, longe do painel dos 17 (que acoda ao canto inf.-dir. da
+// janela 3D — os dois SEM se tocarem)
+constexpr float kInspW = 250.f;
+constexpr float kInspH = 410.f;
+
 /// O rótulo dos 17 do painel (o Card título).
 constexpr char kTitulo[] = "UI 2.0 — integração";
 
@@ -93,6 +99,9 @@ void UIApp::init(const FontAtlas* fonte, GpuAssets* gpu, std::uint32_t neutra,
     rend_.init();
 
     build_document_();
+    // F7-complemento: o Inspector liga-se às MESMAS tabelas do hospedeiro
+    // (o modelo por cima dos sistemas REAIS — nenhuma segunda árvore)
+    inspector_.bind(&doc_, &layout_, &trans_, &comps_, &rend_);
     resize(w, h, insets);
     layout_.layout(doc_);   // a PRIMEIRA passagem completa (o hit-test do 1.º frame)
     trans_.update(doc_, layout_);
@@ -109,6 +118,12 @@ void UIApp::term() {
     taps_ = 0;
     actions_ = 0;
     lastClaim_ = 0;
+    // F7-complemento: o modo e a SELECÇÃO também morrem com a sessão (a
+    // remontagem herda NADA — o Inspector renasce desligado e vazio)
+    inspMode_ = false;
+    inspDirty_ = false;
+    inspector_.clear_selection();
+    inspector_.bind(nullptr, nullptr, nullptr, nullptr, nullptr);
     assets_.clear_cache();   // os ids GL morreram no TERM_WINDOW (a casa: cache ≠ verdade)
     // o documento e as tabelas laterais limpam para a remontagem limpa
     if (doc_.root() != nullptr) {
@@ -141,7 +156,7 @@ void UIApp::dock(float vrX, float vrY, float vrW, float vrH) {
     dockVr_[2] = vrW;
     dockVr_[3] = vrH;
     dockValid_ = true;
-    if (!ready_ || root_.value() == 0) {
+    if (!ready_ || painelDemo_.value() == 0) {
         return;
     }
     const ViewportResolver& r = layout_.viewport();
@@ -157,10 +172,11 @@ void UIApp::dock(float vrX, float vrY, float vrW, float vrH) {
         alvoX = br.x;
         alvoY = br.y;
     }
-    // a raiz é PONTO-ÂNCORA ao canto inf.-dir. da área segura: os offsets
-    // são DISTÂNCIAS ÀS ARESTAS da área (a margem e a ALTURA CORRENTE do
-    // painel — o dock re-avalia a cada frame: o expandir re-acoda sozinho)
-    LayoutStyle& st = layout_.style_of(root_);
+    // o painel dos 17 é PONTO-ÂNCORA ao canto inf.-dir. da área segura (o
+    // conteúdo da BANCADA de sempre): os offsets são DISTÂNCIAS ÀS ARESTAS
+    // da área (a margem e a ALTURA CORRENTE do painel — o dock re-avalia a
+    // cada frame: o expandir re-acoda sozinho)
+    LayoutStyle& st = layout_.style_of(painelDemo_);
     const float offL =
         (alvoX - kMargem - kPainelW) - (area.pos.x + area.size.w);
     const float offT =
@@ -169,7 +185,29 @@ void UIApp::dock(float vrX, float vrY, float vrW, float vrH) {
         std::fabs(st.offsets.top - offT) > 0.25f) {
         st.offsets.left = offL;
         st.offsets.top = offT;
-        layout_.invalidate(doc_, root_);
+        layout_.invalidate(doc_, painelDemo_);
+    }
+
+    // O PAINEL DO INSPECTOR acoda ao canto SUP.-ESQ. da mesma janela 3D
+    // (o complemento da FASE 7 — à esquerda, sem tocar no painel dos 17;
+    // o alvo físico→lógico pelo MESMO mapa, o PONTO-ÂNCORA topo-esq.)
+    if (inspMode_ || painelInsp_.value() != 0) {
+        float inspX = area.pos.x;
+        float inspY = area.pos.y;
+        if (vrW > 8.f && vrH > 8.f) {
+            const Vec2 tl = r.to_logical(vrX, vrY);
+            inspX = tl.x;
+            inspY = tl.y;
+        }
+        LayoutStyle& si = layout_.style_of(painelInsp_);
+        const float iL = (inspX + kMargem) - area.pos.x;
+        const float iT = (inspY + kMargem) - area.pos.y;
+        if (std::fabs(si.offsets.left - iL) > 0.25f ||
+            std::fabs(si.offsets.top - iT) > 0.25f) {
+            si.offsets.left = iL;
+            si.offsets.top = iT;
+            layout_.invalidate(doc_, painelInsp_);
+        }
     }
 }
 
@@ -177,38 +215,72 @@ void UIApp::dock(float vrX, float vrY, float vrW, float vrH) {
 // o documento dos 17 (a montagem — por OPERAÇÃO, nunca por frame)
 // ---------------------------------------------------------------------------
 void UIApp::build_document_() {
-    // A RAIZ: o painel de VIDRO ancorado ao canto INFERIOR direito da
-    // JANELHA 3D (o dock por frame segue o viewRect — em baixo: longe do
-    // chrome do topo (toolbar/vpchrome flutuante) e das sondas do gizmo
-    // do editor; a ÁREA SEGURA FÍSICA entra no resize)
-    root_ = add_component(doc_, layout_, comps_, rend_, ComponentKind::GlassPanel);
+    // A RAIZ ganhou o papel de BANCADA invisível (o complemento da FASE 7:
+    // a bancada enche a ÁREA SEGURA e os PAINÉIS — o dos 17 e o do
+    // Inspector — ancoram NELA como filhos; sem pintura visível a bancada
+    // NÃO emite NADA no walk e NÃO reclama toques no hit-test — os
+    // painéis filhos reclamam os SEUS rects, como sempre)
+    root_ = add_component(doc_, layout_, comps_, rend_, ComponentKind::Panel);
     {
         LayoutStyle& st = layout_.style_of(root_);
+        st.anchors = {0.f, 0.f, 1.f, 1.f};   // stretch × stretch
+        st.width_mode = SizeMode::Stretch;
+        st.height_mode = SizeMode::Stretch;
+        st.area = AreaRef::SafeArea;
+        PaintStyle bancada = component_default_paint(ComponentKind::Panel);
+        bancada.visible = false;   // o contrato da F4: invisível não emite
+        rend_.set_paint(root_, bancada);
+        set_texto(comps_.style_of(root_), "");
+    }
+
+    // O PAINEL DE VIDRO DOS 17 (o FILHO — a MESMA ancoração de sempre: o
+    // canto inferior direito da JANELHA 3D, o dock por frame segue o
+    // viewRect; a área de ancoragem é o conteúdo da BANCADA == a área
+    // segura — os MESMOS números de sempre, os testes não mexem)
+    painelDemo_ = add_component(doc_, layout_, comps_, rend_,
+                                ComponentKind::GlassPanel, root_);
+    {
+        LayoutStyle& st = layout_.style_of(painelDemo_);
         st.anchors = Anchors::preset(AnchorPreset::BottomRight);
         st.width_mode = SizeMode::Fixed;
         st.height_mode = SizeMode::Fixed;
         st.fixed = {kPainelW, kPainelHFechado};
         st.offsets.left = -(kPainelW + kMargem);
         st.offsets.top = -(kPainelHFechado + kMargem);
-        st.area = AreaRef::SafeArea;
-        set_texto(comps_.style_of(root_), "");
+        set_texto(comps_.style_of(painelDemo_), "");
     }
 
-    // 1 — O BOTÃO QUE ABRE/FECHA (sempre visível: o footprint pequeno do
-    // colapsado; o painel completo mora atrás dele)
-    btnMenu_ = add_component(doc_, layout_, comps_, rend_, ComponentKind::Button, root_);
+    // 1 — O BOTÃO QUE ABRE/FECHA (esq. da barra do topo — o footprint
+    // pequeno do colapsado; o painel completo mora atrás dele)
+    btnMenu_ = add_component(doc_, layout_, comps_, rend_,
+                             ComponentKind::Button, painelDemo_);
     {
         LayoutStyle& st = layout_.style_of(btnMenu_);
-        st.anchors = {0.f, 0.f, 1.f, 0.f};   // x stretch · y ponto-topo
+        st.anchors = {0.f, 0.f, 0.62f, 0.f};   // x stretch até 62% · y topo
         st.width_mode = SizeMode::Stretch;
         st.height_mode = SizeMode::Fixed;
         st.fixed.h = 30.f;
-        st.offsets = {8.f, 8.f, 6.f, 0.f};
+        st.offsets = {8.f, 8.f, 0.f, 0.f};
         set_texto(comps_.style_of(btnMenu_), "UI 2.0 +");
     }
 
+    // 1b — O BOTÃO DO INSPECTOR (o OPT-IN do complemento da FASE 7: sem
+    // ele ligado o feed segue o caminho F6/F7 EXACTO — nenhuma selecção,
+    // nenhum painel extra, nenhum claim novo nos testes de regressão)
+    btnInsp_ = add_component(doc_, layout_, comps_, rend_,
+                             ComponentKind::Button, painelDemo_);
+    {
+        LayoutStyle& st = layout_.style_of(btnInsp_);
+        st.anchors = {0.62f, 0.f, 1.f, 0.f};   // o resto da barra do topo
+        st.width_mode = SizeMode::Stretch;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed.h = 30.f;
+        st.offsets = {4.f, 8.f, 6.f, 0.f};
+        set_texto(comps_.style_of(btnInsp_), "insp:off");
+    }
+
     // 2 — O CARTÃO do cabeçalho (título no topo + separador da F5)
-    card_ = add_component(doc_, layout_, comps_, rend_, ComponentKind::Card, root_);
+    card_ = add_component(doc_, layout_, comps_, rend_, ComponentKind::Card, painelDemo_);
     {
         LayoutStyle& st = layout_.style_of(card_);
         st.anchors = {0.f, 0.f, 1.f, 0.f};
@@ -220,7 +292,7 @@ void UIApp::build_document_() {
     }
 
     // 3 — A COLUNA do conteúdo (o contentor da F2 empilha)
-    coluna_ = add_component(doc_, layout_, comps_, rend_, ComponentKind::Column, root_);
+    coluna_ = add_component(doc_, layout_, comps_, rend_, ComponentKind::Column, painelDemo_);
     {
         LayoutStyle& st = layout_.style_of(coluna_);
         st.anchors = {0.f, 0.f, 1.f, 1.f};   // stretch x · stretch y (topo→fundo)
@@ -430,12 +502,337 @@ void UIApp::build_document_() {
         set_texto(comps_.style_of(controlos_), "A\nB");
     }
 
+    build_inspector_panel_();
     apply_expanded_state_();
     layout_.invalidate_all();   // a montagem: a próxima passagem é completa
 }
 
+// ---------------------------------------------------------------------------
+// o painel do INSPECTOR (o complemento da FASE 7 — a montagem por
+// OPERAÇÃO: nasce ESCONDIDO, sem selecção; os campos são TextInput da F5
+// e o commit é o Enter do IME — o MESMO mecanismo do campo dos 17)
+// ---------------------------------------------------------------------------
+void UIApp::build_inspector_panel_() {
+    // O PAINEL de vidro (o MESMO look da casa — acoda ao canto sup.-esq.
+    // da janela 3D pelo dock; invisível até haver SELECÇÃO com o modo on)
+    painelInsp_ = add_component(doc_, layout_, comps_, rend_,
+                                ComponentKind::GlassPanel, root_);
+    {
+        LayoutStyle& st = layout_.style_of(painelInsp_);
+        st.anchors = Anchors::preset(AnchorPreset::TopLeft);
+        st.width_mode = SizeMode::Fixed;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed = {kInspW, kInspH};
+        st.offsets.left = kMargem;   // o dock actualiza (ao viewRect real)
+        st.offsets.top = kMargem;
+        set_texto(comps_.style_of(painelInsp_), "");
+    }
+
+    // O CARTÃO do título (o cabeçalho do painel)
+    inspCard_ = add_component(doc_, layout_, comps_, rend_,
+                              ComponentKind::Card, painelInsp_);
+    {
+        LayoutStyle& st = layout_.style_of(inspCard_);
+        st.anchors = {0.f, 0.f, 1.f, 0.f};
+        st.width_mode = SizeMode::Stretch;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed.h = 42.f;
+        st.offsets = {8.f, 8.f, 8.f, 0.f};
+        set_texto(comps_.style_of(inspCard_), "INSPECTOR");
+    }
+
+    // A COLUNA das linhas (o contentor da F2 empilha as linhas)
+    inspColuna_ = add_component(doc_, layout_, comps_, rend_,
+                                ComponentKind::Column, painelInsp_);
+    {
+        LayoutStyle& st = layout_.style_of(inspColuna_);
+        st.anchors = {0.f, 0.f, 1.f, 1.f};
+        st.width_mode = SizeMode::Stretch;
+        st.height_mode = SizeMode::Stretch;
+        st.offsets = {8.f, 52.f, 8.f, 8.f};
+        st.container = ContainerKind::Column;
+        st.spacing = 4.f;
+        st.child_align_h = HAlign::Start;
+    }
+
+    // AS LINHAS: cada uma um ROW { rótulo fixo + campo } — os campos são
+    // TextInput da F5 (o foco/IME/Enter o caminho REAL da F6); a linha do
+    // tipo é SÓ-LEITURA (Label — nunca um campo que não escreve nada)
+    const struct {
+        UID* row;
+        UID* campo;
+        const char* etiqueta;
+        bool editavel;
+    } defs[] = {
+        {&rowNome_,   &fldNome_,   "nome",   true },
+        {&rowTipo_,   nullptr,     "tipo",   false},
+        {&rowPosx_,   &fldPosx_,   "pos.x",  true },
+        {&rowPosy_,   &fldPosy_,   "pos.y",  true },
+        {&rowRot_,    &fldRot_,    "rot",    true },
+        {&rowEscx_,   &fldEscx_,   "esc.x",  true },
+        {&rowEscy_,   &fldEscy_,   "esc.y",  true },
+        {&rowAlfa_,   &fldAlfa_,   "alfa",   true },
+        {&rowTexto_,  &fldTexto_,  "texto",  true },
+        {&rowValor_,  &fldValor_,  "valor",  true },
+        {&rowImagem_, &fldImagem_, "imagem", true },
+    };
+    for (const auto& d : defs) {
+        *d.row = add_component(doc_, layout_, comps_, rend_,
+                               ComponentKind::Row, inspColuna_);
+        {
+            LayoutStyle& st = layout_.style_of(*d.row);
+            st.offsets = Offsets{};
+            st.anchors = {0.f, 0.f, 1.f, 0.f};
+            st.width_mode = SizeMode::Stretch;
+            st.height_mode = SizeMode::Fixed;
+            st.fixed.h = 30.f;
+            st.container = ContainerKind::Row;
+            st.spacing = 4.f;
+            st.child_align_v = VAlign::Start;
+        }
+        // o rótulo (Label fixo à esquerda)
+        const UID rot = add_component(doc_, layout_, comps_, rend_,
+                                      ComponentKind::Label, *d.row);
+        {
+            LayoutStyle& st = layout_.style_of(rot);
+            st.offsets = Offsets{};
+            st.anchors = {0.f, 0.f, 0.f, 0.f};
+            st.width_mode = SizeMode::Fixed;
+            st.height_mode = SizeMode::Fixed;
+            st.fixed = {66.f, 28.f};
+            set_texto(comps_.style_of(rot), d.etiqueta);
+        }
+        if (d.editavel) {
+            // o CAMPO (TextInput — o IME da casa escreve; o Enter COMMIT)
+            *d.campo = add_component(doc_, layout_, comps_, rend_,
+                                    ComponentKind::TextInput, *d.row);
+            LayoutStyle& st = layout_.style_of(*d.campo);
+            st.offsets = Offsets{};
+            st.anchors = {0.f, 0.f, 0.f, 0.f};
+            st.width_mode = SizeMode::Fixed;
+            st.height_mode = SizeMode::Fixed;
+            st.fixed = {150.f, 30.f};
+            set_texto(comps_.style_of(*d.campo), "");
+        } else {
+            // a linha SÓ-LEITURA: o valor é um Label (o tipo — nunca um
+            // campo falso que não escreve em lado nenhum)
+            lblTipoValor_ = add_component(doc_, layout_, comps_, rend_,
+                                          ComponentKind::Label, *d.row);
+            LayoutStyle& st = layout_.style_of(lblTipoValor_);
+            st.offsets = Offsets{};
+            st.anchors = {0.f, 0.f, 0.f, 0.f};
+            st.width_mode = SizeMode::Fixed;
+            st.height_mode = SizeMode::Fixed;
+            st.fixed = {150.f, 28.f};
+            set_texto(comps_.style_of(lblTipoValor_), "—");
+        }
+    }
+
+    // nasce ESCONDIDO (a subárvore inteira — o contrato da F4: invisível
+    // não emite, o hit-test segue; nenhum claim, nenhum quad)
+    insp_visible_(false);
+}
+
+/// A subárvore do painel do Inspector (mostrar/esconder — por OPERAÇÃO).
+void UIApp::insp_visible_(bool on) {
+    UIComponent* no = doc_.find(painelInsp_);
+    if (no == nullptr) {
+        return;
+    }
+    no->for_each_in_subtree([&](UIComponent* n) {
+        PaintStyle p = component_default_paint(
+            comps_.find_style(n->id()) != nullptr
+                ? comps_.find_style(n->id())->kind
+                : ComponentKind::Panel);
+        const PaintStyle* cur = rend_.find_paint(n->id());
+        if (cur != nullptr) {
+            p = *cur;
+        }
+        p.visible = on;
+        rend_.set_paint(n->id(), p);
+        return true;
+    });
+}
+
+/// O UID pertence à subárvore do painel do Inspector?
+bool UIApp::is_inspector_uid_(UID id) const {
+    if (id.value() == 0 || painelInsp_.value() == 0) {
+        return false;
+    }
+    for (const UIComponent* no = doc_.find(id); no != nullptr;
+         no = no->parent()) {
+        if (no->id() == painelInsp_) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// O UID é um CAMPO de edição do painel?
+bool UIApp::is_inspector_field_(UID id) const {
+    const UID campos[] = {fldNome_, fldPosx_, fldPosy_, fldRot_, fldEscx_,
+                          fldEscy_, fldAlfa_, fldTexto_, fldValor_,
+                          fldImagem_};
+    for (UID c : campos) {
+        if (id == c) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// A chave de propriedade de um campo do painel.
+const char* UIApp::insp_field_key_(UID id) const {
+    if (id == fldNome_) return "nome";
+    if (id == fldPosx_) return "pos.x";
+    if (id == fldPosy_) return "pos.y";
+    if (id == fldRot_) return "rot";
+    if (id == fldEscx_) return "esc.x";
+    if (id == fldEscy_) return "esc.y";
+    if (id == fldAlfa_) return "alfa";
+    if (id == fldTexto_) return "texto";
+    if (id == fldValor_) return "valor";
+    if (id == fldImagem_) return "imagem";
+    return "";
+}
+
+/// O COMMIT de um campo: o texto do campo → a propriedade REAL do
+/// elemento SELECIONADO (pelas tabelas de sempre via UIInspector).
+void UIApp::insp_commit_(UID campo) {
+    if (campo.value() == 0 || !inspMode_) {
+        return;
+    }
+    const char* chave = insp_field_key_(campo);
+    if (chave[0] == '\0') {
+        return;
+    }
+    const ComponentStyle* cs = comps_.find_style(campo);
+    if (cs == nullptr) {
+        return;
+    }
+    const char* texto = cs->text;
+
+    // as chaves de TEXTO (nome/texto/imagem) escrevem a cadeia DIRECTA
+    if (std::strcmp(chave, "nome") == 0 ||
+        std::strcmp(chave, "texto") == 0 ||
+        std::strcmp(chave, "imagem") == 0) {
+        inspector_.set_text(chave, texto);
+        inspDirty_ = true;
+        return;
+    }
+
+    // as chaves FLOAT: o parse ESTRICTO (a cadeia inteira tem de ser o
+    // número — o lixo recusa, o estado fica intacto, o refresh repõe)
+    char* fim = nullptr;
+    const float v = std::strtof(texto, &fim);
+    if (fim == texto) {
+        inspDirty_ = true;   // nada escrito — o refresh repõe o valor real
+        return;
+    }
+    while (fim != nullptr && *fim != '\0') {
+        if (*fim != ' ') {
+            inspDirty_ = true;   // lixo no fim: recusa (a protecção da ordem)
+            return;
+        }
+        ++fim;
+    }
+    inspector_.set_float(chave, v);
+    inspDirty_ = true;   // o refresh mostra o valor CANÓNICO (clamps etc.)
+}
+
+/// O REFRESH do painel: recolhe as propriedades do SELECIONADO e escreve
+/// os campos (o campo FOCADO fica intacto — o utilizador escreve nele).
+void UIApp::insp_refresh_() {
+    inspDirty_ = false;
+    const int n = inspector_.collect();
+    const UID sel = inspector_.selection();
+
+    // SEM selecção (ou morta): o painel ESCONDA-SE (a sincronização: nada
+    // apresentado de elemento que não seja o seleccionado)
+    if (n == 0 || sel.value() == 0) {
+        insp_visible_(false);
+        return;
+    }
+    insp_visible_(true);
+
+    // o TIPO do seleccionado (a linha só-leitura + a aplicabilidade das
+    // linhas por-tipo — a lista honesta: o que o tipo não suporta ESCONDE)
+    const ComponentStyle* cs = comps_.find_style(sel);
+    const ComponentKind kind =
+        (cs != nullptr) ? cs->kind : ComponentKind::Panel;
+    set_texto(comps_.style_of(lblTipoValor_), inspector_.prop_text("tipo"));
+
+    auto escreve = [&](UID campo, const char* chave) {
+        if (campo.value() == 0 || focused_ == campo) {
+            return;   // o campo focado é do utilizador (não se calça em cima)
+        }
+        set_texto(comps_.style_of(campo), inspector_.prop_text(chave));
+    };
+    escreve(fldNome_, "nome");
+    escreve(fldPosx_, "pos.x");
+    escreve(fldPosy_, "pos.y");
+    escreve(fldRot_, "rot");
+    escreve(fldEscx_, "esc.x");
+    escreve(fldEscy_, "esc.y");
+    escreve(fldAlfa_, "alfa");
+    escreve(fldTexto_, "texto");
+    escreve(fldValor_, "valor");
+    escreve(fldImagem_, "imagem");
+
+    // a aplicabilidade por tipo: as linhas que o tipo não suporta escondem
+    // (texto: os portadores de texto; valor: os portadores de valor;
+    // imagem: o Image — NUNCA campos falsos no painel)
+    const bool temTexto =
+        (cs != nullptr) &&
+        (kind == ComponentKind::Label || kind == ComponentKind::Button ||
+         kind == ComponentKind::Card || kind == ComponentKind::Article ||
+         kind == ComponentKind::Menu || kind == ComponentKind::TextInput ||
+         kind == ComponentKind::TouchControls);
+    const bool temValor =
+        (cs != nullptr) &&
+        (kind == ComponentKind::Slider || kind == ComponentKind::Toggle ||
+         kind == ComponentKind::HealthBar || kind == ComponentKind::Scroll);
+    const bool temImagem = kind == ComponentKind::Image;
+
+    const struct {
+        UID row;
+        bool aplicavel;
+    } linhas[] = {
+        {rowNome_, true},
+        {rowTipo_, true},
+        {rowPosx_, true},
+        {rowPosy_, true},
+        {rowRot_, true},
+        {rowEscx_, true},
+        {rowEscy_, true},
+        {rowAlfa_, true},
+        {rowTexto_, temTexto},
+        {rowValor_, temValor},
+        {rowImagem_, temImagem},
+    };
+    for (const auto& l : linhas) {
+        UIComponent* no = doc_.find(l.row);
+        if (no == nullptr) {
+            continue;
+        }
+        no->for_each_in_subtree([&](UIComponent* filho) {
+            PaintStyle p = component_default_paint(
+                comps_.find_style(filho->id()) != nullptr
+                    ? comps_.find_style(filho->id())->kind
+                    : ComponentKind::Panel);
+            const PaintStyle* cur = rend_.find_paint(filho->id());
+            if (cur != nullptr) {
+                p = *cur;
+            }
+            p.visible = l.aplicavel;
+            rend_.set_paint(filho->id(), p);
+            return true;
+        });
+    }
+}
+
 void UIApp::apply_expanded_state_() {
-    LayoutStyle& st = layout_.style_of(root_);
+    LayoutStyle& st = layout_.style_of(painelDemo_);
     st.fixed.h = expanded_ ? kPainelHAberto : kPainelHFechado;
     // os filhos do painel escondem-se no recolhido (o contrato da F4:
     // invisível não emite — e o hit-test da FASE 6 segue o MESMO contrato)
@@ -490,6 +887,12 @@ std::uint32_t UIApp::feed(const InputState& input) {
                     ++i;
                 }
                 cs.text[len + i] = '\0';
+                // F7-complemento: o texto do elemento SELECIONADO muda em
+                // tempo real (o campo «texto» do painel segue o que se
+                // escreve — a sincronização elemento→Inspector)
+                if (inspMode_ && focused_ == inspector_.selection()) {
+                    inspDirty_ = true;
+                }
             } else if (ev.key == ime::Key::Del) {
                 std::size_t len = std::strlen(cs.text);
                 while (len > 0 &&
@@ -501,8 +904,16 @@ std::uint32_t UIApp::feed(const InputState& input) {
                     --len;
                 }
                 cs.text[len] = '\0';
+                if (inspMode_ && focused_ == inspector_.selection()) {
+                    inspDirty_ = true;
+                }
             } else if (ev.key == ime::Key::Enter) {
-                // o Enter fecha o campo (o fim da edição — o blur)
+                // F7-complemento — O COMMIT do campo do INSPECTOR (o Enter
+                // fecha a edição e ESCREVE a propriedade REAL do elemento
+                // seleccionado; o caminho do campo dos 17 segue EXACTO)
+                if (inspMode_ && is_inspector_field_(focused_)) {
+                    insp_commit_(focused_);
+                }
                 focused_ = UID{};
                 if (ime_ != nullptr) {
                     ime_(false, imeUser_);
@@ -518,6 +929,17 @@ std::uint32_t UIApp::feed(const InputState& input) {
             const Vec2 pl = layout_.viewport().to_logical(px, py);
             Hit h;
             if (hit_test_(*doc_.root(), pl, &h)) {
+                // F7-complemento — A SELECÇÃO NO VIEWPORT: o press sobre um
+                // elemento (com o modo INSP ligado) selecciona O QUE SE TOCA
+                // (o Unity-tap: o alvo do gesto é o elemento inspecionado).
+                // As ferramentas do PRÓPRIO painel NÃO seleccionam (o
+                // Inspector não inspeciona a si mesmo) e SEM o modo ligado
+                // o caminho segue o F6/F7 EXACTO (a regressão zero — os
+                // testes antigos seguem verdes sem uma linha mexida)
+                if (inspMode_ && !is_inspector_uid_(h.uid)) {
+                    inspector_.select(h.uid);
+                    inspDirty_ = true;
+                }
                 Track& t = track_[slot];
                 t.uid = h.uid;
                 t.kind = h.kind;
@@ -580,6 +1002,13 @@ std::uint32_t UIApp::feed(const InputState& input) {
                 rend_.set_paint(h.uid, p);
             } else {
                 track_[slot] = Track{};   // nasceu fora: NÃO reclama o slot
+                // F7-complemento: nascer FORA (o vazio do viewport) LIMPA a
+                // selecção com o modo ligado (o deselect da casa — o MESMO
+                // contrato do viewportTapClearsSelection do editor velho)
+                if (inspMode_ && inspector_.selection().value() != 0) {
+                    inspector_.clear_selection();
+                    inspDirty_ = true;
+                }
             }
         } else if (track_[slot].active && input.down(slot)) {
             // F7 — O CLAIM PERSISTE ENQUANTO O GESTO É NOSSO (o MESMO
@@ -611,6 +1040,11 @@ std::uint32_t UIApp::feed(const InputState& input) {
                     // a LIGAÇÃO real: o slider conduz a barra (o elemento
                     // actualiza-se durante a execução)
                     comps_.style_of(barra_).value = cs.value;
+                    // F7-complemento: o valor do SELECIONADO muda ao vivo —
+                    // o campo «valor» do painel segue (a sincronização)
+                    if (inspMode_ && t.uid == inspector_.selection()) {
+                        inspDirty_ = true;
+                    }
                 }
                 break;
             }
@@ -685,6 +1119,12 @@ std::uint32_t UIApp::feed(const InputState& input) {
             t = Track{};
         }
     }
+    // F7-complemento — O REFRESH pendente do painel (por OPERAÇÃO: só
+    // quando algo tocou a selecção/estado — nunca por frame parado; o
+    // refresh é o que ACTUALIZA o Inspector: a sincronização exigida)
+    if (inspDirty_) {
+        insp_refresh_();
+    }
     lastClaim_ = mask;   // a prova do contrato (os testes e o relatório lêem-na)
     return mask;
 }
@@ -715,10 +1155,21 @@ bool UIApp::pointer_release_(std::uint32_t slot, const InputState& input) {
             if (ime_ != nullptr) {
                 ime_(true, imeUser_);
             }
+            // F7-complemento — o CAMPO do painel começa VAZIO ao focar (o
+            // «select-all» do teclado móvel: escreve-se o valor NOVO, não
+            // se apaga o antigo com 20 DELs; o blur sem Enter repõe pelo
+            // refresh — o campo nunca fica a mentir)
+            if (is_inspector_field_(uid)) {
+                set_texto(comps_.style_of(uid), "");
+            }
         } else if (!dentro && focused_ == uid) {
             focused_ = UID{};
             if (ime_ != nullptr) {
                 ime_(false, imeUser_);
+            }
+            // o blur de um campo do painel sem commit repõe o valor REAL
+            if (is_inspector_field_(uid)) {
+                inspDirty_ = true;
             }
         }
     }
@@ -746,14 +1197,31 @@ bool UIApp::pointer_release_(std::uint32_t slot, const InputState& input) {
                 // não conta no rótulo: o rótulo conta as acções de JOGO)
                 expanded_ = !expanded_;
                 apply_expanded_state_();
+            } else if (uid == btnInsp_) {
+                // F7-complemento — O OPT-IN DO INSPECTOR: liga/desliga o
+                // modo; ao DESLIGAR a selecção cai e o painel esconde (a
+                // sessão de inspecção termina limpa)
+                inspMode_ = !inspMode_;
+                set_texto(comps_.style_of(btnInsp_),
+                          inspMode_ ? "insp:on" : "insp:off");
+                if (!inspMode_) {
+                    inspector_.clear_selection();
+                }
+                inspDirty_ = true;
             } else {
                 ++taps_;
                 update_estado_label_();
+                if (inspMode_ && uid == inspector_.selection()) {
+                    inspDirty_ = true;
+                }
             }
             fired = true;
             break;
         case ComponentKind::Toggle:
             cs.value = (cs.value > 0.5f) ? 0.f : 1.f;
+            if (inspMode_ && uid == inspector_.selection()) {
+                inspDirty_ = true;   // o valor virou — o painel segue
+            }
             fired = true;
             break;
         case ComponentKind::Menu: {
@@ -987,7 +1455,10 @@ const char* UIApp::counterTextForTest() const {
 }
 
 bool UIApp::rootRectForTest(float* x, float* y, float* w, float* h) const {
-    return rectForTest(root_, x, y, w, h);
+    // o sítio do PAINEL DOS 17 (o filho painelDemo_ — a raiz é a bancada
+    // invisível do complemento; o contrato segue o MESMO: os números de
+    // sempre do painel de vidro)
+    return rectForTest(painelDemo_, x, y, w, h);
 }
 
 bool UIApp::rectForTest(UID id, float* x, float* y, float* w, float* h) const {
