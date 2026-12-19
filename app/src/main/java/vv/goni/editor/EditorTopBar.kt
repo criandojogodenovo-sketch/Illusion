@@ -1,26 +1,35 @@
 package vv.goni.editor
 
-// ILLUSION 1.2.0 (STAGE 1.2) — A TOOLBAR E A BARRA DE ESTADO DO EDITOR.
+// ILLUSION REDESIGN UX/UI — A TOOLBAR E A BARRA DE ESTADO DO EDITOR (v2).
 //
-// O REPAIR DA REGRESSÃO (a 1.1.0 mandava TODOS os ~24 botões numa linha
-// scrollable de 40dp — no C33 de 800dp os TOGGLES DOS PAINÉIS e as abas
-// do baixo ficavam FORA DO ECRÃ no fim do scroll: o dono não tinha onde
-// abrir a hierarquia nem o conjunto de baixo):
+// O REDESIGN §5.1 do briefing (o telemóvel PRIMEIRO): a barra de topo
+// do telemóvel é COMPACTA — «deve apresentar apenas as acções mais
+// importantes: Menu principal · Estado do projecto · Guardar · Undo ·
+// Redo · Play/Stop · Acesso às ferramentas adicionais. As acções
+// secundárias devem ser organizadas em menus acessíveis. Não tentar
+// apresentar todas as ferramentas numa única linha.»
 //
-//   A TOOLBAR DE TOPO = o GLOBAL: [☰] [ILLUSION · projeto/cena (+ o ●
-//   dirty) — LARGURA FLEXÍVEL, nunca truncada à má sorte] | [hierarquia]
-//   [inspector] [consola] [assets] [animação] | [undo] [redo] [guardar]
-//   | [o indicador da bridge] [a UI CLÁSSICA C++] — os PAINÉIS vêm CEDO
-//   (a lesão da 1.1.0 nunca volta) e a barra CABE num ecrã de 700dp SEM
-//   scroll (o scroll fica só como rede de segurança do estreito).
+//   O TELEMÓVEL (compact=true): [☰ menu] [ILLUSION · projecto/cena ·
+//   dirty — largura flexível] | [undo] [redo] [guardar] | [▶︎/⏸/■] —
+//   e NADA mais; os TOGGLES DOS PAINÉIS vivem na NAVEGAÇÃO INFERIOR, as
+//   ferramentas adicionais e a UI clássica C++ vivem no menu ☰.
 //
-//   A TOOLBAR DO VIEWPORT (ViewportToolbar, NOVA) = as FERRAMENTAS DA
-//   VISTA, flutuando na borda de CIMA do buraco (o padrão dos editores
+//   O LARGO (compact=false): a barra de sempre da 1.2.0 — [☰] [ILLUSION ·
+//   projecto/cena (+ o ● dirty)] | [hierarquia] [inspector] [consola]
+//   [assets] [animação] [debugger] [performance] | [undo] [redo]
+//   [guardar] | [o indicador da bridge] [a UI CLÁSSICA C++] — os PAINÉIS
+//   vêm CEDO (a lesão da 1.1.0 nunca volta) e o scroll fica como rede de
+//   segurança do estreito.
+//
+//   A TOOLBAR DO VIEWPORT (ViewportToolbar): as FERRAMENTAS DA VISTA,
+//   flutuando na borda de CIMA do buraco (o padrão dos editores
 //   profissionais — o vpchrome do editor C++ é o molde): [▶︎/⏸/■] |
 //   [mover/rodar/escalar] [o snap com o valor] [repor câmara].
 //
-// A BARRA DE ESTADO: fps · TICs · verts · draw calls · instâncias — a
-// FONTE ÚNICA DrawStats da engine (os MESMOS números da barra C++).
+// A BARRA DE ESTADO ganha o INDICADOR DA BRIDGE (o honesto verde/âmbar
+// — nunca verde falso) ao lado dos números: no telemóvel a barra de
+// topo não tem espaço para o ponto, e o estado da ponte é informação de
+// ESTADO (o sítio dela é a barra de estado).
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,9 +46,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +65,231 @@ import androidx.compose.ui.unit.dp
 /** A toolbar do editor — o GLOBAL (todas as ações são reais). */
 @Composable
 fun EditorTopBar(
+    snap: EditorSnapshot,
+    bridgeOk: Boolean,
+    layout: EditorLayoutState,
+    wide: Boolean,
+    compact: Boolean,
+    onExitEditor: () -> Unit,
+    onClassicUi: () -> Unit,
+) {
+    if (compact) {
+        CompactTopBar(
+            snap = snap,
+            layout = layout,
+            onExitEditor = onExitEditor,
+            onClassicUi = onClassicUi,
+        )
+    } else {
+        WideTopBar(
+            snap = snap,
+            bridgeOk = bridgeOk,
+            layout = layout,
+            wide = wide,
+            onExitEditor = onExitEditor,
+            onClassicUi = onClassicUi,
+        )
+    }
+}
+
+/**
+ * A BARRA COMPACTA do telemóvel (o briefing §5.1: só o essencial — o
+ * resto vive no menu ☰ e na navegação inferior). O MENU ☰ é o «acesso
+ * às ferramentas adicionais»: Animação · Debugger · Performance · a UI
+ * clássica C++ · sair para o hub.
+ */
+@Composable
+private fun CompactTopBar(
+    snap: EditorSnapshot,
+    layout: EditorLayoutState,
+    onExitEditor: () -> Unit,
+    onClassicUi: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(IllusionDims.topBarH)
+            .background(IllusionTokens.toolbarBg.copy(alpha = 0.99f))
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        // [☰] o MENU PRINCIPAL (as secundárias organizadas em menus)
+        Box {
+            Icon(
+                IllusionIcons.menu,
+                contentDescription = "menu principal",
+                tint = IllusionTokens.textPrimary,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable { menuOpen = true }
+                    .padding(8.dp),
+            )
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                containerColor = IllusionTokens.elevated,
+            ) {
+                // as FERRAMENTAS ADICIONAIS (as que não têm aba directa)
+                DropdownMenuItem(
+                    text = { Text("Animação", color = IllusionTokens.textPrimary) },
+                    leadingIcon = {
+                        Icon(
+                            IllusionIcons.timeline,
+                            contentDescription = null,
+                            tint = if (layout.bottomTab == BottomTab.ANIMATION) {
+                                IllusionTokens.sapphire
+                            } else {
+                                IllusionTokens.textSecondary
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    onClick = {
+                        menuOpen = false
+                        openPhoneTool(layout, NavTool.ANIMATION)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Debugger", color = IllusionTokens.textPrimary) },
+                    leadingIcon = {
+                        Icon(
+                            IllusionIcons.bug,
+                            contentDescription = null,
+                            tint = if (layout.bottomTab == BottomTab.DEBUGGER) {
+                                IllusionTokens.sapphire
+                            } else {
+                                IllusionTokens.textSecondary
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    onClick = {
+                        menuOpen = false
+                        openPhoneTool(layout, NavTool.DEBUGGER)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Performance", color = IllusionTokens.textPrimary) },
+                    leadingIcon = {
+                        Icon(
+                            IllusionIcons.gauge,
+                            contentDescription = null,
+                            tint = if (layout.bottomTab == BottomTab.PERFORMANCE) {
+                                IllusionTokens.sapphire
+                            } else {
+                                IllusionTokens.textSecondary
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    onClick = {
+                        menuOpen = false
+                        openPhoneTool(layout, NavTool.PERFORMANCE)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("UI clássica C++", color = IllusionTokens.textPrimary) },
+                    leadingIcon = {
+                        Icon(
+                            IllusionIcons.classicUi,
+                            contentDescription = null,
+                            tint = IllusionTokens.textSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onClassicUi()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Sair para os projetos", color = IllusionTokens.textPrimary) },
+                    leadingIcon = {
+                        Icon(
+                            IllusionIcons.home,
+                            contentDescription = null,
+                            tint = IllusionTokens.textSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onExitEditor()
+                    },
+                )
+            }
+        }
+
+        // o ESTADO DO PROJECTO (a largura flexível — nunca truncado à má
+        // sorte; o ● do dirty junto à marca)
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(horizontal = 4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "ILLUSION",
+                    style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                    color = IllusionTokens.sapphire,
+                    maxLines = 1,
+                )
+                if (snap.dirty) {
+                    Box(
+                        Modifier
+                            .padding(start = 5.dp)
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(IllusionTokens.warn),
+                    )
+                }
+            }
+            Text(
+                text = projectLine(snap),
+                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                color = IllusionTokens.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        // [undo] [redo] [guardar] — as acções IMPORTANTES
+        ToolDivider()
+        ToolIcon(
+            IllusionIcons.undo, "desfazer",
+            tint = if (snap.editor.canUndo) IllusionTokens.textPrimary
+            else IllusionTokens.textDisabled,
+        ) {
+            if (snap.editor.canUndo) EditorClient.send("undo")
+        }
+        ToolIcon(
+            IllusionIcons.redo, "refazer",
+            tint = if (snap.editor.canRedo) IllusionTokens.textPrimary
+            else IllusionTokens.textDisabled,
+        ) {
+            if (snap.editor.canRedo) EditorClient.send("redo")
+        }
+        ToolIcon(
+            IllusionIcons.save, "guardar",
+            tint = if (snap.dirty) IllusionTokens.sapphire
+            else IllusionTokens.textSecondary,
+        ) {
+            EditorClient.send("saveScene")
+        }
+
+        // [▶︎/⏸/■] — o play/stop
+        ToolDivider()
+        PlayControls(snap)
+    }
+}
+
+/** A barra do LARGO (a 1.2.0 de sempre + as ferramentas novas). */
+@Composable
+private fun WideTopBar(
     snap: EditorSnapshot,
     bridgeOk: Boolean,
     layout: EditorLayoutState,
@@ -120,36 +360,18 @@ fun EditorTopBar(
                 tint = if (layout.hierarchyOpen) IllusionTokens.sapphire
                 else IllusionTokens.textSecondary,
             ) {
-                if (wide) {
-                    layout.hierarchyOpen = !layout.hierarchyOpen
-                } else {
-                    layout.hierarchyOpen = !layout.hierarchyOpen
-                    if (layout.hierarchyOpen) layout.inspectorOpen = false
-                }
+                layout.hierarchyOpen = !layout.hierarchyOpen
             }
             ToolIcon(
                 IllusionIcons.inspector, "inspector",
                 tint = if (layout.inspectorOpen) IllusionTokens.sapphire
                 else IllusionTokens.textSecondary,
             ) {
-                if (wide) {
-                    layout.inspectorOpen = !layout.inspectorOpen
-                } else {
-                    layout.inspectorOpen = !layout.inspectorOpen
-                    if (layout.inspectorOpen) layout.hierarchyOpen = false
-                }
+                layout.inspectorOpen = !layout.inspectorOpen
             }
-            // as abas de baixo (Consola | Assets | Animação) — também no
-            // CABEÇALHO da própria região de baixo (o caminho curto)
-            ToolIcon(
-                IllusionIcons.console, "consola",
-                tint = if (layout.bottomTab == BottomTab.CONSOLE) IllusionTokens.sapphire
-                else IllusionTokens.textSecondary,
-            ) {
-                layout.bottomTab =
-                    if (layout.bottomTab == BottomTab.CONSOLE) BottomTab.NONE
-                    else BottomTab.CONSOLE
-            }
+            // as ferramentas do conjunto inferior (Assets | Consola |
+            // Animação | Debugger | Performance — também no CABEÇALHO da
+            // própria região)
             ToolIcon(
                 IllusionIcons.assets, "assets",
                 tint = if (layout.bottomTab == BottomTab.ASSETS) IllusionTokens.sapphire
@@ -160,6 +382,15 @@ fun EditorTopBar(
                     else BottomTab.ASSETS
             }
             ToolIcon(
+                IllusionIcons.console, "consola",
+                tint = if (layout.bottomTab == BottomTab.CONSOLE) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                layout.bottomTab =
+                    if (layout.bottomTab == BottomTab.CONSOLE) BottomTab.NONE
+                    else BottomTab.CONSOLE
+            }
+            ToolIcon(
                 IllusionIcons.timeline, "animação",
                 tint = if (layout.bottomTab == BottomTab.ANIMATION) IllusionTokens.sapphire
                 else IllusionTokens.textSecondary,
@@ -167,6 +398,24 @@ fun EditorTopBar(
                 layout.bottomTab =
                     if (layout.bottomTab == BottomTab.ANIMATION) BottomTab.NONE
                     else BottomTab.ANIMATION
+            }
+            ToolIcon(
+                IllusionIcons.bug, "debugger",
+                tint = if (layout.bottomTab == BottomTab.DEBUGGER) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                layout.bottomTab =
+                    if (layout.bottomTab == BottomTab.DEBUGGER) BottomTab.NONE
+                    else BottomTab.DEBUGGER
+            }
+            ToolIcon(
+                IllusionIcons.gauge, "performance",
+                tint = if (layout.bottomTab == BottomTab.PERFORMANCE) IllusionTokens.sapphire
+                else IllusionTokens.textSecondary,
+            ) {
+                layout.bottomTab =
+                    if (layout.bottomTab == BottomTab.PERFORMANCE) BottomTab.NONE
+                    else BottomTab.PERFORMANCE
             }
 
             // ---- o histórico + o guardar -----------------------------------
@@ -196,7 +445,8 @@ fun EditorTopBar(
 
             ToolDivider()
 
-            // o indicador da bridge (o honesto: verde/âmbar — nunca verde falso)
+            // o indicador da bridge (o honesto: verde/âmbar — nunca verde
+            // falso)
             Box(
                 Modifier
                     .padding(horizontal = 4.dp)
@@ -230,11 +480,11 @@ fun EditorTopBar(
 }
 
 /**
- * A TOOLBAR DO VIEWPORT (1.2.0 — NOVA): as ferramentas da VISTA flutuam
- * na borda de CIMA do buraco (o molde é o vpchrome do editor C++ — o
- * padrão dos editores profissionais). O play/pause/stop, o modo do gizmo,
- * o snap e o repor câmara vivem AQUI — a barra de topo fica LIMPA e os
- * botões deixam de ficar fora do ecrã no C33.
+ * A TOOLBAR DO VIEWPORT (1.2.0 — o REDESIGN mantém): as ferramentas da
+ * VISTA flutuam na borda de CIMA do buraco (o molde é o vpchrome do
+ * editor C++ — o padrão dos editores profissionais). O play/pause/stop,
+ * o modo do gizmo, o snap e o repor câmara vivem AQUI — a barra de topo
+ * fica LIMPA e os botões deixam de ficar fora do ecrã no C33.
  */
 @Composable
 fun ViewportToolbar(snap: EditorSnapshot) {
@@ -377,9 +627,13 @@ private fun PlayControls(snap: EditorSnapshot) {
     }
 }
 
-/** A barra de estado (a FONTE ÚNICA DrawStats — os números da engine). */
+/**
+ * A barra de estado (a FONTE ÚNICA DrawStats — os números da engine) +
+ * o INDICADOR DA BRIDGE (o REDESIGN: a barra de estado é o sítio do
+ * estado — o ponto honesto verde/âmbar ao lado dos números).
+ */
 @Composable
-fun StatusBar(snap: EditorSnapshot) {
+fun StatusBar(snap: EditorSnapshot, bridgeOk: Boolean = true) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -389,6 +643,17 @@ fun StatusBar(snap: EditorSnapshot) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // o indicador da bridge (o honesto: verde/âmbar — nunca verde
+        // falso; no telemóvel a barra compacta não tem sítio para ele)
+        Box(
+            Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(
+                    if (bridgeOk && snap.consoleErrors == 0) IllusionTokens.ok
+                    else IllusionTokens.warn,
+                ),
+        )
         StatusItem("fps", if (snap.stats.fps > 0f) "${snap.stats.fps.toInt()}" else "—")
         StatusItem("tics", "${snap.stats.tics}")
         StatusItem("verts", formatCount(snap.stats.verts))

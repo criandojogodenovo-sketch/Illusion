@@ -2,11 +2,16 @@ package vv.goni.editor
 
 // ILLUSION 1.0.0 (STAGE 1) — A CONSOLA E A ANIMAÇÃO.
 //
+// REDESIGN UX/UI (a FASE 8 do briefing): os FILTROS DE NÍVEL ganham CHIPS
+// directos (tudo | I | W | E — o ciclo invisível da 1.0.0 obrigava a tocar
+// às cegas) e a LIMPEZA DA VISTA chega (a regra honesta da casa: as linhas
+// vivem NO FICHEIRO da engine — o clear apaga A VISTA, o contador global
+// segue honesto e as linhas NOVAS continuam a chegar).
+//
 // A CONSOLA é o engine.log REAL (o tail publicado pela bridge): níveis
 // I/W/E com cor própria, PESQUISA por texto, FILTRO por nível, o LIMPAR
-// da vista (as linhas vivem no ficheiro da engine — o clear é da UI, o
-// contador segue honesto) e o VAZIO de arranque. As mensagens de erro são
-// as LEGÍVEIS da engine (a regra da casa: a causa chega ao dono).
+// da vista e o VAZIO de arranque. As mensagens de erro são as LEGÍVEIS
+// da engine (a regra da casa: a causa chega ao dono).
 //
 // A ANIMAÇÃO mostra o estado REAL dos players do TIC selecionado (a
 // leitura da bridge — o AnimationPlayer do motor); a edição de keyframes
@@ -36,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,9 +58,21 @@ private enum class LogLevel { ALL, INFO, WARN, ERROR }
 fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
     var level by remember { mutableStateOf(LogLevel.ALL) }
+    // a LIMPEZA DA VISTA (o honesto: esconde o PRESENTE — o índice global
+    // da 1.ª linha visível fica guardado; as linhas NOVAS continuam a
+    // chegar por cima do corte; o ficheiro da engine nunca é tocado)
+    var clearAfter by remember { mutableLongStateOf(-1L) }
 
-    val lines = remember(snap.consoleTail, query, level) {
-        snap.consoleTail.filter { l ->
+    // o índice GLOBAL da linha i do tail = total − tamanho + i (a janela
+    // desliza à medida que a engine escreve — o corte sobrevive-lhe)
+    val visible = remember(snap.consoleTail, snap.consoleLines, clearAfter) {
+        val base = snap.consoleLines - snap.consoleTail.size
+        snap.consoleTail.withIndex()
+            .filter { (i, _) -> base + i > clearAfter }
+            .map { it.value }
+    }
+    val lines = remember(visible, query, level) {
+        visible.filter { l ->
             (query.isEmpty() || l.text.contains(query, ignoreCase = true)) &&
                 when (level) {
                     LogLevel.ALL -> true
@@ -107,48 +125,64 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
                         modifier = Modifier.size(16.dp),
                     )
                 },
-                modifier = Modifier.width(170.dp),
+                modifier = Modifier.width(150.dp),
             )
-            // o ciclo de nível: tudo → I → W → E
-            Box(
-                Modifier
-                    .size(32.dp)
+        }
+
+        // ---- os CHIPS DE NÍVEL (o REDESIGN: o filtro VISÍVEL — o ciclo às
+        //      cegas da 1.0.0 sai) + a LIMPEZA DA VISTA ----------------------
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            LevelChip("tudo", level == LogLevel.ALL, IllusionTokens.textPrimary) {
+                level = LogLevel.ALL
+            }
+            LevelChip("I", level == LogLevel.INFO, IllusionTokens.textPrimary) {
+                level = LogLevel.INFO
+            }
+            LevelChip("W", level == LogLevel.WARN, IllusionTokens.warn) {
+                level = LogLevel.WARN
+            }
+            LevelChip("E", level == LogLevel.ERROR, IllusionTokens.danger) {
+                level = LogLevel.ERROR
+            }
+            Box(Modifier.weight(1f))
+            // o LIMPAR da vista (as linhas NOVAS continuam a chegar; o
+            // ficheiro da engine nunca é tocado — o honesto da casa)
+            Text(
+                "limpar vista",
+                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                color = IllusionTokens.sapphire,
+                modifier = Modifier
                     .clip(CircleShape)
                     .clickable {
-                        level = when (level) {
-                            LogLevel.ALL -> LogLevel.INFO
-                            LogLevel.INFO -> LogLevel.WARN
-                            LogLevel.WARN -> LogLevel.ERROR
-                            LogLevel.ERROR -> LogLevel.ALL
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    when (level) {
-                        LogLevel.ALL -> "tudo"
-                        LogLevel.INFO -> "I"
-                        LogLevel.WARN -> "W"
-                        LogLevel.ERROR -> "E"
-                    },
-                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                    color = when (level) {
-                        LogLevel.ERROR -> IllusionTokens.danger
-                        LogLevel.WARN -> IllusionTokens.warn
-                        else -> IllusionTokens.textSecondary
-                    },
-                )
-            }
+                        // corta NO índice global da ÚLTIMA linha actual — o
+                        // futuro entra, o presente sai da vista
+                        clearAfter = snap.consoleLines
+                    }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            )
         }
 
         if (lines.isEmpty()) {
             EmptyState(
                 icon = IllusionIcons.console,
-                title = if (snap.consoleTail.isEmpty()) "sem registos" else "sem resultados",
-                hint = if (snap.consoleTail.isEmpty()) {
-                    "As linhas da engine aparecem aqui"
+                title = if (visible.isEmpty() && clearAfter >= 0) {
+                    "vista limpa"
+                } else if (snap.consoleTail.isEmpty()) {
+                    "sem registos"
                 } else {
-                    "Ajuste o filtro"
+                    "sem resultados"
+                },
+                hint = when {
+                    visible.isEmpty() && clearAfter >= 0 ->
+                        "As linhas novas chegam por cima do corte"
+                    snap.consoleTail.isEmpty() -> "As linhas da engine aparecem aqui"
+                    else -> "Ajuste o filtro"
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
@@ -177,6 +211,29 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/** um chip de nível do filtro (o REDESIGN: o estado VISÍVEL). */
+@Composable
+private fun LevelChip(
+    text: String,
+    active: Boolean,
+    color: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+) {
+    Text(
+        text,
+        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+        color = if (active) color else IllusionTokens.textDisabled,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(
+                if (active) IllusionTokens.sapphire.copy(alpha = 0.16f)
+                else IllusionTokens.element,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+    )
 }
 
 /**

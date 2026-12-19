@@ -158,4 +158,14 @@ internal object OverlayDiag {
         if (!lastLayout.add(line)) return
         Log.i(TAG, line)
     }
+
+    /**
+     * 5b. A CLASSE de apresentação do REDESIGN (telemóvel/tablet/desktop
+     * pela ÁREA ÚTIL — o REDESIGN UX/UI §5.4; on-change no logcat).
+     */
+    fun paneMode(mode: String) {
+        val line = "classe: $mode (a apresentacao escolhida pela area util)"
+        if (!lastLayout.add(line)) return
+        Log.i(TAG, line)
+    }
 }

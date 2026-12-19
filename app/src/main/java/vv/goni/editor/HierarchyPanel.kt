@@ -13,8 +13,10 @@ package vv.goni.editor
 //     ENGINE (a 1.0.0 hardcodava 11 dos 14 e o «Camera» estava PARTIDO;
 //     agora a descoberta é real: pesquisa, categorias, descrições).
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -310,7 +312,10 @@ private fun hasParent(roots: List<TicNode>, handle: Long): Boolean {
     return depthOf(roots, 0) > 0
 }
 
-/** Uma linha da árvore (achatada — a profundidade indenta). */
+/** Uma linha da árvore (achatada — a profundidade indenta; o REDESIGN
+ *  §6 do briefing: o TOQUE PROLONGADO abre as acções contextuais — o ⋮
+ *  fica, mas o LONG-PRESS é o gesto natural do telemóvel). */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TicRow(
     row: FlatRow,
@@ -335,7 +340,10 @@ private fun TicRow(
                     androidx.compose.ui.graphics.Color.Transparent
                 },
             )
-            .clickable { onSelect(tic.handle) }
+            .combinedClickable(
+                onClick = { onSelect(tic.handle) },
+                onLongClick = { onAction(tic.handle) },
+            )
             .padding(start = (6 + row.depth * 14).dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),

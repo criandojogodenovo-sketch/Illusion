@@ -407,4 +407,40 @@ object IllusionIcons {
         moveTo(12f, 8.8f); lineTo(12f, 15.2f)
         moveTo(8.8f, 12f); lineTo(15.2f, 12f)
     }
+    val menu: ImageVector get() = icon("menu") {
+        // o menu principal ☰ (o REDESIGN: a barra compacta do telemóvel)
+        moveTo(4f, 6.5f); lineTo(20f, 6.5f)
+        moveTo(4f, 12f); lineTo(20f, 12f)
+        moveTo(4f, 17.5f); lineTo(20f, 17.5f)
+    }
+    val more: ImageVector get() = icon("more") {
+        // o ⋮ (o acesso às ferramentas adicionais / o overflow)
+        moveTo(12f, 5.5f); lineTo(12f, 5.6f)
+        moveTo(12f, 11.9f); lineTo(12f, 12.1f)
+        moveTo(12f, 18.4f); lineTo(12f, 18.5f)
+    }
+    val bug: ImageVector get() = icon("bug") {
+        // o Debugger (o insecto da caça a defeitos — o REDESIGN §8)
+        circ(12f, 13f, 5.5f)
+        moveTo(12f, 7.5f); lineTo(12f, 4.5f)
+        moveTo(7f, 9.5f); lineTo(4.5f, 8f)
+        moveTo(17f, 9.5f); lineTo(19.5f, 8f)
+        moveTo(6.5f, 14.5f); lineTo(4f, 15.5f)
+        moveTo(17.5f, 14.5f); lineTo(20f, 15.5f)
+        moveTo(9.5f, 18f); lineTo(8f, 20.5f)
+        moveTo(14.5f, 18f); lineTo(16f, 20.5f)
+        moveTo(12f, 7.5f)
+        curveTo(9.5f, 7.5f, 8.5f, 9f, 8.5f, 11f); lineTo(8.5f, 15f)
+        curveTo(8.5f, 17f, 10f, 18.5f, 12f, 18.5f)
+        curveTo(14f, 18.5f, 15.5f, 17f, 15.5f, 15f); lineTo(15.5f, 11f)
+        curveTo(15.5f, 9f, 14.5f, 7.5f, 12f, 7.5f)
+    }
+    val gauge: ImageVector get() = icon("gauge") {
+        // a Performance (o manómetro do frame — o REDESIGN §8)
+        circ(12f, 13f, 8f)
+        moveTo(12f, 13f); lineTo(16.5f, 9f)
+        moveTo(6.5f, 10.5f); lineTo(9f, 11.8f)
+        moveTo(17.5f, 10.5f); lineTo(15f, 11.8f)
+        moveTo(12f, 20.5f); lineTo(12f, 21f)
+    }
 }

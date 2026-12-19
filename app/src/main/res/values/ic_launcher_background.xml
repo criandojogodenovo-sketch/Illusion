@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ILLUSION REDESIGN UX/UI — o fundo do adaptativo desce à família do
-     fundo escuro #1A1F2E da referência da missão (#0B101C: o mesmo azul-
+     fundo escuro #1A1F2E da referência da missão (#1A1F2E: o mesmo azul-
      fundo do TriangleBackground/hubEyeBack — a silhueta triangular lê a
      48dp sobre o azul profundo; a decisão de direção de arte do
      scripts/ils_triangle_icon_gen.py). -->
 <resources>
-    <color name="ic_launcher_background">#0B101C</color>
+    <color name="ic_launcher_background">#1A1F2E</color>
 </resources>

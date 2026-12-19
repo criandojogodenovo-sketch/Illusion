@@ -1,6 +1,15 @@
 # CODEMAP.md — onde vive o quê
 
-Atualizado: 2026-12-19 · vc: 142
+Atualizado: 2026-12-19 · vc: 142 · REDESIGN UX/UI EM CURSO
+
+> REDESIGN UX/UI (mobile-first): a identidade 2.0 — o TRIÂNGULO por
+> ordem do briefing (TriangleBackground.kt VECTORIAL, paleta
+> #00A8FF/#0066FF/#1A1F2E, launcher/identity triangulares pelos
+> scripts/illusion_triangle_gen.py + ils_triangle_icon_gen.py; os PNGs
+> do olho arquivados em docs/arquivo/identidade-olho/) e a ARQUITECTURA
+> pela ÁREA ÚTIL (`EditorAdaptive`: telemóvel<600dp folha+navegação
+> inferior · tablet gavetas · desktop≥840 dock) + os painéis
+> Debugger/Performance NOVOS com dados REAIS; o MODELO 1.2.1 segue.
 
 > 1.2.1: A REPARAÇÃO DO OVERLAY NO C33 REAL — o OverlayDiagnostics.kt
 > (a instrumentação da cadeia de medida no logcat ILLUSION/OVERLAY), o
@@ -11,31 +20,22 @@ Atualizado: 2026-12-19 · vc: 142
 > olho 1,8× a dimensão menor (a íris inteira); o gate
 > scripts/overlay_layout_check.py aferra o contrato no CI.
 
-> 1.2.0 (STAGE 1.2): o MODELO DE MEDIDA AUTORITÁTIVO do espaço de
-> trabalho — a UI Compose publica o rect do buraco do viewport pela
-> bridge (`viewportRect`, protocolo 2 ADITIVO com o eco no snapshot) e
-> o main.cpp recorta o pass 3D/aspect/gizmo/orbit/pick por ELE; o olho
-> animado do hub (vv/goni/hub/ + scripts/illusion_eye_hub_gen.py) e o
-> ícone ILS (scripts/ils_icon_gen.py) entram no mapa.
+> 1.2.0 (STAGE 1.2): o MODELO DE MEDIDA AUTORITÁTIVO — a UI Compose
+> publica o rect do buraco pela bridge (`viewportRect`, protocolo 2
+> ADITIVO com o eco) e o main.cpp recorta o pass 3D por ELE.
 
-> 0.12-W-1: a FONTE ÚNICA WE→params
-> (app/src/main/cpp/render/SkyRenderer.h Params::fromEnvironment) +
-> a LUA/estrelas (starThreshFromDensity + a INVERSA dirToNdc) +
-> `precision highp int;` no FS (O ACHADO GPU: int/uint MEDIOMP
-> matavam o hash) + o clima por NOME (app/src/main/cpp/components/
-> AmbientEnvironment.h targetEmitter) + a grelha na janela GL EXATA
-> (app/src/main/cpp/render/Grid.cpp).
-> 0.12-V: a composição parent∘local tem FONTE ÚNICA no
-> app/src/main/cpp/core/TransformSystem.h (composeWorld +
-> worldToLocalPos); a geometria do gizmo (a fórmula dist·tan(fov/2)·k
-> do app/src/main/cpp/ui/Gizmo.h) vive no gizmoAnchor do main; pins:
-> test_012v_viewport.
-> 0.12-E (E-1): o SDF (D-1), o vidro (D-2) e o fogo (D-3) estão
-> DORMENTES — ZERO chamadores (app/src/main/cpp/ui/Sdf.h,
-> app/src/main/cpp/render/SdfBatch.h, app/src/main/cpp/ui/Glass.h,
-> app/src/main/cpp/ui/Fire.h). VIVEM o desenho SIMPLES 2D (Y-1), os
-> EFEITOS 2.5D da E-3 (app/src/main/cpp/ui/Noise2D.h) e o LOGO de D-4
-> (app/src/main/cpp/ui/Brand.h/.cpp).
+> 0.12-W-1: a FONTE ÚNICA WE→params (SkyRenderer.h
+> Params::fromEnvironment) + a LUA/estrelas + `precision highp int;`
+> no FS (o achado GPU) + o clima por NOME (AmbientEnvironment.h
+> targetEmitter) + a grelha na janela GL EXATA (Grid.cpp).
+> 0.12-V: a composição parent∘local tem FONTE ÚNICA no TransformSystem.h
+> (composeWorld + worldToLocalPos); a geometria do gizmo vive no
+> gizmoAnchor do main; pins: test_012v_viewport.
+> 0.12-E (E-1): o SDF/vidro/fogo DORMENTES — ZERO chamadores
+> (app/src/main/cpp/ui/Sdf.h · app/src/main/cpp/render/SdfBatch.h ·
+> app/src/main/cpp/ui/Glass.h · app/src/main/cpp/ui/Fire.h). VIVEM o
+> desenho SIMPLES 2D (Y-1), os EFEITOS 2.5D (app/src/main/cpp/ui/
+> Noise2D.h) e o LOGO (app/src/main/cpp/ui/Brand.h).
 >
 > Convenção de paths: TODOS os caminhos deste ficheiro são relativos à
 > RAIZ do repo (exemplo: o registo da linguagem vive em
@@ -48,14 +48,15 @@ Atualizado: 2026-12-19 · vc: 142
 | Quero... | Onde | Símbolos-chave |
 |---|---|---|
 | mexer na PONTE do editor Compose | app/src/main/cpp/editor-bridge/ (o EditorBridge.h é o contrato) | `bridge::install` / `frameTick` / `enqueueCommand` / `viewportRect` |
-| mexer na UI COMPOSE (o hub/os painéis) | app/src/main/java/vv/goni/editor/ + vv/goni/hub/ + ProjectManagerActivity.kt | `EditorClient` / `EditorOverlayScreen` / `EyeBackground` |
+| mexer na UI COMPOSE (o hub/os painéis) | app/src/main/java/vv/goni/editor/ + vv/goni/hub/ + ProjectManagerActivity.kt | `EditorClient` / `EditorOverlayScreen` / `TriangleBackground` |
 | A INSTRUMENTAÇÃO do overlay (os logs de medida) | app/src/main/java/vv/goni/editor/OverlayDiagnostics.kt | `OverlayDiag` (janela/insets/origem/enviado/eco; tag ILLUSION/OVERLAY) |
 | A JANELA do overlay (fullscreen/transparente) | app/src/main/java/vv/goni/editor/OverlayHost.kt + app/src/main/res/values*/styles.xml | `Illusion.EditorOverlay` / `setDecorFitsSystemWindows(false)` |
-| O MODELO DE MEDIDA do espaço de trabalho (1.2.1) | app/src/main/java/vv/goni/editor/EditorOverlay.kt | `EditorMeasure` (hier 20%/160 · insp 24%/280 · viewport ≥50%) |
+| O MODELO DE MEDIDA + a CLASSE de apresentação (1.2.1 + REDESIGN) | app/src/main/java/vv/goni/editor/EditorOverlay.kt | `EditorMeasure` (hier 20%/160 · insp 24%/280 · viewport ≥50%) · `EditorAdaptive` (telemóvel<600 / tablet / desktop≥840) |
 | o rect USADO pela engine (o log pós-clamp) | app/src/main/cpp/platform/main.cpp | `viewport USADO` (on-change) |
 | o gate do contrato do overlay no CI | scripts/overlay_layout_check.py | a janela + o modelo + a cadeia + o hub |
-| mexer no OLHO ANIMADO do hub | app/src/main/java/vv/goni/hub/EyeBackground.kt + scripts/illusion_eye_hub_gen.py | `EyeBackground` / `HubMotion` |
-| mexer no ÍCONE da app | scripts/ils_icon_gen.py (o ILS) — o y0_gen_icons.py é história | `build_foreground` / `build_monochrome` |
+| mexer no TRIÂNGULO ANIMADO do hub | app/src/main/java/vv/goni/hub/TriangleBackground.kt (vectorial — zero PNGs) | `TriangleBackground` / `HubMotion` |
+| mexer no ÍCONE da app (triangular) | scripts/ils_triangle_icon_gen.py — o ils_icon_gen.py é história | `foreground` / `monochrome` / `legacy_icon` |
+| a IDENTIDADE estática (o eco no vazio) | scripts/illusion_triangle_gen.py | `illusion_identity*.png` |
 | mexer no editor de script | app/src/main/cpp/ui/ScriptEditor.cpp | (UI da 0.9.2) |
 | mexer na linguagem V.ONI | app/src/main/cpp/voni/VoniRegistry.cpp | `kEntries` |
 | mexer no runtime V.ONI | app/src/main/cpp/voni/VoniVm.cpp | `kCommands` |
@@ -240,11 +241,12 @@ Atualizado: 2026-12-19 · vc: 142
   vpchrome C++)/HierarchyPanel/InspectorPanel (a EDIÇÃO REAL)/
   CreateTicDialog+AddComponentDialog (a DESCOBERTA)/AssetsPanel/
   ConsolePanel — os gates aferram tudo) · **1.2.0: o pacote
-  vv/goni/hub/** (EyeBackground — as 7 animações A..G do olho com o
-  loop a escrever SÓ em FloatState lido na fase de desenho, o
-  ON_PAUSE e o modo reduzido do HubMotion) · os
-  scripts/illusion_eye_hub_gen.py + ils_icon_gen.py (os geradores —
-  os assets são ASSADOS, o runtime só transforma).
+  vv/goni/hub/** (REDESIGN: o TriangleBackground VECTORIAL — o molde
+  FloatState/paralaxe/giroscópio/partículas de sempre, SEM PNGs; o
+  ON_PAUSE e o modo reduzido do HubMotion — os 9 PNGs do olho vivem
+  ARQUIVADOS em docs/arquivo/identidade-olho/) · os
+  scripts/illusion_triangle_gen.py + ils_triangle_icon_gen.py (os
+  geradores — os assets são ASSADOS, o runtime só transforma).
 - **ci/** + **scripts/** — os gates: scope_check.py (ci/scope.txt),
   docs_lint_check.py (ci/forbidden_docs_patterns.txt), docs_lint_state.sh
   (a regra STATE.md do §1.2 da 0.11-CTX), release_identity_check.py,

@@ -118,12 +118,11 @@ TEST(y0_foreground) {
 }
 
 // y0_background — o fundo sólido do adaptativo. 0.12-Y (3.Y-B): #0A0A0C;
-// ILLUSION 1.2.0 (STAGE 1.2 §E): o monograma ILS desce a #05060A (o
-// grafite vivia com o âmbar do «G em chama»; o safira pede o fundo MAIS
-// fundo p/ a silhueta ler a 48dp — a decisão da direção de arte do
-// scripts/ils_icon_gen.py); recalibrado com nota — a INTENÇÃO segue:
-// o fundo do adaptativo é o SÓLIDO decidido pela direção, nunca um
-// PNG arbitrário).
+// ILS 1.2.0: #05060A; ILLUSION REDESIGN UX/UI (FASE 2.1): a marca
+// TRIANGULAR desce ao fundo escuro #1A1F2E da REFERÊNCIA da missão
+// (recalibrado COM NOTA no MESMO commit da troca, os precedentes
+// 0A0A0C→05060A→1A1F2E — a INTENÇÃO segue: o fundo do adaptativo é o
+// SÓLIDO decidido pela direção, nunca um PNG arbitrário).
 TEST(y0_background) {
     std::string text;
     EXPECT_MSG(readFile(y0Root() +
@@ -132,8 +131,11 @@ TEST(y0_background) {
                         text),
                "values/ic_launcher_background.xml em falta");
     if (text.empty()) return;
-    EXPECT(text.find("<color name=\"ic_launcher_background\">#05060A"
+    EXPECT(text.find("<color name=\"ic_launcher_background\">#1A1F2E"
                      "</color>") != std::string::npos);
+    // o #05060A da 1.2.0 SUPERADO na LINHA da cor (a menção histórica no
+    // comentário fica — é a nota da superação)
+    EXPECT(text.find("ic_launcher_background\">#05060A") == std::string::npos);
 }
 
 // y0_adaptive — os 2 XML do adaptativo (Android 8+) compõem fundo +

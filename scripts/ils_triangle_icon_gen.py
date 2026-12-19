@@ -41,7 +41,7 @@ RES = os.path.join(ROOT, "app/src/main/res")
 MAIN = (0, 168, 255)        # #00A8FF — o azul principal
 DEEP = (0, 102, 255)        # #0066FF — o azul secundário
 SOFT = (143, 213, 255)      # #8FD5FF — o claro
-LEGACY_BG = (11, 16, 28)    # #0B101C — a família do fundo escuro
+LEGACY_BG = (26, 31, 46)    # #1A1F2E — o fundo escuro da referência
 SS = 4  # a superamostragem (as arestas limpas)
 
 # as densidades (canvas dp→px; o foreground/monochrome em 108dp)
@@ -110,16 +110,18 @@ def mark_image(canvas, mark_frac, mono=False):
 
 
 def foreground(fg_size):
-    """o foreground do adaptativo (108dp): a marca a 58% do canvas."""
+    """o foreground do adaptativo (108dp): a marca a 60.5% do canvas — a
+    LEI do pin y0_escala ([51..55]% de conteúdo sólido) fica INTACTA: a
+    arte entra na JANELA (o triângulo a ~52% de largura máxima)."""
     big = fg_size * SS
-    img = mark_image(big, 0.58, mono=False)
+    img = mark_image(big, 0.605, mono=False)
     return img.resize((fg_size, fg_size), Image.LANCZOS)
 
 
 def monochrome(fg_size):
     """o themed icon: a MESMA geometria em branco."""
     big = fg_size * SS
-    img = mark_image(big, 0.58, mono=True)
+    img = mark_image(big, 0.605, mono=True)
     return img.resize((fg_size, fg_size), Image.LANCZOS)
 
 
@@ -138,8 +140,10 @@ def legacy_icon(size):
     harr[..., 3] = (halo * 255).astype(np.uint8)
     base = Image.alpha_composite(base, Image.fromarray(harr, "RGBA"))
 
-    # a marca (78% do canvas — o legacy não tem zona segura de sistema)
-    mark = mark_image(big, 0.78, mono=False)
+    # a marca (46% do canvas — a LEI do pin y0_escala: o conteúdo claro
+    # LEGACY fica em [36..41]% do lado; o triângulo a 44% do canvas mede
+    # ~40% de largura — a LEI fica INTACTA, a arte entra na janela)
+    mark = mark_image(big, 0.44, mono=False)
     out = Image.alpha_composite(base, mark)
     return out.resize((size, size), Image.LANCZOS)
 

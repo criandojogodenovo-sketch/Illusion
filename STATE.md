@@ -1,9 +1,10 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-19 · vc: 142 · Último commit: o REDESIGN UX/UI 2 —
-A IDENTIDADE (o TRIÂNGULO por ordem do briefing; a paleta
-#00A8FF/#0066FF/#1A1F2E; gates recalibrados); antes a AUDITORIA
-INICIAL do redesign; antes a FORENSE 1–9 (1514/0); a FASE 9; a 1.2.1;
+Atualizado: 2026-12-19 · vc: 142 · Último commit: o REDESIGN UX/UI 3 —
+A ARQUITECTURA MOBILE-FIRST (o EditorAdaptive: telemóvel<600dp com a
+folha+navegação inferior · tablet gavetas · desktop dock; a barra
+compacta; Debugger/Performance NOVOS; os pins recalibrados com nota);
+antes a IDENTIDADE; a AUDITORIA INICIAL; a FORENSE 1–9; a 1.2.1;
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -14,11 +15,15 @@ REDESIGN UX/UI EM CURSO
 
 - **A campanha REDESIGN UX/UI (mobile-first, a ordem do dono)**: a
   FASE 1 FECHADA (docs/AUDITORIA-INICIAL-REDESIGN-UX-UI.md — 10
-  problemas com causa, a UI2 verificada, suíte 1511/0) e a FASE 2 —
-  A IDENTIDADE: o TRIÂNGULO por ordem do briefing — o olho sai; o
-  TriangleBackground.kt VECTORIAL (o MESMO molde; zero PNGs; a paleta
-  #00A8FF/#0066FF/#1A1F2E; os PNGs do olho arquivados; o launcher
-  triangular; os gates recalibrados).
+  problemas com causa, a UI2 verificada, suíte 1511/0); a FASE 2 — A
+  IDENTIDADE (o TRIÂNGULO por ordem do briefing: o olho sai; o
+  TriangleBackground.kt VECTORIAL; a paleta #00A8FF/#0066FF/#1A1F2E;
+  os PNGs do olho arquivados; o launcher triangular); a FASE 3 — A
+  ARQUITECTURA MOBILE-FIRST (o EditorAdaptive: telemóvel<600dp com a
+  folha ÚNICA + a NAVEGAÇÃO INFERIOR · tablet gavetas · desktop dock;
+  a BARRA COMPACTA §5.1; os painéis DEBUGGER+PERFORMANCE com dados
+  REAIS; a consola com chips+limpeza; o long-press; os pins y0/ctx
+  recalibrados COM NOTA; o CODEMAP 398<400).
 
 - **A campanha UI 2.0 (app/src/main/cpp/ui2/)**: as FASES 1–9 FECHADAS
   (núcleo/layout/transform/renderer/os 17/integração/interacção — 6
@@ -31,14 +36,11 @@ REDESIGN UX/UI EM CURSO
   0 B/frame — o sistema antigo segue intocado.
 
 - **1.2.1 (vc 142) — A REPARAÇÃO DO OVERLAY NO C33 REAL
-  (RELATORIO-1.2.1.md)**: a CADEIA de causas (o Dialog com o tema POR
-  DEFEITO flutuante + o decor a CONSUMIR os insets que a raiz Compose
-  aplicava UMA SEGUNDA vez; os defaults a ler cfg.screenWidthDp contra o
-  maxWidth do diálogo; o INVARIANTE da viewport inexistente) curada de
-  vez: o tema NÃO-flutuante + decorFitsSystemWindows(false) + insets UMA
-  vez; o MODELO DE MEDIDA EditorMeasure (viewport NUNCA <50%); a
-  INSTRUMENTAÇÃO OverlayDiagnostics (a cadeia de medida no logcat
-  ILLUSION/OVERLAY); o HUB em duas colunas; o gate overlay_layout_check
+  (RELATORIO-1.2.1.md)**: a CADEIA de causas curada de vez (o tema
+  flutuante do Dialog + os insets DUPLICADOS + o INVARIANTE ausente):
+  o tema NÃO-flutuante + insets UMA vez; o MODELO DE MEDIDA
+  EditorMeasure (viewport NUNCA <50%); a INSTRUMENTAÇÃO
+  OverlayDiagnostics; o HUB em duas colunas; o gate overlay_layout_check
   NOVO. **NÃO VERIFICADO em ecrã real** (sem SDK na sandbox/CI; §5).
 
 - **STAGE 1.2 (1.2.0, vc 141) — FECHADA (RELATORIO-1.2.0.md)**: (a) o
@@ -57,12 +59,9 @@ REDESIGN UX/UI EM CURSO
   setComponentProp com a lista branca e as MESMAS clamps do Inspector
   C++; undo/redo/duplicate/save/reparent/snap às MESMAS funções dos
   botões C++; o dirty; o protocolo 1→2; O BUG DA CÂMARA curado; pins ×7)
-  · a IDENTIDADE «buraco negro + olho» (a
-  pupila=horizonte com o anel de fótons + o fosso, a íris de fibras em
-  espiral de acreção, o disco com doppler extremo, o arco da lente; 7
-  rondas de crítica até ACCEPT; o hub com a peça central) · o LAYOUT
-  responsivo (largos: hierarquia-esq + viewport-centro + inspector-dir
-  DOCKADOS + o baixo em abas; estreitos: drawers; o offset da janela
+  · a IDENTIDADE «buraco negro + olho» (SUPERADA pelo REDESIGN — a
+  peça do hub; a história no RELATORIO) · o LAYOUT
+  responsivo (largos: dock; estreitos: drawers; o offset da janela
   nos toques) — pendências no §9 do RELATORIO.
 - **STAGE 1 (1.0.0, vc 139) — FECHADA (RELATORIO-1.0.0.md)**: a UI
   reconstruída em Kotlin + Compose (o hub + o overlay do editor pela

@@ -498,18 +498,21 @@ TEST(icon_ia_mipmaps) {
     // (4) o MANIFEST aponta o ícone (o caminho do launcher)
     ASSERT(readFile(repoRoot() + "/app/src/main/AndroidManifest.xml", src));
     EXPECT(countSub(src, "@mipmap/ic_launcher") >= 1);
-    // (5) o fundo do adaptativo — 1.2.0 (STAGE 1.2 §E): o ILS desce a
-    // #05060A (o grafite #0A0A0C da 0.12-Y vivia com o âmbar do «G em
-    // chama»; o monograma safira pede o fundo MAIS fundo — a decisão da
-    // direção de arte do scripts/ils_icon_gen.py; recalibrado com nota)
+    // (5) o fundo do adaptativo — REDESIGN UX/UI (FASE 2.1): a marca
+    // TRIANGULAR desce ao fundo escuro #1A1F2E da REFERÊNCIA da missão
+    // (o ILS 1.2.0 vivia no quase-preto #05060A — a nota fica; o triângulo
+    // #00A8FF/#0066FF pede o chão azul da paleta — a direção de arte do
+    // scripts/ils_triangle_icon_gen.py; recalibrado COM NOTA no MESMO
+    // commit da troca, o precedente 0A0A0C→05060A da 1.2.0)
     ASSERT(readFile(repoRoot() +
                     "/app/src/main/res/values/ic_launcher_background.xml",
                     src));
     EXPECT(countSub(src, "<color name=\"ic_launcher_background\">"
-                         "#05060A</color>") == 1);
-    // o #0A0A0C da 0.12-Y SUPERADO na LINHA da cor (a menção histórica no
-    // comentário fica — é a nota da superação)
+                         "#1A1F2E</color>") == 1);
+    // as cores SUPERADAS na LINHA da cor (as menções históricas nos
+    // comentários ficam — são as notas das superações)
     EXPECT(countSub(src, "ic_launcher_background\">#0A0A0C") == 0);
+    EXPECT(countSub(src, "ic_launcher_background\">#05060A") == 0);
     // (6) o adaptativo compõe o foreground
     ASSERT(readFile(repoRoot() +
                     "/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
