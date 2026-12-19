@@ -9,7 +9,12 @@ PRÓPRIA, não uma versão encolhida do desktop.
 > evidências e as limitações HONESTAS (o que não foi medido/validado está
 > dito como tal). A FASE 1 completa vive em
 > docs/AUDITORIA-INICIAL-REDESIGN-UX-UI.md (a auditoria por leitura de
-> código, os 10 problemas com causa, o mapa de dependências).
+> código, os 10 problemas com causa, o mapa de dependências). A FASE 15
+> (docs/AUDITORIA-REDESIGN-FASE-15.md) AUDITOU ESTE DOCUMENTO contra o
+> código: 8 desvios reais foram curados e AS NÚMEROS/AFIRMAÇÕES AQUI EM
+> BAIXO foram corrigidos nessa fase (os slots a 64dp, os alvos a 40dp, a
+> amostragem por poll, a fronteira do «limpar vista», o parse do nível
+> pela TAG e o PLAY de apresentação exclusiva).
 
 ## §1 O ESTADO INICIAL (o resumo da auditoria)
 
@@ -72,7 +77,9 @@ APK do perfil C33 de 4 GB).
 
 **A regra: os breakpoints pela ÁREA ÚTIL** (largura do corpo APÓS os
 insets — «não escolher breakpoints arbitrários sem analisar a área útil
-real»), nunca pelo modelo do dispositivo. O `EditorAdaptive`:
+real»; a FASE 15 §3.2 pôs o BoxWithConstraints DENTRO do contentor com o
+padding — a medida é o corpo REAL), nunca pelo modelo do dispositivo. O
+`EditorAdaptive`:
 
 | Classe | Decisão | Apresentação |
 |---|---|---|
@@ -100,10 +107,11 @@ tablet e FOLHA no telemóvel — zero migração de estado.
   seguem no motor; a folha fecha e o buraco volta: abrir Hierarquia →
   seleccionar → fechar → abrir Inspector → editar → voltar — o fluxo
   EXACTO do briefing §5.1, com a SELECÇÃO PRESERVADA pela engine);
-- a NAVEGAÇÃO INFERIOR adaptada à largura: 56dp/aba — cabem 7 → todas
-  directas (Hierarquia · Inspector · Assets · Consola · Animação ·
-  Debugger · Performance); senão as primeiras + o «Mais» (menu com as
-  restantes).
+- a NAVEGAÇÃO INFERIOR adaptada à largura: **64dp de largura EFECTIVA
+  por aba** (IllusionDims.navTabW — a FASE 15 §3.3 corrigiu os 56dp do
+  cálculo que prometiam abas que não cabiam: a 360dp o «Mais» ficava
+  cortado): 320dp → 4 abas+Mais (320 exacto) · 360 → 4+Mais · 400 →
+  5+Mais · ≥448 → as 7 directas — zero overflow.
 
 **O DESKTOP (§5.3) mantém a organização profissional** (hierarquia à
 esquerda, viewport ao centro, inspector à direita, ferramentas em baixo
@@ -139,8 +147,13 @@ mexidas.**
   copiar/apagar), o import com o progresso real — INTACTO.
 - **Consola** (§11): GANHA os CHIPS de nível directos (tudo|I|W|E — o
   ciclo às cegas saiu) e a LIMPEZA DA VISTA honesta (corta no índice
-  GLOBAL da linha: o futuro entra, o presente sai da vista; o ficheiro
-  da engine nunca é tocado; o contador segue honesto).
+  GLOBAL da linha: o futuro entra, o presente sai da vista; a 1.ª
+  linha nova ENTRA — a fronteira `>=` curada pela FASE 15 §3.6; o
+  ficheiro da engine nunca é tocado; o contador segue honesto) — e o
+  NÍVEL das linhas lê-se pela TAG REAL do engine.log
+  (" I/GONI"/" W/GONI"/" E/GONI" — a FASE 15 achou o índice fixo
+  10/11 que nunca casou com o prefixo: os chips/cores/«últimas E/W»
+  não apanhavam NENHUMA linha).
 - **Debugger** (NOVO, §11): a leitura HONESTA do snapshot — ponte/
   protocolo/eco do rect, projecto/cena/play/gizmo/selecção/dirty/último
   save/undo-redo/snap, contadores da consola, o job de import, as
@@ -148,10 +161,12 @@ mexidas.**
   é fabricado; o que não existe mostra «—».
 - **Performance** (NOVO, §11/§12): a DrawStats REAL (fps/tics/verts/
   draws/instâncias — a FONTE ÚNICA da engine) + a CURVA do fps como
-  HISTÓRIA das leituras do lado da UI (o anel fixo de 90, o push no
-  SideEffect — uma por recomposição bem-sucedida; o rótulo diz SEMPRE
-  «medição do lado da UI, 10 Hz»; a média/o mínimo nascem das leituras
-  que chegam — sem leitura não há linha) + o progresso do import.
+  HISTÓRIA das leituras do lado da UI (o anel fixo de 90; **UMA
+  AMOSTRA POR POLL do snapshot** — o contador pollSeq do EditorClient,
+  curado pela FASE 15 §3.5: o SideEffect da 1.ª versão empurrava uma
+  amostra por RECOMPOSIÇÃO e duplicava medições ao arrastar/abrir;
+  reabrir o painel recomeça a história da sessão — a nota do painel
+  diz-no) + o progresso do import.
 - **Animação**: o estado REAL do AnimationPlayer (leitura) de sempre — a
   timeline de edição continua declarada como roadmap (sem sistema
   fingido).
@@ -160,14 +175,21 @@ mexidas.**
 
 O long-press contextual na hierarquia (acima); os alvos ≥40dp (a lei do
 toque da casa aferrada em TODOS os novos controlos — a navegação a
-56dp/aba, os chips, o X da folha a 36dp); o scroll independente por
-painel (cada painel tem o seu LazyColumn/verticalScroll — nunca um scroll
+64dp de largura/aba, os chips e o X da folha a 40dp: a FASE 15
+encontrou 4 controlos novos abaixo da lei e subiu-os a
+IllusionDims.touchMin — os 32dp herdados da 1.2.0 na barra flutuante
+ficam como dívida declarada); o scroll independente por painel (cada
+painel tem o seu LazyColumn/verticalScroll — nunca um scroll
 compartilhado); o teclado nunca bloqueia a viewport (os campos dos
 painéis ficam nas folhas/gavetas, o buraco é da engine); os conflitos
 gesto/selecção continuam IMPOSSÍVEIS por construção (os toques do buraco
 viajam pelo InputState da engine — o orbit/pinch/gizmo por baixo; os
 toques dos painéis ficam nos composables opacos; as pegas de arrasto
-consomem o próprio gesto).
+consomem o próprio gesto). **O PLAY MODE (a FASE 15 §5)**: com o
+play.active da engine, o overlay compõe APENAS o buraco — o jogo é o
+ecrã inteiro, a barra de play da engine (pausar/stop, na safe-area) fica
+visível e INTERACTIVA pelos toques que o buraco encaminha pelo MESMO
+InputState; o STOP repõe o editor exacto (o estado nunca se perde).
 
 ## §6 OS COMPONENTES REUTILIZÁVEIS (a FASE 9)
 
@@ -239,6 +261,7 @@ StatusBar.
 | A compilação Kotlin + o APK arm64 | **VERDE no CI** (o run final 50491431555 do `1407b25`: o job «APK release arm64 (assinado via secrets)» SUCCESS — o Kotlin do redesign COMPILOU, o APK montado e assinado) |
 | O gate verify-entry-symbols | **VERDE no CI** (os símbolos ANativeActivity_onCreate/android_main/JNI verificados no .so arm64 do APK montado) |
 | A validação VISUAL em ecrã real (screenshots por dispositivo/orientação/densidade) | NÃO EXECUTÁVEL na sandbox (sem SDK/emulador) — ver §10 |
+| **A FASE 15 (a segunda auditoria independente)** | 8 desvios CONFIRMADOS com ficheiro:linha e CURADOS (docs/AUDITORIA-REDESIGN-FASE-15.md): suíte local **1517/0** (+6 testes comportamentais da consola/play); o gate novo `scripts/fase15_check.py` + a bateria de mutações 9/9 vermelho→verde colada; a reconciliação CI↔documentos no §12 |
 
 **O CICLO ITERATIVO da FASE 12 (AUDITAR→IDENTIFICAR→REPRODUZIR→CORRIGIR→
 TESTAR→REAUDITAR) correu de VERDADE por 3 rondas de CI:** a ronda 1
@@ -292,7 +315,7 @@ HIER_PCT/INSP_PCT/VIEWPORT_MIN_PCT continuam a ser postos a ferros).
   .java) — os literais novos desta campanha foram escritos com a
   acentuação da casa por revisão manual.
 
-## §12 A ENTREGA (a FASE 14)
+## §12 A ENTREGA (a FASE 14) — com a RECONCILIAÇÃO da FASE 15
 
 - **Branch**: `redesign/ux-ui-mobile-first` (base `c744252`, NÃO tocada
   a main — a regra «sem merge para main sem autorização»; sem force
@@ -302,11 +325,21 @@ HIER_PCT/INSP_PCT/VIEWPORT_MIN_PCT continuam a ser postos a ferros).
   suíte) · `085683e` (feat: a IDENTIDADE — a FASE 2) · `067c7f1`
   (feat: a ARQUITECTURA MOBILE-FIRST — a FASE 3+4+8) · `887feda` (fix:
   os 2 erros Kotlin + este REDESIGN-UX-UI — a FASE 13) · `1407b25`
-  (fix: o STATE ao teto) · o fecho documental (a FASE 14).
-- **O CI final (a linha de evidência)**: o run **50491431555** do
-  `1407b25` — «Testes do core (Linux)» SUCCESS · «C33 virtual» SUCCESS ·
-  «APK release arm64 (assinado via secrets)» SUCCESS ·
-  «verify-entry-symbols» SUCCESS · init-keystore skipped (o
-  workflow_dispatch de sempre) — **CONCLUSÃO: SUCCESS**.
+  (fix: o STATE ao teto) · `7b9d76c` (o fecho documental — a FASE 14)
+  · `e8f373c` (fix: o STATE que o fecho deixou em 302).
+- **A CADEIA CI REAL (a reconciliação da FASE 15 — lida da API do
+  GitHub):** `085683e` → run 160 FALHOU (os 12 pins da identidade
+  antiga — o CI FUNCIONOU) · `067c7f1` → run 161 FALHOU · `887feda`
+  → run 162 FALHOU (os 2 erros Kotlin + o teto do STATE) ·
+  `1407b25` → run **163/50491431555 SUCESSO** (o verde integral:
+  core+c33+APK+símbolos) · `7b9d76c` (o FECHO) → run 164 **FALHOU
+  nos Testes do core** (o STATE ficou em 302>300; os jobs do APK
+  ficaram SKIPPED) · `e8f373c` → run **165/50493447148 SUCESSO** —
+  **o VERDE FINAL da campanha pertence a `e8f373c`**, não ao fecho
+  `7b9d76c` nem ao run 163. A versão anterior deste parágrafo
+  atribuía o verde ao fecho — corrigido pela auditoria da FASE 15
+  (docs/AUDITORIA-REDESIGN-FASE-15.md §8, com os IDs e os jobs de
+  cada run).
 
-— o fim da campanha do REDESIGN UX/UI; a engine segue preservada.
+— o fim da campanha do REDESIGN UX/UI; a engine segue preservada; a
+FASE 15 aferiu-a de novo e curou os 8 desvios que o fecho deixou.

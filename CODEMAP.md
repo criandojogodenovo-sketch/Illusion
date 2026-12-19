@@ -51,9 +51,9 @@ Atualizado: 2026-12-19 · vc: 142 · REDESIGN UX/UI EM CURSO
 | mexer na UI COMPOSE (o hub/os painéis) | app/src/main/java/vv/goni/editor/ + vv/goni/hub/ + ProjectManagerActivity.kt | `EditorClient` / `EditorOverlayScreen` / `TriangleBackground` |
 | A INSTRUMENTAÇÃO do overlay (os logs de medida) | app/src/main/java/vv/goni/editor/OverlayDiagnostics.kt | `OverlayDiag` (janela/insets/origem/enviado/eco; tag ILLUSION/OVERLAY) |
 | A JANELA do overlay (fullscreen/transparente) | app/src/main/java/vv/goni/editor/OverlayHost.kt + app/src/main/res/values*/styles.xml | `Illusion.EditorOverlay` / `setDecorFitsSystemWindows(false)` |
-| O MODELO DE MEDIDA + a CLASSE de apresentação (1.2.1 + REDESIGN) | app/src/main/java/vv/goni/editor/EditorOverlay.kt | `EditorMeasure` (hier 20%/160 · insp 24%/280 · viewport ≥50%) · `EditorAdaptive` (telemóvel<600 / tablet / desktop≥840) |
+| O MODELO DE MEDIDA + a CLASSE + o PLAY (1.2.1 + REDESIGN + FASE 15) | app/src/main/java/vv/goni/editor/EditorOverlay.kt | `EditorMeasure` (hier 20%/160 · insp 24%/280 · viewport ≥50%) · `EditorAdaptive` (telemóvel<600 pós-insets / tablet / desktop≥840) · o ramo `playing` (o jogo exclusivo — docs/AUDITORIA-REDESIGN-FASE-15.md) |
 | o rect USADO pela engine (o log pós-clamp) | app/src/main/cpp/platform/main.cpp | `viewport USADO` (on-change) |
-| o gate do contrato do overlay no CI | scripts/overlay_layout_check.py | a janela + o modelo + a cadeia + o hub |
+| os gates do contrato do overlay no CI (1.2.1 + FASE 15) | scripts/overlay_layout_check.py + scripts/fase15_check.py | a janela + o modelo + a cadeia + o hub · AS CURAS da FASE 15 (estado inicial/slots 64/play/consola/alvos) |
 | mexer no TRIÂNGULO ANIMADO do hub | app/src/main/java/vv/goni/hub/TriangleBackground.kt (vectorial — zero PNGs) | `TriangleBackground` / `HubMotion` |
 | mexer no ÍCONE da app (triangular) | scripts/ils_triangle_icon_gen.py — o ils_icon_gen.py é história | `foreground` / `monochrome` / `legacy_icon` |
 | a IDENTIDADE estática (o eco no vazio) | scripts/illusion_triangle_gen.py | `illusion_identity*.png` |
@@ -199,10 +199,8 @@ Atualizado: 2026-12-19 · vc: 142 · REDESIGN UX/UI EM CURSO
   runner, GONI_ONLY/GONI_SKIP), TestFramework.h (TEST/EXPECT),
   test_sentinels.cpp (as sentinelas regress_*), test_ctx_pines.cpp (os
   pins dos índices), test_editor_bridge.cpp (ILLUSION 1.0.0: os 13 pins
-  da PONTE — fila/snapshot/fs com a CAUSA/defesas), os test_fase_y*
-  (ícone/tema/layout/cristal), os test_012* (a..w1 — os pins por
-  campanha), test_voni.cpp, test_bench.cpp, test_gmeshv3.cpp,
-  voni_refgen.cpp (o gerador), c33_virtual.cpp (o dispositivo virtual),
+  da PONTE — fila/snapshot/fs com a CAUSA/defesas), test_fase15_console.cpp (FASE 15: o contrato da consola — o prefixo "X/GONI", o contador global, a janela do tail, a fronteira >= do «limpar vista»), os test_fase_y* (ícone/tema/layout/cristal), os test_012* (a..w1 — os pins por
+  campanha), test_voni.cpp, test_bench.cpp, test_gmeshv3.cpp, voni_refgen.cpp (o gerador), c33_virtual.cpp (o dispositivo virtual),
   bench_ram_curve.cpp (A-4), CMakeLists.txt, stub/glstub_fb.h (o
   rasterizador honesto), fixtures/.
 - **app/src/main/cpp/editor-bridge/** — A PONTE editor↔engine (o par
