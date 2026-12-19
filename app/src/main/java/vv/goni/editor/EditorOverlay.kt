@@ -1,7 +1,8 @@
 package vv.goni.editor
 
-// ILLUSION REDESIGN UX/UI — O ESPAÇO DE TRABALHO DO EDITOR (v4 — o
-// MOBILE-FIRST da missão).
+// ILLUSION REDESIGN UX/UI — O ESPAÇO DE TRABALHO DO EDITOR (v5 — o
+// MOBILE-FIRST da missão; a FASE 15 aferiu a implementação e corrigiu
+// os desvios: docs/AUDITORIA-REDESIGN-FASE-15.md tem o ciclo completo).
 //
 // O REDESIGN troca a decisão BINÁRIA (dock cabe / gavetas) da 1.2.1 por
 // TRÊS CLASSES DE APRESENTAÇÃO pela ÁREA ÚTIL do corpo (a FASE 3 do
@@ -24,7 +25,10 @@ package vv.goni.editor
 //     · a NAVEGAÇÃO INFERIOR (52dp) com as ferramentas principais e o
 //       «Mais» para as restantes — ADAPTADA à largura (o briefing: «a
 //       navegação deve adaptar-se à largura disponível»): cabem 7 →
-//       todas directas; senão as primeiras + Mais.
+//       todas directas; senão as primeiras + Mais. FASE 15 (§3.3): o
+//       slot conta pela largura EFECTIVA da aba (64dp — IllusionDims.
+//       navTabW) — o 56dp herdado prometia abas que NÃO cabiam e o
+//       «Mais» ficava fora do ecrã no corpo de 360dp.
 //
 //   TABLET (600–840dp): as GAVETAS de sempre da 1.2.1 (uma de cada lado
 //     por painel lateral, SEM scrim — o toque na viewport é da engine)
@@ -48,7 +52,12 @@ package vv.goni.editor
 //   · a instrumentação OverlayDiag (a cadeia de medida no logcat).
 //
 // A INSTRUMENTAÇÃO ganha a CLASSE (o modo escolhido com as dimensões
-// reais — o diagnóstico do dono vê a decisão no logcat ILLUSION/OVERLAY).
+// reais — o diagnóstico do dono vê a decisão no logcat ILLUSION/OVERLAY)
+// e a APRESENTAÇÃO DO PLAY (FASE 15 §5: o estado real da engine decide —
+// em play o ecrã é TODO do jogo e a chrome do editor sai por inteiros;
+// o rect agora mede-se DEPOIS dos insets (§3.2), a FOLHA abre com a
+// VIEWPORT como 1.º ecrã no telemóvel (§3.1) e os alvos do fecho/aba
+// honram os 40dp da casa).
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -269,12 +278,22 @@ class EditorLayoutState(
          * o construtor saveable — os defaults vêm do CORPO REAL (dp) e da
          * decisão de dock que O MESMO corpo produz (uma só fonte de
          * verdade; a rotação não perde NADA).
+         *
+         * FASE 15 (§3.1): o default da Hierarquia pela CLASSE — no
+         * TELEMÓVEL fecha (a VIEWPORT é a 1.ª apresentação do ecrã; a
+         * folha abria sozinha e escondia a cena); no TABLET/DESKTOP
+         * mantém o comportamento 1.2.1 (gaveta/dock abertos de partida).
+         * O default só vale na 1.ª composição: a ROTAÇÃO preserva a
+         * ESCOLHA do dono (o rememberSaveable devolve o estado guardado)
+         * e a TROCA DE CLASSE nunca destrói nada (os MESMOS booleans).
          */
         @Composable
         fun remember(bodyWidthDp: Float): EditorLayoutState {
             val docked = EditorMeasure.dockFits(bodyWidthDp)
+            val phone =
+                EditorAdaptive.mode(bodyWidthDp, docked) == EditorAdaptive.Mode.PHONE
             return EditorLayoutState(
-                androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) },
+                androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(!phone) },
                 androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(docked) },
                 androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(BottomTab.NONE) },
                 androidx.compose.runtime.saveable.rememberSaveable {
@@ -305,271 +324,303 @@ fun EditorOverlayScreen(modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val layoutDir = LocalLayoutDirection.current
 
-    BoxWithConstraints(modifier = modifier.background(IllusionTokens.bg)) {
-        // ---- O MODELO DE MEDIDA sobre o CORPO REAL ------------------------
-        val maxW = maxWidth.value
-        val maxH = maxHeight.value
-        val layout = EditorLayoutState.remember(maxW)
+    // ---- OS INSETS UMA VEZ SÓ (safeDrawing NUM sítio — a raiz; 1.2.1: a
+    //      janela já NÃO os consume — OverlayHost): nenhum painel, gaveta
+    //      ou barra volta a aplicá-los. A FASE 15 (§3.2) põe os insets
+    //      ANTES da medida: o BoxWithConstraints vive DENTRO do contentor
+    //      com o padding aplicado — o maxWidth/maxHeight são o CORPO ÚTIL
+    //      (a 1.ª versão media a JANELA INTEIRA: um corpo de 590dp num
+    //      telemóvel landscape com cutout/gestos dizia TABLET pela janela
+    //      de 620dp — os breakpoints «pela área útil» ficavam mentira).
+    val insTop = WindowInsets.safeDrawing.getTop(density)
+    val insBottom = WindowInsets.safeDrawing.getBottom(density)
+    val insLeft = WindowInsets.safeDrawing.getLeft(density, layoutDir)
+    val insRight = WindowInsets.safeDrawing.getRight(density, layoutDir)
+    SideEffect {
+        OverlayDiag.composeInsets("raiz", insTop, insBottom, insLeft, insRight)
+    }
 
-        // os TETOS dinâmicos preservam o INVARIANTE (viewport ≥ 50%):
-        // as pegas NUNCA deixam os painéis comer o corpo
-        val hierW = layout.hierWidth.coerceIn(
-            EditorMeasure.HIER_MIN,
-            EditorMeasure.hierCeil(maxW, layout.inspWidth),
-        )
-        val inspW = layout.inspWidth.coerceIn(
-            EditorMeasure.INSP_MIN,
-            EditorMeasure.inspCeil(maxW, hierW),
-        )
-        val viewportW = maxW - hierW - inspW - EditorMeasure.HANDLES_DP
-        // o DOCK só quando a viewport HONRA os 50% — senão GAVETAS (as
-        // gavetas por cima da viewport: o espaço 3D é sagrado, o dono
-        // nunca o perde de vista)
-        val wide = viewportW >= EditorMeasure.VIEWPORT_MIN_PCT * maxW
-
-        // ---- A CLASSE pela ÁREA ÚTIL (o REDESIGN §5.4) -------------------
-        val mode = EditorAdaptive.mode(maxW, wide)
-        val compact = mode == EditorAdaptive.Mode.PHONE
-
-        // A INSTRUMENTAÇÃO do layout (on-change): o corpo, a decisão e as
-        // larguras REAIS — o modelo de medida em números no logcat
-        SideEffect {
-            OverlayDiag.layout(
-                maxW, maxH, wide, hierW, inspW, viewportW,
-                layout.hierarchyOpen, layout.inspectorOpen,
-            )
-            OverlayDiag.paneMode(EditorAdaptive.label(mode))
-        }
-
-        // A DEFESA do comando perdido: a bridge acorda DEPOIS do primeiro
-        // layout (o boot da engine é assíncrono) — o 1.º viewportRect
-        // morre no vazio e a engine seguiria no rect LEGADO. O eco diz
-        // ok=false → REPUBLICA o último rect (o par comando→eco da bridge)
-        LaunchedEffect(snap.viewportEcho) {
-            val e = snap.viewportEcho
-            OverlayDiag.viewportEcho(e.ok, e.x, e.y, e.w, e.h)
-            if (!e.ok) {
-                kotlinx.coroutines.delay(150)
-                ViewportGeometry.republish()
-            }
-        }
-
-        // ---- O FRAME DO ESPAÇO DE TRABALHO ---------------------------------
-        // OS INSETS UMA VEZ SÓ (safeDrawing NUM sítio — a raiz; 1.2.1: a
-        // janela já NÃO os consome — OverlayHost): nenhum painel, gaveta
-        // ou barra volta a aplicá-los. A medida dos insets aplicados é
-        // LOGADA (a prova de que correm UMA vez, com os valores certos).
-        val insTop = WindowInsets.safeDrawing.getTop(density)
-        val insBottom = WindowInsets.safeDrawing.getBottom(density)
-        val insLeft = WindowInsets.safeDrawing.getLeft(density, layoutDir)
-        val insRight = WindowInsets.safeDrawing.getRight(density, layoutDir)
-        SideEffect {
-            OverlayDiag.composeInsets("raiz", insTop, insBottom, insLeft, insRight)
-        }
+    Box(modifier = modifier.background(IllusionTokens.bg)) {
         Box(
             Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            Column(Modifier.fillMaxSize()) {
-                // ---- A TOOLBAR (a SUA região, com o divisor) -----
-                // COMPACTA no telemóvel (o briefing §5.1: o menu · o
-                // estado · guardar/undo/redo · play/stop — o resto no ☰)
-                EditorTopBar(
-                    snap = snap,
-                    bridgeOk = bridgeOk,
-                    layout = layout,
-                    wide = wide,
-                    compact = compact,
-                    onExitEditor = {
-                        (view.context as? android.app.Activity)?.finish()
-                    },
-                    onClassicUi = {
-                        // o FALLBACK da UI clássica C++ (o briefing: «do
-                        // not remove the classic editor fallback»): os painéis
-                        // C++ voltam e o overlay DESLIGA-SE (a janela morre
-                        // para os toques chegarem ao editor C++; voltar =
-                        // reabrir a app — o onResume religa)
-                        EditorClient.send("setOverlay", "on" to false)
-                        (view.context as? android.app.Activity)?.let { act ->
-                            OverlayHost.detach(act)
-                        }
-                    },
-                )
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // ---- O MODELO DE MEDIDA sobre o CORPO REAL (PÓS-INSETS) ---
+                val maxW = maxWidth.value
+                val maxH = maxHeight.value
+                val layout = EditorLayoutState.remember(maxW)
 
-                // ---- O CORPO: dock OU gavetas OU folha — UMA decisão ----
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (compact) {
-                        // ---- O TELEMÓVEL: a viewport é o ecrã; um
-                        //      painel de cada vez em FOLHA ---------------
-                        val phoneSheet: NavTool? = when {
-                            layout.hierarchyOpen -> NavTool.HIERARCHY
-                            layout.inspectorOpen -> NavTool.INSPECTOR
-                            layout.bottomTab == BottomTab.ASSETS -> NavTool.ASSETS
-                            layout.bottomTab == BottomTab.CONSOLE -> NavTool.CONSOLE
-                            layout.bottomTab == BottomTab.ANIMATION -> NavTool.ANIMATION
-                            layout.bottomTab == BottomTab.DEBUGGER -> NavTool.DEBUGGER
-                            layout.bottomTab == BottomTab.PERFORMANCE ->
-                                NavTool.PERFORMANCE
-                            else -> null
-                        }
-                        if (phoneSheet == null) {
-                            Box(Modifier.fillMaxSize()) {
-                                ViewportHole(Modifier.fillMaxSize())
-                                ViewportToolbar(snap = snap)
+                // os TETOS dinâmicos preservam o INVARIANTE (viewport ≥ 50%):
+                // as pegas NUNCA deixam os painéis comer o corpo
+                val hierW = layout.hierWidth.coerceIn(
+                    EditorMeasure.HIER_MIN,
+                    EditorMeasure.hierCeil(maxW, layout.inspWidth),
+                )
+                val inspW = layout.inspWidth.coerceIn(
+                    EditorMeasure.INSP_MIN,
+                    EditorMeasure.inspCeil(maxW, hierW),
+                )
+                val viewportW = maxW - hierW - inspW - EditorMeasure.HANDLES_DP
+                // o DOCK só quando a viewport HONRA os 50% — senão GAVETAS (as
+                // gavetas por cima da viewport: o espaço 3D é sagrado, o dono
+                // nunca o perde de vista)
+                val wide = viewportW >= EditorMeasure.VIEWPORT_MIN_PCT * maxW
+
+                // ---- A CLASSE pela ÁREA ÚTIL (o REDESIGN §5.4) -------------
+                val mode = EditorAdaptive.mode(maxW, wide)
+                val compact = mode == EditorAdaptive.Mode.PHONE
+
+                // FASE 15 §5 — o estado REAL da engine decide a APRESENTAÇÃO
+                // (o snapshot é a fonte única; o play/pause/stop da engine
+                // muda-o e a recomposição troca o ecrã inteiro)
+                val playing = snap.play.mode
+
+                // A INSTRUMENTAÇÃO do layout (on-change): o corpo, a decisão e as
+                // larguras REAIS — o modelo de medida em números no logcat
+                SideEffect {
+                    OverlayDiag.layout(
+                        maxW, maxH, wide, hierW, inspW, viewportW,
+                        layout.hierarchyOpen, layout.inspectorOpen,
+                    )
+                    OverlayDiag.paneMode(EditorAdaptive.label(mode))
+                    OverlayDiag.playPresentation(playing)
+                }
+
+                // A DEFESA do comando perdido: a bridge acorda DEPOIS do primeiro
+                // layout (o boot da engine é assíncrono) — o 1.º viewportRect
+                // morre no vazio e a engine seguiria no rect LEGADO. O eco diz
+                // ok=false → REPUBLICA o último rect (o par comando→eco da bridge)
+                LaunchedEffect(snap.viewportEcho) {
+                    val e = snap.viewportEcho
+                    OverlayDiag.viewportEcho(e.ok, e.x, e.y, e.w, e.h)
+                    if (!e.ok) {
+                        kotlinx.coroutines.delay(150)
+                        ViewportGeometry.republish()
+                    }
+                }
+
+
+                // ---- FASE 15 §5 — O PLAY: A APRESENTAÇÃO EXCLUSIVA DO JOGO
+                // A engine renderiza o jogo no ECRÃ INTEIRO (sem scissor no
+                // play — main.cpp) e a SUA barra (pausar/stop — a UI do
+                // JOGO, não a de edição) desenha na safe-area POR BAIXO
+                // desta janela; o buraco encaminha os toques à engine pelo
+                // MESMO InputState — a barra e os TouchControls respondem.
+                // NADA do editor Compose fica no ecrã (a barra de topo, a
+                // navegação, a barra de estado, as folhas: tudo sai por
+                // inteiros); o STOP repõe o editor EXACTO (o estado segue
+                // nos rememberSaveable e na engine — a selecção/câmara/rect
+                // nunca foram tocados). O PAUSE congela o mundo mantendo o
+                // estado (a barra da engine diz «em pausa»).
+                if (playing) {
+                    Box(Modifier.fillMaxSize()) {
+                        ViewportHole(Modifier.fillMaxSize())
+                    }
+                    return@BoxWithConstraints
+                }
+
+                Column(Modifier.fillMaxSize()) {
+                    // ---- A TOOLBAR (a SUA região, com o divisor) -----
+                    // COMPACTA no telemóvel (o briefing §5.1: o menu · o
+                    // estado · guardar/undo/redo · play/stop — o resto no ☰)
+                    EditorTopBar(
+                        snap = snap,
+                        bridgeOk = bridgeOk,
+                        layout = layout,
+                        wide = wide,
+                        compact = compact,
+                        onExitEditor = {
+                            (view.context as? android.app.Activity)?.finish()
+                        },
+                        onClassicUi = {
+                            // o FALLBACK da UI clássica C++ (o briefing: «do
+                            // not remove the classic editor fallback»): os painéis
+                            // C++ voltam e o overlay DESLIGA-SE (a janela morre
+                            // para os toques chegarem ao editor C++; voltar =
+                            // reabrir a app — o onResume religa)
+                            EditorClient.send("setOverlay", "on" to false)
+                            (view.context as? android.app.Activity)?.let { act ->
+                                OverlayHost.detach(act)
+                            }
+                        },
+                    )
+
+                    // ---- O CORPO: dock OU gavetas OU folha — UMA decisão ----
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (compact) {
+                            // ---- O TELEMÓVEL: a viewport é o ecrã; um
+                            //      painel de cada vez em FOLHA ---------------
+                            val phoneSheet: NavTool? = when {
+                                layout.hierarchyOpen -> NavTool.HIERARCHY
+                                layout.inspectorOpen -> NavTool.INSPECTOR
+                                layout.bottomTab == BottomTab.ASSETS -> NavTool.ASSETS
+                                layout.bottomTab == BottomTab.CONSOLE -> NavTool.CONSOLE
+                                layout.bottomTab == BottomTab.ANIMATION -> NavTool.ANIMATION
+                                layout.bottomTab == BottomTab.DEBUGGER -> NavTool.DEBUGGER
+                                layout.bottomTab == BottomTab.PERFORMANCE ->
+                                    NavTool.PERFORMANCE
+                                else -> null
+                            }
+                            if (phoneSheet == null) {
+                                Box(Modifier.fillMaxSize()) {
+                                    ViewportHole(Modifier.fillMaxSize())
+                                    ViewportToolbar(snap = snap)
+                                }
+                            } else {
+                                PanelSheet(
+                                    tool = phoneSheet,
+                                    snap = snap,
+                                    onClose = { closeAllPhone(layout) },
+                                )
                             }
                         } else {
-                            PanelSheet(
-                                tool = phoneSheet,
-                                snap = snap,
-                                onClose = { closeAllPhone(layout) },
-                            )
-                        }
-                    } else {
-                        // ---- TABLET/DESKTOP: o corpo de sempre -----------
-                        Row(Modifier.fillMaxSize()) {
-                            if (wide && layout.hierarchyOpen) {
-                                // 1. a HIERARQUIA À ESQUERDA — ANCORADA à borda
+                            // ---- TABLET/DESKTOP: o corpo de sempre -----------
+                            Row(Modifier.fillMaxSize()) {
+                                if (wide && layout.hierarchyOpen) {
+                                    // 1. a HIERARQUIA À ESQUERDA — ANCORADA à borda
+                                    Box(
+                                        Modifier
+                                            .width(hierW.dp)
+                                            .fillMaxHeight()
+                                            .background(IllusionTokens.panel),
+                                    ) {
+                                        HierarchyPanel(snap = snap, modifier = Modifier.fillMaxSize())
+                                    }
+                                    // a PEGA da largura (o teto preserva os 50%)
+                                    VDragHandle { delta ->
+                                        layout.hierWidth =
+                                            (layout.hierWidth + delta).coerceIn(
+                                                EditorMeasure.HIER_MIN,
+                                                EditorMeasure.hierCeil(maxW, inspW),
+                                            )
+                                    }
+                                }
+
+                                // 2. o VIEWPORT AO CENTRO — TODO o espaço
+                                //    restante (weight 1f); o rect é PUBLICADO à
+                                //    engine e as ferramentas flutuam na borda de
+                                //    CIMA do buraco
+                                Box(Modifier.weight(1f).fillMaxHeight()) {
+                                    ViewportHole(Modifier.fillMaxSize())
+                                    ViewportToolbar(snap = snap)
+                                }
+
+                                if (wide && layout.inspectorOpen) {
+                                    // 3. o INSPECTOR À DIREITA — ANCORADO à borda
+                                    VDragHandle { delta ->
+                                        layout.inspWidth =
+                                            (layout.inspWidth - delta).coerceIn(
+                                                EditorMeasure.INSP_MIN,
+                                                EditorMeasure.inspCeil(maxW, hierW),
+                                            )
+                                    }
+                                    Box(
+                                        Modifier
+                                            .width(inspW.dp)
+                                            .fillMaxHeight()
+                                            .background(IllusionTokens.panel),
+                                    ) {
+                                        InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize())
+                                    }
+                                }
+                            }
+
+                            // ---- AS GAVETAS do estreito (1.2.1: SEM scrim — o
+                            //      toque na viewport é da ENGINE, nenhum
+                            //      composable opaco cobre o buraco; fecha-se pelo
+                            //      toggle da toolbar, sempre visível no alto) ----
+                            if (!wide && layout.hierarchyOpen) {
                                 Box(
                                     Modifier
-                                        .width(hierW.dp)
+                                        .align(Alignment.CenterStart)
                                         .fillMaxHeight()
+                                        .width(EditorMeasure.drawerHier(maxW).dp)
                                         .background(IllusionTokens.panel),
                                 ) {
                                     HierarchyPanel(snap = snap, modifier = Modifier.fillMaxSize())
-                                }
-                                // a PEGA da largura (o teto preserva os 50%)
-                                VDragHandle { delta ->
-                                    layout.hierWidth =
-                                        (layout.hierWidth + delta).coerceIn(
-                                            EditorMeasure.HIER_MIN,
-                                            EditorMeasure.hierCeil(maxW, inspW),
-                                        )
+                                    VerticalDivider(
+                                        Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .fillMaxHeight(),
+                                    )
                                 }
                             }
-
-                            // 2. o VIEWPORT AO CENTRO — TODO o espaço
-                            //    restante (weight 1f); o rect é PUBLICADO à
-                            //    engine e as ferramentas flutuam na borda de
-                            //    CIMA do buraco
-                            Box(Modifier.weight(1f).fillMaxHeight()) {
-                                ViewportHole(Modifier.fillMaxSize())
-                                ViewportToolbar(snap = snap)
-                            }
-
-                            if (wide && layout.inspectorOpen) {
-                                // 3. o INSPECTOR À DIREITA — ANCORADO à borda
-                                VDragHandle { delta ->
-                                    layout.inspWidth =
-                                        (layout.inspWidth - delta).coerceIn(
-                                            EditorMeasure.INSP_MIN,
-                                            EditorMeasure.inspCeil(maxW, hierW),
-                                        )
-                                }
+                            if (!wide && layout.inspectorOpen) {
                                 Box(
                                     Modifier
-                                        .width(inspW.dp)
+                                        .align(Alignment.CenterEnd)
                                         .fillMaxHeight()
+                                        .width(EditorMeasure.drawerInsp(maxW).dp)
                                         .background(IllusionTokens.panel),
                                 ) {
                                     InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize())
+                                    VerticalDivider(
+                                        Modifier
+                                            .align(Alignment.CenterStart)
+                                            .fillMaxHeight(),
+                                    )
                                 }
                             }
                         }
+                    }
 
-                        // ---- AS GAVETAS do estreito (1.2.1: SEM scrim — o
-                        //      toque na viewport é da ENGINE, nenhum
-                        //      composable opaco cobre o buraco; fecha-se pelo
-                        //      toggle da toolbar, sempre visível no alto) ----
-                        if (!wide && layout.hierarchyOpen) {
-                            Box(
+                    // ---- o CONJUNTO DE FERRAMENTAS INFERIOR (tablet/desktop;
+                    //      no telemóvel as ferramentas vivem na FOLHA) --------
+                    if (!compact) {
+                        val maxBottomH = (maxH * 0.55f).coerceAtLeast(120f)
+                        if (layout.bottomTab != BottomTab.NONE) {
+                            Column(
                                 Modifier
-                                    .align(Alignment.CenterStart)
-                                    .fillMaxHeight()
-                                    .width(EditorMeasure.drawerHier(maxW).dp)
+                                    .fillMaxWidth()
+                                    .height(layout.bottomHeight.coerceIn(120f, maxBottomH).dp)
                                     .background(IllusionTokens.panel),
                             ) {
-                                HierarchyPanel(snap = snap, modifier = Modifier.fillMaxSize())
-                                VerticalDivider(
-                                    Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .fillMaxHeight(),
-                                )
-                            }
-                        }
-                        if (!wide && layout.inspectorOpen) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .fillMaxHeight()
-                                    .width(EditorMeasure.drawerInsp(maxW).dp)
-                                    .background(IllusionTokens.panel),
-                            ) {
-                                InspectorPanel(snap = snap, modifier = Modifier.fillMaxSize())
-                                VerticalDivider(
-                                    Modifier
-                                        .align(Alignment.CenterStart)
-                                        .fillMaxHeight(),
-                                )
+                                HDragHandle { delta ->
+                                    layout.bottomHeight =
+                                        (layout.bottomHeight - delta).coerceIn(120f, maxBottomH)
+                                }
+                                BottomTabsHeader(layout)
+                                when (layout.bottomTab) {
+                                    BottomTab.ASSETS -> AssetsPanel(
+                                        snap = snap,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    BottomTab.CONSOLE -> ConsolePanel(
+                                        snap = snap,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    BottomTab.ANIMATION -> AnimationPanel(
+                                        snap = snap,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    BottomTab.DEBUGGER -> DebuggerPanel(
+                                        snap = snap,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    BottomTab.PERFORMANCE -> PerformancePanel(
+                                        snap = snap,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    BottomTab.NONE -> {}
+                                }
                             }
                         }
                     }
-                }
 
-                // ---- o CONJUNTO DE FERRAMENTAS INFERIOR (tablet/desktop;
-                //      no telemóvel as ferramentas vivem na FOLHA) --------
-                if (!compact) {
-                    val maxBottomH = (maxH * 0.55f).coerceAtLeast(120f)
-                    if (layout.bottomTab != BottomTab.NONE) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(layout.bottomHeight.coerceIn(120f, maxBottomH).dp)
-                                .background(IllusionTokens.panel),
-                        ) {
-                            HDragHandle { delta ->
-                                layout.bottomHeight =
-                                    (layout.bottomHeight - delta).coerceIn(120f, maxBottomH)
-                            }
-                            BottomTabsHeader(layout)
-                            when (layout.bottomTab) {
-                                BottomTab.ASSETS -> AssetsPanel(
-                                    snap = snap,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                BottomTab.CONSOLE -> ConsolePanel(
-                                    snap = snap,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                BottomTab.ANIMATION -> AnimationPanel(
-                                    snap = snap,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                BottomTab.DEBUGGER -> DebuggerPanel(
-                                    snap = snap,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                BottomTab.PERFORMANCE -> PerformancePanel(
-                                    snap = snap,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                BottomTab.NONE -> {}
-                            }
-                        }
+                    // ---- A NAVEGAÇÃO INFERIOR do telemóvel (o briefing §5.1) --
+                    if (compact) {
+                        BottomNavigationTools(
+                            snap = snap,
+                            layout = layout,
+                            bodyW = maxW,
+                        )
                     }
-                }
 
-                // ---- A NAVEGAÇÃO INFERIOR do telemóvel (o briefing §5.1) --
-                if (compact) {
-                    BottomNavigationTools(
-                        snap = snap,
-                        layout = layout,
-                        bodyW = maxW,
-                    )
+                    // a BARRA DE ESTADO (a barra inferior fina do briefing)
+                    StatusBar(snap = snap, bridgeOk = bridgeOk)
                 }
-
-                // a BARRA DE ESTADO (a barra inferior fina do briefing)
-                StatusBar(snap = snap, bridgeOk = bridgeOk)
             }
         }
     }
@@ -652,7 +703,7 @@ private fun PanelSheet(
                 contentDescription = "fechar o painel",
                 tint = IllusionTokens.textSecondary,
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(IllusionDims.touchMin)
                     .clickable(onClick = onClose)
                     .padding(8.dp),
             )
@@ -683,10 +734,13 @@ private fun BottomNavigationTools(
     bodyW: Float,
 ) {
     val all = NavTool.entries
-    // o alvo de 56dp por aba (a lei do toque ≥40dp + o rótulo)
-    val slots = (bodyW / 56f).toInt().coerceAtLeast(4)
+    // FASE 15 (§3.3): o slot pela largura EFECTIVA da aba (64dp — o MESMO
+    // número que o NavTabRaw desenha; o 56dp herdado da fase anterior
+    // prometia abas que NÃO cabiam: no corpo de 360dp saíam 6 slots →
+    // 5 abas + Mais = 6×64 = 384dp > 360dp e o «Mais» ficava cortado)
+    val slots = (bodyW / IllusionDims.navTabW.value).toInt().coerceAtLeast(2)
     val direct: List<NavTool> =
-        if (slots >= all.size + 1) all else all.take(slots - 1)
+        if (slots >= all.size) all else all.take(slots - 1)
     val hidden: List<NavTool> = all.filter { it !in direct }
 
     Row(
@@ -798,7 +852,7 @@ private fun NavTabRaw(
 ) {
     Column(
         Modifier
-            .width(64.dp)
+            .width(IllusionDims.navTabW)
             .fillMaxHeight()
             .clickable(onClick = onOpen)
             .padding(vertical = 4.dp),
@@ -856,9 +910,9 @@ private fun BottomTabsHeader(layout: EditorLayoutState) {
             contentDescription = "fechar o painel de ferramentas",
             tint = IllusionTokens.textSecondary,
             modifier = Modifier
-                .size(32.dp)
+                .size(IllusionDims.touchMin)
                 .clickable { layout.bottomTab = BottomTab.NONE }
-                .padding(6.dp),
+                .padding(8.dp),
         )
     }
 }

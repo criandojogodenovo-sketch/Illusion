@@ -1,9 +1,11 @@
 # STATE.md — estado do projeto
 
-Atualizado: 2026-12-19 · vc: 142 · Último commit: o FECHO do REDESIGN
-UX/UI (o run 50491431555 VERDE INTEIRO: core+c33+APK arm64+símbolos;
-o ciclo de 3 rondas → verde); antes a ARQUITECTURA MOBILE-FIRST, a
-IDENTIDADE, a AUDITORIA INICIAL, a FORENSE 1–9, a 1.2.1;
+Atualizado: 2026-12-19 · vc: 142 · Último commit: a FASE 15 — A SEGUNDA
+AUDITORIA INDEPENDENTE do redesign (8 desvios com ficheiro:linha curados,
+suíte 1517/0, o gate fase15_check, o CI reconciliado —
+docs/AUDITORIA-REDESIGN-FASE-15.md); antes o REDESIGN UX/UI (o verde
+FINAL no run 165/e8f373c — o fecho 7b9d76c fechou VERMELHO no STATE 302;
+a cadeia inteira reconciliada no §12 do REDESIGN-UX-UI.md), a 1.2.1;
 
 > Este ficheiro é um ÍNDICE, não é a verdade — a verdade é o código.
 > Em caso de divergência: investigar, reportar, corrigir o índice. Nunca inventar.
@@ -12,19 +14,17 @@ IDENTIDADE, a AUDITORIA INICIAL, a FORENSE 1–9, a 1.2.1;
 ## §0 A era ILLUSION — a ETAPA 0, a STAGE 1, a 1.1, a 1.2, a 1.2.1 e o
 REDESIGN UX/UI EM CURSO
 
-- **A campanha REDESIGN UX/UI (mobile-first) — o CI VERDE INTEIRO
-  (docs/REDESIGN-UX-UI.md — o run 50491431555: core+c33-virtual+APK
-  arm64+símbolos; a evidência e as limitações honestas lá)**: a
-  FASE 1 FECHADA (docs/AUDITORIA-INICIAL-REDESIGN-UX-UI.md — 10
-  problemas com causa, a UI2 verificada, suíte 1511/0); a FASE 2 — A
-  IDENTIDADE (o TRIÂNGULO por ordem do briefing: o olho sai; o
-  TriangleBackground.kt VECTORIAL; a paleta #00A8FF/#0066FF/#1A1F2E;
-  os PNGs do olho arquivados; o launcher triangular); a FASE 3 — A
-  ARQUITECTURA MOBILE-FIRST (o EditorAdaptive: telemóvel<600dp com a
-  folha ÚNICA + a NAVEGAÇÃO INFERIOR · tablet gavetas · desktop dock;
-  a BARRA COMPACTA §5.1; os painéis DEBUGGER+PERFORMANCE com dados
-  REAIS; a consola com chips+limpeza; o long-press; os pins y0/ctx
-  recalibrados COM NOTA; o CODEMAP 398<400).
+- **A campanha REDESIGN UX/UI + a FASE 15 FECHADA (docs/AUDITORIA-
+  REDESIGN-FASE-15.md — a 2.ª AUDITORIA independente: 8 desvios com
+  ficheiro:linha CURADOS — o PLAY do jogo exclusivo · o 1.º ecrã do
+  telemóvel=viewport · a medida PÓS-insets · os slots 64dp · o zero-
+  alocação REAL · a amostra por poll · a fronteira >= do «limpar
+  vista» · o nível pela TAG; a suíte 1517/0 + o gate fase15_check +
+  9 mutações a morder; ZERO linhas C++; o CI reconciliado — o verde
+  final é o run 165/e8f373c, o fecho 7b9d76c fechou VERMELHO)**:
+  FASE 1 (a AUDITORIA-INICIAL — 10 problemas); FASE 2 A IDENTIDADE
+  (o TRIÂNGULO · a paleta · o olho arquivado); FASE 3 A ARQUITECTURA
+  (folha+navegação · gavetas · dock · os painéis reais · o long-press).
 
 - **A campanha UI 2.0 (app/src/main/cpp/ui2/)**: as FASES 1–9 FECHADAS
   (núcleo/layout/transform/renderer/os 17/integração/interacção — 6

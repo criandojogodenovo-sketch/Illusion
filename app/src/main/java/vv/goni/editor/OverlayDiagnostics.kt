@@ -168,4 +168,20 @@ internal object OverlayDiag {
         if (!lastLayout.add(line)) return
         Log.i(TAG, line)
     }
+
+    /**
+     * 5c. FASE 15 §5 — A APRESENTAÇÃO DO PLAY (on-change): em play o ecrã
+     * é TODO do jogo (a chrome do editor sai; a barra da engine fica por
+     * baixo da janela); no fim o editor volta ao SEU lugar. A evidência
+     * da transição Edit↔Play no logcat do dono.
+     */
+    fun playPresentation(playing: Boolean) {
+        val line = if (playing) {
+            "play: apresentacao exclusiva do jogo (a chrome do editor sai)"
+        } else {
+            "play: fim — o editor volta ao seu lugar"
+        }
+        if (!lastLayout.add(line)) return
+        Log.i(TAG, line)
+    }
 }

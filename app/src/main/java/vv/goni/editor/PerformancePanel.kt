@@ -32,7 +32,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -65,10 +67,16 @@ fun PerformancePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
         // ---- A CURVA DO FPS (a medição do lado da UI) ---------------------
         SectionTitle("A curva do fps (medição do lado da UI, 10 Hz)")
         val history = remember { FpsHistory() }
-        // a leitura NOVA entra na história no SideEffect (UMA por recomposição
-        // bem-sucedida — a composição NUNCA corre com efeitos colaterais; só
-        // leituras VÁLIDAS entram: sem leitura não há linha)
-        SideEffect {
+        // FASE 15 (§3.5) — UMA amostra por POLL identificável: o pollSeq
+        // do EditorClient sobe a CADA decodificação bem-sucedida do
+        // snapshot (10 Hz) e o LaunchedEffect corre UMA vez por número
+        // novo. As RECONFIGURAÇÕES da UI (recomposições sem leitura nova —
+        // o arrasto das pegas, abrir/fechar folhas) NÃO entram mais na
+        // história (o SideEffect da 1.ª versão empurrava uma amostra por
+        // RECOMPOSIÇÃO — duplicava medições); a história é da SESSÃO do
+        // painel (fechar e reabrir recomeça — a nota de baixo diz-no)
+        val pollSeq by EditorClient.pollSeq.collectAsState()
+        LaunchedEffect(pollSeq) {
             if (snap.stats.fps > 0f) history.push(snap.stats.fps)
         }
         val avg = history.avg()
@@ -113,8 +121,10 @@ fun PerformancePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
         // ---- A NOTA HONESTA ------------------------------------------------
         Text(
             "Os números vêm da DrawStats da engine (a FONTE ÚNICA, os MESMOS " +
-                "da barra de estado); a curva é a história das leituras do " +
-                "lado da UI — nenhuma métrica é simulada.",
+                "da barra de estado); a curva é a história das leituras do lado " +
+                "da UI — uma amostra por poll do snapshot (10 Hz); fechar e " +
+                "reabrir o painel recomeça a história; nenhuma métrica é " +
+                "simulada.",
             style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
             color = IllusionTokens.textDisabled,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

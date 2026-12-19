@@ -8,8 +8,10 @@ package vv.goni.hub
 // ser o TRIÂNGULO — e a arquitectura de animação é a MESMA do olho que
 // funcionou bem no C33 (a cláusula «avoid expensive per-frame bitmap
 // generation» fica MELHOR: agora nem PNGs existem — o desenho é VECTORIAL
-// num Canvas, com o Path do núcleo REUTILIZADO (reset+moveTo por draw —
-// zero alocação por frame) e o loop escreve APENAS em FloatState lido na
+// num Canvas, com o Path do núcleo REUTILIZADO (reset+moveTo por draw) e
+// os VÉRTICES em buffers pré-alocados (FASE 15 §3.4: a promessa «zero
+// alocação por frame» é REAL — antes a triangleVertices() alojava 4
+// FloatArray por frame); o loop escreve APENAS em FloatState lido na
 // fase de desenho; zero recomposição, zero assets, APK mais leve).
 //
 // A ASSINATURA (as animações A..G do molde, adaptadas ao triângulo):
@@ -109,12 +111,22 @@ private fun blinkEase(x: Float): Float {
 private const val SIN60 = 0.8660254f
 private const val COS60 = 0.5f
 
-private fun triangleVertices(cx: Float, cy: Float, r: Float): FloatArray =
-    floatArrayOf(
-        cx, cy - r,               // o topo (a ponta da marca)
-        cx + r * SIN60, cy + r * COS60,   // o canto inferior DIREITO
-        cx - r * SIN60, cy + r * COS60,   // o canto inferior ESQUERDO
-    )
+/**
+ * FASE 15 (§3.4) — os vértices ESCRITOS NO BUFFER dado (zero alocação por
+ * frame): a `triangleVertices()` da 1.ª versão devolvia um FloatArray NOVO
+ * a cada chamada — 4 por frame no Canvas animado (anel+marca+contra-giro+
+ * núcleo) — e o cabeçalho PROMETIA «zero alocação por frame». A geometria
+ * é a MESMA (os mesmos sin60/cos60, os mesmos vértices); só o destino
+ * muda (os buffers pré-alocados no remember do composable).
+ */
+private fun fillTriangleVerts(out: FloatArray, cx: Float, cy: Float, r: Float) {
+    out[0] = cx
+    out[1] = cy - r                          // o topo (a ponta da marca)
+    out[2] = cx + r * SIN60
+    out[3] = cy + r * COS60                  // o canto inferior DIREITO
+    out[4] = cx - r * SIN60
+    out[5] = cy + r * COS60                  // o canto inferior ESQUERDO
+}
 
 /** as três arestas por LINHAS (cap redondo — sem Path, sem alocação). */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTriangleLines(
@@ -201,6 +213,13 @@ fun TriangleBackground(
         }
         // o Path do núcleo (REUTILIZADO por draw — zero alocação por frame)
         val corePath = remember { Path() }
+        // FASE 15 (§3.4): os VÉRTICES pré-alocados (o anel · a marca · o
+        // contra-giro · o núcleo — UM FloatArray(6) cada, reescrito por
+        // frame; antes a triangleVertices() alojava 4 arrays por frame)
+        val vRing = remember { FloatArray(6) }
+        val vMark = remember { FloatArray(6) }
+        val vInner = remember { FloatArray(6) }
+        val vCore = remember { FloatArray(6) }
         val mark = IllusionTokens.sapphire
         val deep = IllusionTokens.sapphireDeep
         val soft = IllusionTokens.sapphireSoft
@@ -210,7 +229,10 @@ fun TriangleBackground(
             // ---- o LOW-POWER: o composto estático UMA vez, zero loop,
             //      zero sensores, paralaxe ZERO (nada mexe) ---------------
             Canvas(Modifier.fillMaxSize()) {
-                drawStaticMark(squareDp, mark, deep, soft, glowBase, corePath)
+                drawStaticMark(
+                    squareDp, mark, deep, soft, glowBase, corePath,
+                    vRing, vMark, vInner, vCore,
+                )
             }
             return@Box
         }
@@ -396,30 +418,36 @@ fun TriangleBackground(
             drawHalo(cx, cy, haloR, glowBase, haloAlpha)
 
             // A — o ANEL ORBITAL (roda LENTO; a marca erecta fica estável)
-            val ringV = triangleVertices(cx, cy, markR * 1.22f)
             rotate(degrees = orbitRot.floatValue, pivot = Offset(cx, cy)) {
-                drawTriangleLines(ringV, deep.copy(alpha = 0.55f), 2f)
+                drawTriangleLines(
+                    fillTriangleVerts(vRing, cx, cy, markR * 1.22f),
+                    deep.copy(alpha = 0.55f),
+                    2f,
+                )
             }
 
             // a MARCA (erecta; o cintilar D engrossa o traço por instantes)
-            val markV = triangleVertices(cx, cy, markR)
+            fillTriangleVerts(vMark, cx, cy, markR)
             drawTriangleLines(
-                markV,
+                vMark,
                 mark,
                 4f + 3f * shimmer.floatValue,
             )
 
             // B — o CONTRA-GIRO: o triângulo interno roda ao contrário
             rotate(degrees = innerRot.floatValue, pivot = Offset(cx, cy)) {
-                val innerV = triangleVertices(cx, cy, markR * 0.62f)
-                drawTriangleLines(innerV, soft.copy(alpha = 0.45f), 2f)
+                drawTriangleLines(
+                    fillTriangleVerts(vInner, cx, cy, markR * 0.62f),
+                    soft.copy(alpha = 0.45f),
+                    2f,
+                )
             }
 
             // C — o NÚCLEO cheio que respira (±3%; o Path reutilizado)
-            val coreV = triangleVertices(
-                cx, cy, markR * 0.34f * coreScale.floatValue,
+            fillTriangleVerts(
+                vCore, cx, cy, markR * 0.34f * coreScale.floatValue,
             )
-            fillTriangle(corePath, coreV)
+            fillTriangle(corePath, vCore)
             drawPath(corePath, deep.copy(alpha = 0.85f))
 
             // os TRÊS vértices: os pontos de luz da marca
@@ -427,7 +455,7 @@ fun TriangleBackground(
                 drawCircle(
                     color = soft.copy(alpha = 0.75f + 0.25f * shimmer.floatValue),
                     radius = 3.5f + 1.5f * shimmer.floatValue,
-                    center = Offset(markV[i * 2], markV[i * 2 + 1]),
+                    center = Offset(vMark[i * 2], vMark[i * 2 + 1]),
                 )
             }
         }
@@ -467,6 +495,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStaticMark(
     soft: Color,
     glowBase: Color,
     corePath: Path,
+    vRing: FloatArray,
+    vMark: FloatArray,
+    vInner: FloatArray,
+    vCore: FloatArray,
 ) {
     val w = size.width
     val h = size.height
@@ -478,24 +510,25 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStaticMark(
     val haloR = squarePx * 0.55f
     drawHalo(cx, cy, haloR, glowBase, 0.10f)
     drawTriangleLines(
-        triangleVertices(cx, cy, markR * 1.22f),
+        fillTriangleVerts(vRing, cx, cy, markR * 1.22f),
         deep.copy(alpha = 0.55f),
         2f,
     )
-    val markV = triangleVertices(cx, cy, markR)
-    drawTriangleLines(markV, mark, 4f)
+    fillTriangleVerts(vMark, cx, cy, markR)
+    drawTriangleLines(vMark, mark, 4f)
     drawTriangleLines(
-        triangleVertices(cx, cy, markR * 0.62f),
+        fillTriangleVerts(vInner, cx, cy, markR * 0.62f),
         soft.copy(alpha = 0.45f),
         2f,
     )
-    fillTriangle(corePath, triangleVertices(cx, cy, markR * 0.34f))
+    fillTriangleVerts(vCore, cx, cy, markR * 0.34f)
+    fillTriangle(corePath, vCore)
     drawPath(corePath, deep.copy(alpha = 0.85f))
     for (i in 0 until 3) {
         drawCircle(
             color = soft.copy(alpha = 0.75f),
             radius = 3.5f,
-            center = Offset(markV[i * 2], markV[i * 2 + 1]),
+            center = Offset(vMark[i * 2], vMark[i * 2 + 1]),
         )
     }
 }

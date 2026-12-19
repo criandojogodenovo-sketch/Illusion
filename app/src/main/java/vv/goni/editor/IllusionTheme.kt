@@ -170,6 +170,11 @@ object IllusionDims {
     val thumbSize = 92.dp
     // o REDESIGN mobile-first: a barra de navegação inferior do telemóvel
     val bottomNavH = 52.dp
+    // FASE 15 (§3.3): a largura EFECTIVA da aba da navegação inferior — a
+    // fonte ÚNICA (o BottomNavigationTools AFERE os slots por ESTE número e
+    // o NavTabRaw desenha por ESTE número; os 56dp/64dp díspares da 1.ª
+    // versão deixavam o «Mais» cortado no corpo de 360dp)
+    val navTabW = 64.dp
     val touchMin = 40.dp
 }
 

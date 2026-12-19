@@ -151,9 +151,26 @@ data class FsResult(
     val data: JSONObject?,
 )
 
-/** Uma linha da consola da engine. */
+/**
+ * Uma linha da consola da engine.
+ *
+ * FASE 15 (§3.6/segunda auditoria) — o NÍVEL pela TAG REAL: o engine.log
+ * escreve o prefixo "MM-DD HH:MM:SS.mmm I/GONI: …" (EngineLog.cpp — o
+ * nível vive colado a "/GONI", no índice 19, NÃO no 10). O índice FIXO
+ * 10/11 da 1.ª versão nunca casou com o prefixo REAL (o raw[11] é ':')
+ * e o nível saía SEMPRE '?' — os chips I/W/E, as cores e as «últimas
+ * E/W» do Debugger não apanhavam NENHUMA linha. O parse pela TAG é o
+ * MESMO contrato do viewer C++ (ui/BottomPanel.cpp — lineColor).
+ */
 data class ConsoleLine(val raw: String) {
-    val level: Char get() = if (raw.length > 11 && raw[11] == '/') raw[10] else '?'
+    val level: Char get() = when {
+        raw.contains(" E/GONI") -> 'E'
+        raw.contains(" W/GONI") -> 'W'
+        raw.contains(" I/GONI") -> 'I'
+        raw.contains("ERROR") -> 'E'
+        raw.contains("WARN") -> 'W'
+        else -> '?'
+    }
     val text: String get() = raw
 }
 
@@ -227,6 +244,18 @@ object EditorClient {
     private val _bridgeOk = MutableStateFlow(false)
     val bridgeOk: StateFlow<Boolean> = _bridgeOk
 
+    /**
+     * FASE 15 (§3.5) — O CONTADOR DE POLLS: sobe a CADA decodificação
+     * bem-sucedida do snapshot (o poll de 10 Hz). Uma amostra da curva
+     * da Performance corresponde a UM poll identificável por ESTE número
+     * — o LaunchedEffect(pollSeq) do painel insere a leitura UMA vez por
+     * poll, e as RECONFIGURAÇÕES da UI (recomposições sem leitura nova)
+     * ficam FORA da história (o SideEffect da 1.ª versão empurrava uma
+     * amostra por RECOMPOSIÇÃO — medições duplicadas ao arrastar/abrir).
+     */
+    private val _pollSeq = MutableStateFlow(0L)
+    val pollSeq: StateFlow<Long> = _pollSeq
+
     private var pollJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.IO)
 
@@ -248,6 +277,7 @@ object EditorClient {
                         val raw = nativeBridgeSnapshot()
                         if (raw.isNotEmpty()) {
                             _snapshot.value = decode(JSONObject(raw))
+                            _pollSeq.value = _pollSeq.value + 1
                         }
                     }
                 } catch (t: Throwable) {

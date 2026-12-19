@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,6 +62,10 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     // a LIMPEZA DA VISTA (o honesto: esconde o PRESENTE — o índice global
     // da 1.ª linha visível fica guardado; as linhas NOVAS continuam a
     // chegar por cima do corte; o ficheiro da engine nunca é tocado)
+    // FASE 15 (§3.6): a fronteira é base + i >= clearAfter — o '>' da 1.ª
+    // versão escondia a PRIMEIRA linha nova (o seu índice global é
+    // EXACTAMENTE clearAfter; o '>' só a deixava entrar a partir da
+    // segunda)
     var clearAfter by remember { mutableLongStateOf(-1L) }
 
     // o índice GLOBAL da linha i do tail = total − tamanho + i (a janela
@@ -68,7 +73,7 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     val visible = remember(snap.consoleTail, snap.consoleLines, clearAfter) {
         val base = snap.consoleLines - snap.consoleTail.size
         snap.consoleTail.withIndex()
-            .filter { (i, _) -> base + i > clearAfter }
+            .filter { (i, _) -> base + i >= clearAfter }
             .map { it.value }
     }
     val lines = remember(visible, query, level) {
@@ -152,16 +157,20 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
             }
             Box(Modifier.weight(1f))
             // o LIMPAR da vista (as linhas NOVAS continuam a chegar; o
-            // ficheiro da engine nunca é tocado — o honesto da casa)
+            // ficheiro da engine nunca é tocado — o honesto da casa;
+            // FASE 15: o alvo mínimo de 40dp — a lei do toque)
             Text(
                 "limpar vista",
                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                 color = IllusionTokens.sapphire,
                 modifier = Modifier
+                    .heightIn(min = IllusionDims.touchMin)
                     .clip(CircleShape)
                     .clickable {
                         // corta NO índice global da ÚLTIMA linha actual — o
-                        // futuro entra, o presente sai da vista
+                        // futuro entra, o presente sai da vista (a 1.ª linha
+                        // nova tem índice global == consoleLines e ENTRA —
+                        // o filtro é >=, FASE 15 §3.6)
                         clearAfter = snap.consoleLines
                     }
                     .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -213,7 +222,8 @@ fun ConsolePanel(snap: EditorSnapshot, modifier: Modifier = Modifier) {
     }
 }
 
-/** um chip de nível do filtro (o REDESIGN: o estado VISÍVEL). */
+/** um chip de nível do filtro (o REDESIGN: o estado VISÍVEL — FASE 15:
+ * a altura mínima de 40dp, a lei do toque da casa que a doc promete). */
 @Composable
 private fun LevelChip(
     text: String,
@@ -226,6 +236,7 @@ private fun LevelChip(
         style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
         color = if (active) color else IllusionTokens.textDisabled,
         modifier = Modifier
+            .heightIn(min = IllusionDims.touchMin)
             .clip(CircleShape)
             .background(
                 if (active) IllusionTokens.sapphire.copy(alpha = 0.16f)
