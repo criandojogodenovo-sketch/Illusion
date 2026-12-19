@@ -421,6 +421,9 @@ add_executable(test_core
         test_ui2_inspector.cpp
         test_ui2_hierarchy.cpp
         test_ui2_stabilization.cpp
+        # AUDITORIA FORENSE FASES 1–9: os PINS das CURAS D1/D2/D3/D15 e
+        # a INSTRUMENTAÇÃO de alocações D4 (mallinfo2 — a prova SEM ASan)
+        test_ui2_auditoria.cpp
         test_sentinels.cpp)
 
 
@@ -630,6 +633,12 @@ set(GONI_CORE_SRCS
         # consolidação (o ciclo completo com reentrada, os 17 na cadeia
         # inteira, a edição integrada, a varredura orfã global, o repouso)
         test_ui2_stabilization.cpp
+        # AUDITORIA FORENSE FASES 1–9 (a campanha contínua): os PINS das
+        # CURAS D1 (a expansão sem colisões por UID integral), D2 (a
+        # remoção sem tecto de 72), D3 (a janela virtual da hierarquia/
+        # biblioteca), D15 (o realce estável) e D4 (a instrumentação de
+        # alocações com mallinfo2 — a prova SEM ASan)
+        test_ui2_auditoria.cpp
                 )
 add_executable(c33_virtual ${GONI_CORE_SRCS}
         c33_virtual.cpp)

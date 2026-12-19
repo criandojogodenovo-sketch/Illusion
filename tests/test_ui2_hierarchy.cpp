@@ -164,6 +164,21 @@ int linhasVisiveis() {
     return n;
 }
 
+// arrasta a lista das ferramentas para o TOPO (a JANELA VIRTUAL da
+// auditoria D3: o arrasto para BAIXO puxa a janela ao índice 0 — a
+// lista inteira fica alcançável pelo arrasto nas DUAS direcções)
+void listaAoTopo() {
+    const ui2::UID linha0 = g_ui2.hierRowForTest(0);
+    float x = 0.f, y = 0.f, w = 0.f, h = 0.f;
+    ASSERT(g_ui2.rectForTest(linha0, &x, &y, &w, &h));
+    g_input.injectDown(0, x + w * 0.5f, y + h * 0.5f);
+    frame();
+    g_input.injectMove(0, x + w * 0.5f, y + h * 0.5f + 16.f * 28.f);
+    frame();
+    g_input.injectUp(0);
+    frame();
+}
+
 } // namespace
 
 // ===========================================================================
@@ -544,9 +559,13 @@ TEST(ui2_hier_sincronia_hierarquia_inspector_viewport) {
 
     // A LINHA VISÍVEL (a janela do scroll mostra as primeiras ~5; as
     // demais estão CLIPADAS — o contrato §D6 da F7: o toque segue o que
-    // se VÊ): a linha 4 é a COLUNA dos 17 — o toque selecciona O ALVO
-    // DELA e o INSPECTOR segue (o tipo mostrado muda para «Coluna»)
-    const ui2::UIHierarchyView::Entry* e4 = g_ui2.hierForTest().entry(4);
+    // se VÊ). A JANELA VIRTUAL (a auditoria D3): a AUTO-REVELAÇÃO da
+    // selecção do slider MOVEU a janela (a linha do seleccionado fica
+    // VISÍVEL) — a linha 4 mostra a entrada hierScroll_+4 e o toque
+    // selecciona O ALVO DELA (o inspector segue — o tipo mostrado muda)
+    const int janela = g_ui2.hierScrollForTest();
+    const ui2::UIHierarchyView::Entry* e4 =
+        g_ui2.hierForTest().entry(janela + 4);
     ASSERT(e4 != nullptr);
     const ui2::UID linha4 = g_ui2.hierRowForTest(4);
     ASSERT(linha4.value() != 0u);
@@ -555,8 +574,7 @@ TEST(ui2_hier_sincronia_hierarquia_inspector_viewport) {
     const ui2::ComponentStyle* rot = g_ui2.styleForTest(g_ui2.lblTipoForTest());
     ASSERT(rot != nullptr);
     // o INSPECTOR segue a selecção da HIERARQUIA: o tipo mostrado é o do
-    // ALVO seleccionado (a pré-ordem: a linha 4 é o 4.º VISTO — o filho
-    // «Cartão» do painel dos 17 expandido pelo reveal)
+    // ALVO seleccionado (a entrada REAL da janela na linha tocada)
     EXPECT(std::strcmp(rot->text, e4->kind_name) == 0);
 
     onAppCmd(nullptr, APP_CMD_TERM_WINDOW);
@@ -661,7 +679,11 @@ TEST(ui2_hier_ops_no_painel_real) {
 
     // A GUARDA: a raiz e o painel dos 17 NÃO saem (auto-preservação das
     // ferramentas: o seleccionado é o painel dos 17 → recusa) — a
-    // SELECÇÃO pela LINHA da hierarquia (a linha 1 = o painel dos 17)
+    // SELECÇÃO pela LINHA da hierarquia (a lista AO TOPO primeiro: a
+    // janela virtual da D3 moveu com as selecções fundas — a linha 1 do
+    // painel dos 17 fica na janela)
+    listaAoTopo();
+    ASSERT(g_ui2.hierScrollForTest() == 0);
     toca(g_ui2.hierRowForTest(1));
     ASSERT(g_ui2.inspectorForTest().selection() ==
            g_ui2.hierForTest().entry(1)->uid);
