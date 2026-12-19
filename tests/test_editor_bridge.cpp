@@ -70,6 +70,13 @@ struct TestHost {
     Handle reparentLastParent;
     Handle undoRet = Handle::invalid(), redoRet = Handle::invalid();
     bool saveRet = true;
+    // ILLUSION 1.2.2 (UI2-INTEGRAÇÃO) — os gravadores da ATRIBUIÇÃO (o
+    // transporte da bridge aferra-se AQUI; o applyAssetPick real vive no
+    // main.cpp e tem os SEUS pins no test_assetpick/test_012y de sempre)
+    int assignMeshCalls = 0, assignTexCalls = 0, importHdriCalls = 0;
+    Handle assignLastHandle = Handle::invalid();
+    std::string assignLastRel, hdriLastSrc, hdriLastName;
+    bool assignMeshRet = true, assignTexRet = true, importHdriRet = true;
 
     bridge::Host host();
 };
@@ -158,6 +165,26 @@ inline bridge::Host TestHost::host() {
         };
         h.touchUp = [](f32, f32, i32 p) {
         g_th->touches.push_back("up " + std::to_string(p));
+        };
+        // ILLUSION 1.2.2 (UI2-INTEGRAÇÃO) — os ponteiros da ATRIBUIÇÃO
+        h.assignMesh = [](Handle h2, const char* rel) {
+        ++g_th->assignMeshCalls;
+        g_th->assignLastHandle = h2;
+        g_th->assignLastRel = rel ? rel : "";
+        return g_th->assignMeshRet;
+        };
+        h.assignTex = [](Handle h2, const char* rel) {
+        ++g_th->assignTexCalls;
+        g_th->assignLastHandle = h2;
+        g_th->assignLastRel = rel ? rel : "";
+        return g_th->assignTexRet;
+        };
+        h.importHdri = [](Handle h2, const char* src, const char* name) {
+        ++g_th->importHdriCalls;
+        g_th->assignLastHandle = h2;
+        g_th->hdriLastSrc = src ? src : "";
+        g_th->hdriLastName = name ? name : "";
+        return g_th->importHdriRet;
         };
         return h;
 }
@@ -928,4 +955,121 @@ TEST(bridge_viewport_rect_clamp_puro) {
     EXPECT(!bridge::clampViewportToContent(0, 0, 4, 200, 800, 360, o));
     // o content IMPOSSÍVEL: invalid honesto
     EXPECT(!bridge::clampViewportToContent(0, 0, 100, 100, 0, 0, o));
+}
+
+// ---------------------------------------------------------------------------
+// ILLUSION 1.2.2 (UI2-INTEGRAÇÃO) — A ATRIBUIÇÃO DE ASSETS pela bridge:
+// assignMesh/assignTex/importHdri chegam ao HOST com o TIC nomeado (handle)
+// e o caminho; o resultado volta ASSÍNCRONO por reqId no fsResults (o MESMO
+// contrato das file-ops de sempre — a correlação da UI). O applyAssetPick
+// REAL (auto-bind/undo/normalização) vive no main.cpp e tem os SEUS pins
+// (test_assetpick + c33_virtual); AQUI aferra-se o CONTRATO DE TRANSPORTE:
+// quem chama, com quê, e o que volta — inclusive as recusas honestas.
+// ---------------------------------------------------------------------------
+TEST(bridge_atribuicao_de_assets) {
+    bridge::shutdown();
+    TestHost th;
+    th.storage.makeDirs("meshes");
+    th.storage.writeBytes("meshes/casa.gmesh", "GMESH", 5);
+    bridge::install(th.host());
+    // um TIC REAL (o handle do JSON nasce do handleRaw — a UI manda o u64
+    // do snapshot; geração != 0 → válido)
+    const Handle tic = th.scene.create("CasaTIC");
+    char cmd[160];
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"assignMesh\",\"handle\":%llu,"
+                  "\"rel\":\"meshes/casa.gmesh\",\"reqId\":21}",
+                  static_cast<unsigned long long>(rawOf(tic)));
+    const std::string sOk = tickForSnapshot(th, cmd);
+    EXPECT(sOk.find("\"reqId\":21") != std::string::npos);
+    EXPECT(sOk.find("\"ok\":true") != std::string::npos);
+    EXPECT(th.assignMeshCalls == 1);
+    EXPECT(th.assignLastRel == "meshes/casa.gmesh");
+    EXPECT(th.assignLastHandle == tic);
+    // a TEXTURA idem — o rel vazio = NONE (o pick 1 do seletor C++:
+    // limpa o slot; o contrato documentado no EditorBridge.h)
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"assignTex\",\"handle\":%llu,"
+                  "\"rel\":\"\",\"reqId\":22}",
+                  static_cast<unsigned long long>(rawOf(tic)));
+    const std::string sTex = tickForSnapshot(th, cmd);
+    EXPECT(sTex.find("\"reqId\":22") != std::string::npos);
+    EXPECT(sTex.find("\"ok\":true") != std::string::npos);
+    EXPECT(th.assignTexCalls == 1);
+    EXPECT(th.assignLastRel.empty());
+    // o HDRI: o caminho ABSOLUTO do público + o nome (a engine sanitiza)
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"importHdri\",\"handle\":%llu,"
+                  "\"src\":\"/storage/emulated/0/Download/ceu.png\","
+                  "\"name\":\"ceu.png\",\"reqId\":23}",
+                  static_cast<unsigned long long>(rawOf(tic)));
+    const std::string sH = tickForSnapshot(th, cmd);
+    EXPECT(sH.find("\"reqId\":23") != std::string::npos);
+    EXPECT(sH.find("\"ok\":true") != std::string::npos);
+    EXPECT(th.importHdriCalls == 1);
+    EXPECT(th.hdriLastSrc == "/storage/emulated/0/Download/ceu.png");
+    EXPECT(th.hdriLastName == "ceu.png");
+    // o rel com fuga (../) → recusa honesta (nunca sucesso fingido)
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"assignMesh\",\"handle\":%llu,"
+                  "\"rel\":\"../fuga\",\"reqId\":24}",
+                  static_cast<unsigned long long>(rawOf(tic)));
+    const std::string sErr = tickForSnapshot(th, cmd);
+    EXPECT(sErr.find("\"reqId\":24") != std::string::npos);
+    EXPECT(sErr.find("\"ok\":false") != std::string::npos);
+    EXPECT(sErr.find("caminho invalido") != std::string::npos);
+    // o TIC MORTO (handle 0 = inválido por definição) → recusa honesta
+    const std::string sTic = tickForSnapshot(
+        th, "{\"op\":\"assignTex\",\"handle\":0,"
+            "\"rel\":\"meshes/casa.gmesh\",\"reqId\":25}");
+    EXPECT(sTic.find("\"reqId\":25") != std::string::npos);
+    EXPECT(sTic.find("\"ok\":false") != std::string::npos);
+    EXPECT(sTic.find("tic invalido") != std::string::npos);
+    // o src RELATIVO do HDRI → recusa (o ABSOLUTO é o contrato do público)
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"importHdri\",\"handle\":%llu,"
+                  "\"src\":\"textures/x.png\",\"name\":\"x.png\",\"reqId\":26}",
+                  static_cast<unsigned long long>(rawOf(tic)));
+    const std::string sRel = tickForSnapshot(th, cmd);
+    EXPECT(sRel.find("\"reqId\":26") != std::string::npos);
+    EXPECT(sRel.find("\"ok\":false") != std::string::npos);
+    EXPECT(sRel.find("caminho absoluto esperado") != std::string::npos);
+    // o FALHANHO do host volta honesto (a causa vive na consola da engine)
+    th.assignMeshRet = false;
+    std::snprintf(cmd, sizeof(cmd),
+                  "{\"op\":\"assignMesh\",\"handle\":%llu,"
+                  "\"rel\":\"meshes/casa.gmesh\",\"reqId\":27}",
+                  static_cast<unsigned long long>(rawOf(tic)));
+    const std::string sFail = tickForSnapshot(th, cmd);
+    EXPECT(sFail.find("\"reqId\":27") != std::string::npos);
+    EXPECT(sFail.find("\"ok\":false") != std::string::npos);
+    EXPECT(sFail.find("malha nao aplicada") != std::string::npos);
+    bridge::shutdown();
+}
+
+// o HOST VELHO (sem os ponteiros novos — o main.cpp antes desta campanha):
+// a bridge recusa com a CAUSA, nunca finge sucesso (o pin da casa: uma
+// bridge sem o fluxo diz que não o tem; a UI mostra o estado honesto)
+TEST(bridge_atribuicao_host_velho_recusa) {
+    bridge::shutdown();
+    TestHost thOld;
+    bridge::Host hOld = thOld.host();
+    hOld.assignMesh = nullptr;
+    hOld.assignTex = nullptr;
+    hOld.importHdri = nullptr;
+    bridge::install(hOld);
+    const std::string sOld = tickForSnapshot(
+        thOld, "{\"op\":\"assignMesh\",\"handle\":4294967296,"
+              "\"rel\":\"meshes/x.gmesh\",\"reqId\":31}");
+    EXPECT(sOld.find("\"reqId\":31") != std::string::npos);
+    EXPECT(sOld.find("\"ok\":false") != std::string::npos);
+    EXPECT(sOld.find("indisponivel") != std::string::npos);
+    EXPECT(thOld.assignMeshCalls == 0);   // NUNCA chegou ao host
+    const std::string sOldH = tickForSnapshot(
+        thOld, "{\"op\":\"importHdri\",\"handle\":4294967296,"
+               "\"src\":\"/storage/emulated/0/Download/x.png\","
+               "\"name\":\"x.png\",\"reqId\":32}");
+    EXPECT(sOldH.find("\"ok\":false") != std::string::npos);
+    EXPECT(sOldH.find("indisponivel") != std::string::npos);
+    bridge::shutdown();
 }
