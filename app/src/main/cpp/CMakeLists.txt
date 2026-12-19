@@ -315,7 +315,14 @@ add_library(goni_vv SHARED
         # ILLUSION UI 2.0 (FASE 7-complemento — o INSPECTOR): o modelo de
         # inspecção/edição pelas tabelas REAIS (F1 árvore/F2 layout/F3
         # transform/F4 pintura/F5 componentes — puro C++17, zero GL).
-        ui2/UIInspector.cpp)
+        ui2/UIInspector.cpp
+        # ILLUSION UI 2.0 (FASE 8 — HIERARQUIA e BIBLIOTECA): a vista
+        # achatada da árvore REAL (expandir/recolher por UID, a revelação
+        # da selecção) + as operações de organização da F1 com a limpeza
+        # das tabelas + o modelo puro da biblioteca de recursos (o catálogo
+        # chega pelo main; a validação pela resolução da F4).
+        ui2/UIHierarchyView.cpp
+        ui2/UILibrary.cpp)
 
 if(ANDROID)
         target_sources(goni_vv PRIVATE

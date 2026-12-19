@@ -409,6 +409,8 @@ add_executable(test_core
         ../app/src/main/cpp/ui2/UIComponents.cpp
         ../app/src/main/cpp/ui2/UIApp.cpp
         ../app/src/main/cpp/ui2/UIInspector.cpp
+        ../app/src/main/cpp/ui2/UIHierarchyView.cpp
+        ../app/src/main/cpp/ui2/UILibrary.cpp
         test_ui2_core.cpp
         test_ui2_layout.cpp
         test_ui2_transform.cpp
@@ -417,6 +419,7 @@ add_executable(test_core
         test_ui2_integration.cpp
         test_ui2_interaction.cpp
         test_ui2_inspector.cpp
+        test_ui2_hierarchy.cpp
         test_sentinels.cpp)
 
 
@@ -595,6 +598,11 @@ set(GONI_CORE_SRCS
         # inspecção/edição pelas tabelas REAIS (selecção + leitura + escrita
         # por set_transform/set_style/set_paint/style_of — puro C++17)
         ${CORE_DIR}/ui2/UIInspector.cpp
+        # ILLUSION UI 2.0 (FASE 8 — HIERARQUIA e BIBLIOTECA): a vista da
+        # árvore + as operações da F1 + o modelo da biblioteca (o teste
+        # test_ui2_hierarchy.cpp cobre o modelo puro E o caminho REAL)
+        ${CORE_DIR}/ui2/UIHierarchyView.cpp
+        ${CORE_DIR}/ui2/UILibrary.cpp
         test_ui2_core.cpp
         test_ui2_layout.cpp
         test_ui2_transform.cpp
@@ -613,6 +621,10 @@ set(GONI_CORE_SRCS
         # inspecção/edição (o modelo puro + o painel no caminho REAL: a
         # selecção pelo press, o commit pelo Enter do IME, o refresh)
         test_ui2_inspector.cpp
+        # ILLUSION UI 2.0 (FASE 8 — HIERARQUIA/BIBLIOTECA): os pins da
+        # árvore (vista/expandir/recolher/sincronia/operações) e da
+        # biblioteca (catálogo/validade/associação) — puro + o REAL
+        test_ui2_hierarchy.cpp
                 )
 add_executable(c33_virtual ${GONI_CORE_SRCS}
         c33_virtual.cpp)

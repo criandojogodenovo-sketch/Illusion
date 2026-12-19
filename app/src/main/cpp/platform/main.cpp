@@ -1757,6 +1757,15 @@ void doSwitchScene(u32 idx) {
     g_editor.hierCollapsedDirty = false;
     g_playUi.armed = false;
     refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    }
 }
 
 // arranca a TRANSIÇÃO (em Play): o swap corre no ponto médio
@@ -1878,6 +1887,15 @@ void createSceneNamed(const std::string& name) {
     // 0.12-A (A-2): a árvore res:// acompanha (o padrão do doSwitchScene —
     // sem isto o drawer Ficheiros ficava com a contagem STALE "0 cena(s)")
     refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    }
 }
 
 // 0.12-B (B-4) — RENOMEAR cena (o teclado in-app, propósito 8): o ficheiro
@@ -1912,7 +1930,16 @@ void renameSceneInProject(u32 idx, const std::string& newName) {
     elog::info("cena: renomeada '%s' -> '%s'%s", old.c_str(), nv.c_str(),
                ok ? "" : " (manifesto FALHOU)");
     showToast(ok ? "cena renomeada" : "cena renomeada (manifesto falhou)");
-    refreshCatalog();   // o Ficheiros lista o scenes/ — os nomes seguem
+    refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    }   // o Ficheiros lista o scenes/ — os nomes seguem
 }
 
 // 0.12-B (B-4) — DUPLICAR cena: o MESMO conteúdo num nome único Godot-style
@@ -1951,6 +1978,15 @@ void duplicateSceneInProject(u32 idx) {
                ok ? "" : " (manifesto FALHOU)");
     showToast(ok ? "cena duplicada" : "cena duplicada (manifesto falhou)");
     refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    }
 }
 
 // 0.12-B (B-4) — APAGAR cena: só chega aqui com o 2.º toque (o menu só
@@ -1983,6 +2019,15 @@ void deleteSceneInProject(u32 idx) {
                ok ? "" : " (manifesto FALHOU)");
     showToast(ok ? "cena apagada" : "cena apagada (manifesto falhou)");
     refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    }
 }
 
 // ---- 0.7.2: NAVEGADOR DE FICHEIROS + APLICAR-APÓS-IMPORT --------------------
@@ -3745,6 +3790,15 @@ void importJobFinish() {
     }
     // sucesso: catálogo vê os convertidos; pergunta "aplicar ao TIC?"
     refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    }
     // 0.8.10 — setting "largar a fonte": o convertido está garantido em
     // assets/; a fonte sai (o botão "reconverter" reconverte quem ficar)
     if (!g_keepSource && g_storage) {
@@ -4018,7 +4072,16 @@ bool browserImportHdri(const fileapi::DirEntry& e) {
         averageColor(probe.rgba.data(), probe.width, probe.height, avg);
         env->ambient = ambientFromAvg(avg);
     }
-    refreshCatalog();   // o PNG entra no catálogo (o seletor de texturas vê)
+    refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    }   // o PNG entra no catálogo (o seletor de texturas vê)
     char msg[96];
     std::snprintf(msg, sizeof(msg), "HDRI aplicado: %.48s",
                   rel.c_str());
@@ -4116,7 +4179,16 @@ bool browserImportParticleTex(const fileapi::DirEntry& e) {
         return true;
     }
     pe->texturePath = rel;
-    refreshCatalog();   // o PNG entra no catálogo (o seletor vê)
+    refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    }   // o PNG entra no catálogo (o seletor vê)
     char msg[96];
     std::snprintf(msg, sizeof(msg), "textura aplicada: %.48s", rel.c_str());
     showToast(msg);
@@ -5075,6 +5147,15 @@ void postLoadMigrateAndFixup() {
         // "em silêncio": abrir o projeto velho NÃO pede nada a ninguém)
         g_project.saveActiveScene(*g_storage, g_scene);
         refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    }
     }
     // 3) .gm irmão de cada ref .gmesh → clips + esqueleto
     {
@@ -5210,7 +5291,16 @@ void reportMeshPickFailure(int menuKind) {
         elog::error("editor: pick FALHOU — asset em QUARENTENA (%s) — o "
                     "TIC mantém o mesh anterior; REIMPORTA o ficheiro "
                     "original", merr.c_str());
-        refreshCatalog();   // o .corrupt saiu do catálogo (o picker re-lista)
+        refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    }   // o .corrupt saiu do catálogo (o picker re-lista)
     } else {
         char msg[128];
         std::snprintf(msg, sizeof(msg), "falha: %.96s", merr.c_str());
@@ -5663,6 +5753,15 @@ void importCandidate(size_t idx) {
     const std::string rel = std::string(dir) + "/" + safe;
     if (g_storage->writeBytes(rel, bytes.data(), bytes.size())) {
         refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    }
         elog::info("fileapi: import %s (%zu bytes) de %s", rel.c_str(),
                    bytes.size(), c.path.c_str());
         // 0.8.5: MESMO wiring do browserImportFile — aplicar-após-import
@@ -9164,6 +9263,15 @@ void frame() {
     // 0.8.11: idem o catálogo de ÁUDIO (o seletor de clips é o assetMenu 5)
     if (g_editor.assetMenu != 0 && g_editor.assetMenu != g_prevAssetMenu) {
         refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    }
         refreshAudioCatalog();
         // 0.9.6.3 (R-020 · spec PASSO 1): o CONTEÚDO da lista de
         // "Adicionar mesh" fica no log quando o seletor abre — o dono vê
@@ -10874,6 +10982,15 @@ void android_main(android_app* app) {
             // e o Assets «sem ficheiros» com modelo importado de sessões
             // anteriores; o mesmo gap que o pin ficheiros_conta_cenas trava)
             refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    }
         }
         // F5.2: estado da permissão NO ARRANQUE (o Settings mostra o modo;
         // API < 30 → sem suporte → app-private sem nunca pedir).
@@ -11012,7 +11129,16 @@ void android_main(android_app* app) {
             e.kind = fileapi::kindOfExtension(absPath);
             return browserImportFile(e);
         };
-        bh.refreshCatalog = [] { refreshCatalog(); };
+        bh.refreshCatalog = [] { refreshCatalog();
+    // F8 (UI 2.0): o catálogo REAL chega à BIBLIOTECA do UI2 (as refs de
+    // texturas do projecto — a validação pela resolução de sempre)
+    {
+        std::vector<const char*> refsCat;
+        for (const std::string& t : g_catalog.textures) {
+            refsCat.push_back(t.c_str());
+        }
+        g_ui2.set_texture_catalog(refsCat.data(), refsCat.size());
+    } };
         bh.touchDown = [](f32 x, f32 y, i32 pid) {
             const u32 slot = pid < 0 ? 0 : (pid >= static_cast<i32>(kMaxPointerSlots)
                                             ? kMaxPointerSlots - 1 : pid);

@@ -41,12 +41,16 @@
 // INVALIDAÇÃO incremental da F2 (µs — as medições do RELATORIO-UI2-FASE2).
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "ui2/UIAsset.h"
 #include "ui2/UIComponents.h"
 #include "ui2/UIDocument.h"
+#include "ui2/UIHierarchyView.h"
 #include "ui2/UIInspector.h"
 #include "ui2/UILayoutEngine.h"
+#include "ui2/UILibrary.h"
 #include "ui2/UIRenderer.h"
 #include "ui2/UITransformEngine.h"
 #include "ui2/UIViewport.h"
@@ -147,6 +151,35 @@ public:
     /// A última máscara de claims do feed (1<<slot — o contrato do main).
     std::uint32_t lastClaimForTest() const { return lastClaim_; }
 
+    // ---- a BIBLIOTECA (FASE 8): o catálogo REAL chega pelo main ---------
+    /// O SCAN da biblioteca: a lista de refs do catálogo do projecto (o
+    /// g_catalog da app — o main liga-o) + a validação REAL (a resolução
+    /// pela UIAsset/GpuAssets da F4 — os inválidos ficam marcados).
+    void set_texture_catalog(const char* const* refs, std::size_t n);
+
+    // ---- acesso de teste às FERRAMENTAS (FASE 8) ---------------------------
+    const UIHierarchyView& hierForTest() const { return hierView_; }
+    UIHierarchyView& hierMutForTest() { return hierView_; }
+    const UILibrary& libraryForTest() const { return lib_; }
+    int tabFerrForTest() const { return tabFerr_; }
+    bool painelFerrVisForTest() const {
+        const PaintStyle* p = rend_.find_paint(btnTabHier_);
+        return (p != nullptr) && p->visible;
+    }
+    UID hierRowForTest(int i) const {
+        return (i >= 0 && i < kFerrRows) ? hierRowPool_[i] : UID{};
+    }
+    UID bibRowForTest(int i) const {
+        return (i >= 0 && i < kBibRows) ? bibRowPool_[i] : UID{};
+    }
+    UID btnTabHierForTest() const { return btnTabHier_; }
+    UID btnTabBiblForTest() const { return btnTabBibl_; }
+    UID btnAddForTest() const { return btnAdd_; }
+    UID btnDelForTest() const { return btnDel_; }
+    UID btnUpForTest() const { return btnUp_; }
+    UID btnDnForTest() const { return btnDn_; }
+    std::size_t docSizeForTest() const { return doc_.size(); }
+
     // ---- acesso de teste ao INSPECTOR (o complemento da FASE 7) ----------
     /// O modelo do Inspector (as leituras/escritas pelas tabelas REAIS).
     UIInspector& inspectorForTest() { return inspector_; }
@@ -208,6 +241,7 @@ public:
     UID painelScrollForTest() const { return painelScroll_; }
     UID menuForTest() const { return menu_; }
     UID artigoForTest() const { return artigo_; }
+    UID imagemForTest() const { return imagem_; }
     UID joystickForTest() const { return joystick_; }
     UID controlosForTest() const { return controlos_; }
 
@@ -234,6 +268,21 @@ private:
     /// O REFRESH: recolhe as propriedades do seleccionado e escreve os
     /// campos do painel (o campo FOCADO fica intacto — o utilizador escreve).
     void insp_refresh_();
+    // ---- as FERRAMENTAS (FASE 8 — hierarquia/biblioteca) ---------------
+    /// A montagem do painel de ferramentas (abas + barra de operações +
+    /// scroll + os POOLS de linhas).
+    void build_tools_panel_();
+    /// A subárvore do painel de ferramentas (mostrar/esconder).
+    void ferr_visible_(bool on);
+    /// A linha i do pool da hierarquia? (−1 se não é linha).
+    int hier_row_index_(UID id) const;
+    /// A linha i do pool da biblioteca? (−1 se não é linha).
+    int bib_row_index_(UID id) const;
+    /// O refresh das ferramentas: a vista da hierarquia + as linhas ligadas
+    /// + as abas e os pools (por OPERAÇÃO — o dirty marca-se nos eventos).
+    void ferr_refresh_();
+    /// O SCAN da biblioteca (a validação REAL pelos adaptadores).
+    void scan_library_();
 
     /// O hit-test de um toque (devolve o UID do componente interativo ou
     /// da superfície visível apanhado pelo ponto lógico).
@@ -269,6 +318,20 @@ private:
 
     // o painel do inspector (os UIDs da montagem)
     UID painelInsp_{}, inspCard_{}, inspColuna_{}, lblTipoValor_{};
+
+    // o painel de ferramentas (FASE 8 — hierarquia/biblioteca)
+    static constexpr int kFerrRows = 12;
+    static constexpr int kBibRows = 8;
+    UID painelFerr_{}, tabsRow_{}, btnTabHier_{}, btnTabBibl_{}, opsRow_{},
+        btnAdd_{}, btnDel_{}, btnUp_{}, btnDn_{}, scrollFerr_{},
+        painelScrollFerr_{}, colunaHier_{}, colunaBibl_{};
+    UID hierRowPool_[kFerrRows] = {};
+    UID bibRowPool_[kBibRows] = {};
+    UIHierarchyView hierView_;   // a vista achatada da árvore VIVA
+    UILibrary lib_;              // a biblioteca dos recursos REAIS
+    int tabFerr_ = 0;           // 0=hierarquia · 1=biblioteca
+    int hierCount_ = 0;         // as linhas da última vista
+    std::vector<std::string> catRefs_;   // o catálogo em STASH (main entrega)
     UID rowNome_{}, rowTipo_{}, rowPosx_{}, rowPosy_{}, rowRot_{}, rowEscx_{},
         rowEscy_{}, rowAlfa_{}, rowTexto_{}, rowValor_{}, rowImagem_;
     UID fldNome_{}, fldPosx_{}, fldPosy_{}, fldRot_{}, fldEscx_{}, fldEscy_{},

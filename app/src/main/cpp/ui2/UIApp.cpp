@@ -55,6 +55,14 @@ constexpr float kMargem = 12.f;
 constexpr float kInspW = 250.f;
 constexpr float kInspH = 410.f;
 
+// o painel de FERRAMENTAS (FASE 8): a hierarquia e a biblioteca em abas,
+// ao canto INF.-ESQ. da ÁREA SEGURA — o Inspector (410 + margens) fica por
+// CIMA sem sobreposição nos 720 lógicos da referência
+constexpr float kFerrW = 250.f;
+constexpr float kFerrH = 230.f;
+constexpr int kFerrRows = 12;  // as linhas do pool (o scroll CLIPA as que
+constexpr int kBibRows = 8;    // não cabem — o contrato §D6 da F7)
+
 /// O rótulo dos 17 do painel (o Card título).
 constexpr char kTitulo[] = "UI 2.0 — integração";
 
@@ -102,6 +110,15 @@ void UIApp::init(const FontAtlas* fonte, GpuAssets* gpu, std::uint32_t neutra,
     // F7-complemento: o Inspector liga-se às MESMAS tabelas do hospedeiro
     // (o modelo por cima dos sistemas REAIS — nenhuma segunda árvore)
     inspector_.bind(&doc_, &layout_, &trans_, &comps_, &rend_);
+    // F8: a vista da hierarquia nasce LIMPA com a raiz EXPANDIDA (a
+    // primeira olhadela mostra o documento vivo)
+    hierView_.reset();
+    hierView_.expand(doc_, root_);
+    // F8: a biblioteca re-escaneia com os adaptadores REAIS (o catálogo
+    // pode ter chegado antes do init — a validade exigia-os)
+    if (!catRefs_.empty()) {
+        scan_library_();
+    }
     resize(w, h, insets);
     layout_.layout(doc_);   // a PRIMEIRA passagem completa (o hit-test do 1.º frame)
     trans_.update(doc_, layout_);
@@ -124,6 +141,12 @@ void UIApp::term() {
     inspDirty_ = false;
     inspector_.clear_selection();
     inspector_.bind(nullptr, nullptr, nullptr, nullptr, nullptr);
+    // F8: a vista/tab/biblioteca da sessão morrem (a remontagem herda NADA)
+    tabFerr_ = 0;
+    hierCount_ = 0;
+    hierView_.reset();
+    lib_.begin_scan();   // o vazio honesto (o catálogo re-entra pelo main)
+    lib_.end_scan();
     assets_.clear_cache();   // os ids GL morreram no TERM_WINDOW (a casa: cache ≠ verdade)
     // o documento e as tabelas laterais limpam para a remontagem limpa
     if (doc_.root() != nullptr) {
@@ -209,6 +232,11 @@ void UIApp::dock(float vrX, float vrY, float vrW, float vrH) {
             layout_.invalidate(doc_, painelInsp_);
         }
     }
+
+    // F8 — O PAINEL DE FERRAMENTAS fica no canto INF.-ESQ. da ÁREA SEGURA
+    // (a ancoração de NASCIMENTO é FINAL: nunca sobrepõe o Inspector — o
+    // Inspector acoda ao topo da janela 3D, as ferramentas ao fundo do
+    // ECRÃ; em ecrãs muito curtos podem encostar — limitação documentada)
 }
 
 // ---------------------------------------------------------------------------
@@ -226,6 +254,9 @@ void UIApp::build_document_() {
         st.anchors = {0.f, 0.f, 1.f, 1.f};   // stretch × stretch
         st.width_mode = SizeMode::Stretch;
         st.height_mode = SizeMode::Stretch;
+        st.offsets = Offsets{};   // os OFFSETS DE NASCIMENTO (o MiddleCenter
+                                 // −metade do default) SAEM: a bancada enche
+                                 // a área segura SEM se deslocar
         st.area = AreaRef::SafeArea;
         PaintStyle bancada = component_default_paint(ComponentKind::Panel);
         bancada.visible = false;   // o contrato da F4: invisível não emite
@@ -503,6 +534,7 @@ void UIApp::build_document_() {
     }
 
     build_inspector_panel_();
+    build_tools_panel_();
     apply_expanded_state_();
     layout_.invalidate_all();   // a montagem: a próxima passagem é completa
 }
@@ -549,9 +581,9 @@ void UIApp::build_inspector_panel_() {
         st.anchors = {0.f, 0.f, 1.f, 1.f};
         st.width_mode = SizeMode::Stretch;
         st.height_mode = SizeMode::Stretch;
-        st.offsets = {8.f, 52.f, 8.f, 8.f};
+        st.offsets = {8.f, 8.f, 52.f, 8.f};   // left·right·TOP 52·bottom
         st.container = ContainerKind::Column;
-        st.spacing = 4.f;
+        st.spacing = 2.f;
         st.child_align_h = HAlign::Start;
     }
 
@@ -585,7 +617,12 @@ void UIApp::build_inspector_panel_() {
             st.anchors = {0.f, 0.f, 1.f, 0.f};
             st.width_mode = SizeMode::Stretch;
             st.height_mode = SizeMode::Fixed;
-            st.fixed.h = 30.f;
+            st.fixed.h = 26.f;
+            st.padding = Insets{};   // o padding DE NASCIMENTO (8+8 do
+                                     // default do contentor) SAÍ — senão a
+                                     // linha ARRANJA a 46 px e a lista
+                                     // transborda o painel (a lição da F6:
+                                     // o contentor precisa do padding LIMPO)
             st.container = ContainerKind::Row;
             st.spacing = 4.f;
             st.child_align_v = VAlign::Start;
@@ -599,7 +636,7 @@ void UIApp::build_inspector_panel_() {
             st.anchors = {0.f, 0.f, 0.f, 0.f};
             st.width_mode = SizeMode::Fixed;
             st.height_mode = SizeMode::Fixed;
-            st.fixed = {66.f, 28.f};
+            st.fixed = {66.f, 24.f};
             set_texto(comps_.style_of(rot), d.etiqueta);
         }
         if (d.editavel) {
@@ -611,7 +648,7 @@ void UIApp::build_inspector_panel_() {
             st.anchors = {0.f, 0.f, 0.f, 0.f};
             st.width_mode = SizeMode::Fixed;
             st.height_mode = SizeMode::Fixed;
-            st.fixed = {150.f, 30.f};
+            st.fixed = {150.f, 26.f};
             set_texto(comps_.style_of(*d.campo), "");
         } else {
             // a linha SÓ-LEITURA: o valor é um Label (o tipo — nunca um
@@ -623,7 +660,7 @@ void UIApp::build_inspector_panel_() {
             st.anchors = {0.f, 0.f, 0.f, 0.f};
             st.width_mode = SizeMode::Fixed;
             st.height_mode = SizeMode::Fixed;
-            st.fixed = {150.f, 28.f};
+            st.fixed = {150.f, 24.f};
             set_texto(comps_.style_of(lblTipoValor_), "—");
         }
     }
@@ -654,18 +691,377 @@ void UIApp::insp_visible_(bool on) {
     });
 }
 
-/// O UID pertence à subárvore do painel do Inspector?
+/// O UID pertence à subárvore de um painel de FERRAMENTA (o Inspector da
+/// F7c ou as Ferramentas da F8)? — as ferramentas não seleccionam a si
+/// mesmas pelo viewport (o mesmo contrato do «o Inspector não se inspeciona»)
 bool UIApp::is_inspector_uid_(UID id) const {
-    if (id.value() == 0 || painelInsp_.value() == 0) {
+    if (id.value() == 0) {
         return false;
     }
     for (const UIComponent* no = doc_.find(id); no != nullptr;
          no = no->parent()) {
-        if (no->id() == painelInsp_) {
+        if (no->id() == painelInsp_ || no->id() == painelFerr_) {
             return true;
         }
     }
     return false;
+}
+
+// ---------------------------------------------------------------------------
+// o painel de FERRAMENTAS (FASE 8 — a Hierarquia e a Biblioteca em ABAS;
+// nasce escondido: segue o modo INSP da F7c — a sessão de edição única)
+// ---------------------------------------------------------------------------
+void UIApp::build_tools_panel_() {
+    painelFerr_ = add_component(doc_, layout_, comps_, rend_,
+                               ComponentKind::GlassPanel, root_);
+    {
+        LayoutStyle& st = layout_.style_of(painelFerr_);
+        st.anchors = Anchors::preset(AnchorPreset::BottomLeft);
+        st.width_mode = SizeMode::Fixed;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed = {kFerrW, kFerrH};
+        st.offsets.left = kMargem;
+        st.offsets.top = -(kFerrH + kMargem);
+        set_texto(comps_.style_of(painelFerr_), "");
+    }
+
+    // AS ABAS (hier | bibl) — o topo do painel
+    tabsRow_ = add_component(doc_, layout_, comps_, rend_,
+                             ComponentKind::Row, painelFerr_);
+    {
+        LayoutStyle& st = layout_.style_of(tabsRow_);
+        st.anchors = {0.f, 0.f, 1.f, 0.f};
+        st.width_mode = SizeMode::Stretch;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed.h = 30.f;
+        st.offsets = {6.f, 6.f, 6.f, 0.f};
+        st.container = ContainerKind::Row;
+        st.spacing = 4.f;
+        st.child_align_v = VAlign::Start;
+    }
+    btnTabHier_ = add_component(doc_, layout_, comps_, rend_,
+                                ComponentKind::Button, tabsRow_);
+    {
+        LayoutStyle& st = layout_.style_of(btnTabHier_);
+        st.offsets = Offsets{};
+        st.anchors = {0.f, 0.f, 0.f, 0.f};
+        st.width_mode = SizeMode::Fixed;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed = {70.f, 28.f};
+        set_texto(comps_.style_of(btnTabHier_), "hier");
+    }
+    btnTabBibl_ = add_component(doc_, layout_, comps_, rend_,
+                                ComponentKind::Button, tabsRow_);
+    {
+        LayoutStyle& st = layout_.style_of(btnTabBibl_);
+        st.offsets = Offsets{};
+        st.anchors = {0.f, 0.f, 0.f, 0.f};
+        st.width_mode = SizeMode::Fixed;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed = {70.f, 28.f};
+        set_texto(comps_.style_of(btnTabBibl_), "bibl");
+    }
+
+    // A BARRA de operações (só na aba hier: + cria filho · − remove ·
+    // ^/v reordena — as operações AUDITADAS da F1 expostas)
+    opsRow_ = add_component(doc_, layout_, comps_, rend_,
+                            ComponentKind::Row, painelFerr_);
+    {
+        LayoutStyle& st = layout_.style_of(opsRow_);
+        st.anchors = {0.f, 0.f, 1.f, 0.f};
+        st.width_mode = SizeMode::Stretch;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed.h = 30.f;
+        st.offsets = {6.f, 6.f, 38.f, 0.f};   // left·right·TOP 38·bottom
+        st.container = ContainerKind::Row;
+        st.spacing = 4.f;
+        st.child_align_v = VAlign::Start;
+    }
+    const struct {
+        UID* alvo;
+        const char* rotulo;
+    } ops[] = {
+        {&btnAdd_, "+"}, {&btnDel_, "-"}, {&btnUp_, "^"}, {&btnDn_, "v"},
+    };
+    for (const auto& o : ops) {
+        *o.alvo = add_component(doc_, layout_, comps_, rend_,
+                                ComponentKind::Button, opsRow_);
+        LayoutStyle& st = layout_.style_of(*o.alvo);
+        st.offsets = Offsets{};
+        st.anchors = {0.f, 0.f, 0.f, 0.f};
+        st.width_mode = SizeMode::Fixed;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed = {50.f, 28.f};
+        set_texto(comps_.style_of(*o.alvo), o.rotulo);
+    }
+
+    // O SCROLL da lista (o clip da F5: as linhas que não cabem ficam
+    // FORA da janela — invisíveis E intocáveis, o contrato §D6 da F7)
+    scrollFerr_ = add_component(doc_, layout_, comps_, rend_,
+                                ComponentKind::Scroll, painelFerr_);
+    {
+        LayoutStyle& st = layout_.style_of(scrollFerr_);
+        st.anchors = {0.f, 0.f, 1.f, 1.f};
+        st.width_mode = SizeMode::Stretch;
+        st.height_mode = SizeMode::Stretch;
+        st.offsets = {6.f, 6.f, 72.f, 6.f};   // left·right·TOP 72·bottom
+        comps_.style_of(scrollFerr_).value = 0.f;
+    }
+    painelScrollFerr_ = add_component(doc_, layout_, comps_, rend_,
+                                      ComponentKind::Panel, scrollFerr_);
+    {
+        LayoutStyle& st = layout_.style_of(painelScrollFerr_);
+        st.offsets = Offsets{};
+        st.anchors = {0.f, 0.f, 1.f, 0.f};   // x stretch · y ponto-topo
+        st.width_mode = SizeMode::Stretch;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed.h = 64.f;      // o refresh dimensiona pelas linhas
+        st.offsets.top = 0.f;   // −pan (o feed escreve AQUI)
+    }
+    // AS DUAS colunas (a da hierarquia e a da biblioteca — o refresh
+    // enche as linhas pelos POOLS fixos de botões)
+    colunaHier_ = add_component(doc_, layout_, comps_, rend_,
+                                ComponentKind::Column, painelScrollFerr_);
+    {
+        LayoutStyle& st = layout_.style_of(colunaHier_);
+        st.offsets = Offsets{};
+        st.anchors = {0.f, 0.f, 1.f, 0.f};
+        st.width_mode = SizeMode::Stretch;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed.h = 8.f;
+        st.container = ContainerKind::Column;
+        st.spacing = 2.f;
+        st.child_align_h = HAlign::Start;
+    }
+    colunaBibl_ = add_component(doc_, layout_, comps_, rend_,
+                                ComponentKind::Column, painelScrollFerr_);
+    {
+        LayoutStyle& st = layout_.style_of(colunaBibl_);
+        st.offsets = Offsets{};
+        st.anchors = {0.f, 0.f, 1.f, 0.f};
+        st.width_mode = SizeMode::Stretch;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed.h = 8.f;
+        st.container = ContainerKind::Column;
+        st.spacing = 2.f;
+        st.child_align_h = HAlign::Start;
+    }
+    for (int i = 0; i < kFerrRows; ++i) {
+        hierRowPool_[i] = add_component(doc_, layout_, comps_, rend_,
+                                       ComponentKind::Button, colunaHier_);
+        LayoutStyle& st = layout_.style_of(hierRowPool_[i]);
+        st.offsets = Offsets{};
+        st.anchors = {0.f, 0.f, 0.f, 0.f};
+        st.width_mode = SizeMode::Fixed;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed = {kFerrW - 28.f, 26.f};
+        set_texto(comps_.style_of(hierRowPool_[i]), "");
+    }
+    for (int i = 0; i < kBibRows; ++i) {
+        bibRowPool_[i] = add_component(doc_, layout_, comps_, rend_,
+                                       ComponentKind::Button, colunaBibl_);
+        LayoutStyle& st = layout_.style_of(bibRowPool_[i]);
+        st.offsets = Offsets{};
+        st.anchors = {0.f, 0.f, 0.f, 0.f};
+        st.width_mode = SizeMode::Fixed;
+        st.height_mode = SizeMode::Fixed;
+        st.fixed = {kFerrW - 28.f, 26.f};
+        set_texto(comps_.style_of(bibRowPool_[i]), "");
+    }
+
+    ferr_visible_(false);
+}
+
+/// A subárvore do painel de ferramentas (mostrar/esconder).
+void UIApp::ferr_visible_(bool on) {
+    UIComponent* no = doc_.find(painelFerr_);
+    if (no == nullptr) {
+        return;
+    }
+    no->for_each_in_subtree([&](UIComponent* n) {
+        PaintStyle p = component_default_paint(
+            comps_.find_style(n->id()) != nullptr
+                ? comps_.find_style(n->id())->kind
+                : ComponentKind::Panel);
+        const PaintStyle* cur = rend_.find_paint(n->id());
+        if (cur != nullptr) {
+            p = *cur;
+        }
+        p.visible = on;
+        rend_.set_paint(n->id(), p);
+        return true;
+    });
+}
+
+/// A linha i do POOL é de qual entrada da vista? (−1 se fora do pool)
+int UIApp::hier_row_index_(UID id) const {
+    for (int i = 0; i < kFerrRows; ++i) {
+        if (id == hierRowPool_[i]) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/// A linha i do POOL da biblioteca?
+int UIApp::bib_row_index_(UID id) const {
+    for (int i = 0; i < kBibRows; ++i) {
+        if (id == bibRowPool_[i]) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/// O REFRESH das ferramentas: a vista da hierarquia + as linhas ligadas
+/// (por OPERAÇÃO — a selecção/toggle/op/tab/catalogo marcam o dirty).
+void UIApp::ferr_refresh_() {
+    if (!inspMode_ || painelFerr_.value() == 0) {
+        ferr_visible_(false);
+        return;
+    }
+    ferr_visible_(true);
+
+    // ---- a HIERARQUIA: a vista achatada da árvore VIVA (F8)
+    const UID sel = inspector_.selection();
+    hierCount_ = hierView_.collect(doc_, comps_, sel);
+    int n = (hierCount_ < kFerrRows) ? hierCount_ : kFerrRows;
+    for (int i = 0; i < kFerrRows; ++i) {
+        ComponentStyle& cs = comps_.style_of(hierRowPool_[i]);
+        PaintStyle p = component_default_paint(ComponentKind::Button);
+        const PaintStyle* cur = rend_.find_paint(hierRowPool_[i]);
+        if (cur != nullptr) {
+            p = *cur;
+        }
+        p.visible = (tabFerr_ == 0) && (i < n);
+        rend_.set_paint(hierRowPool_[i], p);
+        if (i < n) {
+            const UIHierarchyView::Entry* e = hierView_.entry(i);
+            char rot[80];
+            // a indentação por profundidade + a seta nos pais
+            int o = 0;
+            for (int d = 0; d < e->depth && d < 8; ++d) {
+                rot[o++] = ' ';
+                rot[o++] = ' ';
+            }
+            if (e->has_children) {
+                rot[o++] = e->expanded ? '-' : '+';
+                rot[o++] = ' ';
+            }
+            std::snprintf(rot + o, sizeof(rot) - o, "%.45s", e->name);
+            set_texto(cs, rot);
+            // a linha SELECIONADA acende (+25% para o branco por canal —
+            // a MESMA modulação do Active da F4, aplicada ao fill base)
+            if (e->selected) {
+                for (int c = 0; c < 3; ++c) {
+                    p.fill[c] += (1.f - p.fill[c]) * 0.25f;
+                }
+            }
+            rend_.set_paint(hierRowPool_[i], p);
+        }
+    }
+    // o conteúdo dimensiona pelas LINHAS visíveis (o scroll segue)
+    {
+        LayoutStyle& st = layout_.style_of(colunaHier_);
+        const float alto = n * 28.f + 8.f;
+        if (st.fixed.h != alto) {
+            st.fixed.h = alto;
+            layout_.invalidate(doc_, colunaHier_);
+        }
+    }
+
+    // ---- a BIBLIOTECA: as linhas dos recursos do catálogo REAL
+    const int nb = lib_.count();
+    int m = (nb < kBibRows) ? nb : kBibRows;
+    for (int i = 0; i < kBibRows; ++i) {
+        ComponentStyle& cs = comps_.style_of(bibRowPool_[i]);
+        PaintStyle p = component_default_paint(ComponentKind::Button);
+        const PaintStyle* cur = rend_.find_paint(bibRowPool_[i]);
+        if (cur != nullptr) {
+            p = *cur;
+        }
+        p.visible = (tabFerr_ == 1) && (i < m);
+        rend_.set_paint(bibRowPool_[i], p);
+        if (i < m) {
+            const UILibrary::Entry* e = lib_.entry(i);
+            char rot[80];
+            if (e->kind == UILibrary::ResKind::Font) {
+                std::snprintf(rot, sizeof(rot), "F %s %upx", e->ref, e->w);
+            } else if (e->valid) {
+                std::snprintf(rot, sizeof(rot), "%s %ux%u", e->ref, e->w,
+                              e->h);
+            } else {
+                std::snprintf(rot, sizeof(rot), "%s (invalida)", e->ref);
+            }
+            set_texto(cs, rot);
+        }
+    }
+    {
+        LayoutStyle& st = layout_.style_of(colunaBibl_);
+        const float alto = m * 28.f + 8.f;
+        if (st.fixed.h != alto) {
+            st.fixed.h = alto;
+            layout_.invalidate(doc_, colunaBibl_);
+        }
+    }
+    // as abas: o texto da ACTIVA marca (hier* | bibl)
+    set_texto(comps_.style_of(btnTabHier_),
+              tabFerr_ == 0 ? "hier*" : "hier");
+    set_texto(comps_.style_of(btnTabBibl_),
+              tabFerr_ == 1 ? "bibl*" : "bibl");
+    // a barra de operações e a lista certa (a aba muda o conteúdo)
+    {
+        const UID esconder[] = {opsRow_, colunaHier_};
+        for (UID u : esconder) {
+            PaintStyle p = component_default_paint(ComponentKind::Row);
+            const PaintStyle* cur = rend_.find_paint(u);
+            if (cur != nullptr) {
+                p = *cur;
+            }
+            p.visible = (tabFerr_ == 0);
+            rend_.set_paint(u, p);
+        }
+        PaintStyle p = component_default_paint(ComponentKind::Column);
+        const PaintStyle* cur = rend_.find_paint(colunaBibl_);
+        if (cur != nullptr) {
+            p = *cur;
+        }
+        p.visible = (tabFerr_ == 1);
+        rend_.set_paint(colunaBibl_, p);
+    }
+    layout_.layout_if_dirty(doc_);
+    trans_.update_if_dirty(doc_, layout_);
+}
+
+/// O SCAN da biblioteca pelo catálogo REAL (o main entrega a lista; a
+/// VALIDAÇÃO é a resolução de SEMPRE pela UIAsset/GpuAssets da F4).
+/// O catálogo chega às vezes ANTES do init (os adaptadores ainda não
+/// existem): a lista fica em STASH e o init RE-ESCANEIA com a fonte REAL.
+void UIApp::set_texture_catalog(const char* const* refs, std::size_t n) {
+    catRefs_.clear();
+    for (std::size_t i = 0; i < n && i < 48u; ++i) {
+        catRefs_.emplace_back(refs[i] != nullptr ? refs[i] : "");
+    }
+    scan_library_();
+    if (inspMode_) {
+        inspDirty_ = true;   // o refresh da lista na próxima passagem
+    }
+}
+
+/// O SCAN em si (os adaptadores de sempre — a validação REAL).
+void UIApp::scan_library_() {
+    lib_.begin_scan();
+    for (const std::string& r : catRefs_) {
+        ImageInfo info = assets_.image(r.c_str());
+        lib_.add_image(r.c_str(), info.ok, info.w, info.h);
+    }
+    // a FONTE (o atlas de sempre — a altura do bake REAL)
+    if (assets_.font() != nullptr) {
+        lib_.add_font("atlas",
+                     static_cast<std::uint32_t>(
+                         assets_.font()->height()));
+    }
+    lib_.end_scan();
 }
 
 /// O UID é um CAMPO de edição do painel?
@@ -929,6 +1325,7 @@ std::uint32_t UIApp::feed(const InputState& input) {
             const Vec2 pl = layout_.viewport().to_logical(px, py);
             Hit h;
             if (hit_test_(*doc_.root(), pl, &h)) {
+
                 // F7-complemento — A SELECÇÃO NO VIEWPORT: o press sobre um
                 // elemento (com o modo INSP ligado) selecciona O QUE SE TOCA
                 // (o Unity-tap: o alvo do gesto é o elemento inspecionado).
@@ -938,6 +1335,10 @@ std::uint32_t UIApp::feed(const InputState& input) {
                 // testes antigos seguem verdes sem uma linha mexida)
                 if (inspMode_ && !is_inspector_uid_(h.uid)) {
                     inspector_.select(h.uid);
+                    hierView_.reveal(doc_, h.uid);   // F8: a hierarquia
+                                                    // REFLECTE a selecção
+                                                    // do viewport (a linha
+                                                    // escondida REVELA-se)
                     inspDirty_ = true;
                 }
                 Track& t = track_[slot];
@@ -949,18 +1350,28 @@ std::uint32_t UIApp::feed(const InputState& input) {
                 t.active = true;
                 // a SUPERFÍCIE DESLOCÁVEL: o press num conteúdo NÃO
                 // interactivo (o papel do artigo, o painel do fundo) DENTRO
-                // do scroll é o PAN do contentor dono — o arrasto desloca o
-                // conteúdo (a interacção natural do scroll; o menu é
-                // interactivo: o toque na linha SELECCIONA, não pan)
+                // de um SCROLL é o PAN do contentor dono — o arrasto desloca
+                // o conteúdo (a interacção natural do scroll; o menu é
+                // interactivo: o toque na linha SELECCIONA, não pan).
+                // F8 — GENERALIZADO: QUALQUER Scroll do documento (o dos 17
+                // de sempre + o da hierarquia — a MESMA matemática, os
+                // alvos são os do próprio gesto)
                 if (!h.interactive) {
                     for (const UIComponent* no = doc_.find(h.uid);
                          no != nullptr; no = no->parent()) {
-                        if (no->id() == scroll_) {
+                        const ComponentStyle* csPan =
+                            comps_.find_style(no->id());
+                        if (csPan != nullptr &&
+                            csPan->kind == ComponentKind::Scroll) {
                             t.kind = ComponentKind::Scroll;
-                            t.uid = scroll_;
+                            t.uid = no->id();
                             h.kind = ComponentKind::Scroll;
+                            const UIComponent* conteudo =
+                                doc_.find(no->id())->child_at(0);
                             const LayoutStyle* st =
-                                layout_.find_style(painelScroll_);
+                                (conteudo != nullptr)
+                                    ? layout_.find_style(conteudo->id())
+                                    : nullptr;
                             t.panBase =
                                 (st != nullptr) ? -st->offsets.top : 0.f;
                             break;
@@ -1064,9 +1475,18 @@ std::uint32_t UIApp::feed(const InputState& input) {
                 break;
             }
             case ComponentKind::Scroll: {
-                const Rect* r = layout_.find_rect(scroll_);
-                const Rect* rp = layout_.find_rect(painelScroll_);
-                if (r != nullptr && rp != nullptr) {
+                // F8 — GENERALIZADO: o alvo é o SCROLL do gesto (o dos 17
+                // de sempre + o das ferramentas); o CONTEÚDO é o 1.º filho
+                const Rect* r = layout_.find_rect(t.uid);
+                const UIComponent* conteudo =
+                    (doc_.find(t.uid) != nullptr)
+                        ? doc_.find(t.uid)->child_at(0)
+                        : nullptr;
+                const Rect* rp =
+                    (conteudo != nullptr)
+                        ? layout_.find_rect(conteudo->id())
+                        : nullptr;
+                if (r != nullptr && rp != nullptr && conteudo != nullptr) {
                     const float maxPan = rp->size.h - r->size.h;
                     if (maxPan > 1.f) {
                         // o arrasto SOBE o conteúdo (a âncora é o PRESS
@@ -1079,9 +1499,9 @@ std::uint32_t UIApp::feed(const InputState& input) {
                         if (pan > maxPan) {
                             pan = maxPan;
                         }
-                        layout_.style_of(painelScroll_).offsets.top = -pan;
-                        layout_.invalidate(doc_, painelScroll_);
-                        comps_.style_of(scroll_).value = pan / maxPan;
+                        layout_.style_of(conteudo->id()).offsets.top = -pan;
+                        layout_.invalidate(doc_, conteudo->id());
+                        comps_.style_of(t.uid).value = pan / maxPan;
                         // a PASSAGEM INCREMENTAL da F2 AGORA (o pan é
                         // interactivo: o rect novo chega AO FRAME CORRENTE —
                         // o draw deste frame e o hit-test do próximo já
@@ -1124,6 +1544,7 @@ std::uint32_t UIApp::feed(const InputState& input) {
     // refresh é o que ACTUALIZA o Inspector: a sincronização exigida)
     if (inspDirty_) {
         insp_refresh_();
+        ferr_refresh_();   // F8: as ferramentas seguem a mesma marcação
     }
     lastClaim_ = mask;   // a prova do contrato (os testes e o relatório lêem-na)
     return mask;
@@ -1200,7 +1621,8 @@ bool UIApp::pointer_release_(std::uint32_t slot, const InputState& input) {
             } else if (uid == btnInsp_) {
                 // F7-complemento — O OPT-IN DO INSPECTOR: liga/desliga o
                 // modo; ao DESLIGAR a selecção cai e o painel esconde (a
-                // sessão de inspecção termina limpa)
+                // sessão de inspecção termina limpa). F8: o modo liga a
+                // SESSÃO DE EDIÇÃO inteira (o Inspector + as ferramentas)
                 inspMode_ = !inspMode_;
                 set_texto(comps_.style_of(btnInsp_),
                           inspMode_ ? "insp:on" : "insp:off");
@@ -1208,6 +1630,110 @@ bool UIApp::pointer_release_(std::uint32_t slot, const InputState& input) {
                     inspector_.clear_selection();
                 }
                 inspDirty_ = true;
+            } else if (uid == btnTabHier_ || uid == btnTabBibl_) {
+                // F8 — AS ABAS: hierarquia | biblioteca (o mesmo painel)
+                tabFerr_ = (uid == btnTabBibl_) ? 1 : 0;
+                inspDirty_ = true;
+            } else if (uid == btnAdd_) {
+                // F8 — CRIA a relação PAI-FILHO (a F1 add_child pela
+                // fábrica da F5: as 4 tabelas numa operação). O pai é o
+                // SELECIONADO (ou a raiz sem selecção); os painéis de
+                // ferramenta não recebem filhos (a auto-preservação)
+                UID pai = root_;
+                if (inspector_.selection().value() != 0 &&
+                    inspector_.selection_attached() &&
+                    !is_inspector_uid_(inspector_.selection())) {
+                    pai = inspector_.selection();
+                }
+                const UID novo = hier_create_child(doc_, layout_, comps_,
+                                                   rend_,
+                                                   ComponentKind::Label, pai);
+                if (novo.value() != 0) {
+                    hierView_.reveal(doc_, novo);
+                    inspector_.select(novo);
+                    layout_.invalidate_all();
+                    layout_.layout_if_dirty(doc_);
+                    trans_.update_if_dirty(doc_, layout_);
+                }
+                inspDirty_ = true;
+            } else if (uid == btnDel_) {
+                // F8 — REMOVE o seleccionado (a subárvore morre pela F1 e
+                // AS TABELAS LIMPAM — o esquecimento honesto). GUARDA de
+                // auto-preservação: a raiz, o painel dos 17 (a barra dos
+                // botões de modo) e os painéis de ferramenta não saem
+                const UID alvo = inspector_.selection();
+                bool ok = false;
+                if (alvo.value() != 0 && alvo != root_ &&
+                    alvo != painelDemo_ && !is_inspector_uid_(alvo)) {
+                    ok = hier_remove(doc_, layout_, trans_, comps_, rend_,
+                                     alvo);
+                }
+                if (ok) {
+                    // a selecção caiu com o elemento (o auto-clear da F7c
+                    // apanha-o na próxima leitura — o explicito é a cura já)
+                    inspector_.clear_selection();
+                    layout_.invalidate_all();
+                    layout_.layout_if_dirty(doc_);
+                    trans_.update_if_dirty(doc_, layout_);
+                }
+                inspDirty_ = true;
+            } else if (uid == btnUp_ || uid == btnDn_) {
+                // F8 — REORDENA entre os irmãos (a ordem z da F1). O alvo
+                // é o seleccionado; a raiz e as ferramentas não se movem
+                const UID alvo = inspector_.selection();
+                if (alvo.value() != 0 && alvo != root_ &&
+                    !is_inspector_uid_(alvo)) {
+                    const UIComponent* no = doc_.find(alvo);
+                    const UIComponent* pai = (no != nullptr)
+                                                ? no->parent()
+                                                : nullptr;
+                    if (pai != nullptr && pai->child_count() > 1) {
+                        const std::size_t idx = no->index_in_parent();
+                        const std::size_t novo =
+                            (uid == btnUp_ && idx > 0)
+                                ? idx - 1
+                                : ((uid == btnDn_ &&
+                                    idx + 1 < pai->child_count())
+                                       ? idx + 1
+                                       : idx);
+                        if (novo != idx) {
+                            doc_.reorder(alvo, novo);
+                        }
+                    }
+                }
+                inspDirty_ = true;
+            } else if (hier_row_index_(uid) >= 0) {
+                // F8 — A LINHA da hierarquia: a zona da SETA (à esquerda,
+                // o MESMO padrão de zona do joystick da F7) expande/
+                // recolhe; o resto SELECIONA o alvo da linha (a selecção
+                // PARTILHADA do Inspector — a sincronização da ordem §3)
+                const int i = hier_row_index_(uid);
+                if (i >= 0 && i < hierCount_) {
+                    const UIHierarchyView::Entry* e = hierView_.entry(i);
+                    if (e != nullptr) {
+                        Vec2 lcRow;
+                        if (!trans_.try_global_to_local(uid, pl, &lcRow)) {
+                            lcRow = pl;
+                        }
+                        if (e->has_children && lcRow.x < 26.f) {
+                            hierView_.toggle(doc_, e->uid);
+                        } else {
+                            inspector_.select(e->uid);
+                            hierView_.reveal(doc_, e->uid);
+                        }
+                        inspDirty_ = true;
+                    }
+                }
+            } else if (bib_row_index_(uid) >= 0) {
+                // F8 — A LINHA da biblioteca: ASSOCIA o recurso ao
+                // seleccionado pela via EXISTENTE (o set_text("imagem")
+                // do Inspector — o MESMO caminho da F7c; recusa honesta
+                // se o seleccionado não é um Image)
+                const int i = bib_row_index_(uid);
+                if (i >= 0 && i < lib_.count()) {
+                    lib_.associate(inspector_, i);
+                    inspDirty_ = true;
+                }
             } else {
                 ++taps_;
                 update_estado_label_();
