@@ -221,7 +221,7 @@ sandbox).
 | Leitura integral EditorBridge.h/.cpp + main.cpp (integração) | feita (32 comandos confirmados) |
 | Leitura do hub + EyeBackground + VvActivity | feita (contrato do fundo animado extraído) |
 | Gates Python (overlay/theme/vocab/projects/hierarchy/glyph/docs-lint) | TODOS VERDES (executados nesta auditoria) |
-| Suíte C++ (test_core — incl. os 6 pins da auditoria forense) | RELANÇADA (build_tests.py) — resultado no §11 |
+| Suíte C++ (test_core — incl. os 6 pins da auditoria forense) | **1 511 casos / 0 falhas** (GONI_SKIP=010m,r039,streaming_paralelo — os saltos documentados da casa; a R-039 sozinha falha por ENOSPC físico da sandbox: escreve ~1.75GB e exige 7.4GB+ livres, a sandbox tem 6.9GB — limitação da sandbox, NÃO do código, o precedente F4 §«r039 PROVADO com o limite físico») |
 | SDK Android local | INEXISTENTE (compilação Kotlin impossível na sandbox — só CI) |
 
 ## §11 LIMITAÇÕES DECLARADAS
